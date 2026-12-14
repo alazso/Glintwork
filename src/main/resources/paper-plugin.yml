@@ -1,0 +1,9 @@
+name: Glintwork
+version: "${version}"
+main: so.alaz.glintwork.GlintworkPlugin
+description: Custom enchantments, with CrazyEnchantments items read in place.
+authors: [ Alazso ]
+website: https://github.com/alazso/glintwork
+api-version: "26.1"
+folia-supported: true
+load: POSTWORLD
