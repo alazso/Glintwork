@@ -1,0 +1,80 @@
+package so.alaz.glintwork.definition;
+
+import java.time.Duration;
+import java.util.List;
+import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.Option;
+import so.alaz.glintwork.engine.OptionSchema;
+import so.alaz.glintwork.engine.OptionTypes;
+import so.alaz.glintwork.engine.Scaled;
+import so.alaz.glintwork.engine.TypeSpec;
+
+/** Engine types and definition files the tests of this package share. */
+final class Fixtures {
+
+    static final Option<String> POTION = Option.required("potion", OptionTypes.text(), "The potion effect.");
+    static final Option<Duration> DURATION = Option.required("duration", OptionTypes.duration(), "How long it lasts.");
+    static final Option<Integer> AMPLIFIER =
+        Option.optional("amplifier", OptionTypes.integer(0, 255), 0, "The strength above level one.");
+    static final Option<Scaled> AMOUNT = Option.required("amount", OptionTypes.scaled(0, 100), "The health given.");
+    static final Option<List<String>> VALUES = Option.required("values", OptionTypes.texts(), "The accepted causes.");
+    static final Option<Scaled> MAX_BLOCKS =
+        Option.required("max-blocks", OptionTypes.scaled(1, 64), "The most blocks one break takes.");
+    static final Option<String> DURABILITY =
+        Option.absent("durability", OptionTypes.text(), "How the tool loses durability.");
+
+    static final String VALID = """
+        config-version: 1
+        id: stormguard
+        max-level: 3
+        groups: [armor]
+        slots: [chest]
+        categories: [rare, legendary]
+        triggers:
+          - trigger: damage_taken
+            chance: {base: 10, per-level: 5, max: 30}
+            cooldown: 4s
+            conditions:
+              - {type: damage_cause, values: [melee]}
+            effects:
+              - {type: potion, target: self, potion: resistance, duration: 2s}
+              - {type: heal, amount: 2}
+        """;
+
+    private Fixtures() {
+    }
+
+    static EngineTypes types() {
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        types.targets().register(TypeSpec.of("self", "The player with the enchantment."));
+        types.targets().register(TypeSpec.of("attacker", "Whoever dealt the damage."));
+        Option<String> target = Option.optional("target", OptionTypes.choice("a target", types.targets()::ids), "self",
+            "Whom it acts on.");
+        types.effects().register(new TypeSpec("potion", "Gives a potion effect.",
+            OptionSchema.of(target, POTION, DURATION, AMPLIFIER)));
+        types.effects().register(new TypeSpec("heal", "Restores health.", OptionSchema.of(target, AMOUNT)));
+        types.conditions().register(new TypeSpec("damage_cause", "The damage has one of the causes.",
+            OptionSchema.of(VALUES)));
+        types.mechanics().register(new TypeSpec("vein_break", "Breaks connected blocks.",
+            OptionSchema.of(MAX_BLOCKS, DURABILITY)));
+        return types;
+    }
+
+    static DefinitionParser parser() {
+        return new DefinitionParser(types(), Vocabulary::defaults);
+    }
+
+    static String minimal(String extra) {
+        return """
+            config-version: 1
+            max-level: 1
+            groups: [sword]
+            triggers:
+              - trigger: melee_hit
+                effects:
+                  - {type: heal, amount: 1}
+            """ + extra;
+    }
+}

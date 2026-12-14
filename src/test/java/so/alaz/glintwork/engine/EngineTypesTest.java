@@ -1,0 +1,157 @@
+package so.alaz.glintwork.engine;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.NoSuchElementException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+import so.alaz.taffy.config.ConfigReader;
+
+class EngineTypesTest {
+
+    @Test
+    void scalesANumberWithTheLevelAndKeepsItInRange() {
+        Scaled rising = new Scaled(10, 5, 0, 30);
+        assertThat(rising.at(1)).isEqualTo(10);
+        assertThat(rising.at(2)).isEqualTo(15);
+        assertThat(rising.at(50)).isEqualTo(30);
+
+        Scaled falling = new Scaled(10, -4, 1, 100);
+        assertThat(falling.at(3)).isEqualTo(2);
+        assertThat(falling.at(4)).isEqualTo(1);
+
+        assertThat(Scaled.constant(7).at(99)).isEqualTo(7);
+        assertThatIllegalArgumentException().isThrownBy(() -> rising.at(0));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Scaled(1, 0, 5, 4));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Scaled(Double.NaN, 0, 0, 1));
+    }
+
+    @Test
+    void acceptsOnlyIdsInLowerCase() {
+        assertThat(Ids.valid("sticky_shot")).isTrue();
+        assertThat(Ids.valid("a1")).isTrue();
+        assertThat(Ids.valid("StickyShot")).isFalse();
+        assertThat(Ids.valid("1up")).isFalse();
+        assertThat(Ids.valid("sticky-shot")).isFalse();
+        assertThat(Ids.valid("")).isFalse();
+        assertThat(Ids.valid("a".repeat(65))).isFalse();
+    }
+
+    @Test
+    void registersATypeOnceUnderAValidId() {
+        TypeRegistry<EngineType> registry = new TypeRegistry<>("an effect");
+        TypeSpec heal = registry.register(TypeSpec.of("heal", "Restores health."));
+        registry.register(TypeSpec.of("burn", "Sets on fire."));
+
+        assertThat(registry.noun()).isEqualTo("an effect");
+        assertThat(registry.find("heal")).contains(heal);
+        assertThat(registry.find("freeze")).isEmpty();
+        assertThat(registry.ids()).containsExactly("burn", "heal");
+        assertThat(registry.all()).extracting(EngineType::id).containsExactly("burn", "heal");
+        assertThatIllegalArgumentException().isThrownBy(() -> registry.register(TypeSpec.of("heal", "Again.")))
+            .withMessage("an effect with the id heal is already registered");
+        assertThatIllegalArgumentException().isThrownBy(() -> registry.register(TypeSpec.of("Heal", "Upper case.")));
+    }
+
+    @Test
+    void registersTheBuiltInTriggers() {
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+
+        assertThat(types.triggers().ids()).hasSize(13).contains("melee_hit", "damage_taken", "fish");
+        assertThat(types.triggers().all()).allSatisfy(trigger -> {
+            assertThat(trigger.description()).endsWith(".");
+            assertThat(trigger.options()).isEqualTo(OptionSchema.NONE);
+        });
+        assertThat(types.effects().ids()).isEmpty();
+        assertThat(types.conditions().noun()).isEqualTo("a condition");
+        assertThat(types.targets().noun()).isEqualTo("a target");
+        assertThat(types.mechanics().noun()).isEqualTo("a mechanic");
+    }
+
+    @Test
+    void refusesTwoOptionsOfOneName() {
+        Option<String> first = Option.required("name", OptionTypes.text(), "One.");
+        Option<String> second = Option.absent("name", OptionTypes.text(), "Two.");
+
+        assertThatIllegalArgumentException().isThrownBy(() -> OptionSchema.of(first, second));
+        assertThat(OptionSchema.of(first).names()).containsExactly("name");
+    }
+
+    @Test
+    void readsOptionsWithTheirFallbacks() throws Exception {
+        Option<Integer> count = Option.optional("count", OptionTypes.integer(1, 9), 3, "How many.");
+        Option<Double> ratio = Option.required("ratio", OptionTypes.decimal(0, 1), "The share.");
+        Option<String> note = Option.absent("note", OptionTypes.text(), "A note.");
+        Option<Boolean> loud = Option.optional("loud", OptionTypes.bool(), false, "Whether it makes a sound.");
+        Option<List<String>> tags = Option.absent("tags", OptionTypes.texts(), "Tags.");
+        OptionSchema schema = OptionSchema.of(count, ratio, note, loud, tags);
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("ratio: 0.5\nloud: true\ntags: one\n");
+        ConfigReader reader = new ConfigReader(yaml, line -> { });
+
+        Options options = schema.read(reader, "");
+
+        assertThat(reader.errors()).isEmpty();
+        assertThat(options.get(count)).isEqualTo(3);
+        assertThat(options.get(ratio)).isEqualTo(0.5);
+        assertThat(options.get(loud)).isTrue();
+        assertThat(options.get(tags)).containsExactly("one");
+        assertThat(options.find(note)).isEmpty();
+        assertThatThrownBy(() -> options.get(note)).isInstanceOf(NoSuchElementException.class);
+        assertThat(options.names()).containsExactlyInAnyOrder("ratio", "loud", "tags");
+        assertThat(options).isEqualTo(schema.read(new ConfigReader(yaml, line -> { }), "")).hasSameHashCodeAs(
+            schema.read(new ConfigReader(yaml, line -> { }), ""));
+        assertThat(options).isNotEqualTo(Options.NONE);
+        assertThat(options.toString()).contains("ratio=0.5");
+    }
+
+    @Test
+    void reportsValuesAnOptionDoesNotAccept() throws Exception {
+        OptionSchema schema = OptionSchema.of(
+            Option.required("count", OptionTypes.integer(1, 9), "How many."),
+            Option.required("ratio", OptionTypes.decimal(0, 1.5), "The share."),
+            Option.required("note", OptionTypes.text(), "A note."),
+            Option.required("tags", OptionTypes.texts(), "Tags."),
+            Option.required("power", OptionTypes.scaled(0, 10), "The power."),
+            Option.required("missing", OptionTypes.bool(), "A flag."));
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("""
+            box:
+              count: 10
+              ratio: high
+              note: ''
+              tags: {a: 1}
+              power: {base: 2, per-level: fast, max: 11}
+            """);
+        ConfigReader reader = new ConfigReader(yaml, line -> { });
+
+        Options options = schema.read(reader, "box.");
+
+        assertThat(options.names()).isEmpty();
+        assertThat(reader.errors()).containsExactly(
+            "box.count is 10, which is not a whole number from 1 to 9; set it to a whole number from 1 to 9.",
+            "box.ratio is \"high\", which is not a number from 0 to 1.5; set it to a number from 0 to 1.5.",
+            "box.note is \"\", which is not a text; set it to a text.",
+            "box.tags is a group of keys, which is not a list of texts; set it to a list of texts.",
+            "box.power.per-level is \"fast\", which is not a number; set it to a number.",
+            "box.power.max is 11, which is not a number from 0 to 10; set it to a number from 0 to 10.",
+            "box.missing is missing; add true or false.");
+    }
+
+    @Test
+    void suggestsTheClosestNameOrListsThem() {
+        assertThat(Suggest.fix("potoin", List.of("heal", "potion"))).isEqualTo("use potion");
+        assertThat(Suggest.fix("zzzzzz", List.of("heal", "potion"))).isEqualTo("use one of: heal, potion");
+        assertThat(Suggest.fix("zzzzzz", List.of())).isEqualTo("remove it, because this build has none to choose from");
+        List<String> many = java.util.stream.IntStream.range(0, 15).mapToObj(index -> "name_" + (char) ('a' + index))
+            .toList();
+        assertThat(Suggest.fix("zzzzzzzzzz", many)).startsWith("use one of: name_a, ").endsWith("name_l and 3 more");
+        assertThat(Suggest.closest("heel", List.of("heal", "hell"))).isEqualTo("heal");
+        assertThat(Suggest.closest("", List.of("heal"))).isNull();
+        assertThat(Suggest.distance("kitten", "sitting")).isEqualTo(3);
+    }
+}

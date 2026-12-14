@@ -8,8 +8,11 @@ dependencies {
     compileOnly(alaz.paper.api)
     implementation(project(":glintwork-api"))
     implementation(alaz.taffy.platform)
+    implementation(alaz.taffy.config)
 
+    testImplementation(alaz.paper.api)
     testImplementation(alaz.junit.jupiter)
+    testImplementation(alaz.assertj.core)
     testRuntimeOnly(alaz.junit.platform.launcher)
 }
 

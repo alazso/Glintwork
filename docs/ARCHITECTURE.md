@@ -93,7 +93,7 @@ Rules that hold across packages:
 
 ## 5. Definition format
 
-Illustrative, settled in GW-16:
+As GW-16 reads it. The effect, condition and mechanic types shown arrive with their own cards:
 
 ```yaml
 config-version: 1
@@ -104,7 +104,7 @@ slots: [chest]
 categories: [rare, legendary]
 conflicts: [shockwave]
 triggers:
-  - on: damage_taken
+  - trigger: damage_taken
     chance: {base: 10, per-level: 5, max: 30}
     cooldown: 4s
     conditions:
@@ -130,7 +130,11 @@ mechanic:
   durability: per-block
 ```
 
-Every `type`, `on` and `mechanic.type` value is a registry id, and the options beside it are checked against that type's schema. Scaled numbers accept a plain number or `{base, per-level, max}` everywhere.
+Every `type`, `trigger` and `mechanic.type` value is a registry id, and the options beside it are checked against that type's schema. Scaled numbers accept a plain number or `{base, per-level, max}` everywhere: `base` is the value at level 1, each further level adds `per-level`, and `max` caps it.
+
+The key that names the trigger is `trigger`, not `on`: YAML reads a bare `on` as the boolean true.
+
+The file name is the id, so `id` is optional and must match when present. A file with any error is not loaded, and each error names the file, the path of the key and a fix. At startup the other files load; a reload with any error keeps the running snapshot.
 
 Display names and descriptions live in the lang files under `enchant.<id>.name` and `enchant.<id>.description`.
 

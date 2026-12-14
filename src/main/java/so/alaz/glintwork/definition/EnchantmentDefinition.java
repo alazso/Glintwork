@@ -1,0 +1,53 @@
+package so.alaz.glintwork.definition;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * One enchantment as its file describes it. A definition has triggers or a mechanic, never both.
+ *
+ * @param id the id, which is the name of its file without {@code .yml}
+ * @param maxLevel the highest level, 1 or more
+ * @param groups the item groups it applies to, at least one
+ * @param slots the slots it is active in, or empty for every slot its groups allow
+ * @param categories the categories that offer it
+ * @param conflicts the ids its file lists as conflicts; {@link EnchantmentRegistry#conflictsOf} gives both directions
+ * @param triggers the triggers, empty for a definition with a mechanic
+ * @param mechanicUse the mechanic, or {@code null} for a definition with triggers
+ */
+public record EnchantmentDefinition(
+    String id,
+    int maxLevel,
+    Set<String> groups,
+    Set<Slot> slots,
+    Set<String> categories,
+    Set<String> conflicts,
+    List<TriggerBinding> triggers,
+    @Nullable TypeUse mechanicUse) {
+
+    /** Copies every collection. */
+    public EnchantmentDefinition {
+        groups = Set.copyOf(groups);
+        slots = Set.copyOf(slots);
+        categories = Set.copyOf(categories);
+        conflicts = Set.copyOf(conflicts);
+        triggers = List.copyOf(triggers);
+    }
+
+    /** The mechanic, or empty for a definition with triggers. */
+    public Optional<TypeUse> mechanic() {
+        return Optional.ofNullable(mechanicUse);
+    }
+
+    /** The lang key of the display name. */
+    public String nameKey() {
+        return "enchant." + id + ".name";
+    }
+
+    /** The lang key of the description. */
+    public String descriptionKey() {
+        return "enchant." + id + ".description";
+    }
+}
