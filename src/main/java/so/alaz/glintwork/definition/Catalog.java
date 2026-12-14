@@ -36,12 +36,18 @@ public final class Catalog {
     private final ConfigHolder<ItemGroups> groups;
     private final ConfigHolder<Categories> categories;
     private final DefinitionStore definitions;
+    private final Validator validator;
 
     private Catalog(ConfigHolder<ItemGroups> groups, ConfigHolder<Categories> categories,
-                    DefinitionStore definitions) {
+                    DefinitionStore definitions, Validator validator) {
         this.groups = groups;
         this.categories = categories;
         this.definitions = definitions;
+        this.validator = validator;
+    }
+
+    private interface Validator {
+        List<String> lines();
     }
 
     /**
@@ -93,8 +99,31 @@ public final class Catalog {
         }
         DefinitionParser parser =
             new DefinitionParser(types, () -> Vocabulary.of(groups.get(), categories.get()));
+        Validator validator = () -> {
+            List<String> lines = new ArrayList<>();
+            ItemGroups readGroups = groups.get();
+            Categories readCategories = categories.get();
+            try {
+                readGroups = ItemGroups.read(groupsFile.load(), groupsFile.name(), materials);
+            } catch (ConfigLoadException failure) {
+                Strict.lines(failure, groupsFile.name(), lines::add);
+            }
+            try {
+                readCategories = Categories.read(categoriesFile.load(), categoriesFile.name());
+            } catch (ConfigLoadException failure) {
+                Strict.lines(failure, categoriesFile.name(), lines::add);
+            }
+            Vocabulary vocabulary = Vocabulary.of(readGroups, readCategories);
+            try {
+                lines.addAll(new DefinitionLoader(folder, new DefinitionParser(types, () -> vocabulary), logger)
+                    .load().lines());
+            } catch (ConfigLoadException failure) {
+                lines.add(failure.getMessage());
+            }
+            return lines;
+        };
         return new Catalog(groups, categories,
-            DefinitionStore.load(new DefinitionLoader(folder, parser, logger), logger));
+            DefinitionStore.load(new DefinitionLoader(folder, parser, logger), logger), validator);
     }
 
     /**
@@ -172,6 +201,16 @@ public final class Catalog {
         boolean categoriesLoaded = categories.reload();
         boolean definitionsLoaded = definitions.reload();
         return groupsLoaded && categoriesLoaded && definitionsLoaded;
+    }
+
+    /**
+     * Reads the three sources as {@link #reload()} would, and puts nothing in effect. The enchantment files are
+     * checked against the groups and categories as the files now hold them.
+     *
+     * @return one line for each error, starting with the name of its file; empty when a reload would succeed
+     */
+    public List<String> validate() {
+        return validator.lines();
     }
 
     /** Whether the enchantment {@code id} applies to the item type {@code material}. */

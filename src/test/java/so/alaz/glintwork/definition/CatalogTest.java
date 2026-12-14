@@ -65,6 +65,39 @@ class CatalogTest {
     }
 
     @Test
+    void validateListsTheErrorsOfEveryFileAndPutsNothingInEffect() throws Exception {
+        enchantment("stormguard", Fixtures.VALID);
+        Catalog catalog = catalog();
+        assertThat(catalog.validate()).isEmpty();
+
+        enchantment("broken", Fixtures.minimal("max-level: 0\n").replace("max-level: 1\n", ""));
+        enchantment("fresh", Fixtures.minimal(""));
+        String groups = replaceIn(folder.resolve("groups.yml"), "groups:", "groups:\n  bad group: {materials: [bow]}");
+        List<String> lines = catalog.validate();
+
+        assertThat(lines).anySatisfy(line -> assertThat(line).startsWith("broken.yml: ").contains("max-level"))
+            .anySatisfy(line -> assertThat(line).startsWith("groups.yml: "))
+            .noneSatisfy(line -> assertThat(line).startsWith("fresh.yml"));
+        assertThat(catalog.enchantments().ids()).containsExactly("stormguard");
+
+        Files.writeString(folder.resolve("groups.yml"), groups);
+        Files.delete(folder.resolve("enchantments/broken.yml"));
+        assertThat(catalog.validate()).isEmpty();
+        assertThat(catalog.enchantments().ids()).containsExactly("stormguard");
+        assertThat(catalog.reload()).isTrue();
+        assertThat(catalog.enchantments().ids()).containsExactlyInAnyOrder("stormguard", "fresh");
+    }
+
+    @Test
+    void validateChecksTheEnchantmentsAgainstTheGroupsAsTheFileNowHoldsThem() throws Exception {
+        enchantment("stormguard", Fixtures.VALID);
+        Catalog catalog = catalog();
+        Files.writeString(folder.resolve("categories.yml"), "config-version: 1\ncategories: [");
+
+        assertThat(catalog.validate()).anySatisfy(line -> assertThat(line).contains("categories.yml"));
+    }
+
+    @Test
     void aFreshFolderGetsTheDefaultFilesByteForByte() throws Exception {
         Catalog catalog = catalog();
 

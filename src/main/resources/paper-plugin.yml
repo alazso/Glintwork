@@ -8,6 +8,42 @@ api-version: "26.1"
 folia-supported: true
 load: POSTWORLD
 permissions:
+  glintwork.admin.*:
+    description: Every admin subcommand of /glintwork.
+    default: op
+    children:
+      glintwork.admin.add: true
+      glintwork.admin.remove: true
+      glintwork.admin.book: true
+      glintwork.admin.give: true
+      glintwork.admin.reload: true
+      glintwork.admin.validate: true
+  glintwork.admin.add:
+    description: Lets /glintwork add put an enchantment on the held item.
+    default: op
+  glintwork.admin.remove:
+    description: Lets /glintwork remove take an enchantment off the held item.
+    default: op
+  glintwork.admin.book:
+    description: Lets /glintwork book give enchantment books.
+    default: op
+  glintwork.admin.give:
+    description: Lets /glintwork give hand out an item with an enchantment.
+    default: op
+  glintwork.admin.reload:
+    description: Lets /glintwork reload read the files again.
+    default: op
+  glintwork.admin.validate:
+    description: Lets /glintwork validate check the files without putting them in effect.
+    default: op
+  glintwork.player.*:
+    description: Everything a player may use.
+    default: true
+    children:
+      glintwork.player.help: true
+  glintwork.player.help:
+    description: Lets /glintwork help list the subcommands the sender may use.
+    default: true
   glintwork.bypass.policy:
     description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.
     default: op

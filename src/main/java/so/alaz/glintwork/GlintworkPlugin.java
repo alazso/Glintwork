@@ -1,5 +1,6 @@
 package so.alaz.glintwork;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
@@ -32,6 +33,7 @@ import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
+import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.item.BookListener;
 import so.alaz.glintwork.item.Eligibility;
@@ -64,6 +66,13 @@ public final class GlintworkPlugin extends JavaPlugin {
     private Eligibility eligibility;
     private ItemEnchanter enchanter;
     private BookItems books;
+    private ConfigLoader configFile;
+    private GlintworkCommand command;
+
+    /** The {@code /glintwork} command. Set once the plugin is enabled. */
+    public GlintworkCommand command() {
+        return command;
+    }
 
     /** Makes and applies enchantment books. Set once the plugin is enabled. */
     public BookItems books() {
@@ -124,7 +133,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         try {
             catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, new ServerMaterials(),
                 getLogger(), loaded -> groups = loaded);
-            ConfigLoader config = new ConfigLoader(getDataFolder().toPath(), () -> getResource("config.yml"),
+            ConfigLoader config = configFile = new ConfigLoader(getDataFolder().toPath(), () -> getResource("config.yml"),
                 getLogger());
             settings = ConfigHolder.load(() -> Settings.read(config.load(), ConfigLoader.FILE_NAME),
                 getLogger()::warning);
@@ -147,6 +156,22 @@ public final class GlintworkPlugin extends JavaPlugin {
         books = new BookItems(items, eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
         getServer().getPluginManager().registerEvents(new BookListener(books, messages), this);
+        command = new GlintworkCommand(catalog, items, enchanter, books, messages, scheduler,
+            () -> ThreadLocalRandom.current().nextLong(), () -> {
+                List<String> problems = new ArrayList<>(catalog.validate());
+                try {
+                    Settings.read(configFile.load(), ConfigLoader.FILE_NAME);
+                } catch (ConfigLoadException failure) {
+                    problems.add(ConfigLoader.FILE_NAME + ": " + failure.getMessage());
+                }
+                return problems;
+            }, () -> {
+                boolean settingsLoaded = settings.reload();
+                boolean catalogLoaded = catalog.reload();
+                messages.reload();
+                return settingsLoaded && catalogLoaded;
+            });
+        command.register(this);
         pipeline = new Pipeline(catalog::enchantments, types, random,
             (actor, id) -> actor instanceof Player player && player.isPermissionSet("glintwork.deny." + id)
                 && player.hasPermission("glintwork.deny." + id),

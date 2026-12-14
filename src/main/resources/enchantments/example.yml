@@ -1,5 +1,5 @@
 # An example to learn from, not part of the CrazyEnchantments set. It is switched off.
-# To try it, set enabled to true and restart the server. To write your own, copy this file under a
+# To try it, set enabled to true and run /glintwork reload. To write your own, copy this file under a
 # new name: the file name is the id of the enchantment, in lower case.
 config-version: 1
 enabled: false

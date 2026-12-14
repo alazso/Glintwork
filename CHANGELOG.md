@@ -61,3 +61,8 @@ All notable changes to Glintwork are documented here. This project follows
   applied by picking it up and clicking it on an item. One roll decides between success, destroy and a plain
   fail. A refused book is not used up. The `books` section of `config.yml` sets whether a book may raise a level,
   what a destroyed raise loses, whether a fail takes a place of the limit, and whether creative mode may apply one.
+- `/glintwork` (alias `/gw`): `add` and `remove` change the held item, `book` gives enchantment books, `give`
+  hands out an item with an enchantment, `reload` reads every file again, `validate` lists the errors of the
+  files without putting anything in effect, and `help` lists what the sender may use. The player comes last and
+  defaults to the sender. Each admin subcommand has its permission `glintwork.admin.<name>` (default op), grouped
+  under `glintwork.admin.*`; `glintwork.player.*` (default everyone) holds `glintwork.player.help`.
