@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -43,6 +44,7 @@ public final class Pipeline {
     private final Supplier<Budget> budgets;
     private final BiConsumer<String, Throwable> errors;
     private final Map<UUID, CooldownManager> cooldowns = new ConcurrentHashMap<>();
+    private final List<Consumer<UUID>> forgetters = new CopyOnWriteArrayList<>();
     private final Set<String> reported = ConcurrentHashMap.newKeySet();
     private final TraceLog trace = new TraceLog();
     private final EngineStats stats = new EngineStats();
@@ -190,6 +192,12 @@ public final class Pipeline {
     public void forget(UUID actor) {
         cooldowns.remove(actor);
         trace.forget(actor);
+        forgetters.forEach(forgetter -> forgetter.accept(actor));
+    }
+
+    /** Adds something that drops its own state of an actor whenever {@link #forget} runs. */
+    public void onForget(Consumer<UUID> forgetter) {
+        forgetters.add(forgetter);
     }
 
     /** The number of actors with a cooldown or a trace. */

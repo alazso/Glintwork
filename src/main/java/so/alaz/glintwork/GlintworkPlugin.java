@@ -18,10 +18,12 @@ import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.BuiltInConditions;
 import so.alaz.glintwork.engine.BuiltInEffects;
 import so.alaz.glintwork.engine.BuiltInPassives;
+import so.alaz.glintwork.engine.BuiltInState;
 import so.alaz.glintwork.engine.BuiltInTargets;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Host;
+import so.alaz.glintwork.engine.Marks;
 import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.bukkit.BukkitHost;
@@ -95,6 +97,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         BuiltInTargets.register(types.targets());
         BuiltInEffects.register(types, host, names);
         BuiltInConditions.register(types, host, names);
+        Marks marks = new Marks();
+        BuiltInState.register(types, marks);
         try {
             catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, new ServerMaterials(),
                 getLogger(), loaded -> groups = loaded);
@@ -118,6 +122,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             (actor, id) -> actor instanceof Player player && player.isPermissionSet("glintwork.deny." + id)
                 && player.hasPermission("glintwork.deny." + id),
             () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
+        pipeline.onForget(marks::forget);
         EquipmentReader equipment = new EquipmentReader(items, catalog::enchantments,
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(

@@ -45,7 +45,7 @@ class CatalogTest {
     }
 
     private static InputStream shipped(String name) {
-        return CatalogTest.class.getResourceAsStream("/" + name);
+        return name.startsWith("enchantments/") ? null : CatalogTest.class.getResourceAsStream("/" + name);
     }
 
     private Catalog catalog() throws ConfigLoadException {
@@ -77,6 +77,35 @@ class CatalogTest {
         assertThat(catalog.categories().ids()).containsExactly("common", "rare", "legendary", "mythical");
         assertThat(catalog.enchantments().size()).isZero();
         assertThat(log).contains("INFO Wrote the default groups.yml.", "INFO Wrote the default categories.yml.");
+    }
+
+    private static InputStream withStormguard(String name) {
+        return switch (name) {
+            case "enchantments/index.txt" -> new java.io.ByteArrayInputStream(
+                "stormguard.yml\n\nabsent.yml\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            case "enchantments/stormguard.yml" -> new java.io.ByteArrayInputStream(
+                Fixtures.VALID.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            default -> shipped(name);
+        };
+    }
+
+    @Test
+    void aFreshInstallGetsTheEnchantmentFilesOfTheJar() throws Exception {
+        Catalog catalog = Catalog.load(folder, CatalogTest::withStormguard, Fixtures.types(), new TestMaterials(), logger);
+
+        assertThat(catalog.enchantments().ids()).containsExactly("stormguard");
+        assertThat(folder.resolve("enchantments").resolve("stormguard.yml")).hasContent(Fixtures.VALID);
+        assertThat(log).contains("INFO Wrote 1 default enchantment file.");
+    }
+
+    @Test
+    void anExistingEnchantmentsFolderIsLeftAsItIs() throws Exception {
+        Files.createDirectories(folder.resolve("enchantments"));
+
+        Catalog catalog = Catalog.load(folder, CatalogTest::withStormguard, Fixtures.types(), new TestMaterials(), logger);
+
+        assertThat(catalog.enchantments().size()).isZero();
+        assertThat(folder.resolve("enchantments")).isEmptyDirectory();
     }
 
     @Test

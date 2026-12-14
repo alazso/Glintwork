@@ -179,6 +179,9 @@ class BuiltInTypesTest {
         assertThat(effect(9, "{type: push, " + power + ", lift: 0.4}")).containsExactly("knock victim from self 1.0 0.4");
         assertThat(effect(2, "{type: pull, " + power + "}")).containsExactly("knock victim from self -0.75 0.0");
         assertThat(effect(9, "{type: pull, " + power + "}")).containsExactly("knock victim from self -1.0 0.0");
+        assertThat(effect(1, "{type: push, target: self, from: victim, power: 1, lift: 1}"))
+            .containsExactly("knock self from victim 1.0 1.0");
+        assertThat(effect(1, "{type: push, target: self, from: attacker, power: 1}")).isEmpty();
     }
 
     @Test
@@ -293,6 +296,11 @@ class BuiltInTypesTest {
             activation -> activation.set(Keys.VICTIM, victim))).isEqualTo(Attempt.Outcome.FIRED);
         assertThat(condition("{type: health_below, target: victim, percent: 90}", activation -> { }))
             .isEqualTo(Attempt.Outcome.CONDITION);
+
+        host.points.put("self", 8.0);
+        assertThat(condition("{type: health_at_most, health: 8}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: health_at_most, health: 7.5}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.CONDITION);
     }
 
     @Test
@@ -329,6 +337,7 @@ class BuiltInTypesTest {
         "{type: item_group, groups: [wand]} | triggers[0].conditions[0].groups[0]",
         "{type: sneaking, target: bystander} | triggers[0].conditions[0].target",
         "{type: world} | triggers[0].conditions[0].worlds",
+        "{type: health_at_most, health: 2000} | triggers[0].conditions[0].health",
     })
     void aMistakeInAConditionIsALoadError(String condition, String path) throws Exception {
         assertThat(problems(condition, "{type: extinguish}")).extracting(ConfigProblem::path).containsExactly(path);
@@ -340,7 +349,8 @@ class BuiltInTypesTest {
         assertThat(types.effects().ids()).containsExactly("cleanse", "damage", "damage_add", "damage_cancel",
             "damage_multiply", "damage_reduce", "extinguish", "feed", "heal", "ignite", "launch", "lightning",
             "message", "particle", "potion", "pull", "push", "sound");
-        assertThat(types.conditions().ids()).containsExactly("damage_cause", "health_below", "item_group", "sneaking",
+        assertThat(types.conditions().ids()).containsExactly("damage_cause", "health_at_most", "health_below",
+            "item_group", "sneaking",
             "target_type", "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.conditions().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());

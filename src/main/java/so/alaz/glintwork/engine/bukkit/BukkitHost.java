@@ -169,6 +169,11 @@ public final class BukkitHost implements Host {
     }
 
     @Override
+    public double health(LivingEntity entity) {
+        return entity.getHealth();
+    }
+
+    @Override
     public double healthPercent(LivingEntity entity) {
         AttributeInstance health = entity.getAttribute(Attribute.MAX_HEALTH);
         double most = health == null ? 0 : health.getValue();

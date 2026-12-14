@@ -69,6 +69,9 @@ public interface Host {
     /** Shows {@code count} particles of {@code particle} at {@code target}. */
     void particle(LivingEntity target, String particle, int count);
 
+    /** The health of {@code entity}, in half hearts. */
+    double health(LivingEntity entity);
+
     /** The health of {@code entity} as a percentage of its maximum. */
     double healthPercent(LivingEntity entity);
 

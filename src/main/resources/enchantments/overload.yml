@@ -1,0 +1,7 @@
+config-version: 1
+max-level: 5
+groups: [armor]
+categories: [common, rare, legendary]
+# The level of the health boost is the level of the enchantment. Of several worn pieces the highest level counts.
+passive:
+  - {type: potion, potion: health_boost}

@@ -16,6 +16,7 @@ final class RecordingHost implements Host {
 
     final List<String> calls = new ArrayList<>();
     final Map<String, Double> health = new HashMap<>();
+    final Map<String, Double> points = new HashMap<>();
     final Set<String> sneaking = new HashSet<>();
     final Map<String, String> types = new HashMap<>();
     final List<LivingEntity> nearby = new ArrayList<>();
@@ -88,6 +89,11 @@ final class RecordingHost implements Host {
     @Override
     public void particle(LivingEntity target, String particle, int count) {
         calls.add("particle " + target.getName() + " " + particle + " " + count);
+    }
+
+    @Override
+    public double health(LivingEntity entity) {
+        return points.getOrDefault(entity.getName(), 20.0);
     }
 
     @Override

@@ -1,0 +1,22 @@
+config-version: 1
+max-level: 3
+groups: [boots]
+categories: [common, rare, legendary]
+triggers:
+  # At 4 hearts or less, a hit throws the wearer back and marks them for 8 seconds.
+  - trigger: damage_taken
+    chance: {base: 15, per-level: 5}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+      - {type: health_at_most, health: 8}
+    effects:
+      - {type: push, target: self, from: attacker, power: 1, lift: 1}
+      - {type: particle, particle: explosion, count: 1}
+      - {type: mark, name: rocket, duration: 8s}
+  # While the mark lasts, the wearer takes no fall damage.
+  - trigger: damage_taken
+    conditions:
+      - {type: damage_cause, causes: [fall]}
+      - {type: marked, name: rocket}
+    effects:
+      - {type: damage_cancel}

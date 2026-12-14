@@ -1,0 +1,11 @@
+config-version: 1
+max-level: 5
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: damage_taken
+    chance: {base: 15, per-level: 5}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+    effects:
+      - {type: damage_reduce, percent: 50}

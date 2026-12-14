@@ -1,0 +1,6 @@
+config-version: 1
+max-level: 1
+groups: [helmet]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: night_vision, level: 1}

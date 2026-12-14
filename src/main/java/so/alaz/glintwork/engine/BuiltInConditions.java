@@ -9,6 +9,8 @@ public final class BuiltInConditions {
 
     private static final Option<Double> PERCENT = Option.required("percent", OptionTypes.decimal(0, 100),
         "The share of the maximum health, in percent.");
+    private static final Option<Double> HEALTH = Option.required("health",
+        OptionTypes.decimal(0, BuiltInEffects.MOST_HEALTH), "The health, in half hearts.");
     private static final Option<List<String>> WORLDS = Option.required("worlds", OptionTypes.texts(),
         "The names of the worlds.");
 
@@ -36,6 +38,11 @@ public final class BuiltInConditions {
         conditions.register(Types.condition("health_below", "Holds when the health is under a share of its maximum.",
             OptionSchema.of(self, PERCENT), on(targets, self, (target, options) ->
                 host.healthPercent(target) < options.get(PERCENT))));
+
+        conditions.register(Types.condition("health_at_most",
+            "Holds when the health is at or under a number of half hearts.",
+            OptionSchema.of(self, HEALTH), on(targets, self, (target, options) ->
+                host.health(target) <= options.get(HEALTH))));
 
         conditions.register(Types.condition("sneaking", "Holds while sneaking.", OptionSchema.of(self),
             on(targets, self, (target, options) -> host.sneaking(target))));

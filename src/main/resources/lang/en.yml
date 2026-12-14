@@ -12,3 +12,26 @@ category:
     name: "Legendary"
   mythical:
     name: "Mythical"
+
+# The names of the enchantments as item lore shows them. An enchantment without a name here shows its id.
+enchant:
+  cactus:
+    name: "Cactus"
+  doubledamage:
+    name: "DoubleDamage"
+  glowing:
+    name: "Glowing"
+  lifesteal:
+    name: "LifeSteal"
+  obliterate:
+    name: "Obliterate"
+  overload:
+    name: "OverLoad"
+  rocket:
+    name: "Rocket"
+  savior:
+    name: "Savior"
+  venom:
+    name: "Venom"
+  viper:
+    name: "Viper"

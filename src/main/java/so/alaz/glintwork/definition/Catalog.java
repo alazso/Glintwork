@@ -2,6 +2,7 @@ package so.alaz.glintwork.definition;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
@@ -22,6 +23,7 @@ import so.alaz.taffy.config.ConfigLoadException;
  */
 public final class Catalog {
 
+    private static final String SHIPPED_FOLDER = "enchantments/";
     private static final int VERSION = 1;
 
     private final ConfigHolder<ItemGroups> groups;
@@ -36,7 +38,9 @@ public final class Catalog {
     }
 
     /**
-     * Runs the first load. A default {@code groups.yml} or {@code categories.yml} is written when there is none,
+     * Runs the first load. When there is no {@code enchantments} folder, it is made and filled with the enchantment
+     * files of the plugin jar; an existing folder is left as it is, so a deleted file stays deleted.
+     * A default {@code groups.yml} or {@code categories.yml} is written when there is none,
      * and the {@code enchantments} folder is created.
      *
      * @param dataFolder the plugin's data folder
@@ -74,7 +78,11 @@ public final class Catalog {
             logger::warning);
         Path folder = dataFolder.resolve("enchantments");
         try {
+            boolean fresh = !Files.isDirectory(folder);
             Files.createDirectories(folder);
+            if (fresh) {
+                writeShipped(folder, shipped, logger);
+            }
         } catch (IOException failure) {
             throw new ConfigLoadException("cannot create the enchantments folder: "
                 + failure.getClass().getSimpleName() + " " + failure.getMessage(), failure);
@@ -83,6 +91,34 @@ public final class Catalog {
             new DefinitionParser(types, () -> Vocabulary.of(groups.get(), categories.get()));
         return new Catalog(groups, categories,
             DefinitionStore.load(new DefinitionLoader(folder, parser, logger), logger));
+    }
+
+    /**
+     * Writes the enchantment files of the plugin jar into {@code folder}. {@code enchantments/index.txt} in the jar
+     * names them, one file name a line.
+     */
+    private static void writeShipped(Path folder, Function<String, @Nullable InputStream> shipped, Logger logger)
+        throws IOException {
+        int written = 0;
+        try (InputStream index = shipped.apply(SHIPPED_FOLDER + "index.txt")) {
+            if (index == null) {
+                return;
+            }
+            for (String name : new String(index.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
+                if (name.isBlank()) {
+                    continue;
+                }
+                try (InputStream file = shipped.apply(SHIPPED_FOLDER + name.strip())) {
+                    if (file != null) {
+                        Files.write(folder.resolve(name.strip()), file.readAllBytes());
+                        written++;
+                    }
+                }
+            }
+        }
+        if (written > 0) {
+            logger.info("Wrote " + written + " default enchantment " + (written == 1 ? "file." : "files."));
+        }
     }
 
     /** The item groups in effect. */

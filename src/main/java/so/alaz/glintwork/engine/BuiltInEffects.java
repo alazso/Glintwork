@@ -119,12 +119,14 @@ public final class BuiltInEffects {
 
         effects.register(Types.effect("launch", "Throws upward.", OptionSchema.of(self, POWER),
             on(targets, self, (target, use) -> host.knock(target, null, 0, use.scaled(POWER)))));
-        effects.register(Types.effect("push", "Throws away from the wearer.", OptionSchema.of(victim, POWER, LIFT),
-            on(targets, victim, (target, use) ->
-                host.knock(target, use.activation().actor(), use.scaled(POWER), use.scaled(LIFT)))));
-        effects.register(Types.effect("pull", "Draws toward the wearer.", OptionSchema.of(victim, POWER, LIFT),
-            on(targets, victim, (target, use) ->
-                host.knock(target, use.activation().actor(), -use.scaled(POWER), use.scaled(LIFT)))));
+        Option<String> from = Option.optional("from", OptionTypes.choice("a target", targets::ids), "self",
+            "Who the movement is measured from. Without it, self.");
+        effects.register(Types.effect("push", "Throws the target away from the entity named by from.",
+            OptionSchema.of(victim, from, POWER, LIFT), on(targets, victim, (target, use) ->
+                move(host, targets, from, target, use, use.scaled(POWER)))));
+        effects.register(Types.effect("pull", "Draws the target toward the entity named by from.",
+            OptionSchema.of(victim, from, POWER, LIFT), on(targets, victim, (target, use) ->
+                move(host, targets, from, target, use, -use.scaled(POWER)))));
 
         effects.register(Types.effect("lightning",
             "Shows a lightning bolt, which deals damage when damage is set and reaches the entities around the"
@@ -151,6 +153,14 @@ public final class BuiltInEffects {
         effects.register(Types.effect("particle", "Shows particles where the target is.",
             OptionSchema.of(self, particle, COUNT), on(targets, self, (target, use) ->
                 host.particle(target, use.options().get(particle), use.options().get(COUNT)))));
+    }
+
+    private static void move(Host host, TypeRegistry<Target> targets, Option<String> from, LivingEntity target,
+                             Use use, double away) {
+        LivingEntity origin = BuiltInTargets.resolve(targets, from, use.activation(), use.options());
+        if (origin != null) {
+            host.knock(target, origin, away, use.scaled(LIFT));
+        }
     }
 
     private static void strike(Host host, LivingEntity target, Activation activation, double damage, double radius) {

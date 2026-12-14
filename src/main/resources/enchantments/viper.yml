@@ -1,0 +1,9 @@
+config-version: 1
+max-level: 3
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 5}
+    effects:
+      - {type: potion, potion: poison, duration: 5s, level: {base: 2, per-level: 1}}
