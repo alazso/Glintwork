@@ -7,13 +7,6 @@ enchantments on existing CrazyEnchantments items in place, so gear keeps working
 
 In development. No release exists yet, and the plugin does nothing in game. The first public alpha is 0.1.0.
 
-| Document | Content |
-|---|---|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | What each release holds and the checks it must pass |
-| [docs/PARITY.md](docs/PARITY.md) | Every CrazyEnchantments 2.9.0 enchantment, data format and workflow, and how Glintwork treats it |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | The architecture decisions |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The package layout and the shared libraries in use |
-
 ## Requirements
 
 - Paper 26.1.2 (build 66 or newer). A server on 1.21.x must update before it can run Glintwork.
