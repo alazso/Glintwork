@@ -1,5 +1,6 @@
 package so.alaz.glintwork.item;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -9,6 +10,7 @@ public final class ItemAccess {
 
     private final ItemData data;
     private final Presentation presentation;
+    private volatile BooleanSupplier standby = () -> false;
 
     /**
      * @param data the reader and writer of item state
@@ -17,6 +19,11 @@ public final class ItemAccess {
     public ItemAccess(ItemData data, Presentation presentation) {
         this.data = data;
         this.presentation = presentation;
+    }
+
+    /** Sets the check that stops every write while it answers {@code true}. */
+    public void standDown(BooleanSupplier standby) {
+        this.standby = java.util.Objects.requireNonNull(standby, "standby");
     }
 
     /** What the item holds. An empty or absent item holds nothing. The item is not changed. */
@@ -31,7 +38,7 @@ public final class ItemAccess {
      * @return what happened to the item
      */
     public Edit edit(@Nullable ItemStack item, UnaryOperator<ItemState> change) {
-        if (item == null || item.isEmpty()) {
+        if (item == null || item.isEmpty() || standby.getAsBoolean()) {
             return Edit.REFUSED;
         }
         ItemView view = data.read(item.getPersistentDataContainer());
@@ -53,7 +60,7 @@ public final class ItemAccess {
      * @return {@code false} when the item is empty or holds data of a newer schema, in which case nothing changed
      */
     public boolean refresh(@Nullable ItemStack item) {
-        if (item == null || item.isEmpty()) {
+        if (item == null || item.isEmpty() || standby.getAsBoolean()) {
             return false;
         }
         ItemView view = data.read(item.getPersistentDataContainer());
@@ -70,7 +77,7 @@ public final class ItemAccess {
         CHANGED,
         /** The new state equals the old one, and nothing was written. */
         UNCHANGED,
-        /** The item is empty or holds data of a newer schema, and nothing was written. */
+        /** The item is empty or holds data of a newer schema, or Glintwork stands by, and nothing was written. */
         REFUSED
     }
 }

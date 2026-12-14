@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
@@ -43,6 +44,7 @@ public final class Pipeline {
     private final BiPredicate<LivingEntity, String> denied;
     private final Supplier<Budget> budgets;
     private final BiConsumer<String, Throwable> errors;
+    private volatile BooleanSupplier standby = () -> false;
     private final Map<UUID, CooldownManager> cooldowns = new ConcurrentHashMap<>();
     private final List<Consumer<UUID>> forgetters = new CopyOnWriteArrayList<>();
     private final Set<String> reported = ConcurrentHashMap.newKeySet();
@@ -73,6 +75,11 @@ public final class Pipeline {
         return registry.get().uses(trigger);
     }
 
+    /** Sets the check that stops every enchantment while it answers {@code true}. */
+    public void standDown(BooleanSupplier standby) {
+        this.standby = java.util.Objects.requireNonNull(standby, "standby");
+    }
+
     /**
      * Runs every enchantment of {@code held} that answers {@code trigger}.
      *
@@ -81,7 +88,7 @@ public final class Pipeline {
      * @param seed puts the values of the trigger on each activation before its conditions are tested
      */
     public void fire(String trigger, LivingEntity actor, Collection<Held> held, Consumer<Activation> seed) {
-        if (held.isEmpty() || !listens(trigger)) {
+        if (held.isEmpty() || standby.getAsBoolean() || !listens(trigger)) {
             return;
         }
         Execution.Frame outer = Execution.current();

@@ -1,5 +1,6 @@
 package so.alaz.glintwork.engine.bukkit;
 
+import java.util.function.BooleanSupplier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,8 @@ import so.alaz.glintwork.item.ItemData;
  */
 public final class WornState {
 
+    private volatile BooleanSupplier standby = () -> false;
+
     private static final NamespacedKey WORN = new NamespacedKey(ItemData.NAMESPACE, "worn");
     private static final String MODIFIER_PREFIX = "worn_";
 
@@ -58,9 +61,14 @@ public final class WornState {
         return recorded(entity).containsKey(type.getKey().getKey());
     }
 
-    /** Brings {@code entity} in line with what it wears now. */
+    /** Sets the check that stops every worn effect while it answers {@code true}. */
+    public void standDown(BooleanSupplier standby) {
+        this.standby = java.util.Objects.requireNonNull(standby, "standby");
+    }
+
+    /** Brings {@code entity} in line with what it wears now. On standby that is nothing. */
     public void refresh(LivingEntity entity) {
-        apply(entity, WornPlan.of(equipment.held(entity), passives));
+        apply(entity, standby.getAsBoolean() ? new WornEffects() : WornPlan.of(equipment.held(entity), passives));
     }
 
     /** Removes everything Glintwork gave {@code entity}. */

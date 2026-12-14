@@ -13,6 +13,10 @@ import java.util.random.RandomGenerator;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.api.Glintwork;
@@ -42,6 +46,7 @@ import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.item.BookItems;
+import so.alaz.glintwork.ce.CeStandby;
 import so.alaz.glintwork.item.BookListener;
 import so.alaz.glintwork.item.StationListener;
 import so.alaz.glintwork.item.Eligibility;
@@ -74,6 +79,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private static final String FASTSTATS_TOKEN = "15c04446295d4ea4a0a579185b5cd05a";
 
     private Metrics metrics;
+    private final CeStandby standby = new CeStandby();
     private RecipeGuard recipeGuard;
 
     private final ErrorReports errors = new ErrorReports();
@@ -138,6 +144,17 @@ public final class GlintworkPlugin extends JavaPlugin {
         return items;
     }
 
+    private void detectStandby() {
+        if (standby.detect(name -> getServer().getPluginManager().getPlugin(name) != null)) {
+            CeStandby.warning().forEach(getLogger()::warning);
+        }
+    }
+
+    /** Whether Glintwork stands by because CrazyEnchantments is on the server. */
+    public boolean standby() {
+        return standby.active();
+    }
+
     @Override
     public void onEnable() {
         errors.install((source, error) -> getLogger().log(Level.WARNING, "Handled error in " + source, error));
@@ -186,7 +203,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
         books = new BookItems(items, eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
-        getServer().getPluginManager().registerEvents(new BookListener(books, messages), this);
+        getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active), this);
         Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent();
         getServer().getPluginManager().registerEvents(
             new StationListener(token, items, () -> settings.get().enchant()), this);
@@ -213,9 +230,25 @@ public final class GlintworkPlugin extends JavaPlugin {
                 boolean catalogLoaded = catalog.reload();
                 messages.reload();
                 return settingsLoaded && catalogLoaded;
-            }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics));
+            }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
+                standby::active));
         command.register(this);
         worn = new WornState(equipment, types.passives());
+        worn.standDown(standby::active);
+        pipeline.standDown(standby::active);
+        items.standDown(standby::active);
+        detectStandby();
+        getServer().getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onPlugin(PluginEnableEvent event) {
+                detectStandby();
+            }
+
+            @EventHandler
+            public void onLoad(ServerLoadEvent event) {
+                detectStandby();
+            }
+        }, this);
         getServer().getPluginManager().registerEvents(new WornListener(worn, pipeline, equipment, scheduler,
             () -> settings.get().engine().mobs()), this);
 
@@ -258,8 +291,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                 return problems.isEmpty() ? List.of(DiagnosticReport.Line.of("None"))
                     : problems.stream().limit(DiagnosticReport.MAX_LINES).map(DiagnosticReport.Line::of).toList();
             })
-            .section("Hooks", () -> List.of(new DiagnosticReport.Line("CrazyEnchantments",
-                getServer().getPluginManager().getPlugin("CrazyEnchantments") == null ? "absent" : "present")))
+            .section("Hooks", () -> List.of(new DiagnosticReport.Line(CeStandby.PLUGIN,
+                    getServer().getPluginManager().getPlugin(CeStandby.PLUGIN) == null ? "absent" : "present"),
+                new DiagnosticReport.Line("Standby", standby.active() ? "yes" : "no")))
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {

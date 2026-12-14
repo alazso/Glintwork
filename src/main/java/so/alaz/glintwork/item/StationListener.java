@@ -80,8 +80,9 @@ public final class StationListener implements Listener {
         } else {
             result = result.clone();
         }
-        items.edit(result, StationListener::ground);
-        event.setResult(result);
+        if (items.edit(result, StationListener::ground) == ItemAccess.Edit.CHANGED) {
+            event.setResult(result);
+        }
     }
 
     /** Offers a token nothing at the enchanting table. */

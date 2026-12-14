@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -66,7 +67,8 @@ public final class GlintworkCommand {
     public static final String HELP = "glintwork.player.help";
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
-        List.of("add", "remove", "book", "give", "reload", "validate", "inspect", "explain", "diagnostics");
+        List.of("add", "remove", "book", "give", "reload", "validate", "inspect", "explain", "diagnostics",
+            "status");
 
     private final Catalog catalog;
     private final ItemAccess items;
@@ -107,9 +109,10 @@ public final class GlintworkCommand {
      * @param pipeline holds the trace of attempts
      * @param denied whether a player has the deny permission of an enchantment
      * @param diagnostics writes the diagnostics file and gives its path
+     * @param standby whether Glintwork stands by, which refuses every subcommand that changes an item
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
-                        Supplier<CompletableFuture<Path>> diagnostics) {
+                        Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -175,6 +178,12 @@ public final class GlintworkCommand {
                 Map.of("file", failure == null ? path.toString() : String.valueOf(failure.getMessage()))));
             return Command.SINGLE_SUCCESS;
         }));
+        root.then(admin("status").executes(context -> {
+            send(context.getSource().getSender(),
+                tools.standby().getAsBoolean() ? "command.status.standby" : "command.status.running",
+                Map.of("count", Integer.toString(catalog.enchantments().size())));
+            return Command.SINGLE_SUCCESS;
+        }));
         built = root.build();
         tree = built;
         return built;
@@ -211,6 +220,9 @@ public final class GlintworkCommand {
 
     private int add(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
         String id = id(context);
         int level = optional(context, "level", Integer.class, 1);
         Player target = target(context);
@@ -237,6 +249,9 @@ public final class GlintworkCommand {
 
     private int remove(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
         String id = id(context);
         Player target = target(context);
         if (target == null) {
@@ -259,6 +274,9 @@ public final class GlintworkCommand {
 
     private int book(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
         EnchantmentDefinition definition = definition(sender, id(context));
         if (definition == null) {
             return 0;
@@ -289,6 +307,9 @@ public final class GlintworkCommand {
 
     private int give(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
         String name = StringArgumentType.getString(context, "item").toLowerCase(Locale.ROOT);
         Material material = NamespacedKey.fromString(name) == null ? null
             : Registry.MATERIAL.get(NamespacedKey.fromString(name));
@@ -417,6 +438,14 @@ public final class GlintworkCommand {
 
     private static Applicant applicant(CommandSender sender) {
         return Applicant.of(sender.getName(), sender::hasPermission);
+    }
+
+    private boolean standby(CommandSender sender) {
+        if (!tools.standby().getAsBoolean()) {
+            return false;
+        }
+        send(sender, "command.status.standby", Map.of());
+        return true;
     }
 
     private void refuse(CommandSender sender, Verdict verdict) {

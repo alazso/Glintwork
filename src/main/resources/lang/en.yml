@@ -59,6 +59,10 @@ command:
     inspect: "Lists the enchantments on held and worn items."
     explain: "Shows why an enchantment did or did not run."
     diagnostics: "Writes a diagnostics file."
+    status: "Says whether Glintwork runs or stands by."
+  status:
+    running: "<green>Glintwork runs, with <count> enchantments."
+    standby: "<red>Glintwork stands by because CrazyEnchantments is on this server: no enchantment runs and no item is changed. Remove CrazyEnchantments and restart the server to run Glintwork."
   name-a-player: "<red>Name a player at the end of the command."
   no-item: "<red><player> holds no item."
   newer-item: "<red>The item holds data of a newer Glintwork and was not changed."

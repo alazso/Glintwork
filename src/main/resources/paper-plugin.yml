@@ -21,6 +21,10 @@ permissions:
       glintwork.admin.inspect: true
       glintwork.admin.explain: true
       glintwork.admin.diagnostics: true
+      glintwork.admin.status: true
+  glintwork.admin.status:
+    description: Lets /glintwork status say whether Glintwork runs or stands by.
+    default: op
   glintwork.admin.add:
     description: Lets /glintwork add put an enchantment on the held item.
     default: op

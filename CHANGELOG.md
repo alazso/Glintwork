@@ -80,3 +80,7 @@ All notable changes to Glintwork are documented here. This project follows
   crafting grid, a crafter or a smithing table. Plain books and vanilla enchanted books work as before.
 - `enchanting.grindstone-removes` in `config.yml` decides whether a grindstone also removes the Glintwork
   enchantments of an item. It is off by default.
+- With CrazyEnchantments on the same server, Glintwork stands by: no enchantment runs, no item is changed, and
+  the console and `/glintwork status` say why. `/glintwork inspect` still works. Glintwork runs again after
+  CrazyEnchantments is removed and the server restarted.
+- `/glintwork status` says whether Glintwork runs or stands by. Its permission is `glintwork.admin.status`.

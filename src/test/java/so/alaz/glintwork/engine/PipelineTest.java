@@ -95,6 +95,24 @@ class PipelineTest {
     }
 
     @Test
+    void onStandbyNothingRunsAndNothingIsTraced() {
+        simple("always", "mark");
+        worn.put(alex, ItemState.EMPTY.with("always", 1));
+        boolean[] standby = {true};
+        pipeline.standDown(() -> standby[0]);
+
+        hit(steve, alex);
+
+        assertThat(ran).isEmpty();
+        assertThat(outcomes(alex)).isEmpty();
+
+        standby[0] = false;
+        hit(steve, alex);
+
+        assertThat(ran).containsExactly("alex:always");
+    }
+
+    @Test
     void aChanceOfZeroNeverFiresAndOfAHundredAlwaysDoes() {
         define("never", true, binding("damage_taken", Scaled.constant(0), Duration.ZERO, false, List.of(), "mark"));
         define("always", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of(), "mark"));
