@@ -8,7 +8,9 @@ import java.util.Map;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.ce.CeAliases;
 import so.alaz.glintwork.ce.CeItemFormat;
+import so.alaz.glintwork.ce.CeLore;
 
 class ItemDataTest {
 
@@ -19,7 +21,7 @@ class ItemDataTest {
     private static final NamespacedKey CE_CRYSTAL = new NamespacedKey("crazyenchantments", "isprotected");
     private static final NamespacedKey CE_BOOK = new NamespacedKey("crazyenchantments", "stored_enchantments");
 
-    private final ItemData data = new ItemData(List.of(new CeItemFormat()));
+    private final ItemData data = new ItemData(new CeItemFormat(CeAliases.load(), () -> false, CeLore.of(CeAliases.load())));
     private final MemoryData item = new MemoryData();
 
     private ItemState state() {

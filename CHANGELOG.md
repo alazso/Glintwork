@@ -85,3 +85,14 @@ All notable changes to Glintwork are documented here. The format follows
   the console and `/glintwork status` say why. `/glintwork inspect` still works. Glintwork runs again after
   CrazyEnchantments is removed and the server restarted.
 - `/glintwork status` says whether Glintwork runs or stands by. Its permission is `glintwork.admin.status`.
+- Items from CrazyEnchantments are read where they are: enchantments, white scroll and crystal protection, the
+  slot count and the rates of a book. No item is scanned or converted, and an item Glintwork only reads is not
+  changed. An enchantment Glintwork does not have stays on the item and `/glintwork inspect` names it.
+- From the first start that finds a `plugins/CrazyEnchantments` folder, every change Glintwork makes to an item
+  is also written in the CrazyEnchantments form, so putting CrazyEnchantments back shows the current state.
+  `/glintwork diagnostics` says whether this is on. An item CrazyEnchantments changed in between is read from
+  the CrazyEnchantments values.
+- The lore lines CrazyEnchantments wrote are replaced when Glintwork first changes an item. Their names come
+  from `Enchantments.yml` and `config.yml` in the CrazyEnchantments folder.
+- CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in an
+  anvil, a grindstone, an enchanting table, a crafting grid or a trade.

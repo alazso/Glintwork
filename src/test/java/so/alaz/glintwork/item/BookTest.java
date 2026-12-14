@@ -18,6 +18,8 @@ import so.alaz.glintwork.item.Verdict.Reason;
 
 class BookTest {
 
+    private static final BookData BOOKS = new BookData(ForeignFormat.NONE);
+
     private static final BookSettings DEFAULTS = BookSettings.DEFAULTS;
     private static final Book VIPER = new Book("viper", 2, 60, 30);
 
@@ -68,19 +70,19 @@ class BookTest {
     @Test
     void aBookIsStoredOnItsItemAndReadBack() {
         MemoryData data = new MemoryData();
-        assertThat(BookData.read(data)).isEmpty();
+        assertThat(BOOKS.read(data)).isEmpty();
 
-        BookData.write(data, VIPER);
+        BOOKS.write(data, VIPER);
 
-        assertThat(BookData.read(data)).contains(VIPER);
-        assertThat(new ItemData(java.util.List.of()).read(data)).isEqualTo(ItemView.NONE);
+        assertThat(BOOKS.read(data)).contains(VIPER);
+        assertThat(new ItemData(ForeignFormat.NONE).read(data)).isEqualTo(ItemView.NONE);
     }
 
     @ParameterizedTest(name = "{0}={1}")
     @CsvSource({"level, 0", "success, 101", "destroy, -1", "success, ", "level, "})
     void bookDataThatIsNotWholeIsNoBook(String key, Integer value) {
         MemoryData data = new MemoryData();
-        BookData.write(data, VIPER);
+        BOOKS.write(data, VIPER);
         MemoryData stored = (MemoryData) data.get(BookData.BOOK, PersistentDataType.TAG_CONTAINER);
         NamespacedKey changed = new NamespacedKey(ItemData.NAMESPACE, key);
         if (value == null) {
@@ -90,25 +92,25 @@ class BookTest {
         }
         data.set(BookData.BOOK, PersistentDataType.TAG_CONTAINER, stored);
 
-        assertThat(BookData.read(data)).isEmpty();
+        assertThat(BOOKS.read(data)).isEmpty();
     }
 
     @Test
     void aBookWithoutAValidEnchantmentIdIsNoBook() {
         MemoryData data = new MemoryData();
-        BookData.write(data, VIPER);
+        BOOKS.write(data, VIPER);
         MemoryData stored = (MemoryData) data.get(BookData.BOOK, PersistentDataType.TAG_CONTAINER);
         NamespacedKey enchant = new NamespacedKey(ItemData.NAMESPACE, "enchant");
         stored.set(enchant, PersistentDataType.STRING, "Not An Id");
         data.set(BookData.BOOK, PersistentDataType.TAG_CONTAINER, stored);
-        assertThat(BookData.read(data)).isEmpty();
+        assertThat(BOOKS.read(data)).isEmpty();
 
         stored.remove(enchant);
         data.set(BookData.BOOK, PersistentDataType.TAG_CONTAINER, stored);
-        assertThat(BookData.read(data)).isEmpty();
+        assertThat(BOOKS.read(data)).isEmpty();
 
         data.set(BookData.BOOK, PersistentDataType.STRING, "text");
-        assertThat(BookData.read(data)).isEmpty();
+        assertThat(BOOKS.read(data)).isEmpty();
     }
 
     @ParameterizedTest(name = "{0}")

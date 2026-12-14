@@ -26,6 +26,17 @@ public final class ItemAccess {
         this.standby = java.util.Objects.requireNonNull(standby, "standby");
     }
 
+    /** What the item holds, with every note for the inspect command. The item is not changed. */
+    public ItemView describe(@Nullable ItemStack item) {
+        return item == null || item.isEmpty() ? ItemView.NONE : data.describe(item.getPersistentDataContainer());
+    }
+
+    /** What the item is to another plugin when it is one of its tokens. */
+    public java.util.Optional<String> foreignToken(@Nullable ItemStack item) {
+        return item == null || item.isEmpty() ? java.util.Optional.empty()
+            : data.foreign().token(item.getPersistentDataContainer());
+    }
+
     /** What the item holds. An empty or absent item holds nothing. The item is not changed. */
     public ItemView view(@Nullable ItemStack item) {
         return item == null || item.isEmpty() ? ItemView.NONE : data.read(item.getPersistentDataContainer());
@@ -49,7 +60,20 @@ public final class ItemAccess {
         if (next.equals(view.state())) {
             return Edit.UNCHANGED;
         }
+        ItemState held = data.foreignLeads(item.getPersistentDataContainer())
+            ? data.foreign().read(item.getPersistentDataContainer()).state() : null;
         item.editPersistentDataContainer(container -> data.write(container, next));
+        if (held != null) {
+            presentation.clear(item, view.state());
+        }
+        java.util.List<net.kyori.adventure.text.Component> lore = item.lore();
+        if (lore != null) {
+            java.util.List<net.kyori.adventure.text.Component> kept =
+                data.foreign().withoutLore(lore, view.state(), next, held);
+            if (kept.size() != lore.size()) {
+                item.lore(kept.isEmpty() ? null : kept);
+            }
+        }
         presentation.present(item, next);
         return Edit.CHANGED;
     }
@@ -57,14 +81,15 @@ public final class ItemAccess {
     /**
      * Writes the lore and glint of {@code item} anew from its state.
      *
-     * @return {@code false} when the item is empty or holds data of a newer schema, in which case nothing changed
+     * @return {@code false} when the item is empty, holds data of a newer schema, or has its state decided by the
+     *     data of another plugin, in which case nothing changed
      */
     public boolean refresh(@Nullable ItemStack item) {
         if (item == null || item.isEmpty() || standby.getAsBoolean()) {
             return false;
         }
         ItemView view = data.read(item.getPersistentDataContainer());
-        if (!view.writable()) {
+        if (!view.writable() || data.foreignLeads(item.getPersistentDataContainer())) {
             return false;
         }
         presentation.present(item, view.state());

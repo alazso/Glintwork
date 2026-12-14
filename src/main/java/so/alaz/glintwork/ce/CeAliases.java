@@ -21,9 +21,11 @@ public final class CeAliases {
     private static final String RESOURCE = "/ce-aliases.properties";
 
     private final Map<String, String> ids;
+    private final Map<String, String> keys;
 
-    private CeAliases(Map<String, String> ids) {
+    private CeAliases(Map<String, String> ids, Map<String, String> keys) {
         this.ids = Collections.unmodifiableMap(ids);
+        this.keys = Collections.unmodifiableMap(keys);
     }
 
     /**
@@ -43,13 +45,25 @@ public final class CeAliases {
             throw new UncheckedIOException(failure);
         }
         Map<String, String> ids = new TreeMap<>();
-        table.forEach((key, id) -> ids.put(key.toString().toLowerCase(Locale.ROOT), id.toString()));
-        return new CeAliases(ids);
+        Map<String, String> keys = new TreeMap<>();
+        new TreeMap<>(table).forEach((key, id) -> {
+            ids.put(key.toString().toLowerCase(Locale.ROOT), id.toString());
+            keys.putIfAbsent(id.toString(), key.toString());
+        });
+        return new CeAliases(ids, keys);
     }
 
     /** The Glintwork id for the CrazyEnchantments key {@code key}, or empty for a key the table does not hold. */
     public Optional<String> id(String key) {
         return Optional.ofNullable(ids.get(key.toLowerCase(Locale.ROOT)));
+    }
+
+    /**
+     * The CrazyEnchantments key for the Glintwork id {@code id} in the letter case CrazyEnchantments uses, or empty
+     * for an enchantment CrazyEnchantments does not have.
+     */
+    public Optional<String> key(String id) {
+        return Optional.ofNullable(keys.get(id));
     }
 
     /** The table, with every key in lower case. */

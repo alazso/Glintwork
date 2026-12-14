@@ -15,7 +15,12 @@ import so.alaz.glintwork.engine.Ids;
  *
  * <p>The data sits under the {@code glintwork} namespace: {@code schema} (the layout version), {@code enchants}
  * (a container with one whole number for each enchantment id), {@code slots}, {@code white_scroll} and
- * {@code crystal}. An item with an empty state holds none of them.
+ * {@code crystal}. An item with an empty state holds none of them. {@code foreign} holds the stamp of the
+ * foreign data written with the state.
+ *
+ * <p>An item without Glintwork data has the state its foreign data holds. Glintwork data, once written, is the
+ * state, unless the foreign data changed after that write: then the foreign values win for what the format can
+ * hold.
  *
  * <p>Stateless and safe to call from any thread that may touch the item.
  */
@@ -32,13 +37,20 @@ public final class ItemData {
     static final NamespacedKey SLOTS = new NamespacedKey(NAMESPACE, "slots");
     static final NamespacedKey WHITE_SCROLL = new NamespacedKey(NAMESPACE, "white_scroll");
     static final NamespacedKey CRYSTAL = new NamespacedKey(NAMESPACE, "crystal");
+    /** The key that holds the stamp of the foreign data written with the state. */
+    public static final NamespacedKey FOREIGN_KEY = new NamespacedKey(NAMESPACE, "foreign");
     private static final List<NamespacedKey> STATE_KEYS = List.of(SCHEMA_KEY, ENCHANTS, SLOTS, WHITE_SCROLL, CRYSTAL);
 
-    private final List<ForeignFormat> foreign;
+    private final ForeignFormat foreign;
 
-    /** @param foreign the formats of other plugins to keep in step, copied */
-    public ItemData(List<ForeignFormat> foreign) {
-        this.foreign = List.copyOf(foreign);
+    /** @param foreign the format of another plugin to read and keep in step */
+    public ItemData(ForeignFormat foreign) {
+        this.foreign = java.util.Objects.requireNonNull(foreign, "foreign");
+    }
+
+    /** The format of the other plugin. */
+    public ForeignFormat foreign() {
+        return foreign;
     }
 
     /** Reads the state of an item. Changes nothing. */
@@ -53,14 +65,18 @@ public final class ItemData {
             }
         }
         if (STATE_KEYS.stream().noneMatch(data::has)) {
-            return ItemView.NONE;
+            if (!foreign.present(data)) {
+                return ItemView.NONE;
+            }
+            ForeignFormat.Held held = foreign.read(data);
+            return new ItemView(held.state(), ItemView.Source.FOREIGN, held.notes());
         }
         List<String> notes = new ArrayList<>();
         Map<String, Integer> enchants = new TreeMap<>();
         PersistentDataContainer stored = data.has(ENCHANTS, PersistentDataType.TAG_CONTAINER)
             ? data.get(ENCHANTS, PersistentDataType.TAG_CONTAINER) : null;
         if (stored != null) {
-            for (NamespacedKey key : stored.getKeys()) {
+            for (NamespacedKey key : keys(stored, notes)) {
                 Integer level = stored.has(key, PersistentDataType.INTEGER)
                     ? stored.get(key, PersistentDataType.INTEGER) : null;
                 if (!NAMESPACE.equals(key.getNamespace()) || !Ids.valid(key.getKey()) || level == null || level < 1) {
@@ -74,13 +90,61 @@ public final class ItemData {
             notes.add("The stored enchantments are not a container, so they are not read.");
         }
         int slots = data.has(SLOTS, PersistentDataType.INTEGER) ? data.get(SLOTS, PersistentDataType.INTEGER) : 0;
-        return new ItemView(new ItemState(enchants, slots, data.has(WHITE_SCROLL), data.has(CRYSTAL)),
-            ItemView.Source.GLINTWORK, notes);
+        ItemState own = new ItemState(enchants, slots, data.has(WHITE_SCROLL), data.has(CRYSTAL));
+        if (foreignChanged(data)) {
+            ForeignFormat.Held held = foreign.read(data);
+            notes.addAll(held.notes());
+            if (held.readable()) {
+                notes.addFirst("The data of the other plugin changed after Glintwork wrote the item, so its values are"
+                    + " in effect.");
+                return new ItemView(foreign.merge(own, held.state(), data.has(FOREIGN_KEY)), ItemView.Source.GLINTWORK,
+                    notes);
+            }
+        }
+        return new ItemView(own, ItemView.Source.GLINTWORK, notes);
     }
 
     /**
-     * Makes {@code state} the state of the item. An empty state removes every Glintwork key and, in the same
-     * call, the state each foreign format holds.
+     * Whether the foreign data decides the state of the item: the item holds it and no Glintwork data, or it
+     * changed after Glintwork wrote the item.
+     */
+    public boolean foreignLeads(PersistentDataContainerView data) {
+        if (!foreign.present(data)) {
+            return false;
+        }
+        if (STATE_KEYS.stream().noneMatch(data::has)) {
+            return true;
+        }
+        return foreignChanged(data) && foreign.read(data).readable();
+    }
+
+    /**
+     * Whether the foreign data differs from what the last write of Glintwork left. A write that mirrored stored
+     * the stamp of what it wrote. A write that did not mirror removed the foreign state, so any there now is new.
+     */
+    private boolean foreignChanged(PersistentDataContainerView data) {
+        Long stamp = data.has(FOREIGN_KEY, PersistentDataType.LONG) ? data.get(FOREIGN_KEY, PersistentDataType.LONG)
+            : null;
+        if (stamp != null) {
+            return stamp != foreign.stamp(data);
+        }
+        return foreign.present(data) && !foreign.read(data).state().isEmpty();
+    }
+
+    /** {@link #read} with every note the foreign data gives, for the inspect command. */
+    public ItemView describe(PersistentDataContainerView data) {
+        ItemView view = read(data);
+        List<String> notes = new ArrayList<>(view.notes());
+        if (view.source() == ItemView.Source.GLINTWORK) {
+            foreign.read(data).notes().stream().filter(note -> !notes.contains(note)).forEach(notes::add);
+        }
+        foreign.token(data).ifPresent(notes::add);
+        return new ItemView(view.state(), view.source(), notes);
+    }
+
+    /**
+     * Makes {@code state} the state of the item and brings the foreign format in line with it in the same call.
+     * An empty state removes every Glintwork key and the state the foreign format holds.
      *
      * @return {@code false} when the item holds data of a newer schema, in which case nothing changed
      */
@@ -90,7 +154,8 @@ public final class ItemData {
         }
         if (state.isEmpty()) {
             STATE_KEYS.forEach(data::remove);
-            foreign.forEach(format -> format.clear(data));
+            data.remove(FOREIGN_KEY);
+            foreign.mirror(data, state);
             return true;
         }
         data.set(SCHEMA_KEY, PersistentDataType.INTEGER, SCHEMA);
@@ -109,7 +174,21 @@ public final class ItemData {
         }
         flag(data, WHITE_SCROLL, state.whiteScroll());
         flag(data, CRYSTAL, state.crystal());
+        if (foreign.mirror(data, state)) {
+            data.set(FOREIGN_KEY, PersistentDataType.LONG, foreign.stamp(data));
+        } else {
+            data.remove(FOREIGN_KEY);
+        }
         return true;
+    }
+
+    private static java.util.Set<NamespacedKey> keys(PersistentDataContainer stored, List<String> notes) {
+        try {
+            return stored.getKeys();
+        } catch (IllegalArgumentException malformed) {
+            notes.add("The stored enchantments hold an entry that is not an enchantment, so they are not read.");
+            return java.util.Set.of();
+        }
     }
 
     private static void flag(PersistentDataContainer data, NamespacedKey key, boolean set) {

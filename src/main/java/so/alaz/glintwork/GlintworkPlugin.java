@@ -20,7 +20,10 @@ import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.api.Glintwork;
+import so.alaz.glintwork.ce.CeAliases;
 import so.alaz.glintwork.ce.CeItemFormat;
+import so.alaz.glintwork.ce.CeLore;
+import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.ItemGroups;
@@ -45,6 +48,7 @@ import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.ce.CeStandby;
 import so.alaz.glintwork.item.BookListener;
@@ -80,6 +84,7 @@ public final class GlintworkPlugin extends JavaPlugin {
 
     private Metrics metrics;
     private final CeStandby standby = new CeStandby();
+    private @Nullable CeMirror mirror;
     private RecipeGuard recipeGuard;
 
     private final ErrorReports errors = new ErrorReports();
@@ -193,7 +198,13 @@ public final class GlintworkPlugin extends JavaPlugin {
         }
         LoreLines lines = new LoreLines(catalog::enchantments, catalog::categories, messages,
             () -> settings.get().lore());
-        items = new ItemAccess(new ItemData(List.of(new CeItemFormat())),
+        Path folder = getDataFolder().toPath();
+        mirror = CeMirror.detect(folder, folder.resolveSibling(CeStandby.PLUGIN),
+            error -> errors.report("ce:mirror", error));
+        CeAliases aliases = CeAliases.load();
+        CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
+            CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), error -> errors.report("ce:lore", error)));
+        items = new ItemAccess(new ItemData(ceFormat),
             new ItemPresenter(lines, () -> settings.get().lore()));
 
         eligibility = new Eligibility(catalog::enchantments, catalog::groups, () -> settings.get().enchant(),
@@ -201,10 +212,11 @@ public final class GlintworkPlugin extends JavaPlugin {
         enchanter = new ItemEnchanter(items, eligibility);
 
         RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
-        books = new BookItems(items, eligibility, messages, () -> settings.get().books(),
+        books = new BookItems(items, new BookData(ceFormat), eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active), this);
-        Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent();
+        Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
+            || items.foreignToken(item).isPresent();
         getServer().getPluginManager().registerEvents(
             new StationListener(token, items, () -> settings.get().enchant()), this);
         recipeGuard = RecipeGuard.protect(this, errors, token::test);
@@ -293,7 +305,9 @@ public final class GlintworkPlugin extends JavaPlugin {
             })
             .section("Hooks", () -> List.of(new DiagnosticReport.Line(CeStandby.PLUGIN,
                     getServer().getPluginManager().getPlugin(CeStandby.PLUGIN) == null ? "absent" : "present"),
-                new DiagnosticReport.Line("Standby", standby.active() ? "yes" : "no")))
+                new DiagnosticReport.Line("Standby", standby.active() ? "yes" : "no"),
+                new DiagnosticReport.Line("CrazyEnchantments item data kept in step",
+                    mirror != null && mirror.active() ? "yes" : "no")))
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {

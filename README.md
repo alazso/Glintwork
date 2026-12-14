@@ -68,13 +68,36 @@ finds CrazyEnchantments on the server it stands by: no enchantment runs, no item
 
 What this build does with items that CrazyEnchantments enchanted:
 
-- **It does not read them yet.** An item enchanted by CrazyEnchantments keeps its data and its lore, and its
-  enchantments do nothing under this build. Reading those items in place, so that they keep working for the
-  enchantments Glintwork supports, is planned for the 0.1.0 release and is not finished.
+- **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
+  wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
+  converted. The 57 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
+  `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
   gives you the items as it left them.
-- **An item Glintwork has written to belongs to Glintwork.** When the last Glintwork enchantment is taken off an
-  item, the CrazyEnchantments data on that item is removed with it, so the cleaned item stacks with a fresh one.
+- **It keeps both formats in step when it changes one.** From the first start that finds a
+  `plugins/CrazyEnchantments` folder, every change Glintwork makes to an item (an added, upgraded or removed
+  enchantment, used up protection, the rates of a book) is also written in the CrazyEnchantments form. If you put
+  CrazyEnchantments back, it sees the current state of everything it knows. Enchantments only Glintwork has stay
+  stored and do nothing there, and the lore is the one Glintwork wrote. `/glintwork diagnostics` says whether
+  this is on.
+- **It follows changes CrazyEnchantments made in between.** If CrazyEnchantments ran again and changed an item
+  Glintwork had written, Glintwork takes the CrazyEnchantments values for everything CrazyEnchantments can hold.
+- **A cleaned item is clean.** When the last enchantment and protection is taken off an item, both formats are
+  removed, so the item stacks with a fresh one.
+- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Dust, scrolls, lost books,
+  scramblers, crystals and tinkerer bottles cannot be used up in an anvil, a grindstone, an enchanting table, a
+  crafting grid or a trade. Using them for what they are for comes in later releases.
+
+Lost slots that CrazyEnchantments stored on an item are counted, also where its `Enable-SlotCrystal` setting was
+off.
+
+A book keeps its two rates, and Glintwork applies them as shares of all uses: a book with 90 success and 10 destroy
+destroys on 10 of 100 uses. CrazyEnchantments rolled destroy only after the success roll failed.
+
+The lore lines CrazyEnchantments wrote are replaced by Glintwork's when Glintwork first changes an item. Glintwork
+reads the names from `plugins/CrazyEnchantments/Enchantments.yml` and the protection lines from its `config.yml`
+to find them, so leave that folder where it is.
 
 Going back to CrazyEnchantments, with everything as it was (items, balances, kit cooldowns and settings), means
 restoring the backup from step 1. Nothing else is a full rollback.

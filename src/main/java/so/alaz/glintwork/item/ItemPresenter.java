@@ -31,6 +31,23 @@ public final class ItemPresenter implements Presentation {
     }
 
     @Override
+    public void clear(ItemStack item, ItemState shown) {
+        LoreBlock.Marker marker = LoreBlock.Marker.of(
+            item.getPersistentDataContainer().get(LORE, PersistentDataType.INTEGER_ARRAY));
+        List<Component> existing = item.lore() == null ? List.of() : item.lore();
+        if (marker != null && LoreBlock.place(existing, marker, List.of(), true).lore().size() == existing.size()) {
+            List<String> own = lines.render(shown).stream().map(ItemPresenter::plain).toList();
+            List<Component> kept = existing.stream().filter(line -> !own.contains(plain(line))).toList();
+            item.lore(kept.isEmpty() ? null : kept);
+        }
+        present(item, ItemState.EMPTY);
+    }
+
+    private static String plain(Component line) {
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(line);
+    }
+
+    @Override
     public void present(ItemStack item, ItemState state) {
         LoreSettings lore = settings.get();
         LoreBlock.Marker marker = LoreBlock.Marker.of(

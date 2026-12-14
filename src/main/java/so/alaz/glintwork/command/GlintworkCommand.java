@@ -351,7 +351,7 @@ public final class GlintworkCommand {
                 if (item.isEmpty()) {
                     continue;
                 }
-                ItemView view = items.view(item);
+                ItemView view = items.describe(item);
                 List<StoredEnchant> stored = tools.equipment().stored(item);
                 if (stored.isEmpty() && view.notes().isEmpty() && view.writable()) {
                     continue;

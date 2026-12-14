@@ -20,6 +20,7 @@ import so.alaz.taffy.platform.Messages;
 public final class BookItems {
 
     private final ItemAccess items;
+    private final BookData bookData;
     private final Eligibility eligibility;
     private final Messages messages;
     private final Supplier<BookSettings> settings;
@@ -33,14 +34,16 @@ public final class BookItems {
 
     /**
      * @param items reads and writes the stored enchantments
+     * @param bookData reads and writes the book an item is
      * @param eligibility decides whether an enchantment may go on an item
      * @param messages gives the name and lore of a book
      * @param settings gives the book rules in effect
      * @param roll gives a number from 0 inclusive to 100 exclusive for each application that is not refused
      */
-    public BookItems(ItemAccess items, Eligibility eligibility, Messages messages, Supplier<BookSettings> settings,
-                     DoubleSupplier roll) {
+    public BookItems(ItemAccess items, BookData bookData, Eligibility eligibility, Messages messages,
+                     Supplier<BookSettings> settings, DoubleSupplier roll) {
         this.items = Objects.requireNonNull(items, "items");
+        this.bookData = Objects.requireNonNull(bookData, "bookData");
         this.eligibility = Objects.requireNonNull(eligibility, "eligibility");
         this.messages = Objects.requireNonNull(messages, "messages");
         this.settings = Objects.requireNonNull(settings, "settings");
@@ -59,7 +62,7 @@ public final class BookItems {
     /** A new book item. */
     public ItemStack create(Book book) {
         ItemStack item = new ItemStack(Material.BOOK);
-        item.editPersistentDataContainer(data -> BookData.write(data, book));
+        item.editPersistentDataContainer(data -> bookData.write(data, book));
         TagResolver[] tags = {
             Placeholder.component("name", name(book.enchantment())),
             Placeholder.unparsed("level", Roman.of(book.level())),
@@ -75,7 +78,7 @@ public final class BookItems {
 
     /** The book {@code item} is, or empty. */
     public Optional<Book> read(@Nullable ItemStack item) {
-        return item == null || item.isEmpty() ? Optional.empty() : BookData.read(item.getPersistentDataContainer());
+        return item == null || item.isEmpty() ? Optional.empty() : bookData.read(item.getPersistentDataContainer());
     }
 
     /** The name of the enchantment {@code id} as the language file gives it, or the id. */
@@ -99,7 +102,7 @@ public final class BookItems {
      */
     public Applied apply(Book book, int bookAmount, ItemStack target, Applicant applicant, boolean creative) {
         ItemView view = items.view(target);
-        if (!view.writable() || BookData.read(target.getPersistentDataContainer()).isPresent()) {
+        if (!view.writable() || bookData.read(target.getPersistentDataContainer()).isPresent()) {
             return new Applied(new BookApply.Plan(BookApply.Kind.PASS, view.state(), null, java.util.Map.of()), target);
         }
         Verdict verdict = eligibility.check(new Eligibility.Request(book.enchantment(), book.level(), view.state(),
