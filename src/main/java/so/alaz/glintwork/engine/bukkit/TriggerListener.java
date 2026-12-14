@@ -1,0 +1,253 @@
+package so.alaz.glintwork.engine.bukkit;
+
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.player.PlayerFishEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.engine.Activation;
+import so.alaz.glintwork.engine.DamageBox;
+import so.alaz.glintwork.engine.Held;
+import so.alaz.glintwork.engine.Keys;
+import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.item.StoredEnchant;
+
+/**
+ * Turns server events into triggers. A cancelled event fires nothing. Every handler runs on the thread of its
+ * event, which owns the entities it reads.
+ */
+public final class TriggerListener implements Listener {
+
+    private final Pipeline pipeline;
+    private final EquipmentReader equipment;
+    private final Supplier<EnchantmentRegistry> registry;
+
+    /**
+     * @param pipeline runs the enchantments
+     * @param equipment reads what an entity wears
+     * @param registry gives the enchantments in effect
+     */
+    public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry) {
+        this.pipeline = pipeline;
+        this.equipment = equipment;
+        this.registry = registry;
+    }
+
+    private void fire(String trigger, LivingEntity actor, Consumer<Activation> seed) {
+        if (pipeline.listens(trigger)) {
+            pipeline.fire(trigger, actor, equipment.held(actor), seed);
+        }
+    }
+
+    /** The damage triggers: melee_hit and projectile_hit for the attacker, then damage_taken for the victim. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onDamage(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof LivingEntity victim)) {
+            return;
+        }
+        DamageBox damage = new DamageBox(event.getDamage());
+        String cause = event.getCause().name().toLowerCase(Locale.ROOT);
+        Entity damager = event instanceof EntityDamageByEntityEvent by ? by.getDamager() : null;
+        LivingEntity attacker = damager instanceof LivingEntity living ? living
+            : damager instanceof Projectile projectile && projectile.getShooter() instanceof LivingEntity shooter
+                ? shooter : null;
+
+        if (attacker != null && attacker == damager && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
+            fire("melee_hit", attacker, activation -> activation.set(Keys.EVENT, (Event) event)
+                .set(Keys.VICTIM, victim).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause));
+        }
+        if (attacker != null && damager instanceof Projectile projectile && pipeline.listens("projectile_hit")) {
+            List<StoredEnchant> shot = ShotData.read(projectile, registry.get());
+            if (!shot.isEmpty()) {
+                pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot)),
+                    activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, victim)
+                        .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile));
+            }
+        }
+        fire("damage_taken", victim, activation -> {
+            activation.set(Keys.EVENT, (Event) event).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause);
+            if (attacker != null) {
+                activation.set(Keys.ATTACKER, attacker);
+            }
+            if (damager != null) {
+                activation.set(Keys.DAMAGER, damager);
+            }
+        });
+
+        if (damage.cancelled()) {
+            event.setCancelled(true);
+        } else if (damage.changed()) {
+            event.setDamage(damage.result());
+        }
+    }
+
+    /** projectile_launch for a bow or crossbow, and the capture of its enchantments on the projectile. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onShoot(EntityShootBowEvent event) {
+        if (event.getProjectile() instanceof Projectile projectile) {
+            launched(event, event.getEntity(), event.getBow(), event.getHand(), projectile);
+        }
+    }
+
+    /** projectile_launch for a thrown trident, and the capture of its enchantments. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onLaunch(ProjectileLaunchEvent event) {
+        if (event.getEntity() instanceof org.bukkit.entity.Trident trident
+            && trident.getShooter() instanceof LivingEntity shooter) {
+            launched(event, shooter, ((AbstractArrow) trident).getItemStack(), EquipmentSlot.HAND, trident);
+        }
+    }
+
+    private void launched(Event event, LivingEntity shooter, ItemStack launcher, EquipmentSlot hand,
+                          Projectile projectile) {
+        if (!pipeline.listens("projectile_launch") && !pipeline.listens("projectile_hit")) {
+            return;
+        }
+        List<StoredEnchant> stored = equipment.stored(launcher);
+        if (stored.isEmpty()) {
+            return;
+        }
+        ShotData.write(projectile, stored);
+        Slot slot = EquipmentReader.slot(hand);
+        pipeline.fire("projectile_launch", shooter, List.of(new Held(slot, stored)),
+            activation -> activation.set(Keys.EVENT, event).set(Keys.PROJECTILE, projectile));
+    }
+
+    /** projectile_hit for a projectile that hit a block. A hit on an entity arrives as damage. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onProjectileHit(ProjectileHitEvent event) {
+        if (event.getHitBlock() == null || !pipeline.listens("projectile_hit")
+            || !(event.getEntity().getShooter() instanceof LivingEntity shooter)) {
+            return;
+        }
+        List<StoredEnchant> shot = ShotData.read(event.getEntity(), registry.get());
+        if (!shot.isEmpty()) {
+            pipeline.fire("projectile_hit", shooter, List.of(new Held(null, shot)),
+                activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.PROJECTILE, event.getEntity())
+                    .set(Keys.BLOCK, event.getHitBlock()));
+        }
+    }
+
+    /** block_break. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockBreak(BlockBreakEvent event) {
+        fire("block_break", event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
+            .set(Keys.BLOCK, event.getBlock()));
+    }
+
+    /** block_drop. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockDrop(BlockDropItemEvent event) {
+        fire("block_drop", event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
+            .set(Keys.BLOCK, event.getBlock()).set(Keys.DROPS, event.getItems()));
+    }
+
+    /** interact, for the item in the hand that was used. */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onInteract(PlayerInteractEvent event) {
+        Slot slot = event.getHand() == null ? null : EquipmentReader.slot(event.getHand());
+        if (event.getAction() == Action.PHYSICAL || slot == null || event.useItemInHand() == Event.Result.DENY
+            || !pipeline.listens("interact")) {
+            return;
+        }
+        Held held = equipment.held(event.getItem(), slot);
+        if (held != null) {
+            pipeline.fire("interact", event.getPlayer(), List.of(held), activation -> {
+                activation.set(Keys.EVENT, (Event) event);
+                if (event.getClickedBlock() != null) {
+                    activation.set(Keys.BLOCK, event.getClickedBlock());
+                }
+            });
+        }
+    }
+
+    /** kill for the killer and death for the entity that died. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onDeath(EntityDeathEvent event) {
+        LivingEntity dead = event.getEntity();
+        Player killer = dead.getKiller();
+        if (killer != null) {
+            fire("kill", killer, activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, dead));
+        }
+        fire("death", dead, activation -> {
+            activation.set(Keys.EVENT, (Event) event);
+            if (killer != null) {
+                activation.set(Keys.ATTACKER, killer);
+            }
+        });
+    }
+
+    /** sneak. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSneak(PlayerToggleSneakEvent event) {
+        fire("sneak", event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
+            .set(Keys.ENTERED, event.isSneaking()));
+    }
+
+    /** move_block. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        if (event.getFrom().getBlockX() == event.getTo().getBlockX()
+            && event.getFrom().getBlockY() == event.getTo().getBlockY()
+            && event.getFrom().getBlockZ() == event.getTo().getBlockZ()) {
+            return;
+        }
+        fire("move_block", event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
+            .set(Keys.BLOCK, event.getTo().getBlock()));
+    }
+
+    /** fish, when the line is reeled in. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onFish(PlayerFishEvent event) {
+        if (event.getState() == PlayerFishEvent.State.FISHING || event.getState() == PlayerFishEvent.State.BITE) {
+            return;
+        }
+        fire("fish", event.getPlayer(), activation -> {
+            activation.set(Keys.EVENT, (Event) event);
+            if (event.getCaught() instanceof LivingEntity caught) {
+                activation.set(Keys.VICTIM, caught);
+            }
+        });
+    }
+
+    /** Drops the cooldowns and the trace of a player who left. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent event) {
+        pipeline.forget(event.getPlayer().getUniqueId());
+    }
+
+    /** Drops the cooldowns and the trace of an entity that left the world. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRemove(EntityRemoveFromWorldEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            pipeline.forget(event.getEntity().getUniqueId());
+        }
+    }
+}

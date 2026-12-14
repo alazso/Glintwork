@@ -11,9 +11,9 @@ package so.alaz.glintwork.engine;
  */
 public record EngineTypes(
     TypeRegistry<EngineType> triggers,
-    TypeRegistry<EngineType> conditions,
-    TypeRegistry<EngineType> effects,
-    TypeRegistry<EngineType> targets,
+    TypeRegistry<Condition> conditions,
+    TypeRegistry<Effect> effects,
+    TypeRegistry<Target> targets,
     TypeRegistry<EngineType> mechanics) {
 
     /** Five empty registries. */

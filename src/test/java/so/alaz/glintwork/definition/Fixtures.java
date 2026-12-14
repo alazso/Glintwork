@@ -3,6 +3,7 @@ package so.alaz.glintwork.definition;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Option;
@@ -10,6 +11,7 @@ import so.alaz.glintwork.engine.OptionSchema;
 import so.alaz.glintwork.engine.OptionTypes;
 import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.TypeSpec;
+import so.alaz.glintwork.engine.Types;
 
 /** Engine types and definition files the tests of this package share. */
 final class Fixtures {
@@ -49,15 +51,16 @@ final class Fixtures {
     static EngineTypes types() {
         EngineTypes types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
-        types.targets().register(TypeSpec.of("self", "The player with the enchantment."));
-        types.targets().register(TypeSpec.of("attacker", "Whoever dealt the damage."));
+        types.targets().register(Types.target("self", "The player with the enchantment.", Activation::actor));
+        types.targets().register(Types.target("attacker", "Whoever dealt the damage.", activation -> null));
         Option<String> target = Option.optional("target", OptionTypes.choice("a target", types.targets()::ids), "self",
             "Whom it acts on.");
-        types.effects().register(new TypeSpec("potion", "Gives a potion effect.",
-            OptionSchema.of(target, POTION, DURATION, AMPLIFIER)));
-        types.effects().register(new TypeSpec("heal", "Restores health.", OptionSchema.of(target, AMOUNT)));
-        types.conditions().register(new TypeSpec("damage_cause", "The damage has one of the causes.",
-            OptionSchema.of(VALUES)));
+        types.effects().register(Types.effect("potion", "Gives a potion effect.",
+            OptionSchema.of(target, POTION, DURATION, AMPLIFIER), (activation, options) -> { }));
+        types.effects().register(Types.effect("heal", "Restores health.", OptionSchema.of(target, AMOUNT),
+            (activation, options) -> { }));
+        types.conditions().register(Types.condition("damage_cause", "The damage has one of the causes.",
+            OptionSchema.of(VALUES), (activation, options) -> true));
         types.mechanics().register(new TypeSpec("vein_break", "Breaks connected blocks.",
             OptionSchema.of(MAX_BLOCKS, DURABILITY)));
         return types;

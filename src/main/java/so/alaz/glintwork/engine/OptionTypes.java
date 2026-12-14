@@ -170,7 +170,8 @@ public final class OptionTypes {
             "set it to " + expected);
     }
 
-    static String plain(double value) {
+    /** {@code value} without a trailing {@code .0}. */
+    public static String plain(double value) {
         return value == Math.rint(value) && Math.abs(value) < 1e15 ? Long.toString((long) value)
             : Double.toString(value);
     }

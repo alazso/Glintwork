@@ -19,8 +19,9 @@ class SettingsTest {
     @Test
     void theShippedFileHoldsTheDefaults() throws Exception {
         try (InputStream stream = getClass().getResourceAsStream("/config.yml")) {
-            assertThat(read(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).lore())
-                .isEqualTo(LoreSettings.DEFAULTS);
+            Settings shipped = read(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+            assertThat(shipped.lore()).isEqualTo(LoreSettings.DEFAULTS);
+            assertThat(shipped.engine()).isEqualTo(EngineSettings.DEFAULTS);
         }
     }
 
@@ -39,6 +40,15 @@ class SettingsTest {
               sort: name
               glint: false
             """).lore()).isEqualTo(new LoreSettings(false, false, false, LoreSettings.Sort.NAME, false));
+    }
+
+    @Test
+    void theEngineLimitsAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").engine()).isEqualTo(EngineSettings.DEFAULTS);
+        assertThat(read("engine:\n  budget: {targets: 4, blocks: 9}\n  mobs: false\n").engine())
+            .isEqualTo(new EngineSettings(4, 9, false));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("engine:\n  budget: {targets: 0}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("engine.budget.targets");
     }
 
     @Test

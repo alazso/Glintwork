@@ -1,0 +1,94 @@
+package so.alaz.glintwork.engine;
+
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
+import org.bukkit.entity.LivingEntity;
+import org.jetbrains.annotations.Nullable;
+
+/** Makes conditions, effects and targets from an id, a description, a schema and a function. */
+public final class Types {
+
+    private Types() {
+    }
+
+    /** An effect that runs {@code apply}. */
+    public static Effect effect(String id, String description, OptionSchema options,
+                                BiConsumer<Activation, Options> apply) {
+        TypeSpec spec = new TypeSpec(id, description, options);
+        return new Effect() {
+            @Override
+            public String id() {
+                return spec.id();
+            }
+
+            @Override
+            public String description() {
+                return spec.description();
+            }
+
+            @Override
+            public OptionSchema options() {
+                return spec.options();
+            }
+
+            @Override
+            public void apply(Activation activation, Options values) {
+                apply.accept(activation, values);
+            }
+        };
+    }
+
+    /** A condition that holds when {@code test} does. */
+    public static Condition condition(String id, String description, OptionSchema options,
+                                      BiPredicate<Activation, Options> test) {
+        TypeSpec spec = new TypeSpec(id, description, options);
+        return new Condition() {
+            @Override
+            public String id() {
+                return spec.id();
+            }
+
+            @Override
+            public String description() {
+                return spec.description();
+            }
+
+            @Override
+            public OptionSchema options() {
+                return spec.options();
+            }
+
+            @Override
+            public boolean test(Activation activation, Options values) {
+                return test.test(activation, values);
+            }
+        };
+    }
+
+    /** A target that {@code resolve} picks. */
+    public static Target target(String id, String description, Function<Activation, @Nullable LivingEntity> resolve) {
+        TypeSpec spec = TypeSpec.of(id, description);
+        return new Target() {
+            @Override
+            public String id() {
+                return spec.id();
+            }
+
+            @Override
+            public String description() {
+                return spec.description();
+            }
+
+            @Override
+            public OptionSchema options() {
+                return spec.options();
+            }
+
+            @Override
+            public @Nullable LivingEntity resolve(Activation activation) {
+                return resolve.apply(activation);
+            }
+        };
+    }
+}

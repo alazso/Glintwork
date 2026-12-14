@@ -14,8 +14,9 @@ import so.alaz.taffy.config.ConfigReader;
  * The settings of {@code config.yml}.
  *
  * @param lore how enchantments are shown on an item
+ * @param engine the limits of the engine
  */
-public record Settings(LoreSettings lore) {
+public record Settings(LoreSettings lore, EngineSettings engine) {
 
     private static final OptionType<String> POSITION = OptionTypes.choice("a position", () -> List.of("top", "bottom"));
     private static final OptionType<String> SORT =
@@ -35,6 +36,10 @@ public record Settings(LoreSettings lore) {
         Boolean color = or(reader, "lore.color-by-category", OptionTypes.bool(), defaults.colorByCategory());
         String sort = or(reader, "lore.sort", SORT, defaults.sort().name().toLowerCase(Locale.ROOT));
         Boolean glint = or(reader, "lore.glint", OptionTypes.bool(), defaults.glint());
+        EngineSettings limits = EngineSettings.DEFAULTS;
+        Integer targets = or(reader, "engine.budget.targets", OptionTypes.integer(1, 1024), limits.targets());
+        Integer blocks = or(reader, "engine.budget.blocks", OptionTypes.integer(1, 4096), limits.blocks());
+        Boolean mobs = or(reader, "engine.mobs", OptionTypes.bool(), limits.mobs());
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
         if (!problems.isEmpty()) {
@@ -42,7 +47,7 @@ public record Settings(LoreSettings lore) {
                 String.join(" ", problems.stream().map(ConfigProblem::message).toList()), problems);
         }
         return new Settings(new LoreSettings("top".equals(position), hide, color,
-            LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint));
+            LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs));
     }
 
     private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {

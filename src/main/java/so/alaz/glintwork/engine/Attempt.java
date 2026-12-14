@@ -1,0 +1,41 @@
+package so.alaz.glintwork.engine;
+
+import java.util.List;
+
+/**
+ * One enchantment answering one trigger, as the explain command shows it.
+ *
+ * @param millis the wall-clock time of the attempt
+ * @param trigger the id of the trigger
+ * @param enchantment the id of the enchantment
+ * @param level the stored level
+ * @param outcome how it ended
+ * @param detail what decided the outcome, such as the condition that failed, or empty
+ * @param notes what the effects reported, such as a budget that ran out
+ */
+public record Attempt(long millis, String trigger, String enchantment, int level, Outcome outcome, String detail,
+                      List<String> notes) {
+
+    /** Copies the notes. */
+    public Attempt {
+        notes = List.copyOf(notes);
+    }
+
+    /** How an attempt ended. */
+    public enum Outcome {
+        /** The effects ran. */
+        FIRED,
+        /** The enchantment has no definition or is disabled. */
+        INACTIVE,
+        /** The event was caused by Glintwork and the trigger does not accept such events at this depth. */
+        GENERATED,
+        /** The actor has the deny permission of the enchantment. */
+        DENIED,
+        /** A condition did not hold. */
+        CONDITION,
+        /** The cooldown had not run out. */
+        COOLDOWN,
+        /** The chance roll failed. */
+        CHANCE
+    }
+}

@@ -226,7 +226,7 @@ public final class DefinitionParser {
             return bindings;
         }
 
-        private List<TypeUse> uses(ConfigReader owner, String path, TypeRegistry<EngineType> registry) {
+        private List<TypeUse> uses(ConfigReader owner, String path, TypeRegistry<? extends EngineType> registry) {
             List<TypeUse> uses = new ArrayList<>();
             for (ConfigReader entry : owner.sections(path)) {
                 List<String> keys = new ArrayList<>(List.of("type"));
@@ -255,7 +255,8 @@ public final class DefinitionParser {
             return new TypeUse(type.id(), type.options().read(reader, "mechanic."));
         }
 
-        private @Nullable EngineType type(ConfigReader from, String path, TypeRegistry<EngineType> registry) {
+        private @Nullable EngineType type(ConfigReader from, String path,
+                                          TypeRegistry<? extends EngineType> registry) {
             String chosen = required(from, path, OptionTypes.choice(registry.noun(), registry::ids));
             EngineType type = chosen == null ? null : registry.find(chosen).orElse(null);
             if (type == null) {

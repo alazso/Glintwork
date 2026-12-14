@@ -43,6 +43,11 @@ public record EnchantmentDefinition(
         return Optional.ofNullable(mechanicUse);
     }
 
+    /** The triggers of this definition that answer {@code trigger}, in file order. */
+    public List<TriggerBinding> bindings(String trigger) {
+        return triggers.stream().filter(binding -> binding.trigger().equals(trigger)).toList();
+    }
+
     /** The lang key of the display name. */
     public String nameKey() {
         return "enchant." + id + ".name";

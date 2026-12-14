@@ -1,7 +1,10 @@
 package so.alaz.glintwork;
 
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
+import java.util.random.RandomGenerator;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import so.alaz.glintwork.api.Glintwork;
@@ -10,7 +13,11 @@ import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemPresenter;
@@ -32,6 +39,18 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ConfigHolder<Settings> settings;
     private Messages messages;
     private ItemAccess items;
+    private EngineTypes types;
+    private Pipeline pipeline;
+
+    /** The registries of triggers, conditions, effects, targets and mechanics. Set once the plugin is enabled. */
+    public EngineTypes types() {
+        return types;
+    }
+
+    /** The engine that runs enchantments. Set once the plugin is enabled. */
+    public Pipeline pipeline() {
+        return pipeline;
+    }
 
     /** The item groups, categories and enchantments in effect. Set once the plugin is enabled. */
     public Catalog catalog() {
@@ -48,7 +67,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         errors.install((source, error) -> getLogger().log(Level.WARNING, "Handled error in " + source, error));
         scheduler = new Scheduler(this, errors);
 
-        EngineTypes types = EngineTypes.empty();
+        types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
         try {
             catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, new ServerMaterials(),
@@ -67,6 +86,16 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().lore());
         items = new ItemAccess(new ItemData(List.of(new CeItemFormat())),
             new ItemPresenter(lines, () -> settings.get().lore()));
+
+        RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
+        pipeline = new Pipeline(catalog::enchantments, types, random,
+            (actor, id) -> actor instanceof Player player && player.isPermissionSet("glintwork.deny." + id)
+                && player.hasPermission("glintwork.deny." + id),
+            () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
+        EquipmentReader equipment = new EquipmentReader(items, catalog::enchantments,
+            () -> settings.get().engine().mobs());
+        getServer().getPluginManager().registerEvents(
+            new TriggerListener(pipeline, equipment, catalog::enchantments), this);
 
         String version = getPluginMeta().getVersion();
         getServer().getServicesManager().register(Glintwork.class, () -> version, this, ServicePriority.Normal);

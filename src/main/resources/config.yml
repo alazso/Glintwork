@@ -14,3 +14,11 @@ lore:
   sort: category
   # Give an item that holds an enchantment the enchanted glint.
   glint: true
+
+engine:
+  # What one activation of an enchantment may affect before it stops.
+  budget:
+    targets: 16
+    blocks: 64
+  # Whether mobs use the enchantments on what they wear and hold.
+  mobs: true

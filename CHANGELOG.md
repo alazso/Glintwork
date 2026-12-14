@@ -24,3 +24,11 @@ All notable changes to Glintwork are documented here. This project follows
   is hidden (`lore.hide-level-at-max-one`) and the glint (`lore.glint`).
 - `lang/en.yml` holds the lore line templates and the names of enchantments and categories. Renaming an
   enchantment there changes how it is shown and never which enchantment an item holds.
+- Enchantments act on thirteen triggers: melee hit, damage taken, projectile launch and hit, block break and drop,
+  interact, kill, death, equipment change, sneak, moving to another block and fishing. Each trigger has a
+  `chance` and a `cooldown`, and the enchantments of a bow travel with its arrow.
+- Damage and other events that an enchantment causes activate no enchantment, so two reflecting enchantments end
+  after one exchange. A trigger with `on-generated: true` answers such an event once.
+- A player with the permission `glintwork.deny.<id>` set gets nothing from that enchantment.
+- `config.yml` has `engine.budget.targets` and `engine.budget.blocks`, the most one activation may affect, and
+  `engine.mobs`, which decides whether mobs use the enchantments on their gear.

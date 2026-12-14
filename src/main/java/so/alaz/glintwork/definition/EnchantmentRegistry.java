@@ -17,6 +17,7 @@ public final class EnchantmentRegistry {
 
     private final Map<String, EnchantmentDefinition> definitions;
     private final Map<String, Set<String>> conflicts;
+    private final Set<String> triggers;
 
     private EnchantmentRegistry(Map<String, EnchantmentDefinition> definitions) {
         this.definitions = Collections.unmodifiableMap(new TreeMap<>(definitions));
@@ -29,6 +30,13 @@ public final class EnchantmentRegistry {
         }
         both.replaceAll((id, others) -> Collections.unmodifiableSet(others));
         this.conflicts = Collections.unmodifiableMap(both);
+        Set<String> used = new TreeSet<>();
+        for (EnchantmentDefinition definition : definitions.values()) {
+            if (definition.enabled()) {
+                definition.triggers().forEach(binding -> used.add(binding.trigger()));
+            }
+        }
+        this.triggers = Collections.unmodifiableSet(used);
     }
 
     /**
@@ -48,6 +56,11 @@ public final class EnchantmentRegistry {
             }
         }
         return new EnchantmentRegistry(byId);
+    }
+
+    /** Whether an enabled enchantment answers the trigger {@code trigger}. */
+    public boolean uses(String trigger) {
+        return triggers.contains(trigger);
     }
 
     /** The enchantment with the id {@code id}. */
