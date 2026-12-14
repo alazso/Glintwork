@@ -1,16 +1,159 @@
 # Glintwork
 
-Custom enchantments for Paper servers. Glintwork is an independent replacement for CrazyEnchantments: it reads the
-enchantments on existing CrazyEnchantments items in place, so gear keeps working after the switch.
+Custom enchantments for Paper servers, built as an independent replacement for CrazyEnchantments.
+
+**Requires Paper 26.1.2 (build 66 or newer) and Java 25.** A server on 1.21.x must update before it can run
+Glintwork. Folia is supported.
 
 ## Status
 
-In development. No release exists yet, and the plugin does nothing in game. The first public alpha is 0.1.0.
+In development toward the first public alpha, 0.1.0. No release exists yet: to try it, build the jar from this
+repository (see [Build](#build)) and use it on a copy of your server, never on the live one.
 
-## Requirements
+## What works in 0.1.0
 
-- Paper 26.1.2 (build 66 or newer). A server on 1.21.x must update before it can run Glintwork.
-- Java 25
+- **57 enchantments** with the levels, categories and chances of CrazyEnchantments: the potion effects of worn
+  armor, the sword, axe and bow effects on a hit, and the armor effects on being hit.
+- **Enchantment books.** A book holds an enchantment, a level, a success percent and a destroy percent. Pick it
+  up and click it on an item to apply it.
+- **Your own enchantments**, written as one small file each, with no code.
+- **One set of rules** for what may go on an item: item type, conflicts, highest level, a limit per item and an
+  optional permission per enchantment.
+- **`/glintwork`** (alias `/gw`) to add and remove enchantments, give books and items, reload and check files,
+  and to see why an enchantment did or did not run.
+- **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
+  their own language.
+
+Not in 0.1.0: the enchanter shop and other menus, scrolls, dust, scramblers, protection crystals, kits, the tool
+enchantments that break or plant blocks, and an importer for CrazyEnchantments settings.
+
+The shipped enchantments are: adrenaline, antigravity, berserk, blessed, blindness, burnshield, cactus,
+confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, famished, fastturn, feedme,
+fortify, freeze, gears, glowing, haste, hulk, icefreeze, insomnia, lifesteal, lightweight, maneuver, mermaid,
+molten, ninja, nutrition, obliterate, overload, oxygenate, paingiver, piercing, pull, rekt, rocket, savior,
+shockwave, slowmo, smokebomb, snare, sniper, springs, systemreboot, trap, valor, vampire, venom, viper, voodoo
+and wither.
+
+## Install the alpha
+
+Do this on a copy of your server.
+
+1. Take a full backup of the server: worlds, player data and the `plugins` folder.
+2. Update the copy to Paper 26.1.2 build 66 or newer, running on Java 25.
+3. If the server has CrazyEnchantments, remove its jar from `plugins` (see
+   [Coming from CrazyEnchantments](#coming-from-crazyenchantments)). Leave its folder where it is.
+4. Put `glintwork-<version>.jar` in `plugins` and start the server. It needs no other plugin.
+5. Run `/glintwork status`. It answers that Glintwork runs and with how many enchantments.
+6. Run `/glintwork book viper 3`, pick the book up and click it on a sword. Then run `/glintwork inspect` to see
+   the enchantment on the item.
+
+Glintwork writes its files to `plugins/Glintwork`:
+
+| File | Content |
+| --- | --- |
+| `config.yml` | Lore, the rules for enchanting, books, languages and metrics. Every key has a comment |
+| `enchantments/<id>.yml` | One enchantment each |
+| `groups.yml` | The sets of items an enchantment fits, such as `sword` or `chestplate` |
+| `categories.yml` | The tiers: Common, Rare, Legendary and Mythical, with their book rates and colors |
+| `lang/en.yml` | Messages, enchantment names and descriptions |
+
+After an edit, `/glintwork validate` lists the mistakes in the files without changing anything, and
+`/glintwork reload` puts the files in effect. A reload with a mistake keeps what was in effect before.
+
+## Coming from CrazyEnchantments
+
+**Remove CrazyEnchantments before you run Glintwork.** Both plugins would act on the same items. If Glintwork
+finds CrazyEnchantments on the server it stands by: no enchantment runs, no item is changed, and the console and
+`/glintwork status` say why. It runs again once CrazyEnchantments is removed and the server restarted.
+
+What this build does with items that CrazyEnchantments enchanted:
+
+- **It does not read them yet.** An item enchanted by CrazyEnchantments keeps its data and its lore, and its
+  enchantments do nothing under this build. Reading those items in place, so that they keep working for the
+  enchantments Glintwork supports, is planned for the 0.1.0 release and is not finished.
+- **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
+  gives you the items as it left them.
+- **An item Glintwork has written to belongs to Glintwork.** When the last Glintwork enchantment is taken off an
+  item, the CrazyEnchantments data on that item is removed with it, so the cleaned item stacks with a fresh one.
+
+Going back to CrazyEnchantments, with everything as it was (items, balances, kit cooldowns and settings), means
+restoring the backup from step 1. Nothing else is a full rollback.
+
+Glintwork does not read the CrazyEnchantments settings files. The shipped enchantments start with the
+CrazyEnchantments default numbers; changes you made there need to be made again in `plugins/Glintwork`.
+
+## Commands and permissions
+
+The player comes last in a command and defaults to you.
+
+| Command | Does | Permission |
+| --- | --- | --- |
+| `/glintwork help` | Lists the commands you may use | `glintwork.player.help` (everyone) |
+| `/glintwork add <enchantment> [level] [player]` | Puts an enchantment on the held item | `glintwork.admin.add` |
+| `/glintwork remove <enchantment> [player]` | Takes an enchantment off the held item | `glintwork.admin.remove` |
+| `/glintwork book <enchantment> [level] [amount] [player] [success] [destroy]` | Gives enchantment books | `glintwork.admin.book` |
+| `/glintwork give <item> <enchantment> [level] [player]` | Gives an item with an enchantment | `glintwork.admin.give` |
+| `/glintwork reload` | Reads every file again | `glintwork.admin.reload` |
+| `/glintwork validate` | Lists the mistakes in the files | `glintwork.admin.validate` |
+| `/glintwork inspect [player]` | Lists the enchantments on held and worn items, and whether each is active | `glintwork.admin.inspect` |
+| `/glintwork explain <player> <enchantment>` | Shows the last ten attempts of an enchantment and what decided each | `glintwork.admin.explain` |
+| `/glintwork diagnostics` | Writes a file with versions, file errors, counters and recent log lines | `glintwork.admin.diagnostics` |
+| `/glintwork status` | Says whether Glintwork runs or stands by | `glintwork.admin.status` |
+
+The admin permissions default to operators, and `glintwork.admin.*` grants all of them.
+
+| Permission | Meaning |
+| --- | --- |
+| `glintwork.enchant.<id>` | Needed to add that enchantment when `enchanting.require-permission` is on |
+| `glintwork.deny.<id>` | A player with it gets nothing from that enchantment |
+| `glintwork.bypass.policy` | Lets an admin command go past the enchanting rules. Each use is written to the log |
+
+## Write an enchantment
+
+An enchantment is one file in `plugins/Glintwork/enchantments`. The file name is its id, in lower case. This is
+the whole of `viper.yml`:
+
+```yaml
+# A hit may poison the victim for 5 seconds.
+config-version: 1
+max-level: 3
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 5}
+    effects:
+      - {type: potion, potion: poison, duration: 5s, level: {base: 2, per-level: 1}}
+```
+
+- `groups` names the item sets of `groups.yml` the enchantment fits, and `categories` the tiers of
+  `categories.yml` it belongs to.
+- `triggers` says what happens on an event. Each has a `chance`, an optional `cooldown`, optional `conditions`
+  that must all hold, and `effects` that run in order.
+- `passive` gives a potion effect or changes an attribute for as long as the item is worn.
+- A number may grow with the level: `base` is the value at level 1, `per-level` is added for each further level,
+  and `max` is the most it reaches.
+
+`enchantments/example.yml` is a longer, commented enchantment that uses a passive, a cooldown, conditions and
+several effects. It ships switched off. To start your own, copy it under a new name, set `enabled: true` and run
+`/glintwork reload`. Add a name and a description for it under `enchant.<id>` in `lang/en.yml`.
+
+A file with a mistake is not loaded, and the console names the file, the key and a fix. The other files still
+load.
+
+| Kind | Names |
+| --- | --- |
+| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_drop`, `interact`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
+| Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `marked` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark` |
+| Targets | `self`, `victim`, `attacker` |
+
+## Metrics
+
+Glintwork sends pseudonymous usage statistics and error reports to FastStats, under a random server id:
+the server and Java version, the player count, the number of enchantments, how often enchantments ran and
+books were applied, and errors Glintwork handled. It never sends player names, addresses, items or the content
+of your files. Set `metrics.enabled: false` in `config.yml` to turn it off.
 
 ## Build
 
@@ -18,13 +161,12 @@ In development. No release exists yet, and the plugin does nothing in game. The 
 ./gradlew build
 ```
 
-The jar is `build/libs/glintwork-<version>.jar`, and it is the only jar there. It carries its own copy of
-[Taffy](https://alaz.so/taffy), relocated under `so/alaz/glintwork/libs/taffy/`, so the server needs no other jar.
-
-## Modules
+The jar is `build/libs/glintwork-<version>.jar`, and it is the only jar there. It carries its own copies of
+[Taffy](https://alaz.so/taffy) and the metrics libraries, relocated under `so/alaz/glintwork/libs/`, so the
+server needs no other jar.
 
 | Module | Content |
-|---|---|
+| --- | --- |
 | root | The plugin |
 | `glintwork-api` | The public API, published to `https://repo.alaz.so/releases` as `so.alaz.glintwork:glintwork-api` with each release |
 
