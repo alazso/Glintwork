@@ -8,3 +8,10 @@ All notable changes to Glintwork are documented here. This project follows
 ### Added
 - Enchantments are read from `plugins/Glintwork/enchantments`, one `<id>.yml` file each. A file with a mistake
   is not loaded, and the console names the file, the key and a fix for each mistake. The other files still load.
+- `groups.yml` names the sets of items enchantments apply to. A group lists item ids and vanilla item tags, may
+  include other groups and may exclude items. The defaults cover the ten CrazyEnchantments item types and add
+  crossbow, trident, mace, spear, shield, elytra, fishing rod and copper gear.
+- `categories.yml` holds the tiers: rarity, cost, currency, success, destroy and level ranges, and color. The
+  defaults are Common, Rare, Legendary and Mythical with the CrazyEnchantments default numbers.
+- A mistake in `groups.yml` or `categories.yml` is named in the console with its key and a fix. At startup the
+  plugin does not enable until the file is fixed.

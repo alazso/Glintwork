@@ -2,6 +2,7 @@ package so.alaz.glintwork.definition;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Option;
@@ -63,7 +64,12 @@ final class Fixtures {
     }
 
     static DefinitionParser parser() {
-        return new DefinitionParser(types(), Vocabulary::defaults);
+        return new DefinitionParser(types(), Fixtures::vocabulary);
+    }
+
+    static Vocabulary vocabulary() {
+        return new Vocabulary(Set.of("armor", "sword", "pickaxe", "mace"),
+            Set.of("common", "rare", "legendary", "mythical"));
     }
 
     static String minimal(String extra) {

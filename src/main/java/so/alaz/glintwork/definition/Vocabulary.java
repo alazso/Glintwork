@@ -16,11 +16,8 @@ public record Vocabulary(Set<String> groups, Set<String> categories) {
         categories = Set.copyOf(categories);
     }
 
-    /** The groups and categories of a fresh install. */
-    public static Vocabulary defaults() {
-        return new Vocabulary(
-            Set.of("helmet", "boots", "armor", "bow", "crossbow", "sword", "axe", "hoe", "pickaxe", "tool",
-                "damaged_items", "trident", "mace", "spear", "shield", "elytra", "fishing_rod"),
-            Set.of("common", "rare", "legendary", "mythical"));
+    /** The ids of {@code groups} and {@code categories}. */
+    public static Vocabulary of(ItemGroups groups, Categories categories) {
+        return new Vocabulary(groups.ids(), categories.ids());
     }
 }
