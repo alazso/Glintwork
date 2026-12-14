@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build artifacts only; do not publish a release
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        run: |
+          set -euo pipefail
+          GRADLE_VERSION="$(sed -n 's/^version=//p' gradle.properties | tr -d '[:space:]')"
+          CHANNEL="$(sed -n 's/^releaseChannel=//p' gradle.properties | tr -d '[:space:]')"
+          if [ -z "$GRADLE_VERSION" ]; then
+            echo "Could not read version from gradle.properties" >&2
+            exit 1
+          fi
+          case "$CHANNEL" in
+            alpha|beta|release) ;;
+            *)
+              echo "releaseChannel in gradle.properties must be alpha, beta or release, not '${CHANNEL}'" >&2
+              exit 1
+              ;;
+          esac
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            TAG_VERSION="${TAG#v}"
+            if [ "$TAG_VERSION" != "$GRADLE_VERSION" ]; then
+              echo "Tag $TAG (${TAG_VERSION}) does not match gradle.properties (${GRADLE_VERSION})" >&2
+              exit 1
+            fi
+          else
+            TAG="v${GRADLE_VERSION}"
+          fi
+          echo "version=${GRADLE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if release already fully published
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ASSET_COUNT="$(gh release view "$TAG" --json assets -q '.assets | length')"
+          if [ "$ASSET_COUNT" -ge 1 ]; then
+            echo "Release $TAG already published; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up JDK 25
+        if: steps.published.outputs.skip != 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        if: steps.published.outputs.skip != 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build
+        if: steps.published.outputs.skip != 'true'
+        run: ./gradlew build compileAgainstPaperFloor --no-configuration-cache --stacktrace
+
+      - name: Stage release artifacts
+        if: steps.published.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          STAGING="release-artifacts"
+          mkdir -p "$STAGING"
+          cp "build/libs/glintwork-${VERSION}.jar" "$STAGING/glintwork-${VERSION}.jar"
+          ls -lh "$STAGING"
+
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" {f=1; next}
+            /^## \[/ {f=0}
+            f
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "CHANGELOG.md has no section for ${VERSION}" >&2
+            exit 1
+          fi
+
+      - name: Upload artifact bundle
+        if: steps.published.outputs.skip != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ steps.version.outputs.tag }}
+          path: |
+            release-artifacts/*
+            release-notes.md
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.published.outputs.skip != 'true' && (github.event_name == 'push' || inputs.dry_run != true)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          TAG="${{ steps.version.outputs.tag }}"
+          STAGING="release-artifacts"
+          PRERELEASE=()
+          if [ "${{ steps.version.outputs.channel }}" != "release" ]; then
+            PRERELEASE=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$STAGING"/* --clobber
+          else
+            gh release create "$TAG" --title "v${VERSION}" --notes-file release-notes.md "${PRERELEASE[@]}" "$STAGING"/*
+          fi
+
+      # Runs before the Modrinth step so a failing mc-publish step cannot block the Maven publish.
+      - name: Publish to repo.alaz.so
+        if: steps.published.outputs.skip != 'true' && (github.event_name == 'push' || inputs.dry_run != true)
+        env:
+          ALAZSO_REPO_USER: ${{ secrets.ALAZSO_REPO_USER }}
+          ALAZSO_REPO_TOKEN: ${{ secrets.ALAZSO_REPO_TOKEN }}
+        run: ./gradlew :glintwork-api:publishLibraryPublicationToAlazsoRepository --no-configuration-cache --stacktrace
+
+      - name: Publish to Modrinth
+        if: steps.published.outputs.skip != 'true' && vars.MODRINTH_PROJECT_ID != '' && (github.event_name == 'push' || inputs.dry_run != true)
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          modrinth-id: ${{ vars.MODRINTH_PROJECT_ID }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+
+          files: release-artifacts/glintwork-*.jar
+          name: v${{ steps.version.outputs.version }}
+          version: ${{ steps.version.outputs.version }}
+          version-type: ${{ steps.version.outputs.channel }}
+
+          changelog-file: release-notes.md
+          github-token: ${{ github.token }}
+
+          loaders: |
+            paper
+            purpur
+          game-versions: |
+            26.1.2
+            26.2
+            26.3

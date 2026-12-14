@@ -1,0 +1,34 @@
+version: 2
+
+registries:
+  alazso:
+    type: maven-repository
+    url: https://repo.alaz.so/releases
+  papermc:
+    type: maven-repository
+    url: https://repo.papermc.io/repository/maven-public
+
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    registries: "*"
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: "io.papermc.paper:paper-api"
+    groups:
+      # The Taffy settings plugin, Gradle plugins, catalog and modules share one version.
+      taffy:
+        patterns:
+          - "so.alaz.taffy*"
+      test:
+        patterns:
+          - "org.junit*"
+          - "org.assertj:*"
+          - "org.mockito:*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

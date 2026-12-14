@@ -33,7 +33,7 @@ The jar is `build/libs/glintwork-<version>.jar`, and it is the only jar there. I
 | Module | Content |
 |---|---|
 | root | The plugin |
-| `glintwork-api` | The public API, published to `https://repo.alaz.so` from 1.0.0 |
+| `glintwork-api` | The public API, published to `https://repo.alaz.so/releases` as `so.alaz.glintwork:glintwork-api` with each release |
 
 ## License
 
