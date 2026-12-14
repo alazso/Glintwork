@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":glintwork-api"))
     implementation(alaz.taffy.platform)
     implementation(alaz.taffy.config)
+    implementation(alaz.taffy.metrics)
 
     testImplementation(alaz.paper.api)
     testImplementation(alaz.junit.jupiter)

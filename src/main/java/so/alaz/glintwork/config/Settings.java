@@ -18,9 +18,10 @@ import so.alaz.taffy.config.ConfigReader;
  * @param enchant the rules for putting an enchantment on an item
  * @param books the rules for enchantment books
  * @param locale the language settings
+ * @param metrics whether anonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
-                       LocaleSettings locale) {
+                       LocaleSettings locale, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -77,6 +78,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Boolean creative = or(reader, "books.creative", OptionTypes.bool(), book.creative());
         String language = or(reader, "locale.default", LANGUAGE, LocaleSettings.DEFAULTS.fallback());
         Boolean perPlayer = or(reader, "locale.per-player", OptionTypes.bool(), LocaleSettings.DEFAULTS.perPlayer());
+        Boolean metrics = or(reader, "metrics.enabled", OptionTypes.bool(), true);
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
         if (!problems.isEmpty()) {
@@ -87,7 +89,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs),
             new EnchantSettings(limit, vanilla, permission),
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
-            new LocaleSettings(language, perPlayer));
+            new LocaleSettings(language, perPlayer), metrics);
     }
 
     private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {

@@ -73,6 +73,14 @@ class SettingsTest {
     }
 
     @Test
+    void theMetricsSwitchIsRead() throws Exception {
+        assertThat(read("config-version: 1\n").metrics()).isTrue();
+        assertThat(read("metrics: {enabled: false}\n").metrics()).isFalse();
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("metrics: {enabled: maybe}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("metrics.enabled");
+    }
+
+    @Test
     void theEngineLimitsAreRead() throws Exception {
         assertThat(read("config-version: 1\n").engine()).isEqualTo(EngineSettings.DEFAULTS);
         assertThat(read("engine:\n  budget: {targets: 4, blocks: 9}\n  mobs: false\n").engine())

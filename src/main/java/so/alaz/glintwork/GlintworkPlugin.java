@@ -3,6 +3,7 @@ package so.alaz.glintwork;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
@@ -24,6 +25,7 @@ import so.alaz.glintwork.engine.BuiltInPassives;
 import so.alaz.glintwork.engine.BuiltInState;
 import so.alaz.glintwork.engine.BuiltInTargets;
 import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.EngineStats;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Host;
 import so.alaz.glintwork.engine.Marks;
@@ -47,6 +49,9 @@ import so.alaz.glintwork.item.LoreLines;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigLoader;
+import so.alaz.taffy.metrics.MetricChart;
+import so.alaz.taffy.metrics.Metrics;
+import so.alaz.taffy.metrics.MetricsBuilder;
 import so.alaz.taffy.platform.DiagnosticFile;
 import so.alaz.taffy.platform.DiagnosticReport;
 import so.alaz.taffy.platform.ErrorReports;
@@ -57,6 +62,13 @@ import so.alaz.taffy.platform.Shutdown;
 
 /** The plugin's main class. */
 public final class GlintworkPlugin extends JavaPlugin {
+
+    /** The id of the plugin on bStats, or 0 while it has none. */
+    private static final int BSTATS_ID = 0;
+    /** The token of the project on FastStats, or empty while it has none. */
+    private static final String FASTSTATS_TOKEN = "";
+
+    private Metrics metrics;
 
     private final ErrorReports errors = new ErrorReports();
     private Scheduler scheduler;
@@ -197,6 +209,23 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new WornListener(worn, pipeline, equipment, scheduler,
             () -> settings.get().engine().mobs()), this);
 
+        MetricsBuilder builder = new MetricsBuilder(this, errors, settings.get().metrics())
+            .addChart(MetricChart.number("enchantments", () -> catalog.enchantments().size()))
+            .addChart(MetricChart.number("custom_enchantments", () -> {
+                Set<String> shipped = Catalog.shippedIds(this::getResource);
+                return (int) catalog.enchantments().ids().stream().filter(id -> !shipped.contains(id)).count();
+            }))
+            .addChart(MetricChart.counter("activations", () -> pipeline.stats().totals().values().stream()
+                .mapToLong(EngineStats.Totals::fired).sum()))
+            .addChart(MetricChart.counter("books_applied", books::applied))
+            .addChart(MetricChart.bool("per_player_locale", () -> settings.get().locale().perPlayer()));
+        if (BSTATS_ID > 0) {
+            builder.bStats(BSTATS_ID);
+        }
+        if (!FASTSTATS_TOKEN.isEmpty()) {
+            builder.fastStats(FASTSTATS_TOKEN);
+        }
+        metrics = builder.start();
         String version = getPluginMeta().getVersion();
         getServer().getServicesManager().register(Glintwork.class, () -> version, this, ServicePriority.Normal);
     }
@@ -221,6 +250,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             })
             .section("Hooks", () -> List.of(new DiagnosticReport.Line("CrazyEnchantments",
                 getServer().getPluginManager().getPlugin("CrazyEnchantments") == null ? "absent" : "present")))
+            .section("Metrics", () -> metrics == null
+                ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {
                 List<DiagnosticReport.Line> lines = new ArrayList<>();
                 lines.add(new DiagnosticReport.Line("Tracked actors", Integer.toString(pipeline.tracked())));
@@ -244,6 +275,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getServicesManager().unregisterAll(this);
         if (recentLog != null) {
             recentLog.close();
+        }
+        if (metrics != null) {
+            metrics.shutdown();
         }
         if (scheduler != null) {
             Shutdown.closeQuietly("stop the scheduled tasks", scheduler::close, getLogger(), errors);

@@ -204,6 +204,28 @@ public final class Catalog {
     }
 
     /**
+     * The ids of the enchantments the plugin jar ships, read from {@code enchantments/index.txt}.
+     *
+     * @param shipped opens a file inside the plugin jar by name, or gives {@code null} when the jar has none
+     */
+    public static Set<String> shippedIds(Function<String, @Nullable InputStream> shipped) {
+        Set<String> ids = new TreeSet<>();
+        try (InputStream index = shipped.apply(SHIPPED_FOLDER + "index.txt")) {
+            if (index != null) {
+                for (String line : new String(index.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
+                    String name = line.strip();
+                    if (name.endsWith(".yml")) {
+                        ids.add(name.substring(0, name.length() - ".yml".length()));
+                    }
+                }
+            }
+        } catch (IOException unreadable) {
+            return Set.of();
+        }
+        return ids;
+    }
+
+    /**
      * Reads the three sources as {@link #reload()} would, and puts nothing in effect. The enchantment files are
      * checked against the groups and categories as the files now hold them.
      *

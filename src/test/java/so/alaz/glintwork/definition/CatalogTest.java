@@ -98,6 +98,22 @@ class CatalogTest {
     }
 
     @Test
+    void theShippedIdsAreTheNamesOfTheIndexOfTheJar() {
+        assertThat(Catalog.shippedIds(name -> name.equals("enchantments/index.txt")
+            ? new java.io.ByteArrayInputStream("viper.yml\n\n  rekt.yml \nnotes.txt\n".getBytes()) : null))
+            .containsExactly("rekt", "viper");
+        assertThat(Catalog.shippedIds(name -> null)).isEmpty();
+        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(58)
+            .contains("example", "viper");
+        assertThat(Catalog.shippedIds(name -> new InputStream() {
+            @Override
+            public int read() throws java.io.IOException {
+                throw new java.io.IOException("unreadable");
+            }
+        })).isEmpty();
+    }
+
+    @Test
     void aFreshFolderGetsTheDefaultFilesByteForByte() throws Exception {
         Catalog catalog = catalog();
 

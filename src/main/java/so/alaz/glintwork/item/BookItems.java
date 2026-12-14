@@ -24,6 +24,12 @@ public final class BookItems {
     private final Messages messages;
     private final Supplier<BookSettings> settings;
     private final DoubleSupplier roll;
+    private final java.util.concurrent.atomic.LongAdder applied = new java.util.concurrent.atomic.LongAdder();
+
+    /** The number of books used up since the plugin started. */
+    public long applied() {
+        return applied.sum();
+    }
 
     /**
      * @param items reads and writes the stored enchantments
@@ -103,6 +109,7 @@ public final class BookItems {
         if (!plan.consumesBook()) {
             return new Applied(plan, target);
         }
+        applied.increment();
         ItemState next = plan.next();
         if (next == null) {
             return new Applied(plan, null);
