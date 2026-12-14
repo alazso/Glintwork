@@ -39,6 +39,8 @@ enchanting:
   count-vanilla: false
   # Whether a player needs the permission glintwork.enchant.<id> to add an enchantment.
   require-permission: false
+  # Whether a grindstone removes the Glintwork enchantments of an item, as it removes vanilla ones.
+  grindstone-removes: false
 
 # Enchantment books. A book is applied by picking it up and clicking it on an item in an inventory.
 # One roll from 0 to 100 decides: under the success percent of the book the enchantment goes on the item,

@@ -78,6 +78,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Boolean creative = or(reader, "books.creative", OptionTypes.bool(), book.creative());
         String language = or(reader, "locale.default", LANGUAGE, LocaleSettings.DEFAULTS.fallback());
         Boolean perPlayer = or(reader, "locale.per-player", OptionTypes.bool(), LocaleSettings.DEFAULTS.perPlayer());
+        Boolean grindstone =
+            or(reader, "enchanting.grindstone-removes", OptionTypes.bool(), rules.grindstoneRemoves());
         Boolean metrics = or(reader, "metrics.enabled", OptionTypes.bool(), true);
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
@@ -87,7 +89,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         }
         return new Settings(new LoreSettings("top".equals(position), hide, color,
             LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs),
-            new EnchantSettings(limit, vanilla, permission),
+            new EnchantSettings(limit, vanilla, permission, grindstone),
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
             new LocaleSettings(language, perPlayer), metrics);
     }

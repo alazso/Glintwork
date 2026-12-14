@@ -48,8 +48,9 @@ class SettingsTest {
     @Test
     void theEnchantingRulesAreRead() throws Exception {
         assertThat(read("config-version: 1\n").enchant()).isEqualTo(EnchantSettings.DEFAULTS);
-        assertThat(read("enchanting: {limit: 4, count-vanilla: true, require-permission: true}\n").enchant())
-            .isEqualTo(new EnchantSettings(4, true, true));
+        assertThat(read("enchanting: {limit: 4, count-vanilla: true, require-permission: true, grindstone-removes: true}\n")
+            .enchant())
+            .isEqualTo(new EnchantSettings(4, true, true, true));
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("enchanting: {limit: -1}\n"))
             .problems()).extracting(ConfigProblem::path).containsExactly("enchanting.limit");
     }

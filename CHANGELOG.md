@@ -76,3 +76,7 @@ All notable changes to Glintwork are documented here. This project follows
 - Every enchantment has a description in `lang/en.yml`, shown on its book.
 - `metrics.enabled` in `config.yml` is the one switch for pseudonymous usage statistics and error reports, and the
   comment above it lists what is sent. `/glintwork diagnostics` shows whether each service is running.
+- Enchantment books cannot be used up by a villager trade, an anvil, a grindstone, an enchanting table, a
+  crafting grid, a crafter or a smithing table. Plain books and vanilla enchanted books work as before.
+- `enchanting.grindstone-removes` in `config.yml` decides whether a grindstone also removes the Glintwork
+  enchantments of an item. It is off by default.

@@ -25,7 +25,7 @@ class EligibilityTest {
     private static final Applicant ADMIN = Applicant.of("Sam", Eligibility.BYPASS::equals);
 
     private final List<String> log = new ArrayList<>();
-    private EnchantSettings settings = new EnchantSettings(2, false, false);
+    private EnchantSettings settings = new EnchantSettings(2, false, false, false);
     private ItemGroups groups;
     private Eligibility eligibility;
 
@@ -108,7 +108,7 @@ class EligibilityTest {
     @Test
     void thePermissionIsAskedOnlyWhenTheSettingsSaySo() {
         assertThat(eligibility.check(request("viper", 1, null, "iron_sword", PLAYER)).allowed()).isTrue();
-        settings = new EnchantSettings(2, false, true);
+        settings = new EnchantSettings(2, false, true, false);
 
         Verdict refused = eligibility.check(request("viper", 1, null, "iron_sword", PLAYER));
         assertThat(refused.reason()).isEqualTo(Reason.PERMISSION);
@@ -133,7 +133,7 @@ class EligibilityTest {
         Eligibility.Request withVanilla = new Eligibility.Request("viper", 1, holding("rekt"), "iron_sword", 3, PLAYER);
         assertThat(eligibility.check(withVanilla).allowed()).isTrue();
         assertThat(eligibility.used(holding("rekt"), 3)).isEqualTo(1);
-        settings = new EnchantSettings(2, true, false);
+        settings = new EnchantSettings(2, true, false, false);
         assertThat(eligibility.used(holding("rekt"), 3)).isEqualTo(4);
         assertThat(eligibility.used(holding("rekt"), -3)).isEqualTo(1);
         assertThat(eligibility.check(withVanilla).reason()).isEqualTo(Reason.LIMIT);

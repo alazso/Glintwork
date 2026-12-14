@@ -6,12 +6,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.random.RandomGenerator;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.api.Glintwork;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.config.Settings;
@@ -40,6 +43,7 @@ import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.item.BookListener;
+import so.alaz.glintwork.item.StationListener;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemData;
@@ -53,6 +57,7 @@ import so.alaz.taffy.metrics.MetricChart;
 import so.alaz.taffy.metrics.Metrics;
 import so.alaz.taffy.metrics.MetricsBuilder;
 import so.alaz.taffy.platform.DiagnosticFile;
+import so.alaz.taffy.platform.RecipeGuard;
 import so.alaz.taffy.platform.DiagnosticReport;
 import so.alaz.taffy.platform.ErrorReports;
 import so.alaz.taffy.platform.Messages;
@@ -69,6 +74,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private static final String FASTSTATS_TOKEN = "15c04446295d4ea4a0a579185b5cd05a";
 
     private Metrics metrics;
+    private RecipeGuard recipeGuard;
 
     private final ErrorReports errors = new ErrorReports();
     private Scheduler scheduler;
@@ -181,6 +187,10 @@ public final class GlintworkPlugin extends JavaPlugin {
         books = new BookItems(items, eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
         getServer().getPluginManager().registerEvents(new BookListener(books, messages), this);
+        Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent();
+        getServer().getPluginManager().registerEvents(
+            new StationListener(token, items, () -> settings.get().enchant()), this);
+        recipeGuard = RecipeGuard.protect(this, errors, token::test);
         pipeline = new Pipeline(catalog::enchantments, types, random,
             (actor, id) -> actor instanceof Player player && denied(player, id),
             () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
@@ -275,6 +285,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getServicesManager().unregisterAll(this);
         if (recentLog != null) {
             recentLog.close();
+        }
+        if (recipeGuard != null) {
+            recipeGuard.close();
         }
         if (metrics != null) {
             metrics.shutdown();
