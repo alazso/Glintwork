@@ -97,7 +97,7 @@ At 2.9.0 the loader stores `Increase` as the base and drops `Base` (code read; f
 
 Group is the CE type. Chance is `Base/Increase` from the default file; "none" means the enchantment always fires. L is the level. Release is the Glintwork release that ships the key. Difference lists where Glintwork follows the description instead of the 2.9.0 code (ADR-008).
 
-### Ships in 0.1.0: declarative (60 keys, GW-24)
+### Declarative (60 keys; 57 ship in 0.1.0 with GW-24, three ship in 0.3.0 with GW-54)
 
 | CE key | Glintwork id | Group | Max | Chance | Behaviour | Difference |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -123,7 +123,7 @@ Group is the CE type. Chance is `Base/Increase` from the default file; "none" me
 | Trap | trap | sword | 2 | 10/5 | Hit: strong Slowness 3s | |
 | Wither | wither | sword | 3 | 10/3 | Hit: Wither 2s | |
 | Famished | famished | sword | 3 | 10/5 | Hit: Hunger 10s | |
-| Paralyze | paralyze | sword | 3 | 15/5 | Hit: Slowness and Mining Fatigue 3s, lightning visual, 5 damage within 2 blocks | Area damage goes through the probe (GW-47) |
+| Paralyze | paralyze | sword | 3 | 15/5 | Hit: Slowness and Mining Fatigue 3s, lightning visual, 5 damage within 2 blocks | Ships in 0.3.0: the area damage needs the protection checks of GW-47 |
 | Cursed | cursed | axe | 3 | 10/5 | Hit: Mining Fatigue | |
 | Dizzy | dizzy | axe | 3 | 10/5 | Hit: Nausea | |
 | Venom | venom | bow | 5 | 10/5 | Arrow hit: Poison 2s | |
@@ -151,22 +151,22 @@ Group is the CE type. Chance is `Base/Increase` from the default file; "none" me
 | Crouch | crouch | armor | 3 | 10/5 | Damaged while sneaking: damage reduced (10+5L)% | Chance stays as CE has it; the docs say so |
 | SystemReboot | systemreboot | armor | 3 | 10/5 | Lethal hit: full heal, hit cancelled | |
 | Enlightened | enlightened | armor | 5 | 10/5 | Damaged: heal L | |
-| Cactus | cactus | armor | 3 | 25/25 | Damaged: attacker takes L | Tagged damage, cannot trigger itself |
+| Cactus | cactus | armor | 3 | 25/25 | Damaged: attacker takes L | Generated damage activates no trigger (ADR-007) |
 | Molten | molten | armor | 5 | 10/1 | Damaged: attacker on fire 2L s | |
 | Insomnia | insomnia | armor | 1 | 10/5 | Worn: Nausea, Mining Fatigue, Slowness. Damaged: attacker takes the hit plus L | The description says double damage; Glintwork ships the reflected-damage reading and lists it |
-| StormCaller | stormcaller | armor | 5 | 10/5 | Damaged: lightning on attacker, 5 damage nearby | Area damage goes through the probe |
+| StormCaller | stormcaller | armor | 5 | 10/5 | Damaged: lightning on attacker, 5 damage nearby | Ships in 0.3.0: the area damage needs the protection checks of GW-47 |
 | Adrenaline | adrenaline | boots | 3 | 15/5 | Damaged at 4 health or less: Speed burst | |
 | Obliterate | obliterate | sword | 3 | 15/5 | Hit: victim launched | |
 | Pull | pull | bow | 3 | 25/10 | Arrow hit: victim pulled to shooter | |
 | Shockwave | shockwave | armor | 3 | 10/5 | Damaged: attacker launched | |
-| BattleCry | battlecry | axe | 5 | 10/5 | Hit: enemies within 3 blocks pushed | Pushes away from the attacker; CE's vector uses absolute coordinates (code read) |
+| BattleCry | battlecry | axe | 5 | 10/5 | Hit: enemies within 3 blocks pushed | Ships in 0.3.0: pushing secondary targets needs GW-47. Pushes away from the attacker; CE's vector uses absolute coordinates (code read) |
 | Rocket | rocket | boots | 3 | 15/5 | Damaged at 8 health or less: launched away, fall damage cancelled 8s | |
 
-### Ships in 0.3.0: built-in mechanics (45 keys)
+### Built-in mechanics (45 keys, all in 0.3.0)
 
 | CE key | Glintwork id | Group | Max | Chance | Behaviour | Card | Difference |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Blast | blast | pickaxe | 3 | none | Breaks 3x3 by L deep from the block list | GW-50 | Per-block protection; block group configurable |
+| Blast | blast | pickaxe | 3 | none | Breaks 3x3 by L deep from the block list | GW-50 | Each block through the player break path; block group configurable |
 | VeinMiner | veinminer | pickaxe | 6 | none | Breaks connected ores, depth L | GW-50 | Ore set is a group, not 18 fixed types |
 | TreeFeller | treefeller | axe | 5 | none | Breaks up to 5L connected logs | GW-50 | The unused yml chance is not imported |
 | AutoSmelt | autosmelt | pickaxe | 5 | 25/25 | Smelts ore drops, up to L bonus items | GW-51 | Uses furnace recipes |
@@ -212,7 +212,7 @@ Group is the CE type. Chance is `Base/Increase` from the default file; "none" me
 | BeeKeeper | beekeeper | armor | 2 | none | Combat: L bees | GW-56 | |
 | Wings | wings | boots | 1 | none | Flight in allowed worlds and regions, ended by a nearby enemy | GW-57 | Never removes flight it did not grant |
 
-Counts: 60 declarative plus 45 mechanics is 105.
+Counts: 60 declarative plus 45 mechanics is 105. By release: 57 in 0.1.0 and 48 in 0.3.0.
 
 ## 7. Not determined
 

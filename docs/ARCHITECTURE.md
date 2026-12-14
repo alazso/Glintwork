@@ -14,11 +14,11 @@ The proposed architecture in `enchantment-research/01_RESEARCH_AND_PRODUCT_DESIG
 
 | Research assumption | What source shows | Effect |
 | --- | --- | --- |
-| CE item layout unknown; plan for scanners and a journaled conversion | Every CE item is self-describing in its own persistent data, format unchanged since 2.0.0 | Read in place (ADR-006). Four migration cards become one reader and one finalize switch |
+| CE item layout unknown; plan for scanners and a journaled conversion | Every CE item is self-describing in its own persistent data, format unchanged since 2.0.0 | Read in place, with CE data kept in step until finalize (ADR-006). Four migration cards become one reader and writer and one finalize switch |
 | Taffy capabilities unverified; build services in the plugin | Taffy 0.4.22 has the config reader with path-level problems and keep-old-snapshot reload, the Folia scheduler, MiniMessage messages with per-player locale, menus with click guards, importer and report types, diagnostics file, metrics, cooldowns, weighted picker, inventory fit, recipe guard | Adopt (ADR-004). Six cards shrink to use sites |
 | Slate and Tradefloor are Taffy plugins with importers to copy | Neither is on Taffy on its main branch, and neither has an importer in source. The only implemented importer is ProVouchers' CrazyVouchers one; the newest build pattern is `taffy-template` | Glintwork is the first plugin born on the Taffy Gradle plugins. Expect to find Taffy gaps first |
-| Item safety needs a transaction planner, escrow rules and a recovery journal | CE's loss reports trace to menus and tasks that hold items. Paper has a kept-items list for deaths | Hold nothing (ADR-009) |
-| Protection needs a hook per claims plugin | CE uses its eight hooks for two questions: allowed here, and friendly. Events answer the first for every plugin | Probes plus a relation provider (ADR-011) |
+| Item safety needs a transaction planner, escrow rules and a recovery journal | CE's loss reports trace to menus and tasks that hold items. Paper has a kept-items list for deaths | Hold nothing, and run every exchange of value through one coordinator with compensation (ADR-009) |
+| Protection needs a hook per claims plugin | CE uses its eight hooks for two questions: allowed here, and friendly. Events answer the first for every plugin | Checks by action plus a relation provider (ADR-011) |
 | 105 keys need verification before any design | All 105 verified; 60 are trigger plus simple effect, 45 need a mechanic | Two-tier engine (ADR-007); catalog split across 0.1.0 and 0.3.0 |
 | Parity means matching CE | Several CE behaviours differ from CE's own descriptions at 2.9.0 | Parity follows intent, differences listed (ADR-008) |
 | CE 4.0.0 is a roadmap signal | The 4.0.0 branch implements two enchantments and has been idle since 2026-04-13 | Compete with 2.x |
@@ -36,9 +36,9 @@ The proposed architecture in `enchantment-research/01_RESEARCH_AND_PRODUCT_DESIG
 | Menus | taffy-gui `Menus`, `Menu`, `Pager`, `ClickGuard`, `Prompts`, `MenuTesting` | Menu definitions; the selection pattern for the blacksmith and the tinkerer |
 | Item data access | taffy-platform `PdcKey`, `ItemBuilder`, `ItemSource`, taffy-config `ItemSpec` | The enchantment codec and the CE reader (Taffy rules out a generic item codec) |
 | Vanilla consumer guard | taffy-platform `RecipeGuard` (crafting, crafter, smithing) | Anvil, grindstone, enchanting table and merchant listeners |
-| Capacity checks | taffy-platform `InventoryFit`, `Items.giveOrDrop` | Check before charge |
+| Capacity checks | taffy-platform `InventoryFit`, `Items.giveOrDrop` | The exchange coordinator: validate, take, recheck, give, compensate |
 | Money | taffy-hooks `EconomyProvider` | The `Currency` port and the two XP currencies |
-| Regions | taffy-hooks `RegionProvider` (WorldGuard only) | Event probes; the relation provider |
+| Regions | taffy-hooks `RegionProvider` (WorldGuard only: regions and build) | The action check, the fallback, the relation provider |
 | Bedrock detection, custom item sources | taffy-hooks `BedrockProvider`, `CustomItems` | Use sites |
 | Chance, cooldowns | taffy-platform `WeightedPicker`, `CooldownManager`, `Durations` | The seeded roll and the band rule for books |
 | Importer shape | taffy-platform `Importer`, `Importers`, `ImportReport` | The CE config reader and the backup of replaced files |
@@ -53,9 +53,11 @@ Gaps found in Taffy that are generic and should be raised as TFY cards when Glin
 
 - Guards for the anvil, grindstone, enchanting table and merchant in `RecipeGuard`.
 - A relation interface (friendly or not) beside `RegionProvider`.
+- A PvP or flag query on `RegionProvider`, which today answers regions and build only.
+- A paper-api override in the Taffy Gradle plugin for a compile against the floor, if it has none.
 - A selection-menu pattern in taffy-gui, if the blacksmith and tinkerer code proves reusable.
 
-Not gaps: input-slot menus and transactional delivery. ADR-009 removes the need for both.
+Not gaps: input-slot menus and a durable delivery journal. ADR-009 removes the need for both; the exchange coordinator is enchantment-shop logic and stays in the plugin.
 
 ## 4. Shape
 
@@ -69,18 +71,20 @@ so.alaz.glintwork
   mechanic     built-in mechanics: block planner, drop transforms, farming, projectiles, auras, summons, flight, rage
   enchanter    shop, lost books, dust, scrolls, scrambler, crystals, blacksmith, tinkerer, kits
   ce           CE item reader, config importer, report, finalize, import-only mode
-  hook         currency port, event probes, relation provider, soft-dependency hooks
+  hook         currency port, exchange coordinator, protection checks, relation provider, soft-dependency hooks
   gui          menu definitions on taffy-gui
   command      Brigadier tree, CE aliases
 ```
 
 Rules that hold across packages:
 
-- One reader and one writer for item state, in `item`. Everything else asks it. The CE format is a second input to the same reader, never a second code path in a feature.
+- One reader and one writer for item state, in `item`. Everything else asks it. The CE format is a second input to the same reader and a mirrored output of the same writer, never a second code path in a feature. After any Glintwork write the two formats on an item agree, and an emptied item carries neither.
 - One eligibility function. The book, the commands, the blacksmith, kits and the API call it.
 - The registry is an immutable snapshot swapped whole. A failed reload keeps the running snapshot.
-- Nothing holds a player's item (ADR-009).
-- Effects on anything but the direct target go through a probe (ADR-011).
+- Nothing holds a player's item, and every exchange of value ends in one of six named outcomes (ADR-009).
+- Effects on anything but the direct target go through the protection check for their action (ADR-011).
+- Every activation runs in an execution context; what Glintwork causes activates no trigger unless the trigger opts in, one level deep at most (ADR-007).
+- The engine counts activations, time per trigger and live state, and shows them in diagnostics.
 - Passive effects are derived from equipment and recomputed, never toggled by events alone. Glintwork removes only what it added.
 - State per player (cooldowns, rage, summons, tasks, flight grant) is removed on quit and on disable.
 - Every world and inventory call runs on the owning thread through the Taffy `Scheduler`.
@@ -145,8 +149,10 @@ Display names and descriptions live in the lang files under `enchant.<id>.name` 
 | Risk | Where it is handled |
 | --- | --- |
 | Stored key casing differs from the expected lowercase form | GW-15 before GW-19 |
-| Synthetic break and damage events upset logging or anti-cheat plugins | GW-47 uses the player break path and marks probes; reports go to the beta channel |
+| A protection plugin that Glintwork has no provider for | GW-47: real event paths cover breaks, placement, damage and spawns; the fallback for non-damaging effects is configurable; the docs list only tested plugins |
+| A payment whose result is unknown | ADR-009: nothing given, nothing refunded, listed for an admin |
+| Newer Paper API used by accident on the floor build | GW-14 compiles against the floor; gates run feature checks there |
 | Drag and drop of one item onto another on Bedrock touch | GW-75, with a click-to-select path through `BedrockProvider` |
 | Glintwork is the first consumer of several Taffy modules together | GW-13 finds build gaps early; the Taffy gate in GW-80 |
 | CE changes its item format in a 2.x release | The CE reader is one class with fixtures per CE version; the weekly job in GW-79 can read the newest CE tag's keys |
-| One maintainer, 88 cards | Each release is usable on its own and ends in a public tag; `docs/ROADMAP.md` names what can be cut from each |
+| One maintainer, 90 cards | Each release is usable on its own and ends in a public tag; `docs/ROADMAP.md` names what can be cut from each |
