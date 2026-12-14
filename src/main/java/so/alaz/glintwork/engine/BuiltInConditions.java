@@ -1,0 +1,67 @@
+package so.alaz.glintwork.engine;
+
+import java.util.List;
+import java.util.function.BiPredicate;
+import org.bukkit.entity.LivingEntity;
+
+/** The condition types that ship with the plugin. */
+public final class BuiltInConditions {
+
+    private static final Option<Double> PERCENT = Option.required("percent", OptionTypes.decimal(0, 100),
+        "The share of the maximum health, in percent.");
+    private static final Option<List<String>> WORLDS = Option.required("worlds", OptionTypes.texts(),
+        "The names of the worlds.");
+
+    private BuiltInConditions() {
+    }
+
+    /**
+     * Registers the built-in conditions.
+     *
+     * @param host reads what the conditions test
+     * @param names the names option values are checked against
+     */
+    public static void register(EngineTypes types, Host host, Names names) {
+        TypeRegistry<Condition> conditions = types.conditions();
+        TypeRegistry<Target> targets = types.targets();
+        Option<String> self = BuiltInTargets.option(targets, "self");
+        Option<String> victim = BuiltInTargets.option(targets, "victim");
+
+        Option<List<String>> causes = Option.required("causes",
+            OptionTypes.choices("a damage cause", names.causes()), "The damage causes, such as fall.");
+        conditions.register(Types.condition("damage_cause", "Holds when the damage has one of the listed causes.",
+            OptionSchema.of(causes), (activation, options) ->
+                activation.get(Keys.CAUSE).filter(options.get(causes)::contains).isPresent()));
+
+        conditions.register(Types.condition("health_below", "Holds when the health is under a share of its maximum.",
+            OptionSchema.of(self, PERCENT), on(targets, self, (target, options) ->
+                host.healthPercent(target) < options.get(PERCENT))));
+
+        conditions.register(Types.condition("sneaking", "Holds while sneaking.", OptionSchema.of(self),
+            on(targets, self, (target, options) -> host.sneaking(target))));
+
+        Option<List<String>> entityTypes = Option.required("types",
+            OptionTypes.choices("an entity type", names.entityTypes()), "The entity types, such as zombie or player.");
+        conditions.register(Types.condition("target_type", "Holds when the target is one of the listed entity types.",
+            OptionSchema.of(victim, entityTypes), on(targets, victim, (target, options) ->
+                options.get(entityTypes).contains(host.type(target)))));
+
+        conditions.register(Types.condition("world", "Holds in the listed worlds.", OptionSchema.of(WORLDS),
+            (activation, options) -> options.get(WORLDS).contains(host.world(activation.actor()))));
+
+        Option<List<String>> groups = Option.required("groups",
+            OptionTypes.choices("an item group", names.groups()), "The item groups, such as axe.");
+        conditions.register(Types.condition("item_group",
+            "Holds when the enchanted item belongs to one of the listed item groups.",
+            OptionSchema.of(groups), (activation, options) -> activation.slot()
+                .filter(slot -> host.holds(activation.actor(), slot, options.get(groups))).isPresent()));
+    }
+
+    private static BiPredicate<Activation, Options> on(TypeRegistry<Target> targets, Option<String> option,
+                                                       BiPredicate<LivingEntity, Options> test) {
+        return (activation, options) -> {
+            LivingEntity target = BuiltInTargets.resolve(targets, option, activation, options);
+            return target != null && test.test(target, options);
+        };
+    }
+}

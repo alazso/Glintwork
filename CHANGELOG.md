@@ -35,3 +35,10 @@ All notable changes to Glintwork are documented here. This project follows
 - An enchantment gives a potion effect or changes an attribute for as long as its item is worn, with the
   `passive` list of its file. Where two worn items give the same thing, the stronger one counts. Taking the item
   off removes what it gave at once and leaves a potion effect of the same type from another source in place.
+- Effects for enchantment files: `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`,
+  `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`,
+  `sound` and `particle`. An effect acts on the `target` it names: `self`, `victim` or `attacker`.
+- Conditions for enchantment files: `damage_cause`, `health_below`, `sneaking`, `target_type`, `world` and
+  `item_group`.
+- A value outside the range of its option, such as a potion longer than one hour or more than 1024 damage, is an
+  error when the file is read, with the range in the message.

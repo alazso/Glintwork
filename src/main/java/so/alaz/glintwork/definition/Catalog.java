@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.engine.EngineTypes;
@@ -47,6 +49,18 @@ public final class Catalog {
      */
     public static Catalog load(Path dataFolder, Function<String, @Nullable InputStream> shipped, EngineTypes types,
                                MaterialSource materials, Logger logger) throws ConfigLoadException {
+        return load(dataFolder, shipped, types, materials, logger, groups -> { });
+    }
+
+    /**
+     * Runs the first load as {@link #load(Path, Function, EngineTypes, MaterialSource, Logger)} does.
+     *
+     * @param groupsLoaded receives the source of the item groups in effect once {@code groups.yml} is read, before
+     *     the first definition file is
+     */
+    public static Catalog load(Path dataFolder, Function<String, @Nullable InputStream> shipped, EngineTypes types,
+                               MaterialSource materials, Logger logger,
+                               Consumer<Supplier<ItemGroups>> groupsLoaded) throws ConfigLoadException {
         ShippedYaml groupsFile = new ShippedYaml(dataFolder, "groups.yml", () -> shipped.apply("groups.yml"),
             ItemGroups.VERSION_KEY, VERSION, logger);
         ShippedYaml categoriesFile = new ShippedYaml(dataFolder, "categories.yml",
@@ -54,6 +68,7 @@ public final class Catalog {
         ConfigHolder<ItemGroups> groups = ConfigHolder.load(
             () -> logged(groupsFile, logger, () -> ItemGroups.read(groupsFile.load(), groupsFile.name(), materials)),
             logger::warning);
+        groupsLoaded.accept(groups::get);
         ConfigHolder<Categories> categories = ConfigHolder.load(
             () -> logged(categoriesFile, logger, () -> Categories.read(categoriesFile.load(), categoriesFile.name())),
             logger::warning);

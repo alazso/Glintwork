@@ -2,6 +2,7 @@ package so.alaz.glintwork;
 
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.random.RandomGenerator;
 import org.bukkit.entity.Player;
@@ -11,12 +12,19 @@ import so.alaz.glintwork.api.Glintwork;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.Catalog;
+import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
-import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.Budget;
+import so.alaz.glintwork.engine.BuiltInConditions;
+import so.alaz.glintwork.engine.BuiltInEffects;
 import so.alaz.glintwork.engine.BuiltInPassives;
+import so.alaz.glintwork.engine.BuiltInTargets;
+import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.Host;
+import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
@@ -45,6 +53,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ItemAccess items;
     private EngineTypes types;
     private Pipeline pipeline;
+    private volatile Supplier<ItemGroups> groups = () -> ItemGroups.EMPTY;
     private WornState worn;
 
     /** What worn enchantments give entities. Set once the plugin is enabled. */
@@ -80,9 +89,15 @@ public final class GlintworkPlugin extends JavaPlugin {
         types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), ServerNames::potions, ServerNames::attributes);
+        Host host = new BukkitHost(scheduler, () -> groups.get());
+        Names names = new Names(ServerNames::potions, ServerNames::entityTypes, ServerNames::sounds,
+            ServerNames::particles, ServerNames::causes, () -> groups.get().ids());
+        BuiltInTargets.register(types.targets());
+        BuiltInEffects.register(types, host, names);
+        BuiltInConditions.register(types, host, names);
         try {
             catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, new ServerMaterials(),
-                getLogger());
+                getLogger(), loaded -> groups = loaded);
             ConfigLoader config = new ConfigLoader(getDataFolder().toPath(), () -> getResource("config.yml"),
                 getLogger());
             settings = ConfigHolder.load(() -> Settings.read(config.load(), ConfigLoader.FILE_NAME),

@@ -31,6 +31,8 @@ public final class ItemGroups {
 
     /** The key that holds the layout version of {@code groups.yml}. */
     public static final String VERSION_KEY = "config-version";
+    /** No group at all. */
+    public static final ItemGroups EMPTY = new ItemGroups(Map.of());
 
     private static final List<String> KEYS = List.of("materials", "tags", "include", "exclude");
 

@@ -85,6 +85,14 @@ public final class OptionTypes {
             value -> value instanceof String || value instanceof Number ? Durations.parseOrNull(value) : null);
     }
 
+    /** A length of time of {@code longest} at most. */
+    public static OptionType<Duration> duration(Duration longest) {
+        return new Simple<>(Durations.EXPECTED + ", " + Durations.format(longest) + " at most", value -> {
+            Duration read = value instanceof String || value instanceof Number ? Durations.parseOrNull(value) : null;
+            return read != null && read.compareTo(longest) <= 0 ? read : null;
+        });
+    }
+
     /** {@code true} or {@code false}. */
     public static OptionType<Boolean> bool() {
         return new Simple<>("true or false", value -> value instanceof Boolean flag ? flag : null);
@@ -133,6 +141,46 @@ public final class OptionTypes {
                 reader.error(path, "is " + ConfigReader.describe(value) + ", which is not " + noun,
                     Suggest.fix(name == null ? "" : name, known));
                 return null;
+            }
+        };
+    }
+
+    /**
+     * A list of the names {@code names} gives when a file is read, with one entry at least. A single name counts
+     * as a list of one.
+     *
+     * @param noun what a name is, with its article, such as {@code a potion effect}
+     */
+    public static OptionType<List<String>> choices(String noun, Supplier<? extends Collection<String>> names) {
+        return new OptionType<>() {
+            @Override
+            public String expected() {
+                return "a list in which every entry is " + noun;
+            }
+
+            @Override
+            public @Nullable List<String> read(ConfigReader reader, String path) {
+                List<String> entries = list(reader, path, expected());
+                if (entries == null) {
+                    return null;
+                }
+                if (entries.isEmpty()) {
+                    reader.error(path, "has no entry", "add " + noun);
+                    return null;
+                }
+                Collection<String> known = names.get();
+                boolean listed = reader.value(path) instanceof List<?>;
+                boolean failed = false;
+                for (int index = 0; index < entries.size(); index++) {
+                    String entry = entries.get(index);
+                    if (!known.contains(entry)) {
+                        reader.error(listed ? path + "[" + index + "]" : path,
+                            "is " + ConfigReader.describe(entry) + ", which is not " + noun,
+                            Suggest.fix(entry, known));
+                        failed = true;
+                    }
+                }
+                return failed ? null : entries;
             }
         };
     }
