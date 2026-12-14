@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import so.alaz.glintwork.engine.Activation;
+import so.alaz.glintwork.engine.BuiltInPassives;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Option;
@@ -51,6 +52,8 @@ final class Fixtures {
     static EngineTypes types() {
         EngineTypes types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
+        BuiltInPassives.register(types.passives(), () -> List.of("night_vision", "speed"),
+            () -> List.of("max_health", "movement_speed"));
         types.targets().register(Types.target("self", "The player with the enchantment.", Activation::actor));
         types.targets().register(Types.target("attacker", "Whoever dealt the damage.", activation -> null));
         Option<String> target = Option.optional("target", OptionTypes.choice("a target", types.targets()::ids), "self",

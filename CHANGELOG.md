@@ -32,3 +32,6 @@ All notable changes to Glintwork are documented here. This project follows
 - A player with the permission `glintwork.deny.<id>` set gets nothing from that enchantment.
 - `config.yml` has `engine.budget.targets` and `engine.budget.blocks`, the most one activation may affect, and
   `engine.mobs`, which decides whether mobs use the enchantments on their gear.
+- An enchantment gives a potion effect or changes an attribute for as long as its item is worn, with the
+  `passive` list of its file. Where two worn items give the same thing, the stronger one counts. Taking the item
+  off removes what it gave at once and leaves a potion effect of the same type from another source in place.

@@ -57,7 +57,7 @@ public final class DefinitionParser {
     private static final OptionSchema TRIGGER = OptionSchema.of(CHANCE, COOLDOWN, ON_GENERATED);
     private static final OptionType<Integer> MAX_LEVEL = OptionTypes.integer(1, 255);
     private static final List<String> ROOT_KEYS = List.of(VERSION_KEY, "id", "enabled", "max-level", "groups", "slots",
-        "categories", "conflicts", "triggers", "mechanic");
+        "categories", "conflicts", "triggers", "passive", "mechanic");
     private static final List<String> TRIGGER_KEYS = List.of("trigger", "conditions", "effects");
 
     private final EngineTypes types;
@@ -118,17 +118,21 @@ public final class DefinitionParser {
             Set<String> conflicts = conflicts();
 
             boolean hasTriggers = reader.value("triggers") != null;
+            boolean hasPassive = reader.value("passive") != null;
             boolean hasMechanic = reader.value("mechanic") != null;
             List<TriggerBinding> triggers = List.of();
+            List<TypeUse> passives = List.of();
             TypeUse mechanic = null;
-            if (hasTriggers && hasMechanic) {
-                reader.error("mechanic", "cannot be set together with triggers", "remove one of the two");
-            } else if (hasTriggers) {
-                triggers = triggers();
+            if (hasMechanic && (hasTriggers || hasPassive)) {
+                reader.error("mechanic", "cannot be set together with " + (hasTriggers ? "triggers" : "passive"),
+                    "remove one of the two");
             } else if (hasMechanic) {
                 mechanic = mechanic(rootKeys);
+            } else if (hasTriggers || hasPassive) {
+                triggers = hasTriggers ? triggers() : List.of();
+                passives = hasPassive ? passives() : List.of();
             } else {
-                reader.error("triggers", "is missing", "add triggers, or a mechanic with its type");
+                reader.error("triggers", "is missing", "add triggers, passive, or a mechanic with its type");
             }
 
             rejectUnknownKeys();
@@ -143,7 +147,8 @@ public final class DefinitionParser {
             Set<Slot> slots = new LinkedHashSet<>();
             slotNames.forEach(name -> slots.add(Slot.find(name).orElseThrow()));
             return new YamlFolder.Parsed<>(
-                new EnchantmentDefinition(id, enabled, maxLevel, groups, slots, categories, conflicts, triggers, mechanic),
+                new EnchantmentDefinition(id, enabled, maxLevel, groups, slots, categories, conflicts, triggers, passives,
+                    mechanic),
                 List.of());
         }
 
@@ -224,6 +229,14 @@ public final class DefinitionParser {
                 }
             }
             return bindings;
+        }
+
+        private List<TypeUse> passives() {
+            List<TypeUse> passives = uses(reader, "passive", types.passives());
+            if (passives.isEmpty() && !(reader.value("passive") instanceof List<?> list && !list.isEmpty())) {
+                reader.error("passive", "has no entry", "add an entry with its type");
+            }
+            return passives;
         }
 
         private List<TypeUse> uses(ConfigReader owner, String path, TypeRegistry<? extends EngineType> registry) {

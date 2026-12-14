@@ -6,7 +6,7 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One enchantment as its file describes it. A definition has triggers or a mechanic, never both.
+ * One enchantment as its file describes it. A definition with a mechanic has no triggers and no passives.
  *
  * @param id the id, which is the name of its file without {@code .yml}
  * @param enabled whether it does anything; a disabled enchantment stays on items and is inactive
@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * @param categories the categories that offer it
  * @param conflicts the ids its file lists as conflicts; {@link EnchantmentRegistry#conflictsOf} gives both directions
  * @param triggers the triggers, empty for a definition with a mechanic
+ * @param passives what it gives while its item is worn, empty for a definition with a mechanic
  * @param mechanicUse the mechanic, or {@code null} for a definition with triggers
  */
 public record EnchantmentDefinition(
@@ -27,6 +28,7 @@ public record EnchantmentDefinition(
     Set<String> categories,
     Set<String> conflicts,
     List<TriggerBinding> triggers,
+    List<TypeUse> passives,
     @Nullable TypeUse mechanicUse) {
 
     /** Copies every collection. */
@@ -36,6 +38,7 @@ public record EnchantmentDefinition(
         categories = Set.copyOf(categories);
         conflicts = Set.copyOf(conflicts);
         triggers = List.copyOf(triggers);
+        passives = List.copyOf(passives);
     }
 
     /** The mechanic, or empty for a definition with triggers. */

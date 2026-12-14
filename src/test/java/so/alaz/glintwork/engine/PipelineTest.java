@@ -74,7 +74,7 @@ class PipelineTest {
 
     private void define(String id, boolean enabled, TriggerBinding... bindings) {
         definitions.put(id, new EnchantmentDefinition(id, enabled, 10, Set.of("armor"), Set.of(), Set.of(), Set.of(),
-            List.of(bindings), null));
+            List.of(bindings), List.of(), null));
     }
 
     private void simple(String id, String... effects) {

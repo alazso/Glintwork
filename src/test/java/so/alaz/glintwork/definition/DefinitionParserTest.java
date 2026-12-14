@@ -46,6 +46,42 @@ class DefinitionParserTest {
             .singleElement().extracting(ConfigProblem::path).isEqualTo("enabled");
     }
 
+    private static final String PASSIVE = """
+        config-version: 1
+        max-level: 5
+        groups: [armor]
+        passive:
+          - {type: attribute, attribute: max_health, amount: {base: 4, per-level: 4}}
+          - {type: potion, potion: night_vision, level: 1}
+        """;
+
+    @Test
+    void readsADefinitionWithPassives() throws Exception {
+        EnchantmentDefinition definition = parse("overload", PASSIVE);
+
+        assertThat(definition.triggers()).isEmpty();
+        assertThat(definition.passives()).extracting(TypeUse::type).containsExactly("attribute", "potion");
+        assertThat(parse("both", PASSIVE + "triggers:\n  - trigger: melee_hit\n    effects:\n"
+            + "      - {type: heal, amount: 1}\n").triggers()).hasSize(1);
+    }
+
+    @Test
+    void aMistakeInAPassiveNamesItsPath() throws Exception {
+        assertThat(problems("overload", PASSIVE.replace("max_health", "max_helth")))
+            .singleElement().extracting(ConfigProblem::message)
+            .isEqualTo("passive[0].attribute is \"max_helth\", which is not an attribute; use max_health.");
+        assertThat(problems("overload", PASSIVE.replace("level: 1", "level: 0")))
+            .singleElement().extracting(ConfigProblem::path).isEqualTo("passive[1].level");
+        assertThat(problems("overload", PASSIVE.replace("type: potion", "type: poton")))
+            .singleElement().extracting(ConfigProblem::path).isEqualTo("passive[1].type");
+        assertThat(problems("overload", "config-version: 1\nmax-level: 5\ngroups: [armor]\npassive: []\n"))
+            .singleElement().extracting(ConfigProblem::message)
+            .isEqualTo("passive has no entry; add an entry with its type.");
+        assertThat(problems("overload", PASSIVE + "mechanic:\n  type: vein_break\n  max-blocks: 8\n"))
+            .extracting(ConfigProblem::message)
+            .contains("mechanic cannot be set together with passive; remove one of the two.");
+    }
+
     @Test
     void readsADefinitionWithTriggers() throws Exception {
         EnchantmentDefinition definition = parse("stormguard", Fixtures.VALID);
@@ -176,7 +212,7 @@ class DefinitionParserTest {
                 trigger + "    conditions:\n      - {type: damage_cause, values: [melee, [a, b]]}\n" + effect,
                 "triggers[0].conditions[0].values[1]", "which is not a text"),
             Arguments.of("neither triggers nor a mechanic", head,
-                "triggers", "triggers is missing; add triggers, or a mechanic with its type."),
+                "triggers", "triggers is missing; add triggers, passive, or a mechanic with its type."),
             Arguments.of("triggers and a mechanic",
                 Fixtures.minimal("mechanic:\n  type: vein_break\n  max-blocks: 4\n"),
                 "mechanic", "cannot be set together with triggers; remove one of the two."),

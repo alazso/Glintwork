@@ -14,10 +14,14 @@ import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.Budget;
+import so.alaz.glintwork.engine.BuiltInPassives;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
+import so.alaz.glintwork.engine.bukkit.WornListener;
+import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemPresenter;
@@ -41,6 +45,12 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ItemAccess items;
     private EngineTypes types;
     private Pipeline pipeline;
+    private WornState worn;
+
+    /** What worn enchantments give entities. Set once the plugin is enabled. */
+    public WornState worn() {
+        return worn;
+    }
 
     /** The registries of triggers, conditions, effects, targets and mechanics. Set once the plugin is enabled. */
     public EngineTypes types() {
@@ -69,6 +79,7 @@ public final class GlintworkPlugin extends JavaPlugin {
 
         types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
+        BuiltInPassives.register(types.passives(), ServerNames::potions, ServerNames::attributes);
         try {
             catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, new ServerMaterials(),
                 getLogger());
@@ -96,6 +107,9 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
             new TriggerListener(pipeline, equipment, catalog::enchantments), this);
+        worn = new WornState(equipment, types.passives());
+        getServer().getPluginManager().registerEvents(new WornListener(worn, pipeline, equipment, scheduler,
+            () -> settings.get().engine().mobs()), this);
 
         String version = getPluginMeta().getVersion();
         getServer().getServicesManager().register(Glintwork.class, () -> version, this, ServicePriority.Normal);
@@ -103,6 +117,9 @@ public final class GlintworkPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (worn != null && scheduler != null && scheduler.mode() != Scheduler.Mode.FOLIA) {
+            getServer().getOnlinePlayers().forEach(worn::clear);
+        }
         getServer().getServicesManager().unregisterAll(this);
         if (scheduler != null) {
             Shutdown.closeQuietly("stop the scheduled tasks", scheduler::close, getLogger(), errors);

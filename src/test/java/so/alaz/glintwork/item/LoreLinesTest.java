@@ -52,7 +52,7 @@ class LoreLinesTest {
 
     private static EnchantmentDefinition definition(String id, int maxLevel, String... categories) {
         return new EnchantmentDefinition(id, true, maxLevel, Set.of("sword"), Set.of(), Set.of(categories), Set.of(),
-            List.of(), null);
+            List.of(), List.of(), null);
     }
 
     @BeforeEach

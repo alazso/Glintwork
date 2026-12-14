@@ -14,11 +14,13 @@ public record EngineTypes(
     TypeRegistry<Condition> conditions,
     TypeRegistry<Effect> effects,
     TypeRegistry<Target> targets,
+    TypeRegistry<Passive> passives,
     TypeRegistry<EngineType> mechanics) {
 
     /** Five empty registries. */
     public static EngineTypes empty() {
         return new EngineTypes(new TypeRegistry<>("a trigger"), new TypeRegistry<>("a condition"),
-            new TypeRegistry<>("an effect"), new TypeRegistry<>("a target"), new TypeRegistry<>("a mechanic"));
+            new TypeRegistry<>("an effect"), new TypeRegistry<>("a target"), new TypeRegistry<>("a passive"),
+            new TypeRegistry<>("a mechanic"));
     }
 }

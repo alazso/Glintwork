@@ -11,7 +11,7 @@ import so.alaz.glintwork.definition.EnchantmentRegistry;
 class StoredEnchantTest {
 
     private static EnchantmentDefinition definition(String id, boolean enabled) {
-        return new EnchantmentDefinition(id, enabled, 3, Set.of("sword"), Set.of(), Set.of(), Set.of(), List.of(),
+        return new EnchantmentDefinition(id, enabled, 3, Set.of("sword"), Set.of(), Set.of(), Set.of(), List.of(), List.of(),
             null);
     }
 
