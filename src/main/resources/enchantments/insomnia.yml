@@ -1,0 +1,16 @@
+# Nausea, Mining Fatigue and Slowness while worn. Being hit may deal the hit back to the attacker.
+config-version: 1
+max-level: 1
+groups: [armor]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: nausea}
+  - {type: potion, potion: mining_fatigue}
+  - {type: potion, potion: slowness}
+triggers:
+  - trigger: damage_taken
+    chance: {base: 10, per-level: 5}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+    effects:
+      - {type: damage, target: attacker, amount: {base: 1, per-level: 1}, hit-percent: 100}

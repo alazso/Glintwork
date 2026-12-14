@@ -1,3 +1,4 @@
+# A hit may heal the attacker.
 config-version: 1
 max-level: 5
 groups: [sword]

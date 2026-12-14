@@ -1,0 +1,10 @@
+# A hit may restore food.
+config-version: 1
+max-level: 5
+groups: [axe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 5}
+    effects:
+      - {type: feed, food: {base: 2, per-level: 2}}

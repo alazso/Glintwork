@@ -1,0 +1,9 @@
+# Breaking a block gives Haste for 5 seconds.
+config-version: 1
+max-level: 3
+groups: [tool]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_break
+    effects:
+      - {type: potion, target: self, potion: haste, duration: 5s}

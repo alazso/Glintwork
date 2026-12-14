@@ -5,6 +5,10 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -23,6 +27,9 @@ import so.alaz.taffy.config.ConfigLoadException;
  */
 public final class Catalog {
 
+    /** The file in the data folder that lists the default enchantment files the server received. */
+    public static final String RECEIVED = "received-enchantments.txt";
+
     private static final String SHIPPED_FOLDER = "enchantments/";
     private static final int VERSION = 1;
 
@@ -38,8 +45,8 @@ public final class Catalog {
     }
 
     /**
-     * Runs the first load. When there is no {@code enchantments} folder, it is made and filled with the enchantment
-     * files of the plugin jar; an existing folder is left as it is, so a deleted file stays deleted.
+     * Runs the first load. The {@code enchantments} folder gets each enchantment file of the plugin jar once: a
+     * file the server received before is not written again, so a deleted file stays deleted.
      * A default {@code groups.yml} or {@code categories.yml} is written when there is none,
      * and the {@code enchantments} folder is created.
      *
@@ -78,11 +85,8 @@ public final class Catalog {
             logger::warning);
         Path folder = dataFolder.resolve("enchantments");
         try {
-            boolean fresh = !Files.isDirectory(folder);
             Files.createDirectories(folder);
-            if (fresh) {
-                writeShipped(folder, shipped, logger);
-            }
+            writeShipped(dataFolder, folder, shipped, logger);
         } catch (IOException failure) {
             throw new ConfigLoadException("cannot create the enchantments folder: "
                 + failure.getClass().getSimpleName() + " " + failure.getMessage(), failure);
@@ -94,27 +98,48 @@ public final class Catalog {
     }
 
     /**
-     * Writes the enchantment files of the plugin jar into {@code folder}. {@code enchantments/index.txt} in the jar
-     * names them, one file name a line.
+     * Writes the enchantment files of the plugin jar that this server did not receive yet into {@code folder}.
+     * {@code enchantments/index.txt} in the jar names them, one file name a line. {@link #RECEIVED} in the data
+     * folder lists the names already received; a name listed there is never written again, and a file that exists
+     * is never replaced.
      */
-    private static void writeShipped(Path folder, Function<String, @Nullable InputStream> shipped, Logger logger)
-        throws IOException {
+    private static void writeShipped(Path dataFolder, Path folder, Function<String, @Nullable InputStream> shipped,
+                                     Logger logger) throws IOException {
+        Path record = dataFolder.resolve(RECEIVED);
+        Set<String> received = new TreeSet<>();
+        if (Files.isRegularFile(record)) {
+            Files.readAllLines(record, StandardCharsets.UTF_8).stream().map(String::strip)
+                .filter(line -> !line.isEmpty() && !line.startsWith("#")).forEach(received::add);
+        }
+        int before = received.size();
         int written = 0;
         try (InputStream index = shipped.apply(SHIPPED_FOLDER + "index.txt")) {
             if (index == null) {
                 return;
             }
-            for (String name : new String(index.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
-                if (name.isBlank()) {
+            for (String line : new String(index.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
+                String name = line.strip();
+                if (name.isEmpty() || received.contains(name)) {
                     continue;
                 }
-                try (InputStream file = shipped.apply(SHIPPED_FOLDER + name.strip())) {
-                    if (file != null) {
-                        Files.write(folder.resolve(name.strip()), file.readAllBytes());
+                try (InputStream file = shipped.apply(SHIPPED_FOLDER + name)) {
+                    if (file == null) {
+                        continue;
+                    }
+                    if (!Files.exists(folder.resolve(name))) {
+                        Files.write(folder.resolve(name), file.readAllBytes());
                         written++;
                     }
+                    received.add(name);
                 }
             }
+        }
+        if (received.size() != before) {
+            List<String> lines = new ArrayList<>(List.of(
+                "# The default enchantment files this server received. Glintwork writes each of them once, so a",
+                "# file you delete stays deleted. Remove a line to get that file back on the next start."));
+            lines.addAll(received);
+            Files.write(record, lines, StandardCharsets.UTF_8);
         }
         if (written > 0) {
             logger.info("Wrote " + written + " default enchantment " + (written == 1 ? "file." : "files."));

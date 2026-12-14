@@ -28,6 +28,14 @@ public final class BuiltInEffects {
         OptionTypes.duration(LONGEST_FIRE), "How long the fire lasts.");
     private static final Option<Scaled> AMOUNT = Option.required("amount", OptionTypes.scaled(0, MOST_HEALTH),
         "How much, in half hearts.");
+    private static final Option<Scaled> PLAIN_AMOUNT = Option.optional("amount", OptionTypes.scaled(0, MOST_HEALTH),
+        Scaled.constant(0), "How much, in half hearts.");
+    private static final Option<Scaled> HIT_PERCENT = Option.optional("hit-percent", OptionTypes.scaled(0, 1000),
+        Scaled.constant(0), "A share of the damage of the hit that is added to the amount, in percent.");
+    private static final Option<Duration> POTION_TIME_STEP = Option.optional("duration-per-level",
+        OptionTypes.duration(LONGEST_POTION), Duration.ZERO, "What each level above the first adds to the duration.");
+    private static final Option<Duration> FIRE_TIME_STEP = Option.optional("duration-per-level",
+        OptionTypes.duration(LONGEST_FIRE), Duration.ZERO, "What each level above the first adds to the duration.");
     private static final Option<Scaled> FACTOR = Option.required("factor", OptionTypes.scaled(0, 100),
         "What the damage is multiplied by.");
     private static final Option<Scaled> PERCENT = Option.required("percent", OptionTypes.scaled(0, 100),
@@ -64,6 +72,18 @@ public final class BuiltInEffects {
         return (int) Math.max(1, Math.min(Integer.MAX_VALUE, duration.toMillis() / 50));
     }
 
+    /** The ticks of {@code base} plus {@code step} for each level above the first, {@code longest} at most. */
+    static int ticks(Duration base, Duration step, int level, Duration longest) {
+        Duration total = base.plus(step.multipliedBy(Math.max(0, level - 1)));
+        return ticks(total.compareTo(longest) > 0 ? longest : total);
+    }
+
+    /** The amount of {@code use} plus its share of the damage of the hit, {@link #MOST_HEALTH} at most. */
+    private static double amount(Use use) {
+        double hit = use.activation().get(Keys.DAMAGE).map(DamageBox::result).orElse(0.0);
+        return Math.min(MOST_HEALTH, use.scaled(PLAIN_AMOUNT) + hit * use.scaled(HIT_PERCENT) / 100);
+    }
+
     /**
      * Registers the built-in effects. The target types must be registered in {@code types} already or later, before
      * a file is read.
@@ -80,9 +100,10 @@ public final class BuiltInEffects {
         Option<String> potion = Option.required("potion", OptionTypes.choice("a potion effect", names.potions()),
             "The potion effect, such as poison.");
         effects.register(Types.effect("potion", "Gives a potion effect for a time.",
-            OptionSchema.of(victim, potion, LEVEL, POTION_TIME), on(targets, victim, (target, use) ->
+            OptionSchema.of(victim, potion, LEVEL, POTION_TIME, POTION_TIME_STEP), on(targets, victim, (target, use) ->
                 host.potion(target, use.options().get(potion), (int) Math.round(use.scaled(LEVEL)) - 1,
-                    ticks(use.options().get(POTION_TIME))))));
+                    ticks(use.options().get(POTION_TIME), use.options().get(POTION_TIME_STEP),
+                        use.activation().level(), LONGEST_POTION)))));
 
         Option<List<String>> potions = Option.required("potions",
             OptionTypes.choices("a potion effect", names.potions()), "The potion effects to remove.");
@@ -90,8 +111,8 @@ public final class BuiltInEffects {
             OptionSchema.of(self, potions), on(targets, self, (target, use) ->
                 host.cleanse(target, use.options().get(potions)))));
 
-        effects.register(Types.effect("heal", "Restores health.", OptionSchema.of(self, AMOUNT),
-            on(targets, self, (target, use) -> host.heal(target, use.scaled(AMOUNT)))));
+        effects.register(Types.effect("heal", "Restores health.", OptionSchema.of(self, PLAIN_AMOUNT, HIT_PERCENT),
+            on(targets, self, (target, use) -> host.heal(target, amount(use)))));
 
         effects.register(Types.effect("feed", "Restores food and saturation.",
             OptionSchema.of(self, FOOD, SATURATION), on(targets, self, (target, use) ->
@@ -100,8 +121,8 @@ public final class BuiltInEffects {
         effects.register(Types.effect("damage",
             "Deals damage with the wearer as the attacker. It activates no enchantment. To raise the damage of the"
                 + " hit itself, use damage_add.",
-            OptionSchema.of(victim, AMOUNT), on(targets, victim, (target, use) ->
-                host.damage(target, use.scaled(AMOUNT), use.activation().actor()))));
+            OptionSchema.of(victim, PLAIN_AMOUNT, HIT_PERCENT), on(targets, victim, (target, use) ->
+                host.damage(target, amount(use), use.activation().actor()))));
 
         effects.register(Types.effect("damage_multiply", "Multiplies the damage of the hit.",
             OptionSchema.of(FACTOR), onDamage((damage, use) -> damage.multiply(use.scaled(FACTOR)))));
@@ -112,8 +133,9 @@ public final class BuiltInEffects {
         effects.register(Types.effect("damage_cancel", "Cancels the hit.", OptionSchema.NONE,
             onDamage((damage, use) -> damage.cancel())));
 
-        effects.register(Types.effect("ignite", "Sets on fire.", OptionSchema.of(victim, FIRE_TIME),
-            on(targets, victim, (target, use) -> host.ignite(target, ticks(use.options().get(FIRE_TIME))))));
+        effects.register(Types.effect("ignite", "Sets on fire.", OptionSchema.of(victim, FIRE_TIME, FIRE_TIME_STEP),
+            on(targets, victim, (target, use) -> host.ignite(target, ticks(use.options().get(FIRE_TIME),
+                use.options().get(FIRE_TIME_STEP), use.activation().level(), LONGEST_FIRE)))));
         effects.register(Types.effect("extinguish", "Puts a fire out.", OptionSchema.of(self),
             on(targets, self, (target, use) -> host.extinguish(target))));
 

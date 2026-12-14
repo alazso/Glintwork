@@ -1,3 +1,4 @@
+# Being hit may damage the attacker.
 config-version: 1
 max-level: 3
 groups: [armor]

@@ -1,0 +1,9 @@
+# Strength, Mining Fatigue and Slowness while worn.
+config-version: 1
+max-level: 3
+groups: [armor]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: strength}
+  - {type: potion, potion: mining_fatigue}
+  - {type: potion, potion: slowness}

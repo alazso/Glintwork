@@ -1,0 +1,10 @@
+# A hit may restore saturation.
+config-version: 1
+max-level: 3
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 15, per-level: 5}
+    effects:
+      - {type: feed, food: 0, saturation: {base: 2, per-level: 2}}

@@ -1,0 +1,11 @@
+# A hit may give the victim Slowness and Mining Fatigue for 3 seconds.
+config-version: 1
+max-level: 3
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 3}
+    effects:
+      - {type: potion, potion: slowness, level: 1, duration: 3s}
+      - {type: potion, potion: mining_fatigue, level: 1, duration: 3s}

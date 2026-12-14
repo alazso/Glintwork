@@ -1,3 +1,4 @@
+# A hit may be halved.
 config-version: 1
 max-level: 5
 groups: [armor]

@@ -1,3 +1,4 @@
+# Being hit at 4 hearts or less may throw the wearer back, safe from fall damage for 8 seconds.
 config-version: 1
 max-level: 3
 groups: [boots]

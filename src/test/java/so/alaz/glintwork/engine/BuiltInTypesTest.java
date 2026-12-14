@@ -111,6 +111,47 @@ class BuiltInTypesTest {
     }
 
     @Test
+    void aDurationGrowsWithTheLevelUpToTheLongest() throws Exception {
+        String potion = "{type: potion, potion: poison, level: 1, duration: 1250ms, duration-per-level: 1s}";
+        assertThat(effect(1, potion)).containsExactly("potion victim poison 0 25");
+        assertThat(effect(4, potion)).containsExactly("potion victim poison 0 85");
+        assertThat(effect(10, "{type: potion, potion: poison, level: 1, duration: 30m, duration-per-level: 10m}"))
+            .containsExactly("potion victim poison 0 72000");
+
+        String fire = "{type: ignite, duration: 2s, duration-per-level: 2s}";
+        assertThat(effect(1, fire)).containsExactly("ignite victim 40");
+        assertThat(effect(5, fire)).containsExactly("ignite victim 200");
+        assertThat(effect(10, "{type: ignite, duration: 1m, duration-per-level: 1m}"))
+            .containsExactly("ignite victim 6000");
+    }
+
+    @Test
+    void healAndDamageMayTakeAShareOfTheHit() throws Exception {
+        damage(1, "{type: heal, hit-percent: 50}");
+        assertThat(host.calls).containsExactly("heal self 5.0");
+        damage(3, "{type: damage, target: victim, amount: {base: 1, per-level: 1}, hit-percent: 100}");
+        assertThat(host.calls).containsExactly("damage victim 13.0 by self");
+        damage(1, "{type: damage_multiply, factor: 2}, {type: heal, amount: 1, hit-percent: 50}");
+        assertThat(host.calls).containsExactly("heal self 11.0");
+        assertThat(effect(1, "{type: heal, amount: 2, hit-percent: 50}")).containsExactly("heal self 2.0");
+    }
+
+    @Test
+    void lethalHoldsWhenTheHitWouldTakeTheLastHealth() throws Exception {
+        host.points.put("self", 6.0);
+
+        assertThat(condition("{type: lethal}", activation -> activation.set(Keys.DAMAGE, new DamageBox(6))))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: lethal}", activation -> activation.set(Keys.DAMAGE, new DamageBox(5.5))))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition("{type: lethal}", activation -> activation.set(Keys.DAMAGE, new DamageBox(10))
+            .set(Keys.FINAL_SHARE, 0.5))).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition("{type: lethal}", activation -> activation.set(Keys.DAMAGE, new DamageBox(12))
+            .set(Keys.FINAL_SHARE, 0.5))).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: lethal}", activation -> { })).isEqualTo(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
     void cleanseRemovesTheListedEffects() throws Exception {
         assertThat(effect(1, "{type: cleanse, potions: [poison, wither]}"))
             .containsExactly("cleanse self [poison, wither]");
@@ -249,6 +290,8 @@ class BuiltInTypesTest {
         "{type: particle, particle: flame, count: 101} | triggers[0].effects[0].count",
         "{type: particle, particle: dust} | triggers[0].effects[0].particle",
         "{type: heal, amount: 1, radius: 3} | triggers[0].effects[0].radius",
+        "{type: heal, hit-percent: 1001} | triggers[0].effects[0].hit-percent",
+        "{type: potion, potion: poison, duration: 5s, duration-per-level: 2h} | triggers[0].effects[0].duration-per-level",
     })
     void aValueOutOfRangeIsALoadError(String effect, String path) throws Exception {
         assertThat(problems("", effect)).extracting(ConfigProblem::path).containsExactly(path);
@@ -350,7 +393,7 @@ class BuiltInTypesTest {
             "damage_multiply", "damage_reduce", "extinguish", "feed", "heal", "ignite", "launch", "lightning",
             "message", "particle", "potion", "pull", "push", "sound");
         assertThat(types.conditions().ids()).containsExactly("damage_cause", "health_at_most", "health_below",
-            "item_group", "sneaking",
+            "item_group", "lethal", "sneaking",
             "target_type", "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.conditions().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());

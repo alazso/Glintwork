@@ -1,0 +1,10 @@
+# A hit may deal a third more damage.
+config-version: 1
+max-level: 2
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 5, per-level: 5}
+    effects:
+      - {type: damage_multiply, factor: 1.3333333333333333}

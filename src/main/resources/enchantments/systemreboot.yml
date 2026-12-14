@@ -1,0 +1,14 @@
+# A hit that would kill may be cancelled and the wearer healed in full.
+config-version: 1
+max-level: 3
+groups: [armor]
+categories: [mythical]
+triggers:
+  - trigger: damage_taken
+    chance: {base: 10, per-level: 5}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+      - {type: lethal}
+    effects:
+      - {type: heal, amount: 1024}
+      - {type: damage_cancel}

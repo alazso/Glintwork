@@ -1,0 +1,9 @@
+# Strength, Resistance and Slowness while worn.
+config-version: 1
+max-level: 2
+groups: [armor]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: strength}
+  - {type: potion, potion: resistance}
+  - {type: potion, potion: slowness}

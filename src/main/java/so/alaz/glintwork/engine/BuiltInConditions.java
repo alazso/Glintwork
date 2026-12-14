@@ -44,6 +44,12 @@ public final class BuiltInConditions {
             OptionSchema.of(self, HEALTH), on(targets, self, (target, options) ->
                 host.health(target) <= options.get(HEALTH))));
 
+        conditions.register(Types.condition("lethal",
+            "Holds when the hit, as it stands, would take the last health of the wearer.", OptionSchema.NONE,
+            (activation, options) -> activation.get(Keys.DAMAGE).filter(damage -> !damage.cancelled()
+                && host.health(activation.actor())
+                    <= damage.result() * activation.get(Keys.FINAL_SHARE).orElse(1.0)).isPresent()));
+
         conditions.register(Types.condition("sneaking", "Holds while sneaking.", OptionSchema.of(self),
             on(targets, self, (target, options) -> host.sneaking(target))));
 

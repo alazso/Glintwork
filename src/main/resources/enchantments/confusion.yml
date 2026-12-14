@@ -1,0 +1,10 @@
+# A hit may give the victim Nausea, longer with each level.
+config-version: 1
+max-level: 4
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 15, per-level: 5}
+    effects:
+      - {type: potion, potion: nausea, level: 1, duration: 1250ms, duration-per-level: 1s}

@@ -91,8 +91,11 @@ public final class TriggerListener implements Listener {
                         .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile));
             }
         }
+        double finalShare = event.getDamage() <= 0 ? 1
+            : Math.max(0, Math.min(1, event.getFinalDamage() / event.getDamage()));
         fire("damage_taken", victim, activation -> {
-            activation.set(Keys.EVENT, (Event) event).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause);
+            activation.set(Keys.EVENT, (Event) event).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause)
+                .set(Keys.FINAL_SHARE, finalShare);
             if (attacker != null) {
                 activation.set(Keys.ATTACKER, attacker);
             }

@@ -1,0 +1,7 @@
+# Jump Boost while worn.
+config-version: 1
+max-level: 5
+groups: [boots]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: jump_boost}

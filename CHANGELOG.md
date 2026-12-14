@@ -42,9 +42,12 @@ All notable changes to Glintwork are documented here. This project follows
   `item_group`.
 - A value outside the range of its option, such as a potion longer than one hour or more than 1024 damage, is an
   error when the file is read, with the range in the message.
-- A fresh install gets ten enchantments in the `enchantments` folder, with the levels, categories and chances of
-  CrazyEnchantments: Glowing, OverLoad, LifeSteal, Viper, DoubleDamage, Savior, Cactus, Venom, Rocket and
-  Obliterate. An `enchantments` folder that already exists is left as it is.
+- 57 enchantments ship in the `enchantments` folder, with the levels, categories and chances of
+  CrazyEnchantments: the potion effects of worn armor, the sword, axe and bow effects on a hit, and the armor
+  effects on being hit. Each file is written once. `received-enchantments.txt` lists the files a server already
+  got, so a deleted file stays deleted and a later version adds only its new files.
 - The effect `mark` and the condition `marked` let an enchantment remember something for a time, as Rocket does
   for its eight seconds without fall damage. The condition `health_at_most` compares with a number of half
   hearts, and `push` and `pull` take `from` to name who the movement is measured from.
+- `potion` and `ignite` take `duration-per-level`, and `heal` and `damage` take `hit-percent`, a share of the
+  damage of the hit. The condition `lethal` holds when the hit would take the last health of the wearer.

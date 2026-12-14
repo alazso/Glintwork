@@ -1,0 +1,10 @@
+# A hit may clear eight harmful effects from the attacker.
+config-version: 1
+max-level: 3
+groups: [axe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 5}
+    effects:
+      - {type: cleanse, potions: [blindness, nausea, hunger, poison, slowness, mining_fatigue, weakness, wither]}

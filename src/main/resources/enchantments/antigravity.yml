@@ -1,0 +1,7 @@
+# A high Jump Boost while worn, two levels above the enchantment.
+config-version: 1
+max-level: 3
+groups: [boots]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: jump_boost, level: {base: 3, per-level: 1}}

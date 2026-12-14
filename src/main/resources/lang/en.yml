@@ -15,23 +15,117 @@ category:
 
 # The names of the enchantments as item lore shows them. An enchantment without a name here shows its id.
 enchant:
+  adrenaline:
+    name: "Adrenaline"
+  antigravity:
+    name: "AntiGravity"
+  berserk:
+    name: "Berserk"
+  blessed:
+    name: "Blessed"
+  blindness:
+    name: "Blindness"
+  burnshield:
+    name: "BurnShield"
   cactus:
     name: "Cactus"
+  confusion:
+    name: "Confusion"
+  crouch:
+    name: "Crouch"
+  cursed:
+    name: "Cursed"
+  cyborg:
+    name: "Cyborg"
+  dizzy:
+    name: "Dizzy"
   doubledamage:
     name: "DoubleDamage"
+  drunk:
+    name: "Drunk"
+  enlightened:
+    name: "Enlightened"
+  execute:
+    name: "Execute"
+  famished:
+    name: "Famished"
+  fastturn:
+    name: "FastTurn"
+  feedme:
+    name: "FeedMe"
+  fortify:
+    name: "Fortify"
+  freeze:
+    name: "Freeze"
+  gears:
+    name: "Gears"
   glowing:
     name: "Glowing"
+  haste:
+    name: "Haste"
+  hulk:
+    name: "Hulk"
+  icefreeze:
+    name: "IceFreeze"
+  insomnia:
+    name: "Insomnia"
   lifesteal:
     name: "LifeSteal"
+  lightweight:
+    name: "LightWeight"
+  maneuver:
+    name: "Maneuver"
+  mermaid:
+    name: "Mermaid"
+  molten:
+    name: "Molten"
+  ninja:
+    name: "Ninja"
+  nutrition:
+    name: "Nutrition"
   obliterate:
     name: "Obliterate"
   overload:
     name: "OverLoad"
+  oxygenate:
+    name: "Oxygenate"
+  paingiver:
+    name: "PainGiver"
+  piercing:
+    name: "Piercing"
+  pull:
+    name: "Pull"
+  rekt:
+    name: "Rekt"
   rocket:
     name: "Rocket"
   savior:
     name: "Savior"
+  shockwave:
+    name: "Shockwave"
+  slowmo:
+    name: "SlowMo"
+  smokebomb:
+    name: "SmokeBomb"
+  snare:
+    name: "Snare"
+  sniper:
+    name: "Sniper"
+  springs:
+    name: "Springs"
+  systemreboot:
+    name: "SystemReboot"
+  trap:
+    name: "Trap"
+  valor:
+    name: "Valor"
+  vampire:
+    name: "Vampire"
   venom:
     name: "Venom"
   viper:
     name: "Viper"
+  voodoo:
+    name: "Voodoo"
+  wither:
+    name: "Wither"

@@ -1,0 +1,7 @@
+# Speed while worn.
+config-version: 1
+max-level: 3
+groups: [boots]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: speed}

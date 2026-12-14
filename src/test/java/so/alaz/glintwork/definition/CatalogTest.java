@@ -99,13 +99,34 @@ class CatalogTest {
     }
 
     @Test
-    void anExistingEnchantmentsFolderIsLeftAsItIs() throws Exception {
-        Files.createDirectories(folder.resolve("enchantments"));
+    void aDeletedEnchantmentFileStaysDeleted() throws Exception {
+        Catalog.load(folder, CatalogTest::withStormguard, Fixtures.types(), new TestMaterials(), logger);
+        assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED))).contains("stormguard.yml")
+            .doesNotContain("absent.yml");
+        Files.delete(folder.resolve("enchantments").resolve("stormguard.yml"));
 
         Catalog catalog = Catalog.load(folder, CatalogTest::withStormguard, Fixtures.types(), new TestMaterials(), logger);
 
         assertThat(catalog.enchantments().size()).isZero();
         assertThat(folder.resolve("enchantments")).isEmptyDirectory();
+    }
+
+    @Test
+    void anInstallFromBeforeAFileShippedReceivesItAndKeepsItsOwnFiles() throws Exception {
+        enchantment("stormguard", Fixtures.VALID.replace("max-level: 3", "max-level: 2"));
+        Files.writeString(folder.resolve(Catalog.RECEIVED), "# note\nolder.yml\n");
+
+        Catalog catalog = Catalog.load(folder, name -> name.equals("enchantments/index.txt")
+            ? new java.io.ByteArrayInputStream("stormguard.yml\nbash.yml\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+            : name.equals("enchantments/bash.yml") ? new java.io.ByteArrayInputStream(
+                Fixtures.minimal("").getBytes(java.nio.charset.StandardCharsets.UTF_8))
+            : withStormguard(name), Fixtures.types(), new TestMaterials(), logger);
+
+        assertThat(catalog.enchantments().ids()).containsExactly("bash", "stormguard");
+        assertThat(catalog.enchantments().find("stormguard").orElseThrow().maxLevel()).isEqualTo(2);
+        assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED)))
+            .contains("bash.yml", "older.yml", "stormguard.yml");
+        assertThat(log).contains("INFO Wrote 1 default enchantment file.");
     }
 
     @Test

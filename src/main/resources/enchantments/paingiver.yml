@@ -1,0 +1,12 @@
+# Being hit may poison the attacker for 3 seconds.
+config-version: 1
+max-level: 4
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: damage_taken
+    chance: {base: 10, per-level: 5}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+    effects:
+      - {type: potion, target: attacker, potion: poison, level: {base: 2, per-level: 1}, duration: 3s}

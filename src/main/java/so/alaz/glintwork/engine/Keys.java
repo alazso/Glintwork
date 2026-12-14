@@ -21,6 +21,8 @@ public final class Keys {
     public static final ContextKey<Entity> DAMAGER = ContextKey.of("damager");
     /** The damage of the event, which effects may change. */
     public static final ContextKey<DamageBox> DAMAGE = ContextKey.of("damage");
+    /** The share of the damage that reaches the health of the victim after armor and the like, from 0 to 1. */
+    public static final ContextKey<Double> FINAL_SHARE = ContextKey.of("final-share");
     /** The cause of the damage in lower case, such as {@code fall}. */
     public static final ContextKey<String> CAUSE = ContextKey.of("cause");
     /** The projectile launched or the one that hit. */

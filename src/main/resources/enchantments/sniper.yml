@@ -1,0 +1,10 @@
+# An arrow may give who it hits Poison II for 5 seconds.
+config-version: 1
+max-level: 2
+groups: [bow]
+categories: [legendary]
+triggers:
+  - trigger: projectile_hit
+    chance: {base: 25, per-level: 5}
+    effects:
+      - {type: potion, potion: poison, level: 2, duration: 5s}
