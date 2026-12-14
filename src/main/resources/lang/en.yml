@@ -23,6 +23,24 @@ policy:
   limit: "<red>This item holds its <limit> enchantments already."
   permission: "<red>You may not use <enchantment>."
 
+# An enchantment book. <name> is the enchantment, <level> its level, <success> and <destroy> the percents.
+book:
+  name: "<!italic><yellow><name> <level>"
+  lore:
+    - "<!italic><green><success>% success"
+    - "<!italic><red><destroy>% destroy"
+    - "<!italic><gray>Pick it up and click it on an item."
+  added: "<green><enchantment> <level> is on the item."
+  upgraded: "<green><enchantment> rose to level <level>."
+  failed: "<red>The book failed and is used up."
+  destroyed: "<red>The book destroyed the item."
+  protected: "<yellow>The book would have destroyed the item. Its protection is used up."
+  enchant-lost: "<red>The book failed and took <enchantment> off the item."
+  stacked-book: "<red>Apply one book at a time."
+  stacked-item: "<red>A book goes on a single item, not a stack."
+  creative: "<red>Books cannot be applied in creative mode."
+  not-upgrade: "<red>The item holds <enchantment> at level <held> already."
+
 # The names of the enchantments as item lore shows them. An enchantment without a name here shows its id.
 enchant:
   adrenaline:

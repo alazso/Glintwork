@@ -23,6 +23,7 @@ class SettingsTest {
             assertThat(shipped.lore()).isEqualTo(LoreSettings.DEFAULTS);
             assertThat(shipped.engine()).isEqualTo(EngineSettings.DEFAULTS);
             assertThat(shipped.enchant()).isEqualTo(EnchantSettings.DEFAULTS);
+            assertThat(shipped.books()).isEqualTo(BookSettings.DEFAULTS);
         }
     }
 
@@ -50,6 +51,15 @@ class SettingsTest {
             .isEqualTo(new EnchantSettings(4, true, true));
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("enchanting: {limit: -1}\n"))
             .problems()).extracting(ConfigProblem::path).containsExactly("enchanting.limit");
+    }
+
+    @Test
+    void theBookRulesAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").books()).isEqualTo(BookSettings.DEFAULTS);
+        assertThat(read("books: {upgrade: false, upgrade-destroy: item, fail-takes-slot: false, creative: true}\n")
+            .books()).isEqualTo(new BookSettings(false, false, false, true));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("books: {upgrade-destroy: both}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("books.upgrade-destroy");
     }
 
     @Test

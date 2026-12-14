@@ -32,6 +32,8 @@ import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
+import so.alaz.glintwork.item.BookItems;
+import so.alaz.glintwork.item.BookListener;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemData;
@@ -61,6 +63,12 @@ public final class GlintworkPlugin extends JavaPlugin {
     private WornState worn;
     private Eligibility eligibility;
     private ItemEnchanter enchanter;
+    private BookItems books;
+
+    /** Makes and applies enchantment books. Set once the plugin is enabled. */
+    public BookItems books() {
+        return books;
+    }
 
     /** The policy for putting an enchantment on an item. Set once the plugin is enabled. */
     public Eligibility eligibility() {
@@ -136,6 +144,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         enchanter = new ItemEnchanter(items, eligibility);
 
         RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
+        books = new BookItems(items, eligibility, messages, () -> settings.get().books(),
+            () -> ThreadLocalRandom.current().nextDouble(100));
+        getServer().getPluginManager().registerEvents(new BookListener(books, messages), this);
         pipeline = new Pipeline(catalog::enchantments, types, random,
             (actor, id) -> actor instanceof Player player && player.isPermissionSet("glintwork.deny." + id)
                 && player.hasPermission("glintwork.deny." + id),

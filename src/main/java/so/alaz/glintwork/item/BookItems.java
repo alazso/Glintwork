@@ -1,0 +1,107 @@
+package so.alaz.glintwork.item;
+
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
+import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.config.BookSettings;
+import so.alaz.glintwork.definition.ServerMaterials;
+import so.alaz.taffy.platform.Messages;
+
+/** Makes enchantment books and applies one to an item. Call it on a thread that may touch the items. */
+public final class BookItems {
+
+    private final ItemAccess items;
+    private final Eligibility eligibility;
+    private final Messages messages;
+    private final Supplier<BookSettings> settings;
+    private final DoubleSupplier roll;
+
+    /**
+     * @param items reads and writes the stored enchantments
+     * @param eligibility decides whether an enchantment may go on an item
+     * @param messages gives the name and lore of a book
+     * @param settings gives the book rules in effect
+     * @param roll gives a number from 0 inclusive to 100 exclusive for each application that is not refused
+     */
+    public BookItems(ItemAccess items, Eligibility eligibility, Messages messages, Supplier<BookSettings> settings,
+                     DoubleSupplier roll) {
+        this.items = Objects.requireNonNull(items, "items");
+        this.eligibility = Objects.requireNonNull(eligibility, "eligibility");
+        this.messages = Objects.requireNonNull(messages, "messages");
+        this.settings = Objects.requireNonNull(settings, "settings");
+        this.roll = Objects.requireNonNull(roll, "roll");
+    }
+
+    /**
+     * What an application did.
+     *
+     * @param plan the decision
+     * @param item what belongs in the slot of the item now; {@code null} when the item is gone
+     */
+    public record Applied(BookApply.Plan plan, @Nullable ItemStack item) {
+    }
+
+    /** A new book item. */
+    public ItemStack create(Book book) {
+        ItemStack item = new ItemStack(Material.BOOK);
+        item.editPersistentDataContainer(data -> BookData.write(data, book));
+        TagResolver[] tags = {
+            Placeholder.component("name", name(book.enchantment())),
+            Placeholder.unparsed("level", Roman.of(book.level())),
+            Placeholder.unparsed("success", Integer.toString(book.success())),
+            Placeholder.unparsed("destroy", Integer.toString(book.destroy())),
+        };
+        item.setData(DataComponentTypes.CUSTOM_NAME, messages.render((Locale) null, "book.name", tags));
+        item.lore(messages.lines(null, "book.lore", tags));
+        item.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+        return item;
+    }
+
+    /** The book {@code item} is, or empty. */
+    public Optional<Book> read(@Nullable ItemStack item) {
+        return item == null || item.isEmpty() ? Optional.empty() : BookData.read(item.getPersistentDataContainer());
+    }
+
+    /** The name of the enchantment {@code id} as the language file gives it, or the id. */
+    public Component name(String id) {
+        String key = "enchant." + id + ".name";
+        return messages.has(null, key) ? messages.render((Locale) null, key) : Component.text(id);
+    }
+
+    /**
+     * Applies {@code book} to {@code target}. Neither stack is changed: the result holds what belongs in the slot
+     * of the item, and the caller removes the book when the plan uses it up.
+     *
+     * @param bookAmount the size of the stack of the book
+     * @param creative whether the applicant is in creative mode
+     */
+    public Applied apply(Book book, int bookAmount, ItemStack target, Applicant applicant, boolean creative) {
+        ItemView view = items.view(target);
+        if (!view.writable() || BookData.read(target.getPersistentDataContainer()).isPresent()) {
+            return new Applied(new BookApply.Plan(BookApply.Kind.PASS, view.state(), null, java.util.Map.of()), target);
+        }
+        Verdict verdict = eligibility.check(new Eligibility.Request(book.enchantment(), book.level(), view.state(),
+            ServerMaterials.id(target.getType()), target.getEnchantments().size(), applicant));
+        BookApply.Plan plan = BookApply.plan(book, bookAmount, view.state(), target.getAmount(), verdict, creative,
+            settings.get(), roll);
+        if (!plan.consumesBook()) {
+            return new Applied(plan, target);
+        }
+        ItemState next = plan.next();
+        if (next == null) {
+            return new Applied(plan, null);
+        }
+        ItemStack changed = target.clone();
+        items.edit(changed, state -> next);
+        return new Applied(plan, changed);
+    }
+}

@@ -31,3 +31,16 @@ enchanting:
   count-vanilla: false
   # Whether a player needs the permission glintwork.enchant.<id> to add an enchantment.
   require-permission: false
+
+# Enchantment books. A book is applied by picking it up and clicking it on an item in an inventory.
+# One roll from 0 to 100 decides: under the success percent of the book the enchantment goes on the item,
+# from there up to success plus destroy the item is destroyed, and any other roll only uses up the book.
+books:
+  # Whether a book of a higher level raises an enchantment the item already holds.
+  upgrade: true
+  # What a raise loses when it destroys: enchantment (the item stays, without that enchantment) or item.
+  upgrade-destroy: enchantment
+  # Whether a failed book for a new enchantment takes one place of the item's limit.
+  fail-takes-slot: true
+  # Whether a player in creative mode may apply a book.
+  creative: false

@@ -16,8 +16,12 @@ import so.alaz.taffy.config.ConfigReader;
  * @param lore how enchantments are shown on an item
  * @param engine the limits of the engine
  * @param enchant the rules for putting an enchantment on an item
+ * @param books the rules for enchantment books
  */
-public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant) {
+public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books) {
+
+    private static final OptionType<String> LOSS =
+        OptionTypes.choice("a loss", () -> List.of("enchantment", "item"));
 
     private static final OptionType<String> POSITION = OptionTypes.choice("a position", () -> List.of("top", "bottom"));
     private static final OptionType<String> SORT =
@@ -46,6 +50,12 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Boolean vanilla = or(reader, "enchanting.count-vanilla", OptionTypes.bool(), rules.countVanilla());
         Boolean permission =
             or(reader, "enchanting.require-permission", OptionTypes.bool(), rules.requirePermission());
+        BookSettings book = BookSettings.DEFAULTS;
+        Boolean upgrade = or(reader, "books.upgrade", OptionTypes.bool(), book.upgrade());
+        String loss = or(reader, "books.upgrade-destroy", LOSS,
+            book.upgradeBreaksEnchantment() ? "enchantment" : "item");
+        Boolean slot = or(reader, "books.fail-takes-slot", OptionTypes.bool(), book.failTakesSlot());
+        Boolean creative = or(reader, "books.creative", OptionTypes.bool(), book.creative());
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
         if (!problems.isEmpty()) {
@@ -54,7 +64,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         }
         return new Settings(new LoreSettings("top".equals(position), hide, color,
             LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs),
-            new EnchantSettings(limit, vanilla, permission));
+            new EnchantSettings(limit, vanilla, permission),
+            new BookSettings(upgrade, "enchantment".equals(loss), slot, creative));
     }
 
     private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {
