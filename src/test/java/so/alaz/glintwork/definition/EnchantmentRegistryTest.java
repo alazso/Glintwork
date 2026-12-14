@@ -11,7 +11,7 @@ import so.alaz.glintwork.engine.Options;
 class EnchantmentRegistryTest {
 
     private static EnchantmentDefinition definition(String id, String... conflicts) {
-        return new EnchantmentDefinition(id, 1, Set.of("sword"), Set.of(), Set.of(), Set.of(conflicts), List.of(),
+        return new EnchantmentDefinition(id, true, 1, Set.of("sword"), Set.of(), Set.of(), Set.of(conflicts), List.of(),
             new TypeUse("vein_break", Options.NONE));
     }
 

@@ -39,6 +39,14 @@ class DefinitionParserTest {
     }
 
     @Test
+    void aDefinitionIsEnabledUnlessItsFileSaysOtherwise() throws Exception {
+        assertThat(parse("stormguard", Fixtures.VALID).enabled()).isTrue();
+        assertThat(parse("plain", Fixtures.minimal("enabled: false\n")).enabled()).isFalse();
+        assertThat(problems("plain", Fixtures.minimal("enabled: maybe\n")))
+            .singleElement().extracting(ConfigProblem::path).isEqualTo("enabled");
+    }
+
+    @Test
     void readsADefinitionWithTriggers() throws Exception {
         EnchantmentDefinition definition = parse("stormguard", Fixtures.VALID);
 

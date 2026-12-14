@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
  * One enchantment as its file describes it. A definition has triggers or a mechanic, never both.
  *
  * @param id the id, which is the name of its file without {@code .yml}
+ * @param enabled whether it does anything; a disabled enchantment stays on items and is inactive
  * @param maxLevel the highest level, 1 or more
  * @param groups the item groups it applies to, at least one
  * @param slots the slots it is active in, or empty for every slot its groups allow
@@ -19,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public record EnchantmentDefinition(
     String id,
+    boolean enabled,
     int maxLevel,
     Set<String> groups,
     Set<Slot> slots,

@@ -15,3 +15,6 @@ All notable changes to Glintwork are documented here. This project follows
   defaults are Common, Rare, Legendary and Mythical with the CrazyEnchantments default numbers.
 - A mistake in `groups.yml` or `categories.yml` is named in the console with its key and a fix. At startup the
   plugin does not enable until the file is fixed.
+- Enchantments are stored on items in Glintwork's own data, never in lore. An enchantment whose file is missing or
+  has `enabled: false` stays on the item and does nothing. An item cleaned of its last enchantment holds no
+  Glintwork or CrazyEnchantments data and stacks with a fresh one.

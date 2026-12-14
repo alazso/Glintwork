@@ -56,7 +56,7 @@ public final class DefinitionParser {
 
     private static final OptionSchema TRIGGER = OptionSchema.of(CHANCE, COOLDOWN, ON_GENERATED);
     private static final OptionType<Integer> MAX_LEVEL = OptionTypes.integer(1, 255);
-    private static final List<String> ROOT_KEYS = List.of(VERSION_KEY, "id", "max-level", "groups", "slots",
+    private static final List<String> ROOT_KEYS = List.of(VERSION_KEY, "id", "enabled", "max-level", "groups", "slots",
         "categories", "conflicts", "triggers", "mechanic");
     private static final List<String> TRIGGER_KEYS = List.of("trigger", "conditions", "effects");
 
@@ -106,6 +106,8 @@ public final class DefinitionParser {
             scopes.add(new Scope(reader, rootKeys));
             reader.value(VERSION_KEY);
             checkId();
+            Boolean enabled = reader.value("enabled") == null ? Boolean.TRUE
+                : OptionTypes.bool().read(reader, "enabled");
             Integer maxLevel = required(reader, "max-level", MAX_LEVEL);
             Set<String> groups = names("groups", "an item group", names.groups());
             if (groups != null && groups.isEmpty()) {
@@ -141,7 +143,7 @@ public final class DefinitionParser {
             Set<Slot> slots = new LinkedHashSet<>();
             slotNames.forEach(name -> slots.add(Slot.find(name).orElseThrow()));
             return new YamlFolder.Parsed<>(
-                new EnchantmentDefinition(id, maxLevel, groups, slots, categories, conflicts, triggers, mechanic),
+                new EnchantmentDefinition(id, enabled, maxLevel, groups, slots, categories, conflicts, triggers, mechanic),
                 List.of());
         }
 
