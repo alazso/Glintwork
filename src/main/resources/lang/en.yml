@@ -45,6 +45,8 @@ enchant:
     name: "Drunk"
   enlightened:
     name: "Enlightened"
+  example:
+    name: "Ember Ward"
   execute:
     name: "Execute"
   famished:

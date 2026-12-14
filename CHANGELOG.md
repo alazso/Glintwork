@@ -51,3 +51,5 @@ All notable changes to Glintwork are documented here. This project follows
   hearts, and `push` and `pull` take `from` to name who the movement is measured from.
 - `potion` and `ignite` take `duration-per-level`, and `heal` and `damage` take `hit-percent`, a share of the
   damage of the hit. The condition `lethal` holds when the hit would take the last health of the wearer.
+- `enchantments/example.yml` is a commented enchantment to copy from. It ships switched off; `enabled: true`
+  turns it on.

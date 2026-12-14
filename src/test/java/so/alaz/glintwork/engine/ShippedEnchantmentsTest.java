@@ -46,7 +46,7 @@ class ShippedEnchantmentsTest {
         Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
             "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
             "blindness", "nausea", "wither", "hunger", "weakness"), () -> List.of("zombie"),
-            () -> List.of("entity.generic.explode"), () -> List.of("explosion"),
+            () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
             () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups());
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
@@ -248,12 +248,47 @@ class ShippedEnchantmentsTest {
     }
 
     @Test
+    void theExampleShipsSwitchedOffAndWorksOnceSwitchedOn() throws Exception {
+        everyConditionHolds();
+        host.health.put("self", 40.0);
+        EnchantmentDefinition example = registry.find("example").orElseThrow();
+        assertThat(example.enabled()).isFalse();
+        assertThat(fight("example", 3, "entity_attack")).isEmpty();
+        assertThat(WornPlan.of(List.of(worn("example", 3)), types.passives()).isEmpty()).isTrue();
+
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(text("/enchantments/example.yml").replace("enabled: false", "enabled: true"));
+        EnchantmentDefinition on = new DefinitionParser(types, () -> new Vocabulary(groups(),
+            Set.of("common", "rare", "legendary", "mythical"))).parse("example", "example.yml", yaml).entry();
+        EnchantmentRegistry enabled = EnchantmentRegistry.of(List.of(on));
+        Pipeline live = new Pipeline(() -> enabled, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
+            (source, error) -> errors.add(source + ": " + error));
+        Held held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("example", 3), enabled));
+        DamageBox damage = new DamageBox(10);
+        Consumer<Activation> hit = activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, damage);
+        host.calls.clear();
+        live.fire("damage_taken", self, List.of(held), hit);
+        live.fire("damage_taken", self, List.of(held), hit);
+
+        assertThat(on.triggers().getFirst().chance().at(3)).isEqualTo(40);
+        assertThat(damage.result()).isEqualTo(6);
+        assertThat(host.calls).containsExactly("ignite attacker 80", "sound self item.firecharge.use 1.0 1.0",
+            "message self action_bar <gold>Ember Ward <level> flares up"
+                + " {enchantment=example, level=3, player=self, target=self}");
+        assertThat(live.trace().of(self.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+        assertThat(WornPlan.of(List.of(held), types.passives()).potions()).containsExactly(Map.entry("fire_resistance", 0));
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
     void anArmorEnchantmentAnswersMeleeHitsOnly() {
         everyConditionHolds();
 
         assertThat(registry.all().stream()
             .filter(definition -> definition.triggers().stream().anyMatch(b -> b.trigger().equals("damage_taken")))
-            .map(EnchantmentDefinition::id).filter(id -> !id.equals("rocket")))
+            .map(EnchantmentDefinition::id).filter(id -> !id.equals("rocket") && !id.equals("example")))
             .hasSize(15).allSatisfy(id -> assertThat(fight(id, 1, "projectile")).as(id).isEmpty());
     }
 
@@ -279,7 +314,8 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).containsExactlyElementsOf(registry.ids().stream().sorted().toList()).hasSize(57);
+        assertThat(listed).hasSize(57).containsExactlyElementsOf(
+            registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
     @Test
