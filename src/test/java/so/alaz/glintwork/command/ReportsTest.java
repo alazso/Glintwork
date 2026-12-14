@@ -1,0 +1,75 @@
+package so.alaz.glintwork.command;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.command.Reports.Standing;
+import so.alaz.glintwork.definition.EnchantmentDefinition;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.engine.Attempt;
+import so.alaz.glintwork.item.StoredEnchant;
+
+class ReportsTest {
+
+    private static StoredEnchant stored(boolean enabled, Slot... slots) {
+        EnchantmentDefinition definition = new EnchantmentDefinition("viper", enabled, 3, Set.of("sword"),
+            Set.of(slots), Set.of(), Set.of(), List.of(), List.of(), null);
+        return new StoredEnchant("viper", 1, definition, enabled ? null : StoredEnchant.Inactive.DISABLED);
+    }
+
+    @Test
+    void anEnchantmentStandsByItsFileItsSlotAndThePermission() {
+        StoredEnchant unknown = new StoredEnchant("gone", 1, null, StoredEnchant.Inactive.MISSING);
+
+        assertThat(Reports.standing(stored(true), Slot.MAIN_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(unknown, Slot.MAIN_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.UNKNOWN);
+        assertThat(Reports.standing(stored(false), Slot.MAIN_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.DISABLED);
+        assertThat(Reports.standing(stored(true), Slot.OFF_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.WRONG_SLOT);
+        assertThat(Reports.standing(stored(true), Slot.MAIN_HAND, null, false)).isEqualTo(Standing.WRONG_SLOT);
+        assertThat(Reports.standing(stored(true, Slot.OFF_HAND), Slot.OFF_HAND, Slot.MAIN_HAND, false))
+            .isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(stored(true, Slot.OFF_HAND), Slot.MAIN_HAND, Slot.MAIN_HAND, false))
+            .isEqualTo(Standing.WRONG_SLOT);
+        assertThat(Reports.standing(stored(true), Slot.MAIN_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.DENIED);
+        assertThat(Standing.WRONG_SLOT.key()).isEqualTo("wrong_slot");
+    }
+
+    @Test
+    void explainShowsTheLatestAttemptsOfOneEnchantmentNewestFirst() {
+        List<Attempt> attempts = new ArrayList<>();
+        attempts.add(new Attempt(1_000, "melee_hit", "viper", 2, Attempt.Outcome.CONDITION, "health_below", List.of()));
+        attempts.add(new Attempt(2_000, "melee_hit", "rekt", 1, Attempt.Outcome.FIRED, "", List.of()));
+        attempts.add(new Attempt(61_000, "damage_taken", "viper", 2, Attempt.Outcome.GENERATED,
+            "the event was caused by Glintwork", List.of("budget")));
+        attempts.add(new Attempt(125_500, "melee_hit", "viper", 2, Attempt.Outcome.FIRED, "",
+            List.of("the target budget ran out")));
+        attempts.add(new Attempt(999_000, "melee_hit", "viper", 2, Attempt.Outcome.COOLDOWN, "", List.of()));
+
+        List<Reports.Shown> shown = Reports.explain(attempts, "viper", 126_000);
+
+        assertThat(shown).extracting(Reports.Shown::ago).containsExactly("0s", "0s", "1m 5s", "2m 5s");
+        assertThat(shown).extracting(line -> line.attempt().outcome()).containsExactly(Attempt.Outcome.COOLDOWN,
+            Attempt.Outcome.FIRED, Attempt.Outcome.GENERATED, Attempt.Outcome.CONDITION);
+        assertThat(shown).extracting(Reports.Shown::detail).containsExactly("", "the target budget ran out",
+            "the event was caused by Glintwork; budget", "health_below");
+        assertThat(Reports.explain(attempts, "wither", 126_000)).isEmpty();
+    }
+
+    @Test
+    void explainStopsAtTenAttempts() {
+        List<Attempt> attempts = new ArrayList<>();
+        for (int index = 0; index < 30; index++) {
+            attempts.add(new Attempt(index * 1000L, "melee_hit", "viper", 1, Attempt.Outcome.CHANCE, "chance 10",
+                List.of()));
+        }
+
+        List<Reports.Shown> shown = Reports.explain(attempts, "viper", 59_000);
+
+        assertThat(shown).hasSize(Reports.SHOWN);
+        assertThat(shown.getFirst().ago()).isEqualTo("30s");
+        assertThat(shown.getLast().ago()).isEqualTo("39s");
+    }
+}

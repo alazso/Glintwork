@@ -18,6 +18,9 @@ permissions:
       glintwork.admin.give: true
       glintwork.admin.reload: true
       glintwork.admin.validate: true
+      glintwork.admin.inspect: true
+      glintwork.admin.explain: true
+      glintwork.admin.diagnostics: true
   glintwork.admin.add:
     description: Lets /glintwork add put an enchantment on the held item.
     default: op
@@ -35,6 +38,15 @@ permissions:
     default: op
   glintwork.admin.validate:
     description: Lets /glintwork validate check the files without putting them in effect.
+    default: op
+  glintwork.admin.inspect:
+    description: Lets /glintwork inspect list the enchantments on a player's held and worn items.
+    default: op
+  glintwork.admin.explain:
+    description: Lets /glintwork explain show the last attempts of an enchantment for a player.
+    default: op
+  glintwork.admin.diagnostics:
+    description: Lets /glintwork diagnostics write a diagnostics file.
     default: op
   glintwork.player.*:
     description: Everything a player may use.

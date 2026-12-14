@@ -14,12 +14,15 @@ import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -34,12 +37,17 @@ import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.item.Applicant;
 import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemEnchanter;
+import so.alaz.glintwork.item.ItemView;
+import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.taffy.platform.CommandHelpers;
 import so.alaz.taffy.platform.Messages;
@@ -47,7 +55,7 @@ import so.alaz.taffy.platform.Scheduler;
 
 /**
  * The {@code /glintwork} command, alias {@code /gw}: {@code add}, {@code remove}, {@code book}, {@code give},
- * {@code reload}, {@code validate} and {@code help}. A subcommand that changes a player's items runs on that
+ * {@code reload}, {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics} and {@code help}. A subcommand that changes a player's items runs on that
  * player's thread.
  */
 public final class GlintworkCommand {
@@ -57,7 +65,8 @@ public final class GlintworkCommand {
     /** The permission for {@code help}. */
     public static final String HELP = "glintwork.player.help";
     /** The admin subcommands. */
-    public static final List<String> ADMIN_COMMANDS = List.of("add", "remove", "book", "give", "reload", "validate");
+    public static final List<String> ADMIN_COMMANDS =
+        List.of("add", "remove", "book", "give", "reload", "validate", "inspect", "explain", "diagnostics");
 
     private final Catalog catalog;
     private final ItemAccess items;
@@ -68,15 +77,17 @@ public final class GlintworkCommand {
     private final RandomGenerator random;
     private final Supplier<List<String>> validate;
     private final Supplier<Boolean> reload;
+    private final Tools tools;
     private @Nullable LiteralCommandNode<CommandSourceStack> tree;
 
     /**
      * @param validate reads every file without putting it in effect and gives one line for each error
      * @param reload reads every file again and says whether all of them are in effect
+     * @param tools what inspect, explain and diagnostics read
      */
     public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
                             Messages messages, Scheduler scheduler, RandomGenerator random,
-                            Supplier<List<String>> validate, Supplier<Boolean> reload) {
+                            Supplier<List<String>> validate, Supplier<Boolean> reload, Tools tools) {
         this.catalog = catalog;
         this.items = items;
         this.enchanter = enchanter;
@@ -86,6 +97,19 @@ public final class GlintworkCommand {
         this.random = random;
         this.validate = validate;
         this.reload = reload;
+        this.tools = tools;
+    }
+
+    /**
+     * What inspect, explain and diagnostics read.
+     *
+     * @param equipment reads the enchantments of an item
+     * @param pipeline holds the trace of attempts
+     * @param denied whether a player has the deny permission of an enchantment
+     * @param diagnostics writes the diagnostics file and gives its path
+     */
+    public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
+                        Supplier<CompletableFuture<Path>> diagnostics) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -141,6 +165,15 @@ public final class GlintworkCommand {
                 Map.of("count", Integer.toString(lines.size())));
             lines.forEach(line -> send(sender, "command.validate.line", Map.of("line", line)));
             return lines.isEmpty() ? Command.SINGLE_SUCCESS : 0;
+        }));
+        root.then(admin("inspect").executes(this::inspect).then(player().executes(this::inspect)));
+        root.then(admin("explain").then(player().then(word("enchantment", ids).executes(this::explain))));
+        root.then(admin("diagnostics").executes(context -> {
+            CommandSender sender = context.getSource().getSender();
+            tools.diagnostics().get().whenComplete((path, failure) -> send(sender,
+                failure == null ? "command.diagnostics.done" : "command.diagnostics.failed",
+                Map.of("file", failure == null ? path.toString() : String.valueOf(failure.getMessage()))));
+            return Command.SINGLE_SUCCESS;
         }));
         built = root.build();
         tree = built;
@@ -280,6 +313,66 @@ public final class GlintworkCommand {
             send(sender, "command.give.done", Map.of("enchantment", id, "level", Integer.toString(level),
                 "item", name, "player", target.getName()));
         });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int inspect(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            send(sender, "command.inspect.header", Map.of("player", target.getName()));
+            boolean any = false;
+            for (Slot slot : Slot.values()) {
+                ItemStack item = target.getInventory().getItem(EquipmentReader.bukkit(slot));
+                if (item.isEmpty()) {
+                    continue;
+                }
+                ItemView view = items.view(item);
+                List<StoredEnchant> stored = tools.equipment().stored(item);
+                if (stored.isEmpty() && view.notes().isEmpty() && view.writable()) {
+                    continue;
+                }
+                any = true;
+                send(sender, "command.inspect.item", Map.of("slot", slot.id(),
+                    "item", item.getType().getKey().getKey(),
+                    "source", view.source().name().toLowerCase(Locale.ROOT)));
+                for (StoredEnchant enchant : stored) {
+                    Reports.Standing standing = Reports.standing(enchant, slot, EquipmentReader.natural(item),
+                        tools.denied().test(target, enchant.id()));
+                    sender.sendMessage(messages.render(locale(sender), "command.inspect.enchant",
+                        Placeholder.unparsed("enchantment", enchant.id()),
+                        Placeholder.unparsed("level", Integer.toString(enchant.level())),
+                        Placeholder.component("status",
+                            messages.render(locale(sender), "command.inspect.status." + standing.key()))));
+                }
+                view.notes().forEach(note -> send(sender, "command.inspect.note", Map.of("note", note)));
+            }
+            if (!any) {
+                send(sender, "command.inspect.empty", Map.of("player", target.getName()));
+            }
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int explain(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        String id = id(context);
+        Map<String, String> details = Map.of("enchantment", id, "player", target.getName());
+        List<Reports.Shown> shown = Reports.explain(tools.pipeline().trace().of(target.getUniqueId()), id,
+            System.currentTimeMillis());
+        send(sender, shown.isEmpty() ? "command.explain.none" : "command.explain.header", details);
+        for (Reports.Shown line : shown) {
+            send(sender, "command.explain.line", Map.of("ago", line.ago(), "trigger", line.attempt().trigger(),
+                "level", Integer.toString(line.attempt().level()),
+                "outcome", line.attempt().outcome().name().toLowerCase(Locale.ROOT), "detail", line.detail()));
+        }
         return Command.SINGLE_SUCCESS;
     }
 

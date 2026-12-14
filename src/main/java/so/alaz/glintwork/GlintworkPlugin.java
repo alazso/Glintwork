@@ -1,7 +1,9 @@
 package so.alaz.glintwork;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -45,8 +47,11 @@ import so.alaz.glintwork.item.LoreLines;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigLoader;
+import so.alaz.taffy.platform.DiagnosticFile;
+import so.alaz.taffy.platform.DiagnosticReport;
 import so.alaz.taffy.platform.ErrorReports;
 import so.alaz.taffy.platform.Messages;
+import so.alaz.taffy.platform.RecentLog;
 import so.alaz.taffy.platform.Scheduler;
 import so.alaz.taffy.platform.Shutdown;
 
@@ -68,6 +73,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private BookItems books;
     private ConfigLoader configFile;
     private GlintworkCommand command;
+    private RecentLog recentLog;
 
     /** The {@code /glintwork} command. Set once the plugin is enabled. */
     public GlintworkCommand command() {
@@ -118,6 +124,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     public void onEnable() {
         errors.install((source, error) -> getLogger().log(Level.WARNING, "Handled error in " + source, error));
         scheduler = new Scheduler(this, errors);
+        recentLog = RecentLog.attach(this);
 
         types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
@@ -156,6 +163,14 @@ public final class GlintworkPlugin extends JavaPlugin {
         books = new BookItems(items, eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
         getServer().getPluginManager().registerEvents(new BookListener(books, messages), this);
+        pipeline = new Pipeline(catalog::enchantments, types, random,
+            (actor, id) -> actor instanceof Player player && denied(player, id),
+            () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
+        pipeline.onForget(marks::forget);
+        EquipmentReader equipment = new EquipmentReader(items, catalog::enchantments,
+            () -> settings.get().engine().mobs());
+        getServer().getPluginManager().registerEvents(
+            new TriggerListener(pipeline, equipment, catalog::enchantments), this);
         command = new GlintworkCommand(catalog, items, enchanter, books, messages, scheduler,
             () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> problems = new ArrayList<>(catalog.validate());
@@ -170,17 +185,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                 boolean catalogLoaded = catalog.reload();
                 messages.reload();
                 return settingsLoaded && catalogLoaded;
-            });
+            }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics));
         command.register(this);
-        pipeline = new Pipeline(catalog::enchantments, types, random,
-            (actor, id) -> actor instanceof Player player && player.isPermissionSet("glintwork.deny." + id)
-                && player.hasPermission("glintwork.deny." + id),
-            () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
-        pipeline.onForget(marks::forget);
-        EquipmentReader equipment = new EquipmentReader(items, catalog::enchantments,
-            () -> settings.get().engine().mobs());
-        getServer().getPluginManager().registerEvents(
-            new TriggerListener(pipeline, equipment, catalog::enchantments), this);
         worn = new WornState(equipment, types.passives());
         getServer().getPluginManager().registerEvents(new WornListener(worn, pipeline, equipment, scheduler,
             () -> settings.get().engine().mobs()), this);
@@ -189,12 +195,50 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getServicesManager().register(Glintwork.class, () -> version, this, ServicePriority.Normal);
     }
 
+    private static boolean denied(Player player, String id) {
+        return player.isPermissionSet("glintwork.deny." + id) && player.hasPermission("glintwork.deny." + id);
+    }
+
+    private CompletableFuture<Path> writeDiagnostics() {
+        Path folder = getDataFolder().toPath();
+        DiagnosticReport report = DiagnosticReport.builder(this, scheduler.mode())
+            .section("Enchantments", () -> List.of(
+                new DiagnosticReport.Line("Loaded", Integer.toString(catalog.enchantments().size())),
+                new DiagnosticReport.Line("Switched off", Long.toString(catalog.enchantments().all().stream()
+                    .filter(definition -> !definition.enabled()).count())),
+                new DiagnosticReport.Line("Item groups", Integer.toString(catalog.groups().ids().size())),
+                new DiagnosticReport.Line("Categories", Integer.toString(catalog.categories().ids().size()))))
+            .section("File errors", () -> {
+                List<String> problems = catalog.validate();
+                return problems.isEmpty() ? List.of(DiagnosticReport.Line.of("None"))
+                    : problems.stream().limit(DiagnosticReport.MAX_LINES).map(DiagnosticReport.Line::of).toList();
+            })
+            .section("Hooks", () -> List.of(new DiagnosticReport.Line("CrazyEnchantments",
+                getServer().getPluginManager().getPlugin("CrazyEnchantments") == null ? "absent" : "present")))
+            .section("Engine", () -> {
+                List<DiagnosticReport.Line> lines = new ArrayList<>();
+                lines.add(new DiagnosticReport.Line("Tracked actors", Integer.toString(pipeline.tracked())));
+                lines.add(new DiagnosticReport.Line("Actors with a trace", Integer.toString(pipeline.trace().actors())));
+                pipeline.stats().totals().forEach((trigger, totals) -> lines.add(new DiagnosticReport.Line(trigger,
+                    totals.attempts() + " attempts, " + totals.fired() + " fired, "
+                        + totals.nanos() / 1_000_000 + " ms")));
+                return lines;
+            })
+            .build();
+        return DiagnosticFile.builder(this, report)
+            .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml")))
+            .log(recentLog).write(scheduler);
+    }
+
     @Override
     public void onDisable() {
         if (worn != null && scheduler != null && scheduler.mode() != Scheduler.Mode.FOLIA) {
             getServer().getOnlinePlayers().forEach(worn::clear);
         }
         getServer().getServicesManager().unregisterAll(this);
+        if (recentLog != null) {
+            recentLog.close();
+        }
         if (scheduler != null) {
             Shutdown.closeQuietly("stop the scheduled tasks", scheduler::close, getLogger(), errors);
         }

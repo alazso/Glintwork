@@ -107,7 +107,8 @@ public final class EquipmentReader {
         };
     }
 
-    private static @Nullable Slot natural(ItemStack item) {
+    /** The slot the item type of {@code item} is worn or held in by itself, or {@code null} when it has none. */
+    public static @Nullable Slot natural(ItemStack item) {
         return slot(item.getType().getEquipmentSlot());
     }
 }

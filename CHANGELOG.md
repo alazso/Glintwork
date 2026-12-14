@@ -66,3 +66,7 @@ All notable changes to Glintwork are documented here. This project follows
   files without putting anything in effect, and `help` lists what the sender may use. The player comes last and
   defaults to the sender. Each admin subcommand has its permission `glintwork.admin.<name>` (default op), grouped
   under `glintwork.admin.*`; `glintwork.player.*` (default everyone) holds `glintwork.player.help`.
+- `/glintwork inspect [player]` lists the enchantments on held and worn items with whether each is active and
+  why not. `/glintwork explain <player> <enchantment>` shows the last ten attempts of an enchantment for a player:
+  the trigger, the outcome and what decided it. `/glintwork diagnostics` writes a file to the `diagnostics` folder
+  with versions, file errors, engine counters, the config files and recent log lines.
