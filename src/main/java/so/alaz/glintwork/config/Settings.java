@@ -17,8 +17,27 @@ import so.alaz.taffy.config.ConfigReader;
  * @param engine the limits of the engine
  * @param enchant the rules for putting an enchantment on an item
  * @param books the rules for enchantment books
+ * @param locale the language settings
  */
-public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books) {
+public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
+                       LocaleSettings locale) {
+
+    private static final OptionType<String> LANGUAGE = new OptionType<>() {
+        @Override
+        public String expected() {
+            return "a language code in lower case, such as en or pt_br";
+        }
+
+        @Override
+        public @Nullable String read(ConfigReader reader, String path) {
+            String code = OptionTypes.text().read(reader, path);
+            if (code != null && !code.matches("[a-z]{2,3}(_[a-z0-9]{2,8})?")) {
+                reader.error(path, "is " + code + ", which is not " + expected(), "set it to " + expected());
+                return null;
+            }
+            return code;
+        }
+    };
 
     private static final OptionType<String> LOSS =
         OptionTypes.choice("a loss", () -> List.of("enchantment", "item"));
@@ -56,6 +75,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             book.upgradeBreaksEnchantment() ? "enchantment" : "item");
         Boolean slot = or(reader, "books.fail-takes-slot", OptionTypes.bool(), book.failTakesSlot());
         Boolean creative = or(reader, "books.creative", OptionTypes.bool(), book.creative());
+        String language = or(reader, "locale.default", LANGUAGE, LocaleSettings.DEFAULTS.fallback());
+        Boolean perPlayer = or(reader, "locale.per-player", OptionTypes.bool(), LocaleSettings.DEFAULTS.perPlayer());
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
         if (!problems.isEmpty()) {
@@ -65,7 +86,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         return new Settings(new LoreSettings("top".equals(position), hide, color,
             LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs),
             new EnchantSettings(limit, vanilla, permission),
-            new BookSettings(upgrade, "enchantment".equals(loss), slot, creative));
+            new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
+            new LocaleSettings(language, perPlayer));
     }
 
     private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {

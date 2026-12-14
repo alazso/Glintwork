@@ -149,7 +149,13 @@ public final class GlintworkPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        messages = Messages.load(getDataFolder().toPath(), () -> getResource("lang/en.yml"), getLogger());
+        messages = Messages.load(getDataFolder().toPath(), () -> getResource("lang/en.yml"), getLogger(),
+            settings.get().locale().fallback(), settings.get().locale().perPlayer());
+        List<String> added = messages.addMissingKeys();
+        if (!added.isEmpty()) {
+            getLogger().info("Added " + added.size() + (added.size() == 1 ? " new message" : " new messages")
+                + " to lang/en.yml.");
+        }
         LoreLines lines = new LoreLines(catalog::enchantments, catalog::categories, messages,
             () -> settings.get().lore());
         items = new ItemAccess(new ItemData(List.of(new CeItemFormat())),

@@ -70,3 +70,7 @@ All notable changes to Glintwork are documented here. This project follows
   why not. `/glintwork explain <player> <enchantment>` shows the last ten attempts of an enchantment for a player:
   the trigger, the outcome and what decided it. `/glintwork diagnostics` writes a file to the `diagnostics` folder
   with versions, file errors, engine counters, the config files and recent log lines.
+- Languages: each file in the `lang` folder is a language, and `locale.default` and `locale.per-player` in
+  `config.yml` choose which one a player sees. A key a language lacks is shown in English, and an update adds
+  its new keys to `lang/en.yml` without touching the text already there.
+- Every enchantment has a description in `lang/en.yml`, shown on its book.

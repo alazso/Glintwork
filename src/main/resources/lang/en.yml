@@ -23,13 +23,15 @@ policy:
   limit: "<red>This item holds its <limit> enchantments already."
   permission: "<red>You may not use <enchantment>."
 
-# An enchantment book. <name> is the enchantment, <level> its level, <success> and <destroy> the percents.
+# An enchantment book. <name> is the enchantment, <level> its level, <success> and <destroy> the percents,
+# and <description> what the enchantment does.
 book:
   name: "<!italic><yellow><name> <level>"
   lore:
     - "<!italic><green><success>% success"
     - "<!italic><red><destroy>% destroy"
-    - "<!italic><gray>Pick it up and click it on an item."
+    - "<!italic><gray><description>"
+    - "<!italic><dark_gray>Pick it up and click it on an item."
   added: "<green><enchantment> <level> is on the item."
   upgraded: "<green><enchantment> rose to level <level>."
   failed: "<red>The book failed and is used up."
@@ -97,121 +99,180 @@ command:
     done: "<green>Wrote <file>."
     failed: "<red>The diagnostics file could not be written: <file>"
 
-# The names of the enchantments as item lore shows them. An enchantment without a name here shows its id.
+# The enchantments: the name item lore and books show, and what a book says the enchantment does.
+# An enchantment without a name here shows its id.
 enchant:
   adrenaline:
     name: "Adrenaline"
+    description: "Being hit at 2 hearts or less may give a burst of Speed, longer with each level."
   antigravity:
     name: "AntiGravity"
+    description: "A high Jump Boost while worn, two levels above the enchantment."
   berserk:
     name: "Berserk"
+    description: "A hit may give the attacker Strength and Mining Fatigue II, longer with each level."
   blessed:
     name: "Blessed"
+    description: "A hit may clear eight harmful effects from the attacker."
   blindness:
     name: "Blindness"
+    description: "A hit may blind the victim for 3 seconds."
   burnshield:
     name: "BurnShield"
+    description: "Fire Resistance while worn."
   cactus:
     name: "Cactus"
+    description: "Being hit may damage the attacker."
   confusion:
     name: "Confusion"
+    description: "A hit may give the victim Nausea, longer with each level."
   crouch:
     name: "Crouch"
+    description: "While sneaking, a hit may be reduced."
   cursed:
     name: "Cursed"
+    description: "A hit may give the victim Mining Fatigue II, longer with each level."
   cyborg:
     name: "Cyborg"
+    description: "Speed, Strength II and Jump Boost while worn."
   dizzy:
     name: "Dizzy"
+    description: "A hit may give the victim Nausea, longer with each level."
   doubledamage:
     name: "DoubleDamage"
+    description: "A hit may deal double damage."
   drunk:
     name: "Drunk"
+    description: "Strength, Mining Fatigue and Slowness while worn."
   enlightened:
     name: "Enlightened"
+    description: "Being hit may heal the wearer."
   example:
     name: "Ember Ward"
+    description: "Fire Resistance while worn. A melee hit under half health may be weakened and set the attacker on fire."
   execute:
     name: "Execute"
+    description: "A hit on a victim under a quarter of its health gives the attacker Strength IV, longer with each level."
   famished:
     name: "Famished"
+    description: "A hit may give the victim Hunger II for 10 seconds."
   fastturn:
     name: "FastTurn"
+    description: "A hit may deal a third more damage."
   feedme:
     name: "FeedMe"
+    description: "A hit may restore food."
   fortify:
     name: "Fortify"
+    description: "Being hit may give the attacker Weakness for 5 seconds."
   freeze:
     name: "Freeze"
+    description: "Being hit may slow the attacker for 3 seconds."
   gears:
     name: "Gears"
+    description: "Speed while worn."
   glowing:
     name: "Glowing"
+    description: "Night Vision while worn."
   haste:
     name: "Haste"
+    description: "Breaking a block gives Haste for 5 seconds."
   hulk:
     name: "Hulk"
+    description: "Strength, Resistance and Slowness while worn."
   icefreeze:
     name: "IceFreeze"
+    description: "An arrow may give who it hits Slowness II for 5 seconds."
   insomnia:
     name: "Insomnia"
+    description: "Nausea, Mining Fatigue and Slowness while worn. Being hit may deal the hit back to the attacker."
   lifesteal:
     name: "LifeSteal"
+    description: "A hit may heal the attacker."
   lightweight:
     name: "LightWeight"
+    description: "A hit may give the attacker Haste for 5 seconds."
   maneuver:
     name: "Maneuver"
+    description: "A hit may miss."
   mermaid:
     name: "Mermaid"
+    description: "Water Breathing while worn."
   molten:
     name: "Molten"
+    description: "Being hit may set the attacker on fire, 2 seconds for each level."
   ninja:
     name: "Ninja"
+    description: "Health Boost and Speed while worn."
   nutrition:
     name: "Nutrition"
+    description: "A hit may restore saturation."
   obliterate:
     name: "Obliterate"
+    description: "A hit may throw the victim back."
   overload:
     name: "OverLoad"
+    description: "A Health Boost while worn."
   oxygenate:
     name: "Oxygenate"
+    description: "Breaking a block gives Water Breathing for 5 seconds."
   paingiver:
     name: "PainGiver"
+    description: "Being hit may poison the attacker for 3 seconds."
   piercing:
     name: "Piercing"
+    description: "An arrow may deal double damage."
   pull:
     name: "Pull"
+    description: "An arrow may pull who it hits toward the shooter."
   rekt:
     name: "Rekt"
+    description: "A hit may deal double damage."
   rocket:
     name: "Rocket"
+    description: "Being hit at 4 hearts or less may throw the wearer back, safe from fall damage for 8 seconds."
   savior:
     name: "Savior"
+    description: "A hit may be halved."
   shockwave:
     name: "Shockwave"
+    description: "Being hit may throw the attacker back."
   slowmo:
     name: "SlowMo"
+    description: "A hit may slow the victim for 3 seconds."
   smokebomb:
     name: "SmokeBomb"
+    description: "Being hit may give the attacker Slowness II and Blindness for 3 seconds."
   snare:
     name: "Snare"
+    description: "A hit may give the victim Slowness and Mining Fatigue for 3 seconds."
   sniper:
     name: "Sniper"
+    description: "An arrow may give who it hits Poison II for 5 seconds."
   springs:
     name: "Springs"
+    description: "Jump Boost while worn."
   systemreboot:
     name: "SystemReboot"
+    description: "A hit that would kill may be cancelled and the wearer healed in full."
   trap:
     name: "Trap"
+    description: "A hit may give the victim Slowness III for 3 seconds."
   valor:
     name: "Valor"
+    description: "Resistance while worn."
   vampire:
     name: "Vampire"
+    description: "A hit may heal the attacker by half its damage."
   venom:
     name: "Venom"
+    description: "An arrow may poison who it hits for 2 seconds."
   viper:
     name: "Viper"
+    description: "A hit may poison the victim for 5 seconds."
   voodoo:
     name: "Voodoo"
+    description: "Being hit may give the attacker Weakness for 5 seconds."
   wither:
     name: "Wither"
+    description: "A hit may give the victim Wither III for 2 seconds."

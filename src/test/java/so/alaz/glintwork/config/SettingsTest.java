@@ -24,6 +24,7 @@ class SettingsTest {
             assertThat(shipped.engine()).isEqualTo(EngineSettings.DEFAULTS);
             assertThat(shipped.enchant()).isEqualTo(EnchantSettings.DEFAULTS);
             assertThat(shipped.books()).isEqualTo(BookSettings.DEFAULTS);
+            assertThat(shipped.locale()).isEqualTo(LocaleSettings.DEFAULTS);
         }
     }
 
@@ -60,6 +61,15 @@ class SettingsTest {
             .books()).isEqualTo(new BookSettings(false, false, false, true));
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("books: {upgrade-destroy: both}\n"))
             .problems()).extracting(ConfigProblem::path).containsExactly("books.upgrade-destroy");
+    }
+
+    @Test
+    void theLanguageSettingsAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").locale()).isEqualTo(LocaleSettings.DEFAULTS);
+        assertThat(read("locale: {default: pt_br, per-player: false}\n").locale())
+            .isEqualTo(new LocaleSettings("pt_br", false));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("locale: {default: Deutsch!}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("locale.default");
     }
 
     @Test

@@ -1,5 +1,13 @@
 config-version: 1
 
+# The language of messages. Each language is a file in the lang folder, named by its code, such as de.yml.
+# A key a file lacks is shown in English. Both settings are read when the server starts.
+locale:
+  # The language of the console, of item lore, and of players whose language has no file.
+  default: en
+  # Whether each player gets messages in the language of their client when the lang folder has its file.
+  per-player: true
+
 # How enchantments are shown on an item. The lines are written in the language of lang/en.yml,
 # or of the file for the default locale when one exists.
 lore:

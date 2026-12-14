@@ -59,6 +59,7 @@ public final class BookItems {
             Placeholder.unparsed("level", Roman.of(book.level())),
             Placeholder.unparsed("success", Integer.toString(book.success())),
             Placeholder.unparsed("destroy", Integer.toString(book.destroy())),
+            Placeholder.component("description", description(book.enchantment())),
         };
         item.setData(DataComponentTypes.CUSTOM_NAME, messages.render((Locale) null, "book.name", tags));
         item.lore(messages.lines(null, "book.lore", tags));
@@ -75,6 +76,12 @@ public final class BookItems {
     public Component name(String id) {
         String key = "enchant." + id + ".name";
         return messages.has(null, key) ? messages.render((Locale) null, key) : Component.text(id);
+    }
+
+    /** What the enchantment {@code id} does, as the language file tells it, or nothing. */
+    public Component description(String id) {
+        String key = "enchant." + id + ".description";
+        return messages.has(null, key) ? messages.render((Locale) null, key) : Component.empty();
     }
 
     /**
