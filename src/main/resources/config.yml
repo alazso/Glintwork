@@ -53,7 +53,8 @@ books:
   # Whether a player in creative mode may apply a book.
   creative: false
 
-# Anonymous usage statistics and error reports, sent to bStats and FastStats. Read when the server starts.
+# Pseudonymous usage statistics and error reports, sent to bStats and FastStats under a random server id.
+# Read when the server starts.
 # Sent: the server and Java version, the player count, the number of enchantments and how many of them are
 # your own files, how many times enchantments ran and books were applied, and errors Glintwork handled.
 # Never sent: player names, addresses, items or the content of your files.

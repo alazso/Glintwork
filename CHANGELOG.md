@@ -74,5 +74,5 @@ All notable changes to Glintwork are documented here. This project follows
   `config.yml` choose which one a player sees. A key a language lacks is shown in English, and an update adds
   its new keys to `lang/en.yml` without touching the text already there.
 - Every enchantment has a description in `lang/en.yml`, shown on its book.
-- `metrics.enabled` in `config.yml` is the one switch for anonymous usage statistics and error reports, and the
+- `metrics.enabled` in `config.yml` is the one switch for pseudonymous usage statistics and error reports, and the
   comment above it lists what is sent. `/glintwork diagnostics` shows whether each service is running.

@@ -18,7 +18,7 @@ import so.alaz.taffy.config.ConfigReader;
  * @param enchant the rules for putting an enchantment on an item
  * @param books the rules for enchantment books
  * @param locale the language settings
- * @param metrics whether anonymous usage statistics and error reports are sent
+ * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
                        LocaleSettings locale, boolean metrics) {

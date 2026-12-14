@@ -66,7 +66,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     /** The id of the plugin on bStats, or 0 while it has none. */
     private static final int BSTATS_ID = 0;
     /** The token of the project on FastStats, or empty while it has none. */
-    private static final String FASTSTATS_TOKEN = "";
+    private static final String FASTSTATS_TOKEN = "15c04446295d4ea4a0a579185b5cd05a";
 
     private Metrics metrics;
 
