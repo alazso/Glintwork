@@ -2,6 +2,7 @@ package so.alaz.glintwork.command;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.Slot;
@@ -13,6 +14,8 @@ public final class Reports {
 
     /** The most attempts explain shows. */
     public static final int SHOWN = 10;
+
+    private static final Set<String> PROJECTILE_TRIGGERS = Set.of("projectile_launch", "projectile_hit");
 
     private Reports() {
     }
@@ -37,7 +40,8 @@ public final class Reports {
     }
 
     /**
-     * The standing of {@code stored} on an item in {@code slot}.
+     * The standing of {@code stored} on an item in {@code slot}. An enchantment that only answers the projectile
+     * triggers counts in either hand whatever its slots are, because a launcher runs it from either hand.
      *
      * @param natural the slot the item type is worn or held in by itself, or {@code null} when it has none
      * @param denied whether the holder has the deny permission of the enchantment
@@ -50,10 +54,30 @@ public final class Reports {
         if (!definition.enabled()) {
             return Standing.DISABLED;
         }
-        if (definition.slots().isEmpty() ? slot != natural : !definition.slots().contains(slot)) {
+        boolean hand = slot == Slot.MAIN_HAND || slot == Slot.OFF_HAND;
+        if (!(hand && launchedOnly(definition))
+            && (definition.slots().isEmpty() ? slot != natural : !definition.slots().contains(slot))) {
             return Standing.WRONG_SLOT;
         }
         return denied ? Standing.DENIED : Standing.ACTIVE;
+    }
+
+    private static boolean launchedOnly(EnchantmentDefinition definition) {
+        return !definition.triggers().isEmpty() && definition.passives().isEmpty()
+            && definition.mechanic().isEmpty()
+            && definition.triggers().stream().allMatch(binding -> PROJECTILE_TRIGGERS.contains(binding.trigger()));
+    }
+
+    /**
+     * The key of the message that says why {@code definition} runs nothing, or {@code null} when it runs.
+     *
+     * @param definition the definition of an enchantment, or {@code null} when no file defines its id
+     */
+    public static @Nullable String idle(@Nullable EnchantmentDefinition definition) {
+        if (definition == null) {
+            return "policy.unknown";
+        }
+        return definition.enabled() ? null : "policy.disabled";
     }
 
     /**

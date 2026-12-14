@@ -95,7 +95,8 @@ public final class BookItems {
 
     /**
      * Applies {@code book} to {@code target}. Neither stack is changed: the result holds what belongs in the slot
-     * of the item, and the caller removes the book when the plan uses it up.
+     * of the item, and the caller removes the book when the plan uses it up. When the new state cannot be written
+     * to the item, the plan is {@link BookApply.Kind#PASS} and the book is not used up.
      *
      * @param bookAmount the size of the stack of the book
      * @param creative whether the applicant is in creative mode
@@ -103,7 +104,7 @@ public final class BookItems {
     public Applied apply(Book book, int bookAmount, ItemStack target, Applicant applicant, boolean creative) {
         ItemView view = items.view(target);
         if (!view.writable() || bookData.read(target.getPersistentDataContainer()).isPresent()) {
-            return new Applied(new BookApply.Plan(BookApply.Kind.PASS, view.state(), null, java.util.Map.of()), target);
+            return pass(view, target);
         }
         Verdict verdict = eligibility.check(new Eligibility.Request(book.enchantment(), book.level(), view.state(),
             ServerMaterials.id(target.getType()), target.getEnchantments().size(), applicant));
@@ -112,13 +113,17 @@ public final class BookItems {
         if (!plan.consumesBook()) {
             return new Applied(plan, target);
         }
-        applied.increment();
         ItemState next = plan.next();
-        if (next == null) {
-            return new Applied(plan, null);
+        ItemStack changed = next == null ? null : target.clone();
+        if (next != null && !next.equals(view.state())
+            && items.edit(changed, state -> next) != ItemAccess.Edit.CHANGED) {
+            return pass(view, target);
         }
-        ItemStack changed = target.clone();
-        items.edit(changed, state -> next);
+        applied.increment();
         return new Applied(plan, changed);
+    }
+
+    private static Applied pass(ItemView view, ItemStack target) {
+        return new Applied(new BookApply.Plan(BookApply.Kind.PASS, view.state(), null, java.util.Map.of()), target);
     }
 }

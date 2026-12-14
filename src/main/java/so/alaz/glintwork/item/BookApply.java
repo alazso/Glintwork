@@ -92,7 +92,7 @@ public final class BookApply {
             case SUCCESS -> new Plan(upgrade ? Kind.UPGRADED : Kind.ADDED,
                 state.with(book.enchantment(), book.level()), upgrade ? "book.upgraded" : "book.added", details);
             case FAIL -> new Plan(Kind.FAILED,
-                !upgrade && settings.failTakesSlot() ? state.withSlots(state.slots() - 1) : state, "book.failed",
+                !upgrade && settings.failTakesSlot() ? state.withSlots(oneLess(state.slots())) : state, "book.failed",
                 details);
             case DESTROY -> {
                 if (state.whiteScroll()) {
@@ -104,5 +104,10 @@ public final class BookApply {
                 yield new Plan(Kind.DESTROYED, null, "book.destroyed", details);
             }
         };
+    }
+
+    /** {@code slots} less one, and never below the lowest value both item formats store. */
+    private static int oneLess(int slots) {
+        return (int) Math.max(-Integer.MAX_VALUE, slots - 1L);
     }
 }

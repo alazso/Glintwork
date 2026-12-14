@@ -87,6 +87,72 @@ class DefinitionLoaderTest {
     }
 
     @Test
+    void reportsAFileNameThatIsNotAnIdOnce() throws Exception {
+        write("_shot", Fixtures.minimal(""));
+
+        DefinitionLoader.Result result = loader().load();
+
+        assertThat(result.failedFiles()).isEqualTo(1);
+        assertThat(result.lines()).singleElement().asString()
+            .startsWith("_shot.yml: the file name without .yml is the id of the enchantment")
+            .endsWith("such as sticky_shot.yml; rename the file.");
+    }
+
+    @Test
+    void keepsTheEarlierDefinitionOfAFileWithAnError() throws Exception {
+        write("first", Fixtures.minimal(""));
+        write("second", Fixtures.minimal(""));
+        EnchantmentRegistry previous = loader().load().registry();
+
+        write("first", Fixtures.minimal("").replace("max-level: 1", "max-level: none"));
+        write("second", Fixtures.minimal("conflicts: [first]\n"));
+        write("third", Fixtures.minimal("").replace("max-level: 1", "max-level: none"));
+
+        DefinitionLoader.Result result = loader().load(previous);
+
+        assertThat(result.registry().ids()).containsExactly("first", "second");
+        assertThat(result.registry().find("first").orElseThrow()).isSameAs(previous.find("first").orElseThrow());
+        assertThat(result.registry().conflict("first", "second")).isTrue();
+        assertThat(result.kept()).containsExactly("first");
+        assertThat(result.failedFiles()).isEqualTo(2);
+        assertThat(result.lines()).hasSize(2)
+            .anySatisfy(line -> assertThat(line).startsWith("first.yml: max-level"))
+            .anySatisfy(line -> assertThat(line).startsWith("third.yml: max-level"));
+    }
+
+    @Test
+    void doesNotKeepAnEarlierDefinitionWhoseConflictIsGone() throws Exception {
+        write("first", Fixtures.minimal("conflicts: [second]\n"));
+        write("second", Fixtures.minimal(""));
+        EnchantmentRegistry previous = loader().load().registry();
+
+        write("first", Fixtures.minimal("").replace("max-level: 1", "max-level: none"));
+        Files.delete(folder.resolve("second.yml"));
+
+        DefinitionLoader.Result result = loader().load(previous);
+
+        assertThat(result.registry().size()).isZero();
+        assertThat(result.kept()).isEmpty();
+        assertThat(result.failedFiles()).isEqualTo(1);
+        assertThat(result.lines()).singleElement().asString().startsWith("first.yml: max-level");
+    }
+
+    @Test
+    void keepsTheEarlierDefinitionOfAFileWhoseNewConflictDidNotLoad() throws Exception {
+        write("first", Fixtures.minimal(""));
+        EnchantmentRegistry previous = loader().load().registry();
+
+        write("first", Fixtures.minimal("conflicts: [nowhere]\n"));
+
+        DefinitionLoader.Result result = loader().load(previous);
+
+        assertThat(result.registry().find("first").orElseThrow()).isSameAs(previous.find("first").orElseThrow());
+        assertThat(result.kept()).containsExactly("first");
+        assertThat(result.failedFiles()).isEqualTo(1);
+        assertThat(result.lines()).singleElement().asString().startsWith("first.yml: conflicts lists nowhere");
+    }
+
+    @Test
     void doesNotReadAFileOfANewerLayout() throws Exception {
         write("future", Fixtures.minimal("").replace("config-version: 1", "config-version: 2"));
 

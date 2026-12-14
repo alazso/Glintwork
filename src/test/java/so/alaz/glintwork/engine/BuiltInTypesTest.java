@@ -33,6 +33,7 @@ class BuiltInTypesTest {
     private final LivingEntity attacker = Fakes.living("attacker");
     private final DefinitionParser parser;
     private int targets = 8;
+    private Attempt last;
 
     BuiltInTypesTest() {
         Names names = new Names(() -> List.of("poison", "speed", "wither"), () -> List.of("zombie", "player", "husk"),
@@ -76,7 +77,8 @@ class BuiltInTypesTest {
         host.calls.clear();
         pipeline.fire("melee_hit", self, List.of(held), seed);
         assertThat(errors).isEmpty();
-        return pipeline.trace().of(self.getUniqueId()).getLast().outcome();
+        last = pipeline.trace().of(self.getUniqueId()).getLast();
+        return last.outcome();
     }
 
     private List<String> effect(int level, String effects) throws Exception {
@@ -260,6 +262,24 @@ class BuiltInTypesTest {
     void anEffectOnATargetTheTriggerDoesNotHaveDoesNothing() throws Exception {
         assertThat(effect(1, "{type: heal, target: attacker, amount: 2}, {type: extinguish}"))
             .containsExactly("extinguish self");
+    }
+
+    @Test
+    void anEffectOnATargetAnotherThreadOwnsDoesNothingAndSaysSo() throws Exception {
+        host.foreign.add("victim");
+
+        assertThat(effect(1, "{type: ignite, target: victim, duration: 5s}, {type: push, power: 1, from: victim},"
+            + " {type: extinguish}")).containsExactly("extinguish self");
+        assertThat(last.notes()).hasSize(2).allSatisfy(note -> assertThat(note).contains("victim", "another thread"));
+    }
+
+    @Test
+    void aConditionOnATargetAnotherThreadOwnsDoesNotHold() throws Exception {
+        host.foreign.add("victim");
+        host.sneaking.add("victim");
+
+        assertThat(run(1, "{type: sneaking, target: victim}", "{type: extinguish}",
+            activation -> activation.set(Keys.VICTIM, victim))).isEqualTo(Attempt.Outcome.CONDITION);
     }
 
     @ParameterizedTest(name = "{0}")

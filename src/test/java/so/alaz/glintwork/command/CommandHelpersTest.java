@@ -8,6 +8,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.item.Book;
+import so.alaz.glintwork.item.Verdict;
 
 class CommandHelpersTest {
 
@@ -47,6 +49,17 @@ class CommandHelpersTest {
     @Test
     void usageLeavesOutWhatTheSourceMayNotUse() {
         assertThat(Usage.of(tree(), "player")).extracting(Usage.Line::name).containsExactly("help");
+    }
+
+    @Test
+    void aRefusedWriteOfAnAllowedChangeIsBlamedOnTheItemAndNotOnThePolicy() {
+        Map<String, String> details = Map.of("enchantment", "lifesteal", "level", "9", "max", "5");
+
+        assertThat(GlintworkCommand.refusalKey(Verdict.ALLOWED)).isEqualTo("command.newer-item");
+        assertThat(GlintworkCommand.refusalKey(new Verdict(Verdict.Reason.LEVEL, true, details)))
+            .isEqualTo("command.newer-item");
+        assertThat(GlintworkCommand.refusalKey(new Verdict(Verdict.Reason.LEVEL, false, details)))
+            .isEqualTo("policy.level");
     }
 
     private static Categories categories() throws Exception {

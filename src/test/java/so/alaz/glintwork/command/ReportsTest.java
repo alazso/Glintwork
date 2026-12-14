@@ -2,6 +2,7 @@ package so.alaz.glintwork.command;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -9,7 +10,10 @@ import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.command.Reports.Standing;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.engine.Attempt;
+import so.alaz.glintwork.engine.Options;
+import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.item.StoredEnchant;
 
 class ReportsTest {
@@ -35,6 +39,37 @@ class ReportsTest {
             .isEqualTo(Standing.WRONG_SLOT);
         assertThat(Reports.standing(stored(true), Slot.MAIN_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.DENIED);
         assertThat(Standing.WRONG_SLOT.key()).isEqualTo("wrong_slot");
+    }
+
+    private static StoredEnchant triggered(Set<Slot> slots, String... triggers) {
+        List<TriggerBinding> bindings = new ArrayList<>();
+        for (String trigger : triggers) {
+            bindings.add(new TriggerBinding(trigger, Scaled.constant(100), Duration.ZERO, false, Options.NONE,
+                List.of(), List.of()));
+        }
+        return new StoredEnchant("venom", 1, new EnchantmentDefinition("venom", true, 3, Set.of("bow"), slots,
+            Set.of(), Set.of(), bindings, List.of(), null), null);
+    }
+
+    @Test
+    void anEnchantmentOfProjectileTriggersOnlyIsActiveInEitherHand() {
+        StoredEnchant hit = triggered(Set.of(), "projectile_hit");
+        StoredEnchant both = triggered(Set.of(Slot.MAIN_HAND), "projectile_launch", "projectile_hit");
+        StoredEnchant mixed = triggered(Set.of(), "projectile_hit", "melee_hit");
+
+        assertThat(Reports.standing(hit, Slot.OFF_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(hit, Slot.MAIN_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(both, Slot.OFF_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(hit, Slot.OFF_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.DENIED);
+        assertThat(Reports.standing(hit, Slot.HEAD, Slot.MAIN_HAND, false)).isEqualTo(Standing.WRONG_SLOT);
+        assertThat(Reports.standing(mixed, Slot.OFF_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.WRONG_SLOT);
+    }
+
+    @Test
+    void anEnchantmentThatRunsNothingNamesTheMessageThatSaysWhy() {
+        assertThat(Reports.idle(null)).isEqualTo("policy.unknown");
+        assertThat(Reports.idle(stored(false).definition())).isEqualTo("policy.disabled");
+        assertThat(Reports.idle(stored(true).definition())).isNull();
     }
 
     @Test

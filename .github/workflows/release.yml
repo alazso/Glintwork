@@ -60,42 +60,94 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
 
-      - name: Skip if release already fully published
+      - name: Find existing publications
         id: published
         env:
           GH_TOKEN: ${{ github.token }}
+          MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          DRY_RUN: ${{ github.event_name != 'push' && inputs.dry_run == true }}
         run: |
           set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
           TAG="${{ steps.version.outputs.tag }}"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          ASSET_COUNT="$(gh release view "$TAG" --json assets -q '.assets | length')"
-          if [ "$ASSET_COUNT" -ge 1 ]; then
-            echo "Release $TAG already published; skipping."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+          GITHUB_DONE=false
+          MAVEN_DONE=false
+          MODRINTH_DONE=false
+
+          if [ "$DRY_RUN" != "true" ]; then
+            if gh release view "$TAG" --json assets -q '.assets[] | select(.state == "uploaded") | .name' > "$RUNNER_TEMP/release-assets.txt" 2>/dev/null \
+              && grep -Fxq "glintwork-${VERSION}.jar" "$RUNNER_TEMP/release-assets.txt"; then
+              GITHUB_DONE=true
+            fi
+
+            # Gradle writes maven-metadata.xml after every file of the version, and a snapshot is always published again.
+            case "$VERSION" in
+              *-SNAPSHOT) ;;
+              *)
+                STATUS="$(curl -sS --retry 3 -o "$RUNNER_TEMP/maven-metadata.xml" -w '%{http_code}' \
+                  "https://repo.alaz.so/releases/so/alaz/glintwork/glintwork-api/maven-metadata.xml")"
+                case "$STATUS" in
+                  200)
+                    if grep -Fq "<version>${VERSION}</version>" "$RUNNER_TEMP/maven-metadata.xml"; then
+                      MAVEN_DONE=true
+                    fi
+                    ;;
+                  404) ;;
+                  *)
+                    echo "repo.alaz.so answered ${STATUS} for the glintwork-api metadata" >&2
+                    exit 1
+                    ;;
+                esac
+                ;;
+            esac
+
+            if [ -z "$MODRINTH_PROJECT_ID" ]; then
+              MODRINTH_DONE=true
+            else
+              STATUS="$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' \
+                -H "Authorization: ${MODRINTH_TOKEN}" \
+                -H "User-Agent: ${GITHUB_REPOSITORY} release workflow" \
+                "https://api.modrinth.com/v2/project/${MODRINTH_PROJECT_ID}/version/${VERSION}")"
+              case "$STATUS" in
+                200) MODRINTH_DONE=true ;;
+                404) ;;
+                *)
+                  echo "Modrinth answered ${STATUS} for version ${VERSION}" >&2
+                  exit 1
+                  ;;
+              esac
+            fi
           fi
 
+          BUILD=true
+          if [ "$GITHUB_DONE" = "true" ] && [ "$MAVEN_DONE" = "true" ] && [ "$MODRINTH_DONE" = "true" ]; then
+            echo "Release $TAG already published; skipping."
+            BUILD=false
+          fi
+          echo "GitHub asset: ${GITHUB_DONE}, repo.alaz.so: ${MAVEN_DONE}, Modrinth: ${MODRINTH_DONE}"
+          echo "github=${GITHUB_DONE}" >> "$GITHUB_OUTPUT"
+          echo "maven=${MAVEN_DONE}" >> "$GITHUB_OUTPUT"
+          echo "modrinth=${MODRINTH_DONE}" >> "$GITHUB_OUTPUT"
+          echo "build=${BUILD}" >> "$GITHUB_OUTPUT"
+
       - name: Set up JDK 25
-        if: steps.published.outputs.skip != 'true'
+        if: steps.published.outputs.build == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
 
       - name: Set up Gradle
-        if: steps.published.outputs.skip != 'true'
+        if: steps.published.outputs.build == 'true'
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build
-        if: steps.published.outputs.skip != 'true'
+        if: steps.published.outputs.build == 'true'
         run: ./gradlew build compileAgainstPaperFloor --no-configuration-cache --stacktrace
 
       - name: Stage release artifacts
-        if: steps.published.outputs.skip != 'true'
+        if: steps.published.outputs.build == 'true'
         run: |
           set -euo pipefail
           VERSION="${{ steps.version.outputs.version }}"
@@ -115,7 +167,7 @@ jobs:
           fi
 
       - name: Upload artifact bundle
-        if: steps.published.outputs.skip != 'true'
+        if: steps.published.outputs.build == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: release-${{ steps.version.outputs.tag }}
@@ -123,9 +175,10 @@ jobs:
             release-artifacts/*
             release-notes.md
           if-no-files-found: error
+          overwrite: true
 
       - name: Publish GitHub Release
-        if: steps.published.outputs.skip != 'true' && (github.event_name == 'push' || inputs.dry_run != true)
+        if: steps.published.outputs.github != 'true' && (github.event_name == 'push' || inputs.dry_run != true)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -141,19 +194,19 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$STAGING"/* --clobber
           else
-            gh release create "$TAG" --title "v${VERSION}" --notes-file release-notes.md "${PRERELEASE[@]}" "$STAGING"/*
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "v${VERSION}" --notes-file release-notes.md "${PRERELEASE[@]}" "$STAGING"/*
           fi
 
       # Runs before the Modrinth step so a failing mc-publish step cannot block the Maven publish.
       - name: Publish to repo.alaz.so
-        if: steps.published.outputs.skip != 'true' && (github.event_name == 'push' || inputs.dry_run != true)
+        if: steps.published.outputs.maven != 'true' && (github.event_name == 'push' || inputs.dry_run != true)
         env:
           ALAZSO_REPO_USER: ${{ secrets.ALAZSO_REPO_USER }}
           ALAZSO_REPO_TOKEN: ${{ secrets.ALAZSO_REPO_TOKEN }}
         run: ./gradlew :glintwork-api:publishLibraryPublicationToAlazsoRepository --no-configuration-cache --stacktrace
 
       - name: Publish to Modrinth
-        if: steps.published.outputs.skip != 'true' && vars.MODRINTH_PROJECT_ID != '' && (github.event_name == 'push' || inputs.dry_run != true)
+        if: steps.published.outputs.modrinth != 'true' && vars.MODRINTH_PROJECT_ID != '' && (github.event_name == 'push' || inputs.dry_run != true)
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           modrinth-id: ${{ vars.MODRINTH_PROJECT_ID }}
@@ -165,7 +218,6 @@ jobs:
           version-type: ${{ steps.version.outputs.channel }}
 
           changelog-file: release-notes.md
-          github-token: ${{ github.token }}
 
           loaders: |
             paper

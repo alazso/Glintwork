@@ -100,7 +100,8 @@ public final class BuiltInEffects {
         Option<String> potion = Option.required("potion", OptionTypes.choice("a potion effect", names.potions()),
             "The potion effect, such as poison.");
         effects.register(Types.effect("potion", "Gives a potion effect for a time.",
-            OptionSchema.of(victim, potion, LEVEL, POTION_TIME, POTION_TIME_STEP), on(targets, victim, (target, use) ->
+            OptionSchema.of(victim, potion, LEVEL, POTION_TIME, POTION_TIME_STEP),
+            on(host, targets, victim, (target, use) ->
                 host.potion(target, use.options().get(potion), (int) Math.round(use.scaled(LEVEL)) - 1,
                     ticks(use.options().get(POTION_TIME), use.options().get(POTION_TIME_STEP),
                         use.activation().level(), LONGEST_POTION)))));
@@ -108,20 +109,20 @@ public final class BuiltInEffects {
         Option<List<String>> potions = Option.required("potions",
             OptionTypes.choices("a potion effect", names.potions()), "The potion effects to remove.");
         effects.register(Types.effect("cleanse", "Removes the listed potion effects.",
-            OptionSchema.of(self, potions), on(targets, self, (target, use) ->
+            OptionSchema.of(self, potions), on(host, targets, self, (target, use) ->
                 host.cleanse(target, use.options().get(potions)))));
 
         effects.register(Types.effect("heal", "Restores health.", OptionSchema.of(self, PLAIN_AMOUNT, HIT_PERCENT),
-            on(targets, self, (target, use) -> host.heal(target, amount(use)))));
+            on(host, targets, self, (target, use) -> host.heal(target, amount(use)))));
 
         effects.register(Types.effect("feed", "Restores food and saturation.",
-            OptionSchema.of(self, FOOD, SATURATION), on(targets, self, (target, use) ->
+            OptionSchema.of(self, FOOD, SATURATION), on(host, targets, self, (target, use) ->
                 host.feed(target, (int) Math.round(use.scaled(FOOD)), use.scaled(SATURATION)))));
 
         effects.register(Types.effect("damage",
             "Deals damage with the wearer as the attacker. It activates no enchantment. To raise the damage of the"
                 + " hit itself, use damage_add.",
-            OptionSchema.of(victim, PLAIN_AMOUNT, HIT_PERCENT), on(targets, victim, (target, use) ->
+            OptionSchema.of(victim, PLAIN_AMOUNT, HIT_PERCENT), on(host, targets, victim, (target, use) ->
                 host.damage(target, amount(use), use.activation().actor()))));
 
         effects.register(Types.effect("damage_multiply", "Multiplies the damage of the hit.",
@@ -134,30 +135,30 @@ public final class BuiltInEffects {
             onDamage((damage, use) -> damage.cancel())));
 
         effects.register(Types.effect("ignite", "Sets on fire.", OptionSchema.of(victim, FIRE_TIME, FIRE_TIME_STEP),
-            on(targets, victim, (target, use) -> host.ignite(target, ticks(use.options().get(FIRE_TIME),
+            on(host, targets, victim, (target, use) -> host.ignite(target, ticks(use.options().get(FIRE_TIME),
                 use.options().get(FIRE_TIME_STEP), use.activation().level(), LONGEST_FIRE)))));
         effects.register(Types.effect("extinguish", "Puts a fire out.", OptionSchema.of(self),
-            on(targets, self, (target, use) -> host.extinguish(target))));
+            on(host, targets, self, (target, use) -> host.extinguish(target))));
 
         effects.register(Types.effect("launch", "Throws upward.", OptionSchema.of(self, POWER),
-            on(targets, self, (target, use) -> host.knock(target, null, 0, use.scaled(POWER)))));
+            on(host, targets, self, (target, use) -> host.knock(target, null, 0, use.scaled(POWER)))));
         Option<String> from = Option.optional("from", OptionTypes.choice("a target", targets::ids), "self",
             "Who the movement is measured from. Without it, self.");
         effects.register(Types.effect("push", "Throws the target away from the entity named by from.",
-            OptionSchema.of(victim, from, POWER, LIFT), on(targets, victim, (target, use) ->
+            OptionSchema.of(victim, from, POWER, LIFT), on(host, targets, victim, (target, use) ->
                 move(host, targets, from, target, use, use.scaled(POWER)))));
         effects.register(Types.effect("pull", "Draws the target toward the entity named by from.",
-            OptionSchema.of(victim, from, POWER, LIFT), on(targets, victim, (target, use) ->
+            OptionSchema.of(victim, from, POWER, LIFT), on(host, targets, victim, (target, use) ->
                 move(host, targets, from, target, use, -use.scaled(POWER)))));
 
         effects.register(Types.effect("lightning",
             "Shows a lightning bolt, which deals damage when damage is set and reaches the entities around the"
                 + " target when radius is set.",
-            OptionSchema.of(victim, STRIKE_DAMAGE, RADIUS), on(targets, victim, (target, use) ->
+            OptionSchema.of(victim, STRIKE_DAMAGE, RADIUS), on(host, targets, victim, (target, use) ->
                 strike(host, target, use.activation(), use.scaled(STRIKE_DAMAGE), use.options().get(RADIUS)))));
 
         effects.register(Types.effect("message", "Shows a text.", OptionSchema.of(self, TEXT, WHERE),
-            on(targets, self, (target, use) -> {
+            on(host, targets, self, (target, use) -> {
                 Activation activation = use.activation();
                 host.message(target, use.options().get(TEXT), use.options().get(WHERE).equals("action_bar"), Map.of(
                     "level", Integer.toString(activation.level()), "enchantment", activation.enchantment(),
@@ -167,19 +168,19 @@ public final class BuiltInEffects {
         Option<String> sound = Option.required("sound", OptionTypes.choice("a sound", names.sounds()),
             "The sound, such as entity.generic.explode.");
         effects.register(Types.effect("sound", "Plays a sound where the target is.",
-            OptionSchema.of(self, sound, VOLUME, PITCH), on(targets, self, (target, use) ->
+            OptionSchema.of(self, sound, VOLUME, PITCH), on(host, targets, self, (target, use) ->
                 host.sound(target, use.options().get(sound), use.options().get(VOLUME), use.options().get(PITCH)))));
 
         Option<String> particle = Option.required("particle",
             OptionTypes.choice("a particle", names.particles()), "The particle, such as flame.");
         effects.register(Types.effect("particle", "Shows particles where the target is.",
-            OptionSchema.of(self, particle, COUNT), on(targets, self, (target, use) ->
+            OptionSchema.of(self, particle, COUNT), on(host, targets, self, (target, use) ->
                 host.particle(target, use.options().get(particle), use.options().get(COUNT)))));
     }
 
     private static void move(Host host, TypeRegistry<Target> targets, Option<String> from, LivingEntity target,
                              Use use, double away) {
-        LivingEntity origin = BuiltInTargets.resolve(targets, from, use.activation(), use.options());
+        LivingEntity origin = BuiltInTargets.resolve(host, targets, from, use.activation(), use.options());
         if (origin != null) {
             host.knock(target, origin, away, use.scaled(LIFT));
         }
@@ -215,10 +216,10 @@ public final class BuiltInEffects {
         }
     }
 
-    private static BiConsumer<Activation, Options> on(TypeRegistry<Target> targets, Option<String> option,
-                                                      BiConsumer<LivingEntity, Use> act) {
+    private static BiConsumer<Activation, Options> on(Host host, TypeRegistry<Target> targets,
+                                                      Option<String> option, BiConsumer<LivingEntity, Use> act) {
         return (activation, options) -> {
-            LivingEntity target = BuiltInTargets.resolve(targets, option, activation, options);
+            LivingEntity target = BuiltInTargets.resolve(host, targets, option, activation, options);
             if (target != null) {
                 act.accept(target, new Use(activation, options));
             }

@@ -47,6 +47,7 @@ import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
+import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
@@ -97,6 +98,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private Pipeline pipeline;
     private volatile Supplier<ItemGroups> groups = () -> ItemGroups.EMPTY;
     private WornState worn;
+    private WornSweep wornSweep;
     private Eligibility eligibility;
     private ItemEnchanter enchanter;
     private BookItems books;
@@ -152,6 +154,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private void detectStandby() {
         if (standby.detect(name -> getServer().getPluginManager().getPlugin(name) != null)) {
             CeStandby.warning().forEach(getLogger()::warning);
+            wornSweep.run();
         }
     }
 
@@ -176,7 +179,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         BuiltInEffects.register(types, host, names);
         BuiltInConditions.register(types, host, names);
         Marks marks = new Marks();
-        BuiltInState.register(types, marks);
+        BuiltInState.register(types, marks, host);
         try {
             catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, new ServerMaterials(),
                 getLogger(), loaded -> groups = loaded);
@@ -219,7 +222,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             || items.foreignToken(item).isPresent();
         getServer().getPluginManager().registerEvents(
             new StationListener(token, items, () -> settings.get().enchant()), this);
-        recipeGuard = RecipeGuard.protect(this, errors, token::test);
+        recipeGuard = RecipeGuard.protect(this, errors, token::test, Set.of(RecipeGuard.Station.SMITHING));
         pipeline = new Pipeline(catalog::enchantments, types, random,
             (actor, id) -> actor instanceof Player player && denied(player, id),
             () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
@@ -227,7 +230,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         EquipmentReader equipment = new EquipmentReader(items, catalog::enchantments,
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
-            new TriggerListener(pipeline, equipment, catalog::enchantments), this);
+            new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler), this);
         command = new GlintworkCommand(catalog, items, enchanter, books, messages, scheduler,
             () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> problems = new ArrayList<>(catalog.validate());
@@ -241,11 +244,13 @@ public final class GlintworkPlugin extends JavaPlugin {
                 boolean settingsLoaded = settings.reload();
                 boolean catalogLoaded = catalog.reload();
                 messages.reload();
+                wornSweep.run();
                 return settingsLoaded && catalogLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active));
         command.register(this);
         worn = new WornState(equipment, types.passives());
+        wornSweep = new WornSweep(worn, scheduler, getServer());
         worn.standDown(standby::active);
         pipeline.standDown(standby::active);
         items.standDown(standby::active);
@@ -262,25 +267,32 @@ public final class GlintworkPlugin extends JavaPlugin {
             }
         }, this);
         getServer().getPluginManager().registerEvents(new WornListener(worn, pipeline, equipment, scheduler,
-            () -> settings.get().engine().mobs()), this);
+            () -> settings.get().engine().mobs(), standby::active), this);
 
+        Set<String> shipped = Catalog.shippedIds(this::getResource);
         MetricsBuilder builder = new MetricsBuilder(this, errors, settings.get().metrics())
             .addChart(MetricChart.number("enchantments", () -> catalog.enchantments().size()))
-            .addChart(MetricChart.number("custom_enchantments", () -> {
-                Set<String> shipped = Catalog.shippedIds(this::getResource);
-                return (int) catalog.enchantments().ids().stream().filter(id -> !shipped.contains(id)).count();
-            }))
+            .addChart(MetricChart.number("custom_enchantments", () ->
+                (int) catalog.enchantments().ids().stream().filter(id -> !shipped.contains(id)).count()))
             .addChart(MetricChart.counter("activations", () -> pipeline.stats().totals().values().stream()
                 .mapToLong(EngineStats.Totals::fired).sum()))
             .addChart(MetricChart.counter("books_applied", books::applied))
-            .addChart(MetricChart.bool("per_player_locale", () -> settings.get().locale().perPlayer()));
+            .addChart(MetricChart.bool("per_player_locale", messages::perPlayer));
         if (BSTATS_ID > 0) {
             builder.bStats(BSTATS_ID);
         }
         if (!FASTSTATS_TOKEN.isEmpty()) {
             builder.fastStats(FASTSTATS_TOKEN);
         }
-        metrics = builder.start();
+        Metrics started = metrics = builder.start();
+        // start() replaces the target installed above, or clears it when metrics are off.
+        errors.install((source, error) -> {
+            getLogger().log(Level.WARNING, "Handled error in " + source, error);
+            started.report(source, error);
+        }, (source, error) -> {
+            getLogger().log(Level.SEVERE, "Unhandled error in " + source, error);
+            started.reportUnhandled(source, error);
+        });
         String version = getPluginMeta().getVersion();
         getServer().getServicesManager().register(Glintwork.class, () -> version, this, ServicePriority.Normal);
     }

@@ -66,22 +66,65 @@ class DefinitionStoreTest {
     }
 
     @Test
-    void keepsTheSnapshotInEffectWhenAReloadFindsAnError() throws Exception {
+    void aReloadWithABrokenFilePutsTheOtherFilesInEffect() throws Exception {
         write("stormguard", Fixtures.VALID);
+        write("lifesteal", Fixtures.minimal(""));
         DefinitionStore store = store();
-        EnchantmentRegistry running = store.get();
+        EnchantmentDefinition running = store.get().find("stormguard").orElseThrow();
         log.clear();
 
         write("extra", Fixtures.minimal(""));
+        write("lifesteal", Fixtures.minimal("").replace("max-level: 1", "max-level: 4"));
         write("stormguard", Fixtures.VALID.replace("max-level: 3", "max-level: three"));
 
         assertThat(store.reload()).isFalse();
-        assertThat(store.get()).isSameAs(running);
-        assertThat(store.get().ids()).containsExactly("stormguard");
+        assertThat(store.get().ids()).containsExactly("extra", "lifesteal", "stormguard");
+        assertThat(store.get().find("lifesteal").orElseThrow().maxLevel()).isEqualTo(4);
+        assertThat(store.get().find("stormguard").orElseThrow()).isSameAs(running);
         assertThat(log).hasSize(2);
         assertThat(log.getFirst()).startsWith("SEVERE stormguard.yml: max-level is \"three\"");
-        assertThat(log.get(1)).startsWith("WARNING The reload failed, so the settings in effect stay active")
-            .endsWith("1 enchantment file has errors, listed above");
+        assertThat(log.get(1)).isEqualTo(
+            "INFO Loaded 3 enchantments; 1 file has errors and keeps what was in effect before.");
+    }
+
+    @Test
+    void aReloadLeavesOutABrokenFileThatWasNotInEffect() throws Exception {
+        write("stormguard", Fixtures.VALID);
+        DefinitionStore store = store();
+        log.clear();
+
+        write("typo", Fixtures.minimal("").replace("type: heal", "type: hael"));
+        write("stormguard", Fixtures.VALID.replace("max-level: 3", "max-level: three"));
+
+        assertThat(store.reload()).isFalse();
+        assertThat(store.get().ids()).containsExactly("stormguard");
+        assertThat(log).last().isEqualTo("INFO Loaded 1 enchantment; 2 files have errors:"
+            + " 1 keeps what was in effect before, 1 was not loaded.");
+    }
+
+    @Test
+    void aReloadAfterTheBrokenFileIsMendedAnswersTrue() throws Exception {
+        write("stormguard", Fixtures.VALID);
+        DefinitionStore store = store();
+        write("stormguard", Fixtures.VALID.replace("max-level: 3", "max-level: three"));
+        store.reload();
+
+        write("stormguard", Fixtures.VALID.replace("max-level: 3", "max-level: 2"));
+
+        assertThat(store.reload()).isTrue();
+        assertThat(store.get().find("stormguard").orElseThrow().maxLevel()).isEqualTo(2);
+    }
+
+    @Test
+    void aReloadDropsAnEnchantmentWhoseFileIsGone() throws Exception {
+        write("stormguard", Fixtures.VALID);
+        write("extra", Fixtures.minimal(""));
+        DefinitionStore store = store();
+
+        Files.delete(folder.resolve("extra.yml"));
+
+        assertThat(store.reload()).isTrue();
+        assertThat(store.get().ids()).containsExactly("stormguard");
     }
 
     @Test

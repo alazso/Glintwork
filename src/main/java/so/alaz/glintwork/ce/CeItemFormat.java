@@ -150,7 +150,8 @@ public final class CeItemFormat implements ForeignFormat {
             data.set(ENCHANTS, PersistentDataType.STRING, root.toString());
         }
         if (write && state.slots() < 0) {
-            data.set(SLOTS, PersistentDataType.INTEGER, -state.slots());
+            data.set(SLOTS, PersistentDataType.INTEGER,
+                state.slots() == Integer.MIN_VALUE ? Integer.MAX_VALUE : -state.slots());
         } else {
             data.remove(SLOTS);
         }

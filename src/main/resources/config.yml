@@ -37,7 +37,8 @@ enchanting:
   limit: 10
   # Whether vanilla enchantments take a place under the limit.
   count-vanilla: false
-  # Whether a player needs the permission glintwork.enchant.<id> to add an enchantment.
+  # Whether a player needs the permission glintwork.enchant.<id> to add an enchantment. Where that permission is
+  # not set for a player, glintwork.enchant.* decides, which every player has unless you take it away.
   require-permission: false
   # Whether a grindstone removes the Glintwork enchantments of an item, as it removes vanilla ones.
   grindstone-removes: false
@@ -55,10 +56,11 @@ books:
   # Whether a player in creative mode may apply a book.
   creative: false
 
-# Pseudonymous usage statistics and error reports, sent to bStats and FastStats under a random server id.
+# Pseudonymous usage statistics and error reports, sent to FastStats under a random server id.
 # Read when the server starts.
 # Sent: the server and Java version, the player count, the number of enchantments and how many of them are
-# your own files, how many times enchantments ran and books were applied, and errors Glintwork handled.
+# your own files, how many times enchantments ran and books were applied, whether messages follow each
+# player's language, and errors Glintwork handled.
 # Never sent: player names, addresses, items or the content of your files.
 metrics:
   enabled: true

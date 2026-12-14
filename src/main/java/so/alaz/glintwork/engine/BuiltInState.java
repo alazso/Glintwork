@@ -16,20 +16,24 @@ public final class BuiltInState {
     private BuiltInState() {
     }
 
-    /** Registers the effect {@code mark} and the condition {@code marked}, which read and write {@code marks}. */
-    public static void register(EngineTypes types, Marks marks) {
+    /**
+     * Registers the effect {@code mark} and the condition {@code marked}, which read and write {@code marks}.
+     *
+     * @param host answers whether the calling thread owns a target
+     */
+    public static void register(EngineTypes types, Marks marks, Host host) {
         Option<String> self = BuiltInTargets.option(types.targets(), "self");
         types.effects().register(Types.effect("mark",
             "Puts a named mark on the target for a time. The condition marked asks for it.",
             OptionSchema.of(self, NAME, TIME), (activation, options) -> {
-                var target = BuiltInTargets.resolve(types.targets(), self, activation, options);
+                var target = BuiltInTargets.resolve(host, types.targets(), self, activation, options);
                 if (target != null) {
                     marks.set(target.getUniqueId(), options.get(NAME), options.get(TIME));
                 }
             }));
         types.conditions().register(Types.condition("marked", "Holds while the target has the named mark.",
             OptionSchema.of(self, NAME), (activation, options) -> {
-                var target = BuiltInTargets.resolve(types.targets(), self, activation, options);
+                var target = BuiltInTargets.resolve(host, types.targets(), self, activation, options);
                 return target != null && marks.has(target.getUniqueId(), options.get(NAME));
             }));
     }

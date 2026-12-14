@@ -99,6 +99,7 @@ public final class Catalog {
         }
         DefinitionParser parser =
             new DefinitionParser(types, () -> Vocabulary.of(groups.get(), categories.get()));
+        DefinitionStore definitions = DefinitionStore.load(new DefinitionLoader(folder, parser, logger), logger);
         Validator validator = () -> {
             List<String> lines = new ArrayList<>();
             ItemGroups readGroups = groups.get();
@@ -116,14 +117,13 @@ public final class Catalog {
             Vocabulary vocabulary = Vocabulary.of(readGroups, readCategories);
             try {
                 lines.addAll(new DefinitionLoader(folder, new DefinitionParser(types, () -> vocabulary), logger)
-                    .load().lines());
+                    .load(definitions.get()).lines());
             } catch (ConfigLoadException failure) {
                 lines.add(failure.getMessage());
             }
             return lines;
         };
-        return new Catalog(groups, categories,
-            DefinitionStore.load(new DefinitionLoader(folder, parser, logger), logger), validator);
+        return new Catalog(groups, categories, definitions, validator);
     }
 
     /**

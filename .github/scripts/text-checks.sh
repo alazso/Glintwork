@@ -20,7 +20,7 @@ report() {
 }
 
 report "Em or en dash in a file" "$(grep -rnI "${excludes[@]}" "$dashes" .)"
-report "Em or en dash in a file name" "$(git ls-files 2>/dev/null | grep "$dashes")"
+report "Em or en dash in a file name" "$(git -c core.quotePath=false ls-files 2>/dev/null | grep "$dashes")"
 report "Typographic quote or ellipsis in code or config" "$(grep -rnI "${config[@]}" "${excludes[@]}" "$typography" .)"
 report "TODO without an issue number" "$(grep -rnE "${code[@]}" "${excludes[@]}" '//\s*(TODO|FIXME|XXX)\b' . | grep -vE '\(#[0-9]+\)')"
 report "Section marker comment" "$(grep -rnE "${code[@]}" "${excludes[@]}" '//\s*-{3,}|//\s*={3,}|/\*\s*-{3,}' .)"

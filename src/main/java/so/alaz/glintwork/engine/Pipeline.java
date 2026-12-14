@@ -80,6 +80,11 @@ public final class Pipeline {
         this.standby = java.util.Objects.requireNonNull(standby, "standby");
     }
 
+    /** Whether every enchantment is stopped by the check of {@link #standDown}. */
+    public boolean standingBy() {
+        return standby.getAsBoolean();
+    }
+
     /**
      * Runs every enchantment of {@code held} that answers {@code trigger}.
      *

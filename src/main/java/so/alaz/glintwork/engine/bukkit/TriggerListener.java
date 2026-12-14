@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -30,6 +31,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.Activation;
@@ -38,32 +40,48 @@ import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.item.StoredEnchant;
+import so.alaz.taffy.platform.Scheduler;
 
 /**
  * Turns server events into triggers. A cancelled event fires nothing. Every handler runs on the thread of its
- * event, which owns the entities it reads.
+ * event, which owns the entities it reads. The kill trigger of a killer that thread does not own runs on the
+ * thread of the killer.
  */
 public final class TriggerListener implements Listener {
 
     private final Pipeline pipeline;
     private final EquipmentReader equipment;
     private final Supplier<EnchantmentRegistry> registry;
+    private final Scheduler scheduler;
 
     /**
      * @param pipeline runs the enchantments
      * @param equipment reads what an entity wears
      * @param registry gives the enchantments in effect
+     * @param scheduler runs the kill trigger on the thread of a killer the thread of the event does not own
      */
-    public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry) {
+    public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
+                           Scheduler scheduler) {
         this.pipeline = pipeline;
         this.equipment = equipment;
         this.registry = registry;
+        this.scheduler = scheduler;
     }
 
     private void fire(String trigger, LivingEntity actor, Consumer<Activation> seed) {
-        if (pipeline.listens(trigger)) {
+        if (!pipeline.standingBy() && pipeline.listens(trigger)) {
             pipeline.fire(trigger, actor, equipment.held(actor), seed);
         }
+    }
+
+    /** Whether {@code shooter} left the server, died or was removed after it launched a projectile. */
+    static boolean gone(LivingEntity shooter) {
+        return shooter instanceof Player player ? !player.isOnline() : !shooter.isValid();
+    }
+
+    private static @Nullable LivingEntity shooter(Projectile projectile) {
+        return projectile.getShooter() instanceof LivingEntity shooter && Bukkit.isOwnedByCurrentRegion(shooter)
+            && !gone(shooter) ? shooter : null;
     }
 
     /** The damage triggers: melee_hit and projectile_hit for the attacker, then damage_taken for the victim. */
@@ -76,8 +94,7 @@ public final class TriggerListener implements Listener {
         String cause = event.getCause().name().toLowerCase(Locale.ROOT);
         Entity damager = event instanceof EntityDamageByEntityEvent by ? by.getDamager() : null;
         LivingEntity attacker = damager instanceof LivingEntity living ? living
-            : damager instanceof Projectile projectile && projectile.getShooter() instanceof LivingEntity shooter
-                ? shooter : null;
+            : damager instanceof Projectile projectile ? shooter(projectile) : null;
 
         if (attacker != null && attacker == damager && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
             fire("melee_hit", attacker, activation -> activation.set(Keys.EVENT, (Event) event)
@@ -130,7 +147,8 @@ public final class TriggerListener implements Listener {
 
     private void launched(Event event, LivingEntity shooter, ItemStack launcher, EquipmentSlot hand,
                           Projectile projectile) {
-        if (!pipeline.listens("projectile_launch") && !pipeline.listens("projectile_hit")) {
+        if (pipeline.standingBy()
+            || (!pipeline.listens("projectile_launch") && !pipeline.listens("projectile_hit"))) {
             return;
         }
         List<StoredEnchant> stored = equipment.stored(launcher);
@@ -146,8 +164,9 @@ public final class TriggerListener implements Listener {
     /** projectile_hit for a projectile that hit a block. A hit on an entity arrives as damage. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onProjectileHit(ProjectileHitEvent event) {
-        if (event.getHitBlock() == null || !pipeline.listens("projectile_hit")
-            || !(event.getEntity().getShooter() instanceof LivingEntity shooter)) {
+        LivingEntity shooter = event.getHitBlock() == null || !pipeline.listens("projectile_hit") ? null
+            : shooter(event.getEntity());
+        if (shooter == null) {
             return;
         }
         List<StoredEnchant> shot = ShotData.read(event.getEntity(), registry.get());
@@ -191,17 +210,23 @@ public final class TriggerListener implements Listener {
         }
     }
 
-    /** kill for the killer and death for the entity that died. */
+    /**
+     * kill for the killer and death for the entity that died. A killer the thread of the event does not own gets
+     * its kill on its own thread, without the event, and is not the attacker of the death.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
         LivingEntity dead = event.getEntity();
         Player killer = dead.getKiller();
-        if (killer != null) {
+        boolean owned = killer != null && Bukkit.isOwnedByCurrentRegion(killer);
+        if (owned) {
             fire("kill", killer, activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, dead));
+        } else if (killer != null && !pipeline.standingBy() && pipeline.listens("kill")) {
+            scheduler.entity(killer, () -> fire("kill", killer, activation -> activation.set(Keys.VICTIM, dead)));
         }
         fire("death", dead, activation -> {
             activation.set(Keys.EVENT, (Event) event);
-            if (killer != null) {
+            if (owned) {
                 activation.set(Keys.ATTACKER, killer);
             }
         });

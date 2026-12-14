@@ -24,10 +24,11 @@ import so.alaz.glintwork.item.ItemData;
 /**
  * Keeps the potion effects and attribute changes of worn enchantments on an entity in step with what it wears.
  *
- * <p>A potion effect of Glintwork is ambient, without particles and of infinite duration, and its type and
- * amplifier are recorded on the entity under {@code glintwork:worn}. Only an effect of that form and amplifier is
- * removed, so an effect of the same type from another source stays. An attribute change is a transient modifier
- * whose key is {@code glintwork:worn_<attribute>_<operation>}.
+ * <p>A potion effect of Glintwork is given ambient, without particles and with infinite duration, and its type
+ * and amplifier are recorded on the entity under {@code glintwork:worn}. An effect of infinite duration with a
+ * recorded type and amplifier counts as the one Glintwork gave: the server clears the ambient flag when another
+ * source gives the same type. An effect of the type with another duration or amplifier stays. An attribute
+ * change is a transient modifier whose key is {@code glintwork:worn_<attribute>_<operation>}.
  *
  * <p>Every method runs on the thread that owns the entity.
  */
@@ -59,6 +60,25 @@ public final class WornState {
     /** Whether Glintwork recorded a potion effect of {@code type} on {@code entity}. */
     public boolean gave(LivingEntity entity, PotionEffectType type) {
         return recorded(entity).containsKey(type.getKey().getKey());
+    }
+
+    /** Whether {@code entity} has the record of a potion effect Glintwork gave it. */
+    public boolean marked(LivingEntity entity) {
+        return entity.getPersistentDataContainer().has(WORN, PersistentDataType.TAG_CONTAINER);
+    }
+
+    /** Whether {@code entity} has the record of a potion effect or an attribute modifier of Glintwork. */
+    public boolean carries(LivingEntity entity) {
+        if (marked(entity)) {
+            return true;
+        }
+        for (Attribute attribute : Registry.ATTRIBUTE) {
+            AttributeInstance instance = entity.getAttribute(attribute);
+            if (instance != null && instance.getModifiers().stream().anyMatch(modifier -> mine(modifier.getKey()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Sets the check that stops every worn effect while it answers {@code true}. */
@@ -94,25 +114,37 @@ public final class WornState {
         if (recorded.isEmpty() && wanted.isEmpty()) {
             return;
         }
+        Map<String, Integer> left = new TreeMap<>();
         recorded.forEach((id, amplifier) -> {
             PotionEffectType type = type(id);
-            if (type != null && !amplifier.equals(wanted.get(id))) {
-                remove(entity, type, amplifier);
+            if (type != null && !amplifier.equals(wanted.get(id)) && !remove(entity, type, amplifier)) {
+                left.put(id, amplifier);
             }
         });
+        // An equal effect that was on the entity before Glintwork recorded one is not recorded, so it is never
+        // removed. An effect that could not be removed keeps its recorded amplifier, so the next refresh retries.
+        Map<String, Integer> kept = new TreeMap<>();
         wanted.forEach((id, amplifier) -> {
             PotionEffectType type = type(id);
-            if (type != null && !has(entity, type, amplifier)) {
+            if (type == null) {
+                return;
+            }
+            boolean present = has(entity, type, amplifier);
+            if (!present) {
                 entity.addPotionEffect(new PotionEffect(type, PotionEffect.INFINITE_DURATION, amplifier, true, false,
                     true));
             }
+            if (!present || amplifier.equals(recorded.get(id))) {
+                kept.put(id, amplifier);
+            }
         });
+        kept.putAll(left);
         PersistentDataContainer data = entity.getPersistentDataContainer();
-        if (wanted.isEmpty()) {
+        if (kept.isEmpty()) {
             data.remove(WORN);
         } else {
             PersistentDataContainer worn = data.getAdapterContext().newPersistentDataContainer();
-            wanted.forEach((id, amplifier) ->
+            kept.forEach((id, amplifier) ->
                 worn.set(new NamespacedKey(ItemData.NAMESPACE, id), PersistentDataType.INTEGER, amplifier));
             data.set(WORN, PersistentDataType.TAG_CONTAINER, worn);
         }
@@ -137,7 +169,7 @@ public final class WornState {
     }
 
     private static boolean ours(PotionEffect effect, int amplifier) {
-        return effect.isInfinite() && effect.isAmbient() && effect.getAmplifier() == amplifier;
+        return effect.isInfinite() && effect.getAmplifier() == amplifier;
     }
 
     private static List<PotionEffect> chain(LivingEntity entity, PotionEffectType type) {
@@ -153,18 +185,27 @@ public final class WornState {
         return chain(entity, type).stream().anyMatch(effect -> ours(effect, amplifier));
     }
 
-    /** Removes the effect of Glintwork and puts back every other effect of the type, weakest first. */
-    private static void remove(LivingEntity entity, PotionEffectType type, int amplifier) {
+    /**
+     * Removes the effect of Glintwork and puts back every other effect of the type, weakest first.
+     *
+     * @return whether no effect of Glintwork of the type is left on the entity
+     */
+    private static boolean remove(LivingEntity entity, PotionEffectType type, int amplifier) {
         List<PotionEffect> chain = chain(entity, type);
         List<PotionEffect> others = chain.stream().filter(effect -> !ours(effect, amplifier)).toList();
         if (others.size() == chain.size()) {
-            return;
+            return true;
         }
         entity.removePotionEffect(type);
         for (PotionEffect other : others.reversed()) {
             entity.addPotionEffect(new PotionEffect(type, other.getDuration(), other.getAmplifier(), other.isAmbient(),
                 other.hasParticles(), other.hasIcon()));
         }
+        return !has(entity, type, amplifier);
+    }
+
+    private static boolean mine(NamespacedKey key) {
+        return ItemData.NAMESPACE.equals(key.getNamespace()) && key.getKey().startsWith(MODIFIER_PREFIX);
     }
 
     private static void attributes(LivingEntity entity, Map<WornEffects.Modifier, Double> wanted) {
@@ -180,7 +221,7 @@ public final class WornState {
             for (AttributeModifier modifier : List.copyOf(instance.getModifiers())) {
                 NamespacedKey key = modifier.getKey();
                 Map.Entry<WornEffects.Modifier, Double> entry = byKey.get(key);
-                boolean mine = ItemData.NAMESPACE.equals(key.getNamespace()) && key.getKey().startsWith(MODIFIER_PREFIX);
+                boolean mine = mine(key);
                 boolean kept = entry != null && entry.getKey().attribute().equals(attribute.getKey().getKey())
                     && entry.getValue() == modifier.getAmount();
                 if (mine && !kept) {

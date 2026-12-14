@@ -53,7 +53,7 @@ class ShippedEnchantmentsTest {
         BuiltInTargets.register(types.targets());
         BuiltInEffects.register(types, host, names);
         BuiltInConditions.register(types, host, names);
-        BuiltInState.register(types, new Marks(() -> clock[0]));
+        BuiltInState.register(types, new Marks(() -> clock[0]), host);
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();

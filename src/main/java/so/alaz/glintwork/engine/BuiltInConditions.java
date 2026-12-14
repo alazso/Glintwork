@@ -36,12 +36,12 @@ public final class BuiltInConditions {
                 activation.get(Keys.CAUSE).filter(options.get(causes)::contains).isPresent()));
 
         conditions.register(Types.condition("health_below", "Holds when the health is under a share of its maximum.",
-            OptionSchema.of(self, PERCENT), on(targets, self, (target, options) ->
+            OptionSchema.of(self, PERCENT), on(host, targets, self, (target, options) ->
                 host.healthPercent(target) < options.get(PERCENT))));
 
         conditions.register(Types.condition("health_at_most",
             "Holds when the health is at or under a number of half hearts.",
-            OptionSchema.of(self, HEALTH), on(targets, self, (target, options) ->
+            OptionSchema.of(self, HEALTH), on(host, targets, self, (target, options) ->
                 host.health(target) <= options.get(HEALTH))));
 
         conditions.register(Types.condition("lethal",
@@ -51,12 +51,12 @@ public final class BuiltInConditions {
                     <= damage.result() * activation.get(Keys.FINAL_SHARE).orElse(1.0)).isPresent()));
 
         conditions.register(Types.condition("sneaking", "Holds while sneaking.", OptionSchema.of(self),
-            on(targets, self, (target, options) -> host.sneaking(target))));
+            on(host, targets, self, (target, options) -> host.sneaking(target))));
 
         Option<List<String>> entityTypes = Option.required("types",
             OptionTypes.choices("an entity type", names.entityTypes()), "The entity types, such as zombie or player.");
         conditions.register(Types.condition("target_type", "Holds when the target is one of the listed entity types.",
-            OptionSchema.of(victim, entityTypes), on(targets, victim, (target, options) ->
+            OptionSchema.of(victim, entityTypes), on(host, targets, victim, (target, options) ->
                 options.get(entityTypes).contains(host.type(target)))));
 
         conditions.register(Types.condition("world", "Holds in the listed worlds.", OptionSchema.of(WORLDS),
@@ -70,10 +70,10 @@ public final class BuiltInConditions {
                 .filter(slot -> host.holds(activation.actor(), slot, options.get(groups))).isPresent()));
     }
 
-    private static BiPredicate<Activation, Options> on(TypeRegistry<Target> targets, Option<String> option,
-                                                       BiPredicate<LivingEntity, Options> test) {
+    private static BiPredicate<Activation, Options> on(Host host, TypeRegistry<Target> targets,
+                                                       Option<String> option, BiPredicate<LivingEntity, Options> test) {
         return (activation, options) -> {
-            LivingEntity target = BuiltInTargets.resolve(targets, option, activation, options);
+            LivingEntity target = BuiltInTargets.resolve(host, targets, option, activation, options);
             return target != null && test.test(target, options);
         };
     }

@@ -183,6 +183,47 @@ class BookTest {
     }
 
     @Test
+    void aFailTakesNoPlaceBelowTheLowestSlotValueBothFormatsStore() {
+        int lowest = -Integer.MAX_VALUE;
+
+        assertThat(plan(VIPER, ItemState.EMPTY.withSlots(lowest + 1), Verdict.ALLOWED, DEFAULTS, 90).next().slots())
+            .isEqualTo(lowest);
+        assertThat(plan(VIPER, ItemState.EMPTY.withSlots(lowest), Verdict.ALLOWED, DEFAULTS, 90).next().slots())
+            .isEqualTo(lowest);
+        assertThat(plan(VIPER, ItemState.EMPTY.withSlots(Integer.MIN_VALUE), Verdict.ALLOWED, DEFAULTS, 90).next()
+            .slots()).isEqualTo(lowest);
+    }
+
+    @ParameterizedTest(name = "{0} {1}: {2}")
+    @CsvSource({
+        "LEFT, SWAP_WITH_CURSOR, true", "RIGHT, SWAP_WITH_CURSOR, true", "CREATIVE, PLACE_ALL, true",
+        "LEFT, NOTHING, true", "RIGHT, NOTHING, true", "SHIFT_LEFT, NOTHING, false", "LEFT, PLACE_ALL, false", "RIGHT, PLACE_ONE, false", "LEFT, PICKUP_ALL, false",
+        "SHIFT_LEFT, MOVE_TO_OTHER_INVENTORY, false", "NUMBER_KEY, HOTBAR_SWAP, false",
+        "DOUBLE_CLICK, COLLECT_TO_CURSOR, false", "MIDDLE, CLONE_STACK, false", "SHIFT_LEFT, SWAP_WITH_CURSOR, false",
+    })
+    void onlyAClickThatSwapsTheCursorWithTheItemAppliesABook(org.bukkit.event.inventory.ClickType click,
+                                                            org.bukkit.event.inventory.InventoryAction action,
+                                                            boolean applies) {
+        assertThat(BookListener.swaps(click, action)).isEqualTo(applies);
+    }
+
+    @Test
+    void aRefusalInTheCreativeInventoryLeavesTheClickAlone() {
+        Plan refused = plan(VIPER, ItemState.EMPTY, refused(Reason.CONFLICT), DEFAULTS, 0);
+        Plan added = plan(VIPER, ItemState.EMPTY, Verdict.ALLOWED, DEFAULTS, 0);
+        Plan pass = plan(VIPER, ItemState.EMPTY, refused(Reason.ITEM), DEFAULTS, 0);
+        org.bukkit.event.inventory.ClickType creative = org.bukkit.event.inventory.ClickType.CREATIVE;
+        org.bukkit.event.inventory.ClickType left = org.bukkit.event.inventory.ClickType.LEFT;
+
+        assertThat(BookListener.cancels(creative, refused)).isFalse();
+        assertThat(BookListener.cancels(left, refused)).isTrue();
+        assertThat(BookListener.cancels(creative, added)).isTrue();
+        assertThat(BookListener.cancels(left, added)).isTrue();
+        assertThat(BookListener.cancels(creative, pass)).isFalse();
+        assertThat(BookListener.cancels(left, pass)).isFalse();
+    }
+
+    @Test
     void destroyRemovesTheItemOrOnlyItsProtection() {
         ItemState state = ItemState.EMPTY.with("rekt", 1);
 

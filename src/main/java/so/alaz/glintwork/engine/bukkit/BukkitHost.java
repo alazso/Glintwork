@@ -10,6 +10,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
@@ -47,6 +48,11 @@ public final class BukkitHost implements Host {
 
     private static @Nullable PotionEffectType potionType(String id) {
         return Registry.MOB_EFFECT.get(NamespacedKey.minecraft(id));
+    }
+
+    @Override
+    public boolean owned(LivingEntity entity) {
+        return Bukkit.isOwnedByCurrentRegion(entity);
     }
 
     @Override

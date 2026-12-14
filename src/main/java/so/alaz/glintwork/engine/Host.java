@@ -13,6 +13,12 @@ import so.alaz.glintwork.definition.Slot;
 public interface Host {
 
     /**
+     * Whether the calling thread may read and change {@code entity}. On a server with one main thread that holds
+     * for every entity. Callable from any thread.
+     */
+    boolean owned(LivingEntity entity);
+
+    /**
      * Gives {@code target} a potion effect.
      *
      * @param type the id of the effect type, such as {@code poison}

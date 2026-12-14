@@ -1,5 +1,6 @@
 package so.alaz.glintwork.engine.bukkit;
 
+import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import io.papermc.paper.event.entity.EntityEquipmentChangedEvent;
 import java.util.List;
@@ -24,7 +25,8 @@ import so.alaz.taffy.platform.Scheduler;
 
 /**
  * Refreshes what worn enchantments give when equipment changes, on join, respawn and world change, and after a
- * potion effect of Glintwork was taken away, as by milk or a totem. Fires the equip_change trigger.
+ * potion effect of Glintwork was taken away, as by milk or a totem. Fires the equip_change trigger. Takes away
+ * what an entity that may not use enchantments brings into the world.
  */
 public final class WornListener implements Listener {
 
@@ -33,6 +35,7 @@ public final class WornListener implements Listener {
     private final EquipmentReader equipment;
     private final Scheduler scheduler;
     private final BooleanSupplier mobs;
+    private final BooleanSupplier standby;
 
     /**
      * @param worn applies what worn enchantments give
@@ -40,25 +43,27 @@ public final class WornListener implements Listener {
      * @param equipment reads what an entity wears
      * @param scheduler runs a refresh on the thread of its entity
      * @param mobs whether entities other than players use enchantments
+     * @param standby whether every enchantment is stopped
      */
     public WornListener(WornState worn, Pipeline pipeline, EquipmentReader equipment, Scheduler scheduler,
-                        BooleanSupplier mobs) {
+                        BooleanSupplier mobs, BooleanSupplier standby) {
         this.worn = worn;
         this.pipeline = pipeline;
         this.equipment = equipment;
         this.scheduler = scheduler;
         this.mobs = mobs;
+        this.standby = standby;
     }
 
-    /** Refreshes the entity and fires equip_change for the items that left and entered a slot. */
+    /**
+     * Refreshes the entity and fires equip_change for the items that left and entered a slot. An entity that may
+     * not use enchantments is refreshed too, which takes away what it was given while it might.
+     */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEquip(EntityEquipmentChangedEvent event) {
         LivingEntity entity = event.getEntity();
-        if (!(entity instanceof Player) && !mobs.getAsBoolean()) {
-            return;
-        }
         worn.refresh(entity);
-        if (!pipeline.listens("equip_change")) {
+        if ((!(entity instanceof Player) && !mobs.getAsBoolean()) || !pipeline.listens("equip_change")) {
             return;
         }
         event.getEquipmentChanges().forEach((bukkitSlot, change) -> {
@@ -75,6 +80,18 @@ public final class WornListener implements Listener {
         if (held != null) {
             pipeline.fire("equip_change", entity, List.of(held),
                 activation -> activation.set(Keys.EVENT, event).set(Keys.ENTERED, entered));
+        }
+    }
+
+    /**
+     * Takes away what was saved with an entity other than a player that enters the world on standby or while
+     * such entities do not use enchantments. The refresh runs on the next tick of the entity.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onAdd(EntityAddToWorldEvent event) {
+        if (event.getEntity() instanceof LivingEntity entity && !(entity instanceof Player)
+            && (standby.getAsBoolean() || !mobs.getAsBoolean()) && worn.marked(entity)) {
+            scheduler.entity(entity, () -> worn.refresh(entity));
         }
     }
 

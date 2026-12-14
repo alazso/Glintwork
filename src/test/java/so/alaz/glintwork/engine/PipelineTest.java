@@ -103,11 +103,14 @@ class PipelineTest {
 
         hit(steve, alex);
 
+        assertThat(pipeline.standingBy()).isTrue();
         assertThat(ran).isEmpty();
         assertThat(outcomes(alex)).isEmpty();
 
         standby[0] = false;
         hit(steve, alex);
+
+        assertThat(pipeline.standingBy()).isFalse();
 
         assertThat(ran).containsExactly("alex:always");
     }

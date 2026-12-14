@@ -363,6 +363,16 @@ class CeItemFormatTest {
     }
 
     @Test
+    void theLargestNumberOfLostSlotsIsMirroredAsLostSlots() {
+        MemoryData item = new MemoryData();
+
+        assertThat(format.mirror(item, ItemState.EMPTY.withSlots(Integer.MIN_VALUE))).isTrue();
+
+        assertThat(item.get(CeItemFormat.SLOTS, PersistentDataType.INTEGER)).isEqualTo(Integer.MAX_VALUE);
+        assertThat(format.read(item).state().slots()).isEqualTo(-Integer.MAX_VALUE);
+    }
+
+    @Test
     void staleLinesOfCrazyEnchantmentsAreRemovedAndOtherLinesStay(@TempDir Path folder) throws IOException {
         Files.writeString(folder.resolve("Enchantments.yml"),
             "Enchantments:\n  LifeSteal:\n    Name: '&7Soul <red>Drain'\n  Viper:\n    Name: '\u0417\u043c\u0435\u044f'\n");

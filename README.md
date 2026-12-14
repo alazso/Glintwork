@@ -58,7 +58,7 @@ Glintwork writes its files to `plugins/Glintwork`:
 | `lang/en.yml` | Messages, enchantment names and descriptions |
 
 After an edit, `/glintwork validate` lists the mistakes in the files without changing anything, and
-`/glintwork reload` puts the files in effect. A reload with a mistake keeps what was in effect before.
+`/glintwork reload` puts the files in effect. A file with a mistake keeps what it had in effect, or is left out when it is new. Every other file takes effect.
 
 ## Coming from CrazyEnchantments
 
@@ -87,7 +87,7 @@ What this build does with items that CrazyEnchantments enchanted:
   removed, so the item stacks with a fresh one.
 - **Other CrazyEnchantments items are recognised and protected, not usable yet.** Dust, scrolls, lost books,
   scramblers, crystals and tinkerer bottles cannot be used up in an anvil, a grindstone, an enchanting table, a
-  crafting grid or a trade. Using them for what they are for comes in later releases.
+  crafting grid, a brewing stand, a smithing table or a trade. Using them for what they are for comes in later releases.
 
 Lost slots that CrazyEnchantments stored on an item are counted, also where its `Enable-SlotCrystal` setting was
 off.
@@ -127,7 +127,7 @@ The admin permissions default to operators, and `glintwork.admin.*` grants all o
 
 | Permission | Meaning |
 | --- | --- |
-| `glintwork.enchant.<id>` | Needed to add that enchantment when `enchanting.require-permission` is on |
+| `glintwork.enchant.<id>` | Needed to add that enchantment when `enchanting.require-permission` is on. Where it is not set, `glintwork.enchant.*` decides |
 | `glintwork.deny.<id>` | A player with it gets nothing from that enchantment |
 | `glintwork.bypass.policy` | Lets an admin command go past the enchanting rules. Each use is written to the log |
 
@@ -175,7 +175,7 @@ load.
 
 Glintwork sends pseudonymous usage statistics and error reports to FastStats, under a random server id:
 the server and Java version, the player count, the number of enchantments, how often enchantments ran and
-books were applied, and errors Glintwork handled. It never sends player names, addresses, items or the content
+books were applied, whether messages follow each player's language, and errors Glintwork handled. It never sends player names, addresses, items or the content
 of your files. Set `metrics.enabled: false` in `config.yml` to turn it off.
 
 ## Build

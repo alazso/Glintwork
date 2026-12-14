@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
@@ -26,6 +27,8 @@ public final class Eligibility {
     public static final String BYPASS = "glintwork.bypass.policy";
     /** The start of the permission for one enchantment, followed by its id. */
     public static final String ENCHANT = "glintwork.enchant.";
+    /** The permission that answers for every enchantment whose own permission is not set. */
+    public static final String ENCHANT_ALL = ENCHANT + "*";
     /** The highest level a bypass can put on an item. */
     public static final int HIGHEST_LEVEL = 255;
 
@@ -62,14 +65,27 @@ public final class Eligibility {
                           Applicant applicant) {
     }
 
-    /** The most enchantments the item of {@code state} holds. */
+    /**
+     * The permissions of an applicant, where {@link #ENCHANT_ALL} answers for the permission of one enchantment
+     * that is not set.
+     *
+     * @param set whether a permission is set for the applicant, by a grant, a denial or a declared default
+     * @param has whether the applicant holds a permission
+     */
+    public static Predicate<String> permissions(Predicate<String> set, Predicate<String> has) {
+        return permission -> permission.startsWith(ENCHANT) && !set.test(permission)
+            ? has.test(ENCHANT_ALL) : has.test(permission);
+    }
+
+    /** The most enchantments the item of {@code state} holds, from 0 to {@link Integer#MAX_VALUE}. */
     public int limit(ItemState state) {
-        return Math.max(0, settings.get().limit() + state.slots());
+        return (int) Math.max(0, Math.min(Integer.MAX_VALUE, (long) settings.get().limit() + state.slots()));
     }
 
     /** The places of the limit that the item of {@code state} with {@code vanilla} vanilla enchantments uses. */
     public int used(ItemState state, int vanilla) {
-        return state.enchants().size() + (settings.get().countVanilla() ? Math.max(0, vanilla) : 0);
+        return (int) Math.min(Integer.MAX_VALUE,
+            (long) state.enchants().size() + (settings.get().countVanilla() ? Math.max(0, vanilla) : 0));
     }
 
     /** Answers {@code request} by the rules alone. */

@@ -27,14 +27,22 @@ public final class BuiltInTargets {
 
     /**
      * The entity {@code option} names for {@code activation}, or {@code null} with a note on the activation when
-     * the trigger has none of that kind.
+     * the trigger has none of that kind or the calling thread does not own it.
+     *
+     * @param host answers whether the calling thread owns the entity
      */
-    public static @Nullable LivingEntity resolve(TypeRegistry<Target> targets, Option<String> option,
+    public static @Nullable LivingEntity resolve(Host host, TypeRegistry<Target> targets, Option<String> option,
                                                  Activation activation, Options options) {
         String id = options.get(option);
         LivingEntity entity = targets.find(id).map(target -> target.resolve(activation)).orElse(null);
         if (entity == null) {
             activation.note("The trigger " + activation.trigger() + " has no " + id + ", so nothing happened to it.");
+            return null;
+        }
+        if (!host.owned(entity)) {
+            activation.note("The " + id + " is in a part of the world another thread runs, so nothing happened to"
+                + " it.");
+            return null;
         }
         return entity;
     }

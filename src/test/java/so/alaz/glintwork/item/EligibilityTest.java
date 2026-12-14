@@ -119,6 +119,46 @@ class EligibilityTest {
         assertThat(Applicant.SYSTEM.name()).isEqualTo("the server");
     }
 
+    @ParameterizedTest(name = "viper {0}, every enchantment {1}: {2}")
+    @CsvSource({
+        ", true, true", ", false, false", "true, false, true", "false, true, false", "true, true, true",
+        "false, false, false",
+    })
+    void anEnchantmentPermissionThatIsNotSetFollowsThePermissionForEveryEnchantment(Boolean own, boolean all,
+                                                                                    boolean allowed) {
+        settings = new EnchantSettings(2, false, true, false);
+        Map<String, Boolean> held = new java.util.HashMap<>();
+        held.put(Eligibility.ENCHANT_ALL, all);
+        if (own != null) {
+            held.put("glintwork.enchant.viper", own);
+        }
+        Applicant applicant = Applicant.of("Kai",
+            Eligibility.permissions(held::containsKey, permission -> held.getOrDefault(permission, false)));
+
+        assertThat(eligibility.check(request("viper", 1, null, "iron_sword", applicant)).allowed())
+            .isEqualTo(allowed);
+    }
+
+    @Test
+    void onlyEnchantmentPermissionsFollowThePermissionForEveryEnchantment() {
+        java.util.function.Predicate<String> permissions =
+            Eligibility.permissions(permission -> false, Eligibility.ENCHANT_ALL::equals);
+
+        assertThat(permissions.test("glintwork.enchant.viper")).isTrue();
+        assertThat(permissions.test(Eligibility.BYPASS)).isFalse();
+        assertThat(permissions.test("glintwork.admin.add")).isFalse();
+    }
+
+    @Test
+    void theLimitStaysInRangeForTheLargestSlotValues() {
+        assertThat(eligibility.limit(ItemState.EMPTY.withSlots(Integer.MAX_VALUE))).isEqualTo(Integer.MAX_VALUE);
+        assertThat(eligibility.limit(ItemState.EMPTY.withSlots(Integer.MIN_VALUE))).isZero();
+        assertThat(eligibility.check(new Eligibility.Request("viper", 1,
+            holding("rekt blindness").withSlots(Integer.MAX_VALUE), "iron_sword", 0, PLAYER)).allowed()).isTrue();
+        settings = new EnchantSettings(2, true, false, false);
+        assertThat(eligibility.used(holding("rekt"), Integer.MAX_VALUE)).isEqualTo(Integer.MAX_VALUE);
+    }
+
     @Test
     void theLimitFollowsTheSlotsOfTheItemAndCountsVanillaWhenAsked() {
         ItemState full = holding("rekt blindness");

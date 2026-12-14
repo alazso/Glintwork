@@ -78,7 +78,7 @@ command:
     no-item: "<red><item> is not an item."
   reload:
     done: "<green>Every file is read and in effect."
-    failed: "<red>A file has errors, listed in the console. What was in effect before stays for that file."
+    failed: "<red>A file has errors, listed in the console. A file that was in effect keeps what it had. A new file with errors is not loaded."
   validate:
     clean: "<green>No errors. A reload would put every file in effect."
     problems: "<red><count> errors:"

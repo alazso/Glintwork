@@ -109,7 +109,8 @@ public final class GlintworkCommand {
      * @param pipeline holds the trace of attempts
      * @param denied whether a player has the deny permission of an enchantment
      * @param diagnostics writes the diagnostics file and gives its path
-     * @param standby whether Glintwork stands by, which refuses every subcommand that changes an item
+     * @param standby whether Glintwork stands by, which refuses every subcommand that changes an item and is said
+     *     first by inspect and explain
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby) {
@@ -141,7 +142,12 @@ public final class GlintworkCommand {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("glintwork")
             .requires(source -> source.getSender().hasPermission(HELP)
                 || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name)))
-            .executes(this::help);
+            .executes(context -> {
+                if (!context.getSource().getSender().hasPermission(HELP)) {
+                    throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
+                }
+                return help(context);
+            });
         root.then(Commands.literal("help").requires(CommandHelpers.permission(HELP)).executes(this::help));
         root.then(admin("add").then(word("enchantment", ids).executes(this::add)
             .then(level().executes(this::add).then(player().executes(this::add)))));
@@ -343,6 +349,7 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        standby(sender);
         scheduler.entity(target, () -> {
             send(sender, "command.inspect.header", Map.of("player", target.getName()));
             boolean any = false;
@@ -384,11 +391,20 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        standby(sender);
         String id = id(context);
         Map<String, String> details = Map.of("enchantment", id, "player", target.getName());
         List<Reports.Shown> shown = Reports.explain(tools.pipeline().trace().of(target.getUniqueId()), id,
             System.currentTimeMillis());
-        send(sender, shown.isEmpty() ? "command.explain.none" : "command.explain.header", details);
+        String idle = Reports.idle(catalog.enchantments().find(id).orElse(null));
+        if (idle != null) {
+            send(sender, idle, details);
+        }
+        if (!shown.isEmpty()) {
+            send(sender, "command.explain.header", details);
+        } else if (idle == null) {
+            send(sender, "command.explain.none", details);
+        }
         for (Reports.Shown line : shown) {
             send(sender, "command.explain.line", Map.of("ago", line.ago(), "trigger", line.attempt().trigger(),
                 "level", Integer.toString(line.attempt().level()),
@@ -437,9 +453,11 @@ public final class GlintworkCommand {
     }
 
     private static Applicant applicant(CommandSender sender) {
-        return Applicant.of(sender.getName(), sender::hasPermission);
+        return Applicant.of(sender.getName(),
+            so.alaz.glintwork.item.Eligibility.permissions(sender::isPermissionSet, sender::hasPermission));
     }
 
+    /** Tells {@code sender} that Glintwork stands by when it does, and says whether it does. */
     private boolean standby(CommandSender sender) {
         if (!tools.standby().getAsBoolean()) {
             return false;
@@ -449,8 +467,12 @@ public final class GlintworkCommand {
     }
 
     private void refuse(CommandSender sender, Verdict verdict) {
-        send(sender, verdict.reason() == Verdict.Reason.NONE ? "command.newer-item" : verdict.messageKey(),
-            verdict.details());
+        send(sender, refusalKey(verdict), verdict.details());
+    }
+
+    /** The key of the message for a change that was not written. An allowed change was refused by the item. */
+    static String refusalKey(Verdict verdict) {
+        return verdict.allowed() ? "command.newer-item" : verdict.messageKey();
     }
 
     private static @Nullable Locale locale(CommandSender sender) {

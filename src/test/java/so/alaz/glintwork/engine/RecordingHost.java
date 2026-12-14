@@ -21,7 +21,13 @@ final class RecordingHost implements Host {
     final Map<String, String> types = new HashMap<>();
     final List<LivingEntity> nearby = new ArrayList<>();
     final Set<String> heldGroups = new HashSet<>();
+    final Set<String> foreign = new HashSet<>();
     String world = "world";
+
+    @Override
+    public boolean owned(LivingEntity entity) {
+        return !foreign.contains(entity.getName());
+    }
 
     @Override
     public void potion(LivingEntity target, String type, int amplifier, int ticks) {

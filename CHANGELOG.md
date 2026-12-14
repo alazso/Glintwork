@@ -78,12 +78,19 @@ All notable changes to Glintwork are documented here. The format follows
 - `metrics.enabled` in `config.yml` is the one switch for pseudonymous usage statistics and error reports, and the
   comment above it lists what is sent. `/glintwork diagnostics` shows whether each service is running.
 - Enchantment books cannot be used up by a villager trade, an anvil, a grindstone, an enchanting table, a
-  crafting grid, a crafter or a smithing table. Plain books and vanilla enchanted books work as before.
+  crafting grid, a crafter, a smithing table, a cartography table, a loom, a stonecutter, a brewing stand, a
+  furnace, a campfire, a composter or a beacon. Plain books and vanilla enchanted books work as before.
 - `enchanting.grindstone-removes` in `config.yml` decides whether a grindstone also removes the Glintwork
   enchantments of an item. It is off by default.
 - With CrazyEnchantments on the same server, Glintwork stands by: no enchantment runs, no item is changed, and
   the console and `/glintwork status` say why. `/glintwork inspect` still works. Glintwork runs again after
-  CrazyEnchantments is removed and the server restarted.
+  CrazyEnchantments is removed and the server restarted. While it stands by, the potion effects and attribute
+  changes of worn enchantments are taken off players and mobs.
+- `/glintwork reload` handles each enchantment file by itself: a file with a mistake keeps what it had in
+  effect, or is left out when it is new, and every other file takes effect. Worn effects follow the new files
+  at once.
+- Where `glintwork.enchant.<id>` is not set for a player, `glintwork.enchant.*` decides, which every player has
+  by default.
 - `/glintwork status` says whether Glintwork runs or stands by. Its permission is `glintwork.admin.status`.
 - Items from CrazyEnchantments are read where they are: enchantments, white scroll and crystal protection, the
   slot count and the rates of a book. No item is scanned or converted, and an item Glintwork only reads is not
@@ -94,5 +101,5 @@ All notable changes to Glintwork are documented here. The format follows
   the CrazyEnchantments values.
 - The lore lines CrazyEnchantments wrote are replaced when Glintwork first changes an item. Their names come
   from `Enchantments.yml` and `config.yml` in the CrazyEnchantments folder.
-- CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in an
-  anvil, a grindstone, an enchanting table, a crafting grid or a trade.
+- CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in
+  any of those places either.
