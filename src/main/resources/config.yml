@@ -22,3 +22,12 @@ engine:
     blocks: 64
   # Whether mobs use the enchantments on what they wear and hold.
   mobs: true
+
+# The rules for putting an enchantment on an item. Books, commands and every other way follow them.
+enchanting:
+  # The most enchantments one item holds. Raising the level of an enchantment the item has needs no free place.
+  limit: 10
+  # Whether vanilla enchantments take a place under the limit.
+  count-vanilla: false
+  # Whether a player needs the permission glintwork.enchant.<id> to add an enchantment.
+  require-permission: false

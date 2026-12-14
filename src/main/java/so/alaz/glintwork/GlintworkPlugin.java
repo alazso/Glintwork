@@ -32,8 +32,10 @@ import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
+import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemData;
+import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemPresenter;
 import so.alaz.glintwork.item.LoreLines;
 import so.alaz.taffy.config.ConfigHolder;
@@ -57,6 +59,18 @@ public final class GlintworkPlugin extends JavaPlugin {
     private Pipeline pipeline;
     private volatile Supplier<ItemGroups> groups = () -> ItemGroups.EMPTY;
     private WornState worn;
+    private Eligibility eligibility;
+    private ItemEnchanter enchanter;
+
+    /** The policy for putting an enchantment on an item. Set once the plugin is enabled. */
+    public Eligibility eligibility() {
+        return eligibility;
+    }
+
+    /** The way every route puts an enchantment on an item. Set once the plugin is enabled. */
+    public ItemEnchanter enchanter() {
+        return enchanter;
+    }
 
     /** What worn enchantments give entities. Set once the plugin is enabled. */
     public WornState worn() {
@@ -116,6 +130,10 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().lore());
         items = new ItemAccess(new ItemData(List.of(new CeItemFormat())),
             new ItemPresenter(lines, () -> settings.get().lore()));
+
+        eligibility = new Eligibility(catalog::enchantments, catalog::groups, () -> settings.get().enchant(),
+            getLogger()::info);
+        enchanter = new ItemEnchanter(items, eligibility);
 
         RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
         pipeline = new Pipeline(catalog::enchantments, types, random,

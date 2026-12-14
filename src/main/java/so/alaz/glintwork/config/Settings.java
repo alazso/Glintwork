@@ -15,8 +15,9 @@ import so.alaz.taffy.config.ConfigReader;
  *
  * @param lore how enchantments are shown on an item
  * @param engine the limits of the engine
+ * @param enchant the rules for putting an enchantment on an item
  */
-public record Settings(LoreSettings lore, EngineSettings engine) {
+public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant) {
 
     private static final OptionType<String> POSITION = OptionTypes.choice("a position", () -> List.of("top", "bottom"));
     private static final OptionType<String> SORT =
@@ -40,6 +41,11 @@ public record Settings(LoreSettings lore, EngineSettings engine) {
         Integer targets = or(reader, "engine.budget.targets", OptionTypes.integer(1, 1024), limits.targets());
         Integer blocks = or(reader, "engine.budget.blocks", OptionTypes.integer(1, 4096), limits.blocks());
         Boolean mobs = or(reader, "engine.mobs", OptionTypes.bool(), limits.mobs());
+        EnchantSettings rules = EnchantSettings.DEFAULTS;
+        Integer limit = or(reader, "enchanting.limit", OptionTypes.integer(0, 1000), rules.limit());
+        Boolean vanilla = or(reader, "enchanting.count-vanilla", OptionTypes.bool(), rules.countVanilla());
+        Boolean permission =
+            or(reader, "enchanting.require-permission", OptionTypes.bool(), rules.requirePermission());
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
         if (!problems.isEmpty()) {
@@ -47,7 +53,8 @@ public record Settings(LoreSettings lore, EngineSettings engine) {
                 String.join(" ", problems.stream().map(ConfigProblem::message).toList()), problems);
         }
         return new Settings(new LoreSettings("top".equals(position), hide, color,
-            LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs));
+            LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs),
+            new EnchantSettings(limit, vanilla, permission));
     }
 
     private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {

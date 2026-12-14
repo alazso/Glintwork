@@ -53,3 +53,7 @@ All notable changes to Glintwork are documented here. This project follows
   damage of the hit. The condition `lethal` holds when the hit would take the last health of the wearer.
 - `enchantments/example.yml` is a commented enchantment to copy from. It ships switched off; `enabled: true`
   turns it on.
+- One set of rules decides whether an enchantment may go on an item: the item group, conflicts in either
+  direction, the highest level, the limit of `enchanting.limit` (10) and, with `enchanting.require-permission`,
+  the permission `glintwork.enchant.<id>`. `enchanting.count-vanilla` makes vanilla enchantments count toward
+  the limit. `glintwork.bypass.policy` lets an admin command go past the rules, and each use is written to the log.

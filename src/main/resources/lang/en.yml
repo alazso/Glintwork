@@ -13,6 +13,16 @@ category:
   mythical:
     name: "Mythical"
 
+# Why an enchantment cannot go on an item. <enchantment> is its id, <level> the level asked for and <item> the item.
+policy:
+  unknown: "<red>There is no enchantment <enchantment>."
+  disabled: "<red><enchantment> is switched off."
+  item: "<red><enchantment> does not fit this item. It fits: <groups>."
+  conflict: "<red><enchantment> cannot share an item with <other>."
+  level: "<red><enchantment> goes from level 1 to <max>."
+  limit: "<red>This item holds its <limit> enchantments already."
+  permission: "<red>You may not use <enchantment>."
+
 # The names of the enchantments as item lore shows them. An enchantment without a name here shows its id.
 enchant:
   adrenaline:

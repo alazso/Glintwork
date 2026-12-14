@@ -7,3 +7,10 @@ website: https://github.com/alazso/glintwork
 api-version: "26.1"
 folia-supported: true
 load: POSTWORLD
+permissions:
+  glintwork.bypass.policy:
+    description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.
+    default: op
+  glintwork.enchant.*:
+    description: Allows every enchantment where config.yml asks for a permission to add one.
+    default: true

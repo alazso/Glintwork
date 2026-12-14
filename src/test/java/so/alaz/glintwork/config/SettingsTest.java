@@ -22,6 +22,7 @@ class SettingsTest {
             Settings shipped = read(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
             assertThat(shipped.lore()).isEqualTo(LoreSettings.DEFAULTS);
             assertThat(shipped.engine()).isEqualTo(EngineSettings.DEFAULTS);
+            assertThat(shipped.enchant()).isEqualTo(EnchantSettings.DEFAULTS);
         }
     }
 
@@ -40,6 +41,15 @@ class SettingsTest {
               sort: name
               glint: false
             """).lore()).isEqualTo(new LoreSettings(false, false, false, LoreSettings.Sort.NAME, false));
+    }
+
+    @Test
+    void theEnchantingRulesAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").enchant()).isEqualTo(EnchantSettings.DEFAULTS);
+        assertThat(read("enchanting: {limit: 4, count-vanilla: true, require-permission: true}\n").enchant())
+            .isEqualTo(new EnchantSettings(4, true, true));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("enchanting: {limit: -1}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("enchanting.limit");
     }
 
     @Test
