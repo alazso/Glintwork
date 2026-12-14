@@ -1,0 +1,29 @@
+{
+  "name": "scroll-black",
+  "made-by": "Scrolls.BLACK_SCROLL.getScroll(console, 1)",
+  "material": "minecraft:ink_sac",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazy_scroll",
+      "type": "string",
+      "value": "BlackScroll"
+    }
+  ],
+  "custom-name-plain": "Black Scroll",
+  "custom-name-json": "{\"bold\":true,\"italic\":false,\"underlined\":true,\"color\":\"dark_gray\",\"text\":\"Black Scroll\"}",
+  "lore-plain": [
+    "Have a custom enchantment you don't want?",
+    "Drag and drop this on an item with a custom enchantment",
+    "and it will remove a random enchantment for you.",
+    "(!) Only works on Custom Enchantments."
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Have a custom enchantment you don't want?\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Drag and drop this on an item with a custom enchantment\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"and it will remove a random enchantment for you.\"}",
+    "{\"italic\":false,\"extra\":[{\"bold\":true,\"color\":\"gray\",\"text\":\"(\"},{\"bold\":true,\"color\":\"gold\",\"text\":\"!\"},{\"bold\":true,\"color\":\"gray\",\"text\":\") \"},{\"color\":\"gray\",\"text\":\"Only works on Custom Enchantments.\"}],\"text\":\"\"}"
+  ],
+  "components": "[minecraft:custom_name={bold: 1b, color: \"dark_gray\", italic: 0b, text: \"Black Scroll\", underlined: 1b},minecraft:lore=[{color: \"gray\", italic: 0b, text: \"Have a custom enchantment you don't want?\"}, {color: \"gray\", italic: 0b, text: \"Drag and drop this on an item with a custom enchantment\"}, {color: \"gray\", italic: 0b, text: \"and it will remove a random enchantment for you.\"}, {extra: [{bold: 1b, color: \"gray\", text: \"(\"}, {bold: 1b, color: \"gold\", text: \"!\"}, {bold: 1b, color: \"gray\", text: \") \"}, {color: \"gray\", text: \"Only works on Custom Enchantments.\"}], italic: 0b, text: \"\"}],minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazy_scroll\": \"BlackScroll\"}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4WSS08CMRSF78BghsEYH3FrqhtlQ9yZsDFBTNxpYsKWXNoCzfRB2o44/hn/qp1BHETULm9PvnPuaVOAJnSG6HHErRNGA5y8J9AQDI6U0JxanPq+0NnYIW1Ci5pcewCIUkipUQujufauDQe1WBrL0yCJI9gTHqWgkEDs+auH7gO+cIKE5s4bRbimc9ReBQQpTE6Y0ZeeLMPoNimtAgnimcUCfqJuhhZnBDUjzJoF8XPhiNFhQITniiyFn+80+hd8XTJFiCGkJJYrUyW2YbqVeGpsmbr3K7ENrQC0WJXxXRVBPDGSRWvT6Ao2BOXNtuAc/iY0umRLsb65eNSyIEtjs6qhu1Ul9/Umrve1PEAKp/VTruoba1S8XiuCNNeMWxlktf/+QCLNyDO1Rso63GegNkObjat+dhmw8P9SOH7KJ8FgkGeZ8COUOXcJnAXhW7HRu+tXk7GrnKBT+a5sy798WMMZKpxxqM4HoslpB+gCAAA="
+}

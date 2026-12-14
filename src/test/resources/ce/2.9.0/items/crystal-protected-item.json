@@ -1,0 +1,32 @@
+{
+  "name": "crystal-protected-item",
+  "made-by": "ProtectionCrystalSettings.addProtection on the enchanted sword",
+  "material": "minecraft:diamond_sword",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazyenchants",
+      "type": "string",
+      "value": "{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}"
+    },
+    {
+      "key": "crazyenchantments:isprotected",
+      "type": "byte",
+      "value": 1
+    }
+  ],
+  "lore-plain": [
+    "DoubleDamage I",
+    "LifeSteal II",
+    "Viper III",
+    "Ancient Protection"
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"DoubleDamage I\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"LifeSteal II\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Viper III\"}",
+    "{\"italic\":false,\"color\":\"gold\",\"text\":\"Ancient Protection\"}"
+  ],
+  "components": "[minecraft:lore=[{color: \"gray\", italic: 0b, text: \"DoubleDamage I\"}, {color: \"gray\", italic: 0b, text: \"LifeSteal II\"}, {color: \"gray\", italic: 0b, text: \"Viper III\"}, {color: \"gold\", italic: 0b, text: \"Ancient Protection\"}],minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazyenchants\": '{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}', \"crazyenchantments:isprotected\": 1b}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4WQMUsDQRCF35lTLqekiIiVGLZOoxbCdco1gRQBIW1Ydydxyd1u2J1DY8hv8a+6UTQHKdINw/eGeV8OdHBeSpZT8sE4C1x+ZTgxGte1saS8nHOhjayd1bPw7rzu4FS5xjKAJEeuXL1yliyHLnr7SOU85RFJE5wZlpVRyJAyfTB6pWteKyplLRc0GGW7exFHuvByjUP+Ymzm9MIkq8HoON2dmhX5SB5H+09Wmfj5YOIdk+JYv5VxlUaOq30l1QR29UxHWTn6k9jBqOdmuTQ8lVVDIcFNBD/XZNWbtFzvnBQmrH6Pk04y3B4C7U3A40b8zaLYiLYpUdwNxU85UTwMxb8UUdxvt9E0vgHSYlpNzAEAAA=="
+}

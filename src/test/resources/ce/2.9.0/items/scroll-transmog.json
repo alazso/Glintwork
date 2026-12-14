@@ -1,0 +1,27 @@
+{
+  "name": "scroll-transmog",
+  "made-by": "Scrolls.TRANSMOG_SCROLL.getScroll(console, 1)",
+  "material": "minecraft:quartz",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazy_scroll",
+      "type": "string",
+      "value": "TransmogScroll"
+    }
+  ],
+  "custom-name-plain": "Transmog Scroll",
+  "custom-name-json": "{\"bold\":true,\"italic\":false,\"color\":\"light_purple\",\"text\":\"Transmog Scroll\"}",
+  "lore-plain": [
+    "This scroll allows you to organize",
+    "your enchantments and tell you how many",
+    "enchantments you currently have on the item."
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"This scroll allows you to organize\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"your enchantments and tell you how many\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"enchantments you currently have on the item.\"}"
+  ],
+  "components": "[minecraft:custom_name={bold: 1b, color: \"light_purple\", italic: 0b, text: \"Transmog Scroll\"},minecraft:lore=[{color: \"gray\", italic: 0b, text: \"This scroll allows you to organize\"}, {color: \"gray\", italic: 0b, text: \"your enchantments and tell you how many\"}, {color: \"gray\", italic: 0b, text: \"enchantments you currently have on the item.\"}],minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazy_scroll\": \"TransmogScroll\"}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4WRwUoDMRCGZ22VukoVxasEL17EB+hRfADB0muZZsfd0CRTk4l1+zK+qtkWbbWCc8vwz/fz5y8BenDyiIITCtGwB7j8GMCBqeDcGU864IuMXhMGWfXgUHPyAgBFCaVmt2BPXuIxDLday4HKLOkVcGQErdEwgL7Qu8DNuDFRRR3YWoXW8jKqlpMSVhxq9GZFg84jI6BfB2xhn3GbD4Iirxv04jp3hb5SQhnZsRpeKoe+/Rd094PRneoUQn7YVjX4Roq9koaUEXL3v2glXG0D6xSF3dSjo32Xs3FAHx3X6nkdu4D+jG1VfANPrakbmS5SWFj6E1zlckq4eEqzDH5I87mRCdpEcQDXWbhqd4OM1pvp5o9h+OW+Me+63mm1Qoc1wXo+AWQC2DsIAgAA"
+}

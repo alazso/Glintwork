@@ -1,0 +1,25 @@
+{
+  "name": "enchanted-item",
+  "made-by": "EnchantmentBookSettings.addEnchantment x3 on a diamond sword: Viper 3, LifeSteal 2, DoubleDamage 1",
+  "material": "minecraft:diamond_sword",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazyenchants",
+      "type": "string",
+      "value": "{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}"
+    }
+  ],
+  "lore-plain": [
+    "DoubleDamage I",
+    "LifeSteal II",
+    "Viper III"
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"DoubleDamage I\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"LifeSteal II\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Viper III\"}"
+  ],
+  "components": "[minecraft:lore=[{color: \"gray\", italic: 0b, text: \"DoubleDamage I\"}, {color: \"gray\", italic: 0b, text: \"LifeSteal II\"}, {color: \"gray\", italic: 0b, text: \"Viper III\"}],minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazyenchants\": '{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}'}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4WQQUsDMRCFX90q2yg9KOLRknMv6kHIUfZS8CAU9lpidlpDN0lJZtFa+lv8q6aCtujB2zB8b/jeCKDAaaVZ1xSTDR64+ChxZBtcOevJRD1n1Vjtgm9m6TXEpsCxCZ1nAD0BYYJbBU+e0wDDfaQNkURGih5OLOvWGpToM70xhlXonluqtNMLGk3K3b2Mo7+Ieo2//NmjndOUSbejyf/0oLYripn8jQpc7vVMlzi4WZOLC5w/ZR9rHrrl0nKt245SiesMvq/Jmxft2e36qcNNwv1Gfs9SbeRhKaluxvLLQ6q7sfzxl+p2u81PwSfrhECrdwEAAA=="
+}

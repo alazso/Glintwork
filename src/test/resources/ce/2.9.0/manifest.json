@@ -1,0 +1,33 @@
+{
+  "crazyenchantments-version": "2.9.0",
+  "server": "Paper 26.3-262-827eeeb (MC: 26.3)",
+  "minecraft": "26.3",
+  "data-version": 5023,
+  "java": "25.0.2",
+  "namespace-of-plugin": "crazyenchantments",
+  "items": [
+    "book",
+    "crystal-protected-item",
+    "dust-destroy",
+    "dust-failed",
+    "dust-mystery",
+    "dust-success",
+    "enchanted-item",
+    "limit-reducer-item",
+    "lost-book-common",
+    "lost-book-legendary",
+    "lost-book-mythical",
+    "lost-book-rare",
+    "protection-crystal",
+    "scrambler",
+    "scroll-black",
+    "scroll-transmog",
+    "scroll-white",
+    "slot-crystal",
+    "white-scroll-protected-item",
+    "xp-bottle"
+  ],
+  "built": [
+    "negative-limit-reducer-item"
+  ]
+}

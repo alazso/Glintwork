@@ -1,0 +1,30 @@
+{
+  "name": "negative-limit-reducer-item",
+  "made-by": "Not made by 2.9.0 code: the enchanted sword with Limit_Reducer set to -1 by hand through NamespacedKey(CrazyEnchantments, \"Limit_Reducer\"), as CE 2.2.8 to 2.7.2 stored one slot crystal use",
+  "material": "minecraft:diamond_sword",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazyenchants",
+      "type": "string",
+      "value": "{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}"
+    },
+    {
+      "key": "crazyenchantments:limit_reducer",
+      "type": "integer",
+      "value": -1
+    }
+  ],
+  "lore-plain": [
+    "DoubleDamage I",
+    "LifeSteal II",
+    "Viper III"
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"DoubleDamage I\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"LifeSteal II\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Viper III\"}"
+  ],
+  "components": "[minecraft:lore=[{color: \"gray\", italic: 0b, text: \"DoubleDamage I\"}, {color: \"gray\", italic: 0b, text: \"LifeSteal II\"}, {color: \"gray\", italic: 0b, text: \"Viper III\"}],minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazyenchants\": '{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}', \"crazyenchantments:limit_reducer\": -1}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4WQPUsDQRCGJ16UyyopFLE0bJ1GLYQt5ZqAhRC49lh3J3HIfoT9QGPIb/Gn6kbQBBWcahieGZ53GEAFx41MssUQyTuAs7caDkjDhSWHKshZEpqk9U538dkHXcGh8tklAOgxYMrbpXfoUhzAcLdifEBWkKoHR5SkIQU19BO+JBg2Pj8abKSVcxxN6u29gkN/HuQKfvMn9zTDaUJpRpP/6UFLSwyF/IkyON/pqRyTt50uwRmcPhQfUnd5saDUSpMx1nBZwNcVOvUkXbLbfGJ/EuF2zb96LtZ8PxQXV2P+6cHFzZh/+3NxvdlUf502ZCl1AXVWGN5LldfBB75vcNWdAQAA"
+}

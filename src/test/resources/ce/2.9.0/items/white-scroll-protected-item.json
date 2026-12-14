@@ -1,0 +1,32 @@
+{
+  "name": "white-scroll-protected-item",
+  "made-by": "Scrolls.addWhiteScrollProtection on the enchanted sword",
+  "material": "minecraft:diamond_sword",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazyenchants",
+      "type": "string",
+      "value": "{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}"
+    },
+    {
+      "key": "crazyenchantments:white_scroll_protection",
+      "type": "byte",
+      "value": 1
+    }
+  ],
+  "lore-plain": [
+    "DoubleDamage I",
+    "LifeSteal II",
+    "Viper III",
+    "§b§lPROTECTED"
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"DoubleDamage I\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"LifeSteal II\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Viper III\"}",
+    "{\"italic\":false,\"text\":\"§b§lPROTECTED\"}"
+  ],
+  "components": "[minecraft:lore=[{color: \"gray\", italic: 0b, text: \"DoubleDamage I\"}, {color: \"gray\", italic: 0b, text: \"LifeSteal II\"}, {color: \"gray\", italic: 0b, text: \"Viper III\"}, {italic: 0b, text: \"§b§lPROTECTED\"}],minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazyenchants\": '{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}', \"crazyenchantments:white_scroll_protection\": 1b}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4WRQUvDQBCFJzZKGqWCIh4texN6UQ9CjpoeCoJFS65hu5m2Sze7YXdCbUt/i8f+j/4yt4K20ENvw/DN4703MUADzlNOPEPrpNEA198RnMgCbkupUVg+oqSQvDS6yN3M2KIBp8LUmgAgiCEWpqyMRk2uCa3diTIWY4+EAZxJ4koKiCAk/CJopaYeKkx5ycfY7kVbPY9DOLZ8Dof8xZsc4SchV+3ecbqZyQqtJ4+jl5v1cLNW/Y/3Qfd10E0hhptdAlE7MmVe+G5iuOp7y1K81NOppIyrGl0Edx5czFGLCddUbitI9jcOnpfsb2bJku3nZslDh/1aZclTh/1HZMnjahXA/aH0bCIJcyesUSqvrCEU5B8W+JLhB08kk0zHAQAA"
+}

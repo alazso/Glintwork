@@ -1,0 +1,27 @@
+{
+  "name": "dust-success",
+  "made-by": "Dust.SUCCESS_DUST.getDust(console, 25, 1)",
+  "material": "minecraft:sugar",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazy_dust",
+      "type": "string",
+      "value": "{\"name\":\"SuccessDust\",\"min\":2,\"max\":30,\"chance\":25}"
+    }
+  ],
+  "custom-name-plain": "Magical Angel Dust",
+  "custom-name-json": "{\"italic\":false,\"color\":\"green\",\"text\":\"Magical Angel Dust\"}",
+  "lore-plain": [
+    "+25% Success Rate",
+    "Apply to an Enchantment Book to",
+    "Increase the Success Rate by 25%"
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"green\",\"text\":\"+25% Success Rate\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Apply to an Enchantment Book to\"}",
+    "{\"italic\":false,\"extra\":[{\"color\":\"gray\",\"text\":\"Increase the Success Rate by \"},{\"color\":\"yellow\",\"text\":\"25%\"}],\"text\":\"\"}"
+  ],
+  "components": "[minecraft:custom_name={color: \"green\", italic: 0b, text: \"Magical Angel Dust\"},minecraft:lore=[{color: \"green\", italic: 0b, text: \"+25% Success Rate\"}, {color: \"gray\", italic: 0b, text: \"Apply to an Enchantment Book to\"}, {extra: [{color: \"gray\", text: \"Increase the Success Rate by \"}, {color: \"yellow\", text: \"25%\"}], italic: 0b, text: \"\"}],minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazy_dust\": '{\"name\":\"SuccessDust\",\"min\":2,\"max\":30,\"chance\":25}'}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/21SS0sDMRCePtmu4KPiTTEEPNmDtPSyt5Z68CCIQq9lmh23S7NJSbLYVfwt/lWzxXatNZfA8D0nCQEacDRBh1MyNtUK4PwrgHoaw0mWKhIGX11k8wRNA1pC58oBQC2EUOhspRUpZztwXEGlNhR6SKMG7dShTAUE0HS0dnB22x/esJdcCLKWPaOjoJT0DGglhkjBIed6tFrJgjnNULF7JRaoXOZN2VjrpR/vFJqJweKXQAdanm+wzFLfR221rx6UMISWmFvQXi42LxjsSO2CpNRvW1rDt9jlAwjhomovcut0NlOY0WGX7iMmqUDJRiohySYe+3cB/4nF/nFC6D7lcy82zpfL1E1R5mQDuPTA94KqtdhoM5nFngqDD14G4RH/6VY68h73Djzq+xvXPBrc9XhJFx7XH36W3+G0ihBjhgnB5nwDnOGUtisCAAA="
+}

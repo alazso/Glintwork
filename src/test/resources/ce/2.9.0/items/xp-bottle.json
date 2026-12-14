@@ -1,0 +1,25 @@
+{
+  "name": "xp-bottle",
+  "made-by": "TinkererManager.getXPBottle(console, \"100\", Tinker.yml)",
+  "material": "minecraft:experience_bottle",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:experience",
+      "type": "string",
+      "value": "100"
+    }
+  ],
+  "custom-name-plain": "Recycled XP",
+  "custom-name-json": "{\"italic\":false,\"color\":\"green\",\"text\":\"Recycled XP\"}",
+  "lore-plain": [
+    "Recycled 100XP",
+    "(!) Throw to get XP."
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"extra\":[{\"bold\":true,\"color\":\"green\",\"text\":\"Recycled \"},{\"color\":\"gold\",\"text\":\"100XP\"}],\"text\":\"\"}",
+    "{\"italic\":false,\"extra\":[{\"bold\":true,\"color\":\"gray\",\"text\":\"(\"},{\"bold\":true,\"color\":\"gold\",\"text\":\"!\"},{\"bold\":true,\"color\":\"gray\",\"text\":\") \"},{\"color\":\"gray\",\"text\":\"Throw to get XP.\"}],\"text\":\"\"}"
+  ],
+  "components": "[minecraft:custom_name={color: \"green\", italic: 0b, text: \"Recycled XP\"},minecraft:lore=[{extra: [{bold: 1b, color: \"green\", text: \"Recycled \"}, {color: \"gold\", text: \"100XP\"}], italic: 0b, text: \"\"}, {extra: [{bold: 1b, color: \"gray\", text: \"(\"}, {bold: 1b, color: \"gold\", text: \"!\"}, {bold: 1b, color: \"gray\", text: \") \"}, {color: \"gray\", text: \"Throw to get XP.\"}], italic: 0b, text: \"\"}],minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:experience\": \"100\"}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/32SwU7DMBBEJ2mC0lRCFYgTHMINLqhcOSI+IEKoyq1ynCW1mtiVsxEtP8Ov4lRKU4UK32y/nV3POAYmmL0JFkuyjTIauP6J4KsCt7XSJK345Bfabckq0pJWuWGuaIJQmlYzAC9GLE29NZo0N1NcDmWVsRQ7xPdwoVhUSmKKkHZsxeE46lQchLC0RNpDkJuq8CIE7CBM30nuZUVFgiMZlI7ogfB5schS9Fs3y9k+wUm1FftxG+9hJP8HuMf/Cv5jMiL6m/nH2pqvhE1SEidZ+nQybIybwSrZNmzqlRY1DY/o2dnRiCwdeXZWpXBxxrhK29ypvLabjeKlqFpqItw58HvvklwLzXWX2Em4mDhDuw8xHyQLUYuScFi/K95T5i0CAAA="
+}
