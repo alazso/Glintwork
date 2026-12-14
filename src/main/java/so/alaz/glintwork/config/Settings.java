@@ -1,0 +1,51 @@
+package so.alaz.glintwork.config;
+
+import java.util.List;
+import java.util.Locale;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.jetbrains.annotations.Nullable;
+import so.alaz.glintwork.engine.OptionType;
+import so.alaz.glintwork.engine.OptionTypes;
+import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.ConfigProblem;
+import so.alaz.taffy.config.ConfigReader;
+
+/**
+ * The settings of {@code config.yml}.
+ *
+ * @param lore how enchantments are shown on an item
+ */
+public record Settings(LoreSettings lore) {
+
+    private static final OptionType<String> POSITION = OptionTypes.choice("a position", () -> List.of("top", "bottom"));
+    private static final OptionType<String> SORT =
+        OptionTypes.choice("an order", () -> List.of("category", "name", "id"));
+
+    /**
+     * Reads a parsed {@code config.yml}. A key the file lacks has its shipped value.
+     *
+     * @param fileName the name of the file, for the problems
+     * @throws ConfigLoadException when a value is not one the key accepts, with every error as a problem
+     */
+    public static Settings read(YamlConfiguration yaml, String fileName) throws ConfigLoadException {
+        ConfigReader reader = new ConfigReader(yaml, fileName, line -> { });
+        LoreSettings defaults = LoreSettings.DEFAULTS;
+        String position = or(reader, "lore.position", POSITION, defaults.top() ? "top" : "bottom");
+        Boolean hide = or(reader, "lore.hide-level-at-max-one", OptionTypes.bool(), defaults.hideLevelAtMaxOne());
+        Boolean color = or(reader, "lore.color-by-category", OptionTypes.bool(), defaults.colorByCategory());
+        String sort = or(reader, "lore.sort", SORT, defaults.sort().name().toLowerCase(Locale.ROOT));
+        Boolean glint = or(reader, "lore.glint", OptionTypes.bool(), defaults.glint());
+        List<ConfigProblem> problems = reader.problems().stream()
+            .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
+        if (!problems.isEmpty()) {
+            throw ConfigLoadException.withProblems(
+                String.join(" ", problems.stream().map(ConfigProblem::message).toList()), problems);
+        }
+        return new Settings(new LoreSettings("top".equals(position), hide, color,
+            LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint));
+    }
+
+    private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {
+        return reader.value(path) == null ? fallback : type.read(reader, path);
+    }
+}

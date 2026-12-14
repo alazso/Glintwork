@@ -1,0 +1,16 @@
+config-version: 1
+
+# How enchantments are shown on an item. The lines are written in the language of lang/en.yml,
+# or of the file for the default locale when one exists.
+lore:
+  # Where the enchantment lines go on an item that has none yet: top or bottom.
+  # Lore from other plugins keeps its place.
+  position: top
+  # Leave the level out for an enchantment whose highest level is 1.
+  hide-level-at-max-one: true
+  # Color each line by the rarest category that offers the enchantment.
+  color-by-category: true
+  # The order of the lines: category (rarest first), name or id.
+  sort: category
+  # Give an item that holds an enchantment the enchanted glint.
+  glint: true

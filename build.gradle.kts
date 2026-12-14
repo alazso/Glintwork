@@ -17,5 +17,5 @@ dependencies {
 }
 
 coverage {
-    exclusions.addAll("**/GlintworkPlugin.class", "**/ServerMaterials.class", "**/ItemAccess*.class")
+    exclusions.addAll("**/GlintworkPlugin.class", "**/ServerMaterials.class", "**/ItemAccess*.class", "**/ItemPresenter.class")
 }

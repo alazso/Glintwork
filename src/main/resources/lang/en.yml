@@ -1,0 +1,14 @@
+# Item lore. <tier> colors the line, <name> is the enchantment and <level> its level.
+lore:
+  enchant: "<!italic><tier><name> <level>"
+  enchant-single: "<!italic><tier><name>"
+
+category:
+  common:
+    name: "Common"
+  rare:
+    name: "Rare"
+  legendary:
+    name: "Legendary"
+  mythical:
+    name: "Mythical"

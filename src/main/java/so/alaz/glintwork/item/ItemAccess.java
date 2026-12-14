@@ -4,14 +4,19 @@ import java.util.function.UnaryOperator;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
-/** Reads and changes the state on an {@link ItemStack}. Call it on a thread that may touch the item. */
+/** Reads and changes the state on an {@link ItemStack}, and keeps its lore and glint in step. Call it on a thread that may touch the item. */
 public final class ItemAccess {
 
     private final ItemData data;
+    private final Presentation presentation;
 
-    /** @param data the reader and writer of item state */
-    public ItemAccess(ItemData data) {
+    /**
+     * @param data the reader and writer of item state
+     * @param presentation shows a written state on the item
+     */
+    public ItemAccess(ItemData data, Presentation presentation) {
         this.data = data;
+        this.presentation = presentation;
     }
 
     /** What the item holds. An empty or absent item holds nothing. The item is not changed. */
@@ -38,7 +43,25 @@ public final class ItemAccess {
             return Edit.UNCHANGED;
         }
         item.editPersistentDataContainer(container -> data.write(container, next));
+        presentation.present(item, next);
         return Edit.CHANGED;
+    }
+
+    /**
+     * Writes the lore and glint of {@code item} anew from its state.
+     *
+     * @return {@code false} when the item is empty or holds data of a newer schema, in which case nothing changed
+     */
+    public boolean refresh(@Nullable ItemStack item) {
+        if (item == null || item.isEmpty()) {
+            return false;
+        }
+        ItemView view = data.read(item.getPersistentDataContainer());
+        if (!view.writable()) {
+            return false;
+        }
+        presentation.present(item, view.state());
+        return true;
     }
 
     /** The outcome of an edit. */

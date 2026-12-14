@@ -18,3 +18,9 @@ All notable changes to Glintwork are documented here. This project follows
 - Enchantments are stored on items in Glintwork's own data, never in lore. An enchantment whose file is missing or
   has `enabled: false` stays on the item and does nothing. An item cleaned of its last enchantment holds no
   Glintwork or CrazyEnchantments data and stacks with a fresh one.
+- An enchanted item shows one lore line for each enchantment and the enchanted glint. Lore from other plugins
+  keeps its place. `config.yml` sets where the lines go (`lore.position`), their order (`lore.sort`), whether a
+  line takes the color of its category (`lore.color-by-category`), whether the level of a one-level enchantment
+  is hidden (`lore.hide-level-at-max-one`) and the glint (`lore.glint`).
+- `lang/en.yml` holds the lore line templates and the names of enchantments and categories. Renaming an
+  enchantment there changes how it is shown and never which enchantment an item holds.
