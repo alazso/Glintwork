@@ -1,0 +1,12 @@
+# Being hit may throw the attacker back.
+config-version: 1
+max-level: 3
+groups: [armor]
+categories: [mythical]
+triggers:
+  - trigger: damage_taken
+    chance: {base: 10, per-level: 5}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+    effects:
+      - {type: push, target: attacker, power: 2, lift: 1.25}

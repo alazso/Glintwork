@@ -1,0 +1,12 @@
+# Being hit may set the attacker on fire, 2 seconds for each level.
+config-version: 1
+max-level: 5
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: damage_taken
+    chance: {base: 10, per-level: 1}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+    effects:
+      - {type: ignite, target: attacker, duration: 2s, duration-per-level: 2s}

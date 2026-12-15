@@ -1,0 +1,9 @@
+# Breaking a block gives Water Breathing for 5 seconds.
+config-version: 1
+max-level: 1
+groups: [tool]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_break
+    effects:
+      - {type: potion, target: self, potion: water_breathing, level: 6, duration: 5s}

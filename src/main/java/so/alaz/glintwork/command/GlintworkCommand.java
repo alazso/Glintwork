@@ -1,0 +1,487 @@
+package so.alaz.glintwork.command;
+
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
+import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.Material;
+import org.bukkit.Registry;
+import org.bukkit.NamespacedKey;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
+import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.definition.Catalog;
+import so.alaz.glintwork.definition.EnchantmentDefinition;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.item.Applicant;
+import so.alaz.glintwork.item.Book;
+import so.alaz.glintwork.item.BookItems;
+import so.alaz.glintwork.item.Eligibility;
+import so.alaz.glintwork.item.ItemAccess;
+import so.alaz.glintwork.item.ItemEnchanter;
+import so.alaz.glintwork.item.ItemView;
+import so.alaz.glintwork.item.StoredEnchant;
+import so.alaz.glintwork.item.Verdict;
+import so.alaz.taffy.platform.CommandHelpers;
+import so.alaz.taffy.platform.Messages;
+import so.alaz.taffy.platform.Scheduler;
+
+/**
+ * The {@code /glintwork} command, alias {@code /gw}: {@code add}, {@code remove}, {@code book}, {@code give},
+ * {@code reload}, {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics} and {@code help}. A subcommand that changes a player's items runs on that
+ * player's thread.
+ */
+public final class GlintworkCommand {
+
+    /** The start of the permission of each admin subcommand, followed by its name. */
+    public static final String ADMIN = "glintwork.admin.";
+    /** The permission for {@code help}. */
+    public static final String HELP = "glintwork.player.help";
+    /** The admin subcommands. */
+    public static final List<String> ADMIN_COMMANDS =
+        List.of("add", "remove", "book", "give", "reload", "validate", "inspect", "explain", "diagnostics",
+            "status");
+
+    private final Catalog catalog;
+    private final ItemAccess items;
+    private final ItemEnchanter enchanter;
+    private final BookItems books;
+    private final Messages messages;
+    private final Scheduler scheduler;
+    private final RandomGenerator random;
+    private final Supplier<List<String>> validate;
+    private final Supplier<Boolean> reload;
+    private final Tools tools;
+    private @Nullable LiteralCommandNode<CommandSourceStack> tree;
+
+    /**
+     * @param validate reads every file without putting it in effect and gives one line for each error
+     * @param reload reads every file again and says whether all of them are in effect
+     * @param tools what inspect, explain and diagnostics read
+     */
+    public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
+                            Messages messages, Scheduler scheduler, RandomGenerator random,
+                            Supplier<List<String>> validate, Supplier<Boolean> reload, Tools tools) {
+        this.catalog = catalog;
+        this.items = items;
+        this.enchanter = enchanter;
+        this.books = books;
+        this.messages = messages;
+        this.scheduler = scheduler;
+        this.random = random;
+        this.validate = validate;
+        this.reload = reload;
+        this.tools = tools;
+    }
+
+    /**
+     * What inspect, explain and diagnostics read.
+     *
+     * @param equipment reads the enchantments of an item
+     * @param pipeline holds the trace of attempts
+     * @param denied whether a player has the deny permission of an enchantment
+     * @param diagnostics writes the diagnostics file and gives its path
+     * @param standby whether Glintwork stands by, which refuses every subcommand that changes an item and is said
+     *     first by inspect and explain
+     */
+    public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
+                        Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby) {
+    }
+
+    /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
+    public void register(Plugin plugin) {
+        plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
+            event.registrar().register(tree(), "Glintwork enchantments", List.of("gw")));
+    }
+
+    /** The command tree. */
+    public LiteralCommandNode<CommandSourceStack> tree() {
+        LiteralCommandNode<CommandSourceStack> built = tree;
+        if (built != null) {
+            return built;
+        }
+        SuggestionProvider<CommandSourceStack> ids = (context, builder) ->
+            CommandHelpers.suggest(builder, new TreeSet<>(catalog.enchantments().ids()));
+        SuggestionProvider<CommandSourceStack> held = (context, builder) -> CommandHelpers.suggest(builder,
+            context.getSource().getExecutor() instanceof Player player
+                ? new TreeSet<>(items.view(player.getInventory().getItemInMainHand()).state().enchants().keySet())
+                : new TreeSet<>(catalog.enchantments().ids()));
+        SuggestionProvider<CommandSourceStack> materials = (context, builder) -> {
+            Collection<String> fitting = new TreeSet<>();
+            catalog.groups().ids().forEach(group -> fitting.addAll(catalog.groups().materials(group)));
+            return CommandHelpers.suggest(builder, fitting);
+        };
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("glintwork")
+            .requires(source -> source.getSender().hasPermission(HELP)
+                || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name)))
+            .executes(context -> {
+                if (!context.getSource().getSender().hasPermission(HELP)) {
+                    throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
+                }
+                return help(context);
+            });
+        root.then(Commands.literal("help").requires(CommandHelpers.permission(HELP)).executes(this::help));
+        root.then(admin("add").then(word("enchantment", ids).executes(this::add)
+            .then(level().executes(this::add).then(player().executes(this::add)))));
+        root.then(admin("remove").then(word("enchantment", held).executes(this::remove)
+            .then(player().executes(this::remove))));
+        root.then(admin("book").then(word("enchantment", ids).executes(this::book)
+            .then(level().executes(this::book)
+                .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::book)
+                    .then(player().executes(this::book)
+                        .then(Commands.argument("success", IntegerArgumentType.integer(0, 100)).executes(this::book)
+                            .then(Commands.argument("destroy", IntegerArgumentType.integer(0, 100))
+                                .executes(this::book))))))));
+        root.then(admin("give").then(word("item", materials).then(word("enchantment", ids).executes(this::give)
+            .then(level().executes(this::give).then(player().executes(this::give))))));
+        root.then(admin("reload").executes(context -> {
+            boolean loaded = reload.get();
+            send(context.getSource().getSender(), loaded ? "command.reload.done" : "command.reload.failed", Map.of());
+            return loaded ? Command.SINGLE_SUCCESS : 0;
+        }));
+        root.then(admin("validate").executes(context -> {
+            CommandSender sender = context.getSource().getSender();
+            List<String> lines = validate.get();
+            send(sender, lines.isEmpty() ? "command.validate.clean" : "command.validate.problems",
+                Map.of("count", Integer.toString(lines.size())));
+            lines.forEach(line -> send(sender, "command.validate.line", Map.of("line", line)));
+            return lines.isEmpty() ? Command.SINGLE_SUCCESS : 0;
+        }));
+        root.then(admin("inspect").executes(this::inspect).then(player().executes(this::inspect)));
+        root.then(admin("explain").then(player().then(word("enchantment", ids).executes(this::explain))));
+        root.then(admin("diagnostics").executes(context -> {
+            CommandSender sender = context.getSource().getSender();
+            tools.diagnostics().get().whenComplete((path, failure) -> send(sender,
+                failure == null ? "command.diagnostics.done" : "command.diagnostics.failed",
+                Map.of("file", failure == null ? path.toString() : String.valueOf(failure.getMessage()))));
+            return Command.SINGLE_SUCCESS;
+        }));
+        root.then(admin("status").executes(context -> {
+            send(context.getSource().getSender(),
+                tools.standby().getAsBoolean() ? "command.status.standby" : "command.status.running",
+                Map.of("count", Integer.toString(catalog.enchantments().size())));
+            return Command.SINGLE_SUCCESS;
+        }));
+        built = root.build();
+        tree = built;
+        return built;
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> admin(String name) {
+        return Commands.literal(name).requires(CommandHelpers.permission(ADMIN + name));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> word(
+        String name, SuggestionProvider<CommandSourceStack> suggestions) {
+        return Commands.argument(name, StringArgumentType.word()).suggests(suggestions);
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, Integer> level() {
+        return Commands.argument("level", IntegerArgumentType.integer(1, Eligibility.HIGHEST_LEVEL));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, PlayerSelectorArgumentResolver> player() {
+        return Commands.argument("player", ArgumentTypes.player());
+    }
+
+    private int help(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        send(sender, "command.help.header", Map.of());
+        for (Usage.Line line : Usage.of(tree(), context.getSource())) {
+            sender.sendMessage(messages.render(locale(sender), "command.help.line",
+                Placeholder.unparsed("usage", line.text()),
+                Placeholder.component("description",
+                    messages.render(locale(sender), "command.describe." + line.name()))));
+        }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int add(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        String id = id(context);
+        int level = optional(context, "level", Integer.class, 1);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            ItemStack item = target.getInventory().getItemInMainHand();
+            if (item.isEmpty()) {
+                send(sender, "command.no-item", Map.of("player", target.getName()));
+                return;
+            }
+            ItemEnchanter.Outcome outcome = enchanter.add(item, id, level, applicant(sender), true);
+            if (!outcome.written()) {
+                refuse(sender, outcome.verdict());
+                return;
+            }
+            target.getInventory().setItemInMainHand(item);
+            send(sender, "command.add.done", Map.of("enchantment", id, "level", Integer.toString(level),
+                "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int remove(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        String id = id(context);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            ItemStack item = target.getInventory().getItemInMainHand();
+            Map<String, String> details = Map.of("enchantment", id, "player", target.getName());
+            if (item.isEmpty()) {
+                send(sender, "command.no-item", details);
+            } else if (items.edit(item, state -> state.without(id)) != ItemAccess.Edit.CHANGED) {
+                send(sender, "command.remove.not-held", details);
+            } else {
+                target.getInventory().setItemInMainHand(item);
+                send(sender, "command.remove.done", details);
+            }
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int book(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        EnchantmentDefinition definition = definition(sender, id(context));
+        if (definition == null) {
+            return 0;
+        }
+        int level = optional(context, "level", Integer.class, 1);
+        if (level > definition.maxLevel()) {
+            send(sender, "policy.level", Map.of("enchantment", definition.id(), "level", Integer.toString(level),
+                "max", Integer.toString(definition.maxLevel())));
+            return 0;
+        }
+        int amount = optional(context, "amount", Integer.class, 1);
+        Integer success = optional(context, "success", Integer.class, null);
+        Integer destroy = optional(context, "destroy", Integer.class, null);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            for (int given = 0; given < amount; given++) {
+                Book book = BookRates.draw(definition, level, catalog.categories(), success, destroy, random);
+                hand(target, books.create(book));
+            }
+            send(sender, "command.book.done", Map.of("enchantment", definition.id(), "level", Integer.toString(level),
+                "amount", Integer.toString(amount), "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int give(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        String name = StringArgumentType.getString(context, "item").toLowerCase(Locale.ROOT);
+        Material material = NamespacedKey.fromString(name) == null ? null
+            : Registry.MATERIAL.get(NamespacedKey.fromString(name));
+        if (material == null || !material.isItem() || material.isAir()) {
+            send(sender, "command.give.no-item", Map.of("item", name));
+            return 0;
+        }
+        String id = id(context);
+        int level = optional(context, "level", Integer.class, 1);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            ItemStack item = new ItemStack(material);
+            ItemEnchanter.Outcome outcome = enchanter.add(item, id, level, applicant(sender), true);
+            if (!outcome.written()) {
+                refuse(sender, outcome.verdict());
+                return;
+            }
+            hand(target, item);
+            send(sender, "command.give.done", Map.of("enchantment", id, "level", Integer.toString(level),
+                "item", name, "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int inspect(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        standby(sender);
+        scheduler.entity(target, () -> {
+            send(sender, "command.inspect.header", Map.of("player", target.getName()));
+            boolean any = false;
+            for (Slot slot : Slot.values()) {
+                ItemStack item = target.getInventory().getItem(EquipmentReader.bukkit(slot));
+                if (item.isEmpty()) {
+                    continue;
+                }
+                ItemView view = items.describe(item);
+                List<StoredEnchant> stored = tools.equipment().stored(item);
+                if (stored.isEmpty() && view.notes().isEmpty() && view.writable()) {
+                    continue;
+                }
+                any = true;
+                send(sender, "command.inspect.item", Map.of("slot", slot.id(),
+                    "item", item.getType().getKey().getKey(),
+                    "source", view.source().name().toLowerCase(Locale.ROOT)));
+                for (StoredEnchant enchant : stored) {
+                    Reports.Standing standing = Reports.standing(enchant, slot, EquipmentReader.natural(item),
+                        tools.denied().test(target, enchant.id()));
+                    sender.sendMessage(messages.render(locale(sender), "command.inspect.enchant",
+                        Placeholder.unparsed("enchantment", enchant.id()),
+                        Placeholder.unparsed("level", Integer.toString(enchant.level())),
+                        Placeholder.component("status",
+                            messages.render(locale(sender), "command.inspect.status." + standing.key()))));
+                }
+                view.notes().forEach(note -> send(sender, "command.inspect.note", Map.of("note", note)));
+            }
+            if (!any) {
+                send(sender, "command.inspect.empty", Map.of("player", target.getName()));
+            }
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int explain(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        standby(sender);
+        String id = id(context);
+        Map<String, String> details = Map.of("enchantment", id, "player", target.getName());
+        List<Reports.Shown> shown = Reports.explain(tools.pipeline().trace().of(target.getUniqueId()), id,
+            System.currentTimeMillis());
+        String idle = Reports.idle(catalog.enchantments().find(id).orElse(null));
+        if (idle != null) {
+            send(sender, idle, details);
+        }
+        if (!shown.isEmpty()) {
+            send(sender, "command.explain.header", details);
+        } else if (idle == null) {
+            send(sender, "command.explain.none", details);
+        }
+        for (Reports.Shown line : shown) {
+            send(sender, "command.explain.line", Map.of("ago", line.ago(), "trigger", line.attempt().trigger(),
+                "level", Integer.toString(line.attempt().level()),
+                "outcome", line.attempt().outcome().name().toLowerCase(Locale.ROOT), "detail", line.detail()));
+        }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static void hand(Player target, ItemStack item) {
+        target.getInventory().addItem(item).values()
+            .forEach(left -> target.getWorld().dropItem(target.getLocation(), left));
+    }
+
+    private static String id(CommandContext<CommandSourceStack> context) {
+        return StringArgumentType.getString(context, "enchantment").toLowerCase(Locale.ROOT);
+    }
+
+    private @Nullable EnchantmentDefinition definition(CommandSender sender, String id) {
+        Optional<EnchantmentDefinition> found = catalog.enchantments().find(id);
+        if (found.isEmpty()) {
+            send(sender, "policy.unknown", Map.of("enchantment", id));
+        }
+        return found.orElse(null);
+    }
+
+    /** The player of the {@code player} argument, or the one who runs the command. Tells a sender who is neither. */
+    private @Nullable Player target(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        PlayerSelectorArgumentResolver named = optional(context, "player", PlayerSelectorArgumentResolver.class, null);
+        if (named != null) {
+            return named.resolve(context.getSource()).getFirst();
+        }
+        if (context.getSource().getExecutor() instanceof Player player) {
+            return player;
+        }
+        send(context.getSource().getSender(), "command.name-a-player", Map.of());
+        return null;
+    }
+
+    private static <T> @Nullable T optional(CommandContext<CommandSourceStack> context, String name, Class<T> type,
+                                            @Nullable T fallback) {
+        try {
+            return context.getArgument(name, type);
+        } catch (IllegalArgumentException absent) {
+            return fallback;
+        }
+    }
+
+    private static Applicant applicant(CommandSender sender) {
+        return Applicant.of(sender.getName(),
+            so.alaz.glintwork.item.Eligibility.permissions(sender::isPermissionSet, sender::hasPermission));
+    }
+
+    /** Tells {@code sender} that Glintwork stands by when it does, and says whether it does. */
+    private boolean standby(CommandSender sender) {
+        if (!tools.standby().getAsBoolean()) {
+            return false;
+        }
+        send(sender, "command.status.standby", Map.of());
+        return true;
+    }
+
+    private void refuse(CommandSender sender, Verdict verdict) {
+        send(sender, refusalKey(verdict), verdict.details());
+    }
+
+    /** The key of the message for a change that was not written. An allowed change was refused by the item. */
+    static String refusalKey(Verdict verdict) {
+        return verdict.allowed() ? "command.newer-item" : verdict.messageKey();
+    }
+
+    private static @Nullable Locale locale(CommandSender sender) {
+        return sender instanceof Player player ? player.locale() : null;
+    }
+
+    private void send(CommandSender sender, String key, Map<String, String> details) {
+        TagResolver[] tags = details.entrySet().stream()
+            .map(entry -> Placeholder.unparsed(entry.getKey(), entry.getValue())).toArray(TagResolver[]::new);
+        sender.sendMessage(messages.render(locale(sender), key, tags));
+    }
+}

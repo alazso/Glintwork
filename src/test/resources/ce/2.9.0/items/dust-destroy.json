@@ -1,0 +1,27 @@
+{
+  "name": "dust-destroy",
+  "made-by": "Dust.DESTROY_DUST.getDust(console, 5, 1)",
+  "material": "minecraft:redstone",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazy_dust",
+      "type": "string",
+      "value": "{\"name\":\"DestroyDust\",\"min\":2,\"max\":10,\"chance\":5}"
+    }
+  ],
+  "custom-name-plain": "Magical Fixing Dust",
+  "custom-name-json": "{\"italic\":false,\"color\":\"yellow\",\"text\":\"Magical Fixing Dust\"}",
+  "lore-plain": [
+    "-5% Destroy Rate",
+    "Apply to an Enchantment Book to",
+    "Decrease the Destroy Rate by 5%"
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"red\",\"text\":\"-5% Destroy Rate\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Apply to an Enchantment Book to\"}",
+    "{\"italic\":false,\"extra\":[{\"color\":\"gray\",\"text\":\"Decrease the Destroy Rate by \"},{\"color\":\"yellow\",\"text\":\"5%\"}],\"text\":\"\"}"
+  ],
+  "components": "[minecraft:custom_name={color: \"yellow\", italic: 0b, text: \"Magical Fixing Dust\"},minecraft:lore=[{color: \"red\", italic: 0b, text: \"-5% Destroy Rate\"}, {color: \"gray\", italic: 0b, text: \"Apply to an Enchantment Book to\"}, {extra: [{color: \"gray\", text: \"Decrease the Destroy Rate by \"}, {color: \"yellow\", text: \"5%\"}], italic: 0b, text: \"\"}],minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazy_dust\": '{\"name\":\"DestroyDust\",\"min\":2,\"max\":10,\"chance\":5}'}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/22SQWvCQBCFR6MSUyii9NbSZcGbhVbwklvF9lYoPXiVcTONi8muJBtqWvpb+lc7kWpq7V4Cw/vee7PZAMCDsxk6nFOWa2sABl8+NHUE/VQbUhm+ujCjKHfWkAdtZQvjAKARQKBsuuGpcXkXzmt1YjMKWOI1oKMdJlqBDy1HWwe9m8lQzCh3mS3FCzryK0cGwOMMOAWu7zebpBTOCjTiwagVGpdyophau+bxgW/FGZa/DLrQZj7DqkjzWLX3vppxYcKchFvRUSuxLAUcoE5JSWLf9lhzMjzUAwjgot5cFXxN6cJgSqerDJ4w1goT8ai32sRixuK/Gf/aRfx3Aug/F0u2mxbrtXZzTArKfbhk4XtJ9b3k4W6yiBiF8YesqshQ/ixXRcqR5AQZjvmLWxne3Y5khSvWTT6r59CrG0SYYkywO99SR6uMKwIAAA=="
+}

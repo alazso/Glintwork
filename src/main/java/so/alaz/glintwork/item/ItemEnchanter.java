@@ -1,0 +1,67 @@
+package so.alaz.glintwork.item;
+
+import java.util.Objects;
+import org.bukkit.inventory.ItemStack;
+import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.definition.ServerMaterials;
+
+/**
+ * Puts an enchantment on an item after asking {@link Eligibility}. Every route that adds or raises an
+ * enchantment goes through {@link #add}.
+ */
+public final class ItemEnchanter {
+
+    private final ItemAccess items;
+    private final Eligibility eligibility;
+
+    /**
+     * @param items reads and writes the stored enchantments
+     * @param eligibility decides whether an enchantment may go on an item
+     */
+    public ItemEnchanter(ItemAccess items, Eligibility eligibility) {
+        this.items = Objects.requireNonNull(items, "items");
+        this.eligibility = Objects.requireNonNull(eligibility, "eligibility");
+    }
+
+
+    /**
+     * The outcome of {@link #add}.
+     *
+     * @param verdict what the policy said
+     * @param written whether the item now holds the enchantment at the level
+     */
+    public record Outcome(Verdict verdict, boolean written) {
+    }
+
+    /** What the policy says about {@code enchantment} at {@code level} on {@code item}, without changing the item. */
+    public Verdict check(@Nullable ItemStack item, String enchantment, int level, Applicant applicant) {
+        return eligibility.check(request(item, enchantment, level, applicant));
+    }
+
+    /**
+     * Puts {@code enchantment} at {@code level} on {@code item} when the policy allows it.
+     *
+     * @param bypass whether the route lets an applicant with the bypass permission past the rules
+     * @return the verdict, and whether the item was written; an item whose data is of a newer layout is not. A
+     *     bypass is logged only when the item was changed
+     */
+    public Outcome add(@Nullable ItemStack item, String enchantment, int level, Applicant applicant, boolean bypass) {
+        Eligibility.Request request = request(item, enchantment, level, applicant);
+        Verdict verdict = eligibility.check(request, bypass);
+        if (!verdict.allowed() || item == null || item.isEmpty()) {
+            return new Outcome(verdict, false);
+        }
+        ItemAccess.Edit edit = items.edit(item, state -> state.with(enchantment, level));
+        if (edit == ItemAccess.Edit.CHANGED) {
+            eligibility.record(request, verdict);
+        }
+        return new Outcome(verdict, edit != ItemAccess.Edit.REFUSED);
+    }
+
+    private Eligibility.Request request(@Nullable ItemStack item, String enchantment, int level,
+                                        Applicant applicant) {
+        boolean empty = item == null || item.isEmpty();
+        return new Eligibility.Request(enchantment, level, items.view(item).state(),
+            empty ? "air" : ServerMaterials.id(item.getType()), empty ? 0 : item.getEnchantments().size(), applicant);
+    }
+}

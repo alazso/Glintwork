@@ -1,0 +1,10 @@
+# An arrow may deal double damage.
+config-version: 1
+max-level: 3
+groups: [bow]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: projectile_hit
+    chance: {base: 5, per-level: 5}
+    effects:
+      - {type: damage_multiply, factor: 2}

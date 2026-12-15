@@ -1,0 +1,103 @@
+package so.alaz.glintwork.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.Test;
+import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.ConfigProblem;
+import so.alaz.taffy.config.StrictYaml;
+
+class SettingsTest {
+
+    private static Settings read(String text) throws ConfigLoadException {
+        return Settings.read(StrictYaml.parse(text, "config.yml"), "config.yml");
+    }
+
+    @Test
+    void theShippedFileHoldsTheDefaults() throws Exception {
+        try (InputStream stream = getClass().getResourceAsStream("/config.yml")) {
+            Settings shipped = read(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+            assertThat(shipped.lore()).isEqualTo(LoreSettings.DEFAULTS);
+            assertThat(shipped.engine()).isEqualTo(EngineSettings.DEFAULTS);
+            assertThat(shipped.enchant()).isEqualTo(EnchantSettings.DEFAULTS);
+            assertThat(shipped.books()).isEqualTo(BookSettings.DEFAULTS);
+            assertThat(shipped.locale()).isEqualTo(LocaleSettings.DEFAULTS);
+        }
+    }
+
+    @Test
+    void aMissingKeyHasItsDefault() throws Exception {
+        assertThat(read("config-version: 1\n").lore()).isEqualTo(LoreSettings.DEFAULTS);
+    }
+
+    @Test
+    void everyLoreKeyIsRead() throws Exception {
+        assertThat(read("""
+            lore:
+              position: bottom
+              hide-level-at-max-one: false
+              color-by-category: false
+              sort: name
+              glint: false
+            """).lore()).isEqualTo(new LoreSettings(false, false, false, LoreSettings.Sort.NAME, false));
+    }
+
+    @Test
+    void theEnchantingRulesAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").enchant()).isEqualTo(EnchantSettings.DEFAULTS);
+        assertThat(read("enchanting: {limit: 4, count-vanilla: true, require-permission: true, grindstone-removes: true}\n")
+            .enchant())
+            .isEqualTo(new EnchantSettings(4, true, true, true));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("enchanting: {limit: -1}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("enchanting.limit");
+    }
+
+    @Test
+    void theBookRulesAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").books()).isEqualTo(BookSettings.DEFAULTS);
+        assertThat(read("books: {upgrade: false, upgrade-destroy: item, fail-takes-slot: false, creative: true}\n")
+            .books()).isEqualTo(new BookSettings(false, false, false, true));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("books: {upgrade-destroy: both}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("books.upgrade-destroy");
+    }
+
+    @Test
+    void theLanguageSettingsAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").locale()).isEqualTo(LocaleSettings.DEFAULTS);
+        assertThat(read("locale: {default: pt_br, per-player: false}\n").locale())
+            .isEqualTo(new LocaleSettings("pt_br", false));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("locale: {default: Deutsch!}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("locale.default");
+    }
+
+    @Test
+    void theMetricsSwitchIsRead() throws Exception {
+        assertThat(read("config-version: 1\n").metrics()).isTrue();
+        assertThat(read("metrics: {enabled: false}\n").metrics()).isFalse();
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("metrics: {enabled: maybe}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("metrics.enabled");
+    }
+
+    @Test
+    void theEngineLimitsAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").engine()).isEqualTo(EngineSettings.DEFAULTS);
+        assertThat(read("engine:\n  budget: {targets: 4, blocks: 9}\n  mobs: false\n").engine())
+            .isEqualTo(new EngineSettings(4, 9, false));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("engine:\n  budget: {targets: 0}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("engine.budget.targets");
+    }
+
+    @Test
+    void aWrongValueIsAnErrorThatNamesItsPath() {
+        ConfigLoadException failure = catchThrowableOfType(ConfigLoadException.class,
+            () -> read("lore:\n  position: middle\n  sort: categroy\n  glint: shiny\n"));
+
+        assertThat(failure.problems()).extracting(ConfigProblem::path)
+            .containsExactly("lore.position", "lore.sort", "lore.glint");
+        assertThat(failure.problems().get(1).message())
+            .isEqualTo("lore.sort is \"categroy\", which is not an order; use category.");
+    }
+}

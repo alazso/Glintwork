@@ -1,0 +1,213 @@
+package so.alaz.glintwork.engine.bukkit;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Registry;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.Vector;
+import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.definition.ServerMaterials;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.engine.Host;
+import so.alaz.taffy.platform.Scheduler;
+
+/** Does what the built-in effects ask for on the running server. */
+public final class BukkitHost implements Host {
+
+    private final Scheduler scheduler;
+    private final Supplier<ItemGroups> groups;
+
+    /**
+     * @param scheduler runs a change of velocity on the tick after the event
+     * @param groups gives the item groups in effect
+     */
+    public BukkitHost(Scheduler scheduler, Supplier<ItemGroups> groups) {
+        this.scheduler = scheduler;
+        this.groups = groups;
+    }
+
+    private static @Nullable PotionEffectType potionType(String id) {
+        return Registry.MOB_EFFECT.get(NamespacedKey.minecraft(id));
+    }
+
+    @Override
+    public boolean owned(LivingEntity entity) {
+        return Bukkit.isOwnedByCurrentRegion(entity);
+    }
+
+    @Override
+    public void potion(LivingEntity target, String type, int amplifier, int ticks) {
+        PotionEffectType potion = potionType(type);
+        if (potion != null) {
+            target.addPotionEffect(new PotionEffect(potion, ticks, amplifier));
+        }
+    }
+
+    @Override
+    public void cleanse(LivingEntity target, Collection<String> types) {
+        for (String type : types) {
+            PotionEffectType potion = potionType(type);
+            if (potion != null) {
+                target.removePotionEffect(potion);
+            }
+        }
+    }
+
+    @Override
+    public void heal(LivingEntity target, double amount) {
+        if (!target.isDead() && amount > 0) {
+            target.heal(amount);
+        }
+    }
+
+    @Override
+    public void feed(LivingEntity target, int food, double saturation) {
+        if (target instanceof Player player) {
+            player.setFoodLevel(Math.min(20, player.getFoodLevel() + food));
+            player.setSaturation((float) Math.min(player.getFoodLevel(), player.getSaturation() + saturation));
+        }
+    }
+
+    @Override
+    public void damage(LivingEntity target, double amount, LivingEntity cause) {
+        if (!target.isDead() && amount > 0) {
+            target.damage(amount, cause);
+        }
+    }
+
+    @Override
+    public void ignite(LivingEntity target, int ticks) {
+        target.setFireTicks(Math.max(target.getFireTicks(), ticks));
+    }
+
+    @Override
+    public void extinguish(LivingEntity target) {
+        target.setFireTicks(0);
+    }
+
+    /**
+     * The velocity is set on the next tick of the target: the knockback of the hit that is being handled would
+     * replace a velocity set now.
+     */
+    @Override
+    public void knock(LivingEntity target, @Nullable LivingEntity from, double away, double up) {
+        Vector push = new Vector();
+        if (from != null && away != 0) {
+            push = target.getLocation().toVector().subtract(from.getLocation().toVector()).setY(0);
+            if (push.lengthSquared() < 1.0e-6) {
+                push = from.getLocation().getDirection().setY(0);
+            }
+            if (push.lengthSquared() >= 1.0e-6) {
+                push.normalize().multiply(away);
+            }
+        }
+        Vector horizontal = push;
+        scheduler.entity(target, () -> {
+            Vector velocity = target.getVelocity();
+            velocity.setX(horizontal.getX()).setZ(horizontal.getZ());
+            if (up != 0) {
+                velocity.setY(up);
+            }
+            target.setVelocity(velocity);
+        });
+    }
+
+    @Override
+    public void lightning(LivingEntity target) {
+        target.getWorld().strikeLightningEffect(target.getLocation());
+    }
+
+    @Override
+    public Collection<LivingEntity> near(LivingEntity center, double radius) {
+        Location middle = center.getLocation();
+        List<LivingEntity> near = new ArrayList<>(middle.getNearbyLivingEntities(radius));
+        near.removeIf(entity -> entity.isDead() || entity.getLocation().distanceSquared(middle) > radius * radius);
+        near.sort(Comparator.comparingDouble(entity -> entity.getLocation().distanceSquared(middle)));
+        return near;
+    }
+
+    @Override
+    public void message(LivingEntity target, String text, boolean actionBar, Map<String, String> placeholders) {
+        TagResolver[] tags = placeholders.entrySet().stream()
+            .map(entry -> Placeholder.unparsed(entry.getKey(), entry.getValue())).toArray(TagResolver[]::new);
+        Component message = MiniMessage.miniMessage().deserialize(text, tags);
+        if (actionBar) {
+            target.sendActionBar(message);
+        } else {
+            target.sendMessage(message);
+        }
+    }
+
+    @Override
+    public void sound(LivingEntity target, String sound, double volume, double pitch) {
+        target.getWorld().playSound(target.getLocation(), sound, (float) volume, (float) pitch);
+    }
+
+    @Override
+    public void particle(LivingEntity target, String particle, int count) {
+        for (Particle known : Particle.values()) {
+            if (known.getDataType() == Void.class && known.getKey().getKey().equals(particle)) {
+                target.getWorld().spawnParticle(known, target.getLocation().add(0, target.getHeight() / 2, 0), count,
+                    0.3, 0.4, 0.3, 0.02);
+                return;
+            }
+        }
+    }
+
+    @Override
+    public double health(LivingEntity entity) {
+        return entity.getHealth();
+    }
+
+    @Override
+    public double healthPercent(LivingEntity entity) {
+        AttributeInstance health = entity.getAttribute(Attribute.MAX_HEALTH);
+        double most = health == null ? 0 : health.getValue();
+        return most <= 0 ? 0 : 100 * entity.getHealth() / most;
+    }
+
+    @Override
+    public boolean sneaking(LivingEntity entity) {
+        return entity.isSneaking();
+    }
+
+    @Override
+    public String type(LivingEntity entity) {
+        return entity.getType().getKey().getKey();
+    }
+
+    @Override
+    public String world(LivingEntity entity) {
+        return entity.getWorld().getName();
+    }
+
+    @Override
+    public boolean holds(LivingEntity entity, Slot slot, Collection<String> names) {
+        EntityEquipment equipment = entity.getEquipment();
+        if (equipment == null) {
+            return false;
+        }
+        ItemStack item = equipment.getItem(EquipmentReader.bukkit(slot));
+        return !item.isEmpty() && groups.get().matches(names, ServerMaterials.id(item.getType()));
+    }
+}

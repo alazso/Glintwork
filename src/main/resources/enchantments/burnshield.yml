@@ -1,0 +1,7 @@
+# Fire Resistance while worn.
+config-version: 1
+max-level: 1
+groups: [armor]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: fire_resistance}

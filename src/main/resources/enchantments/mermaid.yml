@@ -1,0 +1,7 @@
+# Water Breathing while worn.
+config-version: 1
+max-level: 3
+groups: [helmet]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: water_breathing}

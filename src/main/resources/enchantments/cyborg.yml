@@ -1,0 +1,9 @@
+# Speed, Strength II and Jump Boost while worn.
+config-version: 1
+max-level: 1
+groups: [armor]
+categories: [legendary]
+passive:
+  - {type: potion, potion: speed}
+  - {type: potion, potion: strength, level: {base: 2, per-level: 1}}
+  - {type: potion, potion: jump_boost}

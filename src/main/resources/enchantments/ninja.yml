@@ -1,0 +1,8 @@
+# Health Boost and Speed while worn.
+config-version: 1
+max-level: 2
+groups: [armor]
+categories: [common, rare, legendary]
+passive:
+  - {type: potion, potion: health_boost}
+  - {type: potion, potion: speed}

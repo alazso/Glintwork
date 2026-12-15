@@ -1,0 +1,13 @@
+# Being hit at 2 hearts or less may give a burst of Speed, longer with each level.
+config-version: 1
+max-level: 3
+groups: [boots]
+categories: [mythical]
+triggers:
+  - trigger: damage_taken
+    chance: {base: 15, per-level: 5}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+      - {type: health_at_most, health: 4}
+    effects:
+      - {type: potion, target: self, potion: speed, level: 11, duration: 1150ms, duration-per-level: 1s}

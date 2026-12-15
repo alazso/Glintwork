@@ -1,0 +1,10 @@
+# An arrow may poison who it hits for 2 seconds.
+config-version: 1
+max-level: 5
+groups: [bow]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: projectile_hit
+    chance: {base: 10, per-level: 5}
+    effects:
+      - {type: potion, potion: poison, duration: 2s}

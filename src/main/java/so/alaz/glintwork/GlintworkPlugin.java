@@ -1,0 +1,359 @@
+package so.alaz.glintwork;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.random.RandomGenerator;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.event.server.ServerLoadEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.api.Glintwork;
+import so.alaz.glintwork.ce.CeAliases;
+import so.alaz.glintwork.ce.CeItemFormat;
+import so.alaz.glintwork.ce.CeLore;
+import so.alaz.glintwork.ce.CeMirror;
+import so.alaz.glintwork.config.Settings;
+import so.alaz.glintwork.definition.Catalog;
+import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.definition.ServerMaterials;
+import so.alaz.glintwork.engine.Budget;
+import so.alaz.glintwork.engine.BuiltInConditions;
+import so.alaz.glintwork.engine.BuiltInEffects;
+import so.alaz.glintwork.engine.BuiltInPassives;
+import so.alaz.glintwork.engine.BuiltInState;
+import so.alaz.glintwork.engine.BuiltInTargets;
+import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.EngineStats;
+import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.Host;
+import so.alaz.glintwork.engine.Marks;
+import so.alaz.glintwork.engine.Names;
+import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.bukkit.BukkitHost;
+import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.engine.bukkit.ServerNames;
+import so.alaz.glintwork.engine.bukkit.TriggerListener;
+import so.alaz.glintwork.engine.bukkit.WornListener;
+import so.alaz.glintwork.engine.bukkit.WornState;
+import so.alaz.glintwork.engine.bukkit.WornSweep;
+import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.item.BookData;
+import so.alaz.glintwork.item.BookItems;
+import so.alaz.glintwork.ce.CeStandby;
+import so.alaz.glintwork.item.BookListener;
+import so.alaz.glintwork.item.StationListener;
+import so.alaz.glintwork.item.Eligibility;
+import so.alaz.glintwork.item.ItemAccess;
+import so.alaz.glintwork.item.ItemData;
+import so.alaz.glintwork.item.ItemEnchanter;
+import so.alaz.glintwork.item.ItemPresenter;
+import so.alaz.glintwork.item.LoreLines;
+import so.alaz.taffy.config.ConfigHolder;
+import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.ConfigLoader;
+import so.alaz.taffy.metrics.MetricChart;
+import so.alaz.taffy.metrics.Metrics;
+import so.alaz.taffy.metrics.MetricsBuilder;
+import so.alaz.taffy.platform.DiagnosticFile;
+import so.alaz.taffy.platform.RecipeGuard;
+import so.alaz.taffy.platform.DiagnosticReport;
+import so.alaz.taffy.platform.ErrorReports;
+import so.alaz.taffy.platform.Messages;
+import so.alaz.taffy.platform.RecentLog;
+import so.alaz.taffy.platform.Scheduler;
+import so.alaz.taffy.platform.Shutdown;
+
+/** The plugin's main class. */
+public final class GlintworkPlugin extends JavaPlugin {
+
+    /** The id of the plugin on bStats, or 0 while it has none. */
+    private static final int BSTATS_ID = 0;
+    /** The token of the project on FastStats, or empty while it has none. */
+    private static final String FASTSTATS_TOKEN = "15c04446295d4ea4a0a579185b5cd05a";
+
+    private Metrics metrics;
+    private final CeStandby standby = new CeStandby();
+    private @Nullable CeMirror mirror;
+    private RecipeGuard recipeGuard;
+
+    private final ErrorReports errors = new ErrorReports();
+    private Scheduler scheduler;
+    private Catalog catalog;
+    private ConfigHolder<Settings> settings;
+    private Messages messages;
+    private ItemAccess items;
+    private EngineTypes types;
+    private Pipeline pipeline;
+    private volatile Supplier<ItemGroups> groups = () -> ItemGroups.EMPTY;
+    private WornState worn;
+    private WornSweep wornSweep;
+    private Eligibility eligibility;
+    private ItemEnchanter enchanter;
+    private BookItems books;
+    private ConfigLoader configFile;
+    private GlintworkCommand command;
+    private RecentLog recentLog;
+
+    /** The {@code /glintwork} command. Set once the plugin is enabled. */
+    public GlintworkCommand command() {
+        return command;
+    }
+
+    /** Makes and applies enchantment books. Set once the plugin is enabled. */
+    public BookItems books() {
+        return books;
+    }
+
+    /** The policy for putting an enchantment on an item. Set once the plugin is enabled. */
+    public Eligibility eligibility() {
+        return eligibility;
+    }
+
+    /** The way every route puts an enchantment on an item. Set once the plugin is enabled. */
+    public ItemEnchanter enchanter() {
+        return enchanter;
+    }
+
+    /** What worn enchantments give entities. Set once the plugin is enabled. */
+    public WornState worn() {
+        return worn;
+    }
+
+    /** The registries of triggers, conditions, effects, targets and mechanics. Set once the plugin is enabled. */
+    public EngineTypes types() {
+        return types;
+    }
+
+    /** The engine that runs enchantments. Set once the plugin is enabled. */
+    public Pipeline pipeline() {
+        return pipeline;
+    }
+
+    /** The item groups, categories and enchantments in effect. Set once the plugin is enabled. */
+    public Catalog catalog() {
+        return catalog;
+    }
+
+    /** The reader and writer of item state. Set once the plugin is enabled. */
+    public ItemAccess items() {
+        return items;
+    }
+
+    private void detectStandby() {
+        if (standby.detect(name -> getServer().getPluginManager().getPlugin(name) != null)) {
+            CeStandby.warning().forEach(getLogger()::warning);
+            wornSweep.run();
+        }
+    }
+
+    /** Whether Glintwork stands by because CrazyEnchantments is on the server. */
+    public boolean standby() {
+        return standby.active();
+    }
+
+    @Override
+    public void onEnable() {
+        errors.install((source, error) -> getLogger().log(Level.WARNING, "Handled error in " + source, error));
+        scheduler = new Scheduler(this, errors);
+        recentLog = RecentLog.attach(this);
+
+        types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        BuiltInPassives.register(types.passives(), ServerNames::potions, ServerNames::attributes);
+        Host host = new BukkitHost(scheduler, () -> groups.get());
+        Names names = new Names(ServerNames::potions, ServerNames::entityTypes, ServerNames::sounds,
+            ServerNames::particles, ServerNames::causes, () -> groups.get().ids());
+        BuiltInTargets.register(types.targets());
+        BuiltInEffects.register(types, host, names);
+        BuiltInConditions.register(types, host, names);
+        Marks marks = new Marks();
+        BuiltInState.register(types, marks, host);
+        try {
+            catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, new ServerMaterials(),
+                getLogger(), loaded -> groups = loaded);
+            ConfigLoader config = configFile = new ConfigLoader(getDataFolder().toPath(), () -> getResource("config.yml"),
+                getLogger());
+            settings = ConfigHolder.load(() -> Settings.read(config.load(), ConfigLoader.FILE_NAME),
+                getLogger()::warning);
+        } catch (ConfigLoadException failure) {
+            getLogger().severe("The settings could not be read, so the plugin is disabled: " + failure.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        messages = Messages.load(getDataFolder().toPath(), () -> getResource("lang/en.yml"), getLogger(),
+            settings.get().locale().fallback(), settings.get().locale().perPlayer());
+        List<String> added = messages.addMissingKeys();
+        if (!added.isEmpty()) {
+            getLogger().info("Added " + added.size() + (added.size() == 1 ? " new message" : " new messages")
+                + " to lang/en.yml.");
+        }
+        LoreLines lines = new LoreLines(catalog::enchantments, catalog::categories, messages,
+            () -> settings.get().lore());
+        Path folder = getDataFolder().toPath();
+        mirror = CeMirror.detect(folder, folder.resolveSibling(CeStandby.PLUGIN),
+            error -> errors.report("ce:mirror", error));
+        CeAliases aliases = CeAliases.load();
+        CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
+            CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), error -> errors.report("ce:lore", error)));
+        items = new ItemAccess(new ItemData(ceFormat),
+            new ItemPresenter(lines, () -> settings.get().lore()));
+
+        eligibility = new Eligibility(catalog::enchantments, catalog::groups, () -> settings.get().enchant(),
+            getLogger()::info);
+        enchanter = new ItemEnchanter(items, eligibility);
+
+        RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
+        books = new BookItems(items, new BookData(ceFormat), eligibility, messages, () -> settings.get().books(),
+            () -> ThreadLocalRandom.current().nextDouble(100));
+        getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active), this);
+        Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
+            || items.foreignToken(item).isPresent();
+        getServer().getPluginManager().registerEvents(
+            new StationListener(token, items, () -> settings.get().enchant()), this);
+        recipeGuard = RecipeGuard.protect(this, errors, token::test, Set.of(RecipeGuard.Station.SMITHING));
+        pipeline = new Pipeline(catalog::enchantments, types, random,
+            (actor, id) -> actor instanceof Player player && denied(player, id),
+            () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
+        pipeline.onForget(marks::forget);
+        EquipmentReader equipment = new EquipmentReader(items, catalog::enchantments,
+            () -> settings.get().engine().mobs());
+        getServer().getPluginManager().registerEvents(
+            new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler), this);
+        command = new GlintworkCommand(catalog, items, enchanter, books, messages, scheduler,
+            () -> ThreadLocalRandom.current().nextLong(), () -> {
+                List<String> problems = new ArrayList<>(catalog.validate());
+                try {
+                    Settings.read(configFile.load(), ConfigLoader.FILE_NAME);
+                } catch (ConfigLoadException failure) {
+                    problems.add(ConfigLoader.FILE_NAME + ": " + failure.getMessage());
+                }
+                return problems;
+            }, () -> {
+                boolean settingsLoaded = settings.reload();
+                boolean catalogLoaded = catalog.reload();
+                messages.reload();
+                wornSweep.run();
+                return settingsLoaded && catalogLoaded;
+            }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
+                standby::active));
+        command.register(this);
+        worn = new WornState(equipment, types.passives());
+        wornSweep = new WornSweep(worn, scheduler, getServer());
+        worn.standDown(standby::active);
+        pipeline.standDown(standby::active);
+        items.standDown(standby::active);
+        detectStandby();
+        getServer().getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onPlugin(PluginEnableEvent event) {
+                detectStandby();
+            }
+
+            @EventHandler
+            public void onLoad(ServerLoadEvent event) {
+                detectStandby();
+            }
+        }, this);
+        getServer().getPluginManager().registerEvents(new WornListener(worn, pipeline, equipment, scheduler,
+            () -> settings.get().engine().mobs(), standby::active), this);
+
+        Set<String> shipped = Catalog.shippedIds(this::getResource);
+        MetricsBuilder builder = new MetricsBuilder(this, errors, settings.get().metrics())
+            .addChart(MetricChart.number("enchantments", () -> catalog.enchantments().size()))
+            .addChart(MetricChart.number("custom_enchantments", () ->
+                (int) catalog.enchantments().ids().stream().filter(id -> !shipped.contains(id)).count()))
+            .addChart(MetricChart.counter("activations", () -> pipeline.stats().totals().values().stream()
+                .mapToLong(EngineStats.Totals::fired).sum()))
+            .addChart(MetricChart.counter("books_applied", books::applied))
+            .addChart(MetricChart.bool("per_player_locale", messages::perPlayer));
+        if (BSTATS_ID > 0) {
+            builder.bStats(BSTATS_ID);
+        }
+        if (!FASTSTATS_TOKEN.isEmpty()) {
+            builder.fastStats(FASTSTATS_TOKEN);
+        }
+        Metrics started = metrics = builder.start();
+        // start() replaces the target installed above, or clears it when metrics are off.
+        errors.install((source, error) -> {
+            getLogger().log(Level.WARNING, "Handled error in " + source, error);
+            started.report(source, error);
+        }, (source, error) -> {
+            getLogger().log(Level.SEVERE, "Unhandled error in " + source, error);
+            started.reportUnhandled(source, error);
+        });
+        String version = getPluginMeta().getVersion();
+        getServer().getServicesManager().register(Glintwork.class, () -> version, this, ServicePriority.Normal);
+    }
+
+    private static boolean denied(Player player, String id) {
+        return player.isPermissionSet("glintwork.deny." + id) && player.hasPermission("glintwork.deny." + id);
+    }
+
+    private CompletableFuture<Path> writeDiagnostics() {
+        Path folder = getDataFolder().toPath();
+        DiagnosticReport report = DiagnosticReport.builder(this, scheduler.mode())
+            .section("Enchantments", () -> List.of(
+                new DiagnosticReport.Line("Loaded", Integer.toString(catalog.enchantments().size())),
+                new DiagnosticReport.Line("Switched off", Long.toString(catalog.enchantments().all().stream()
+                    .filter(definition -> !definition.enabled()).count())),
+                new DiagnosticReport.Line("Item groups", Integer.toString(catalog.groups().ids().size())),
+                new DiagnosticReport.Line("Categories", Integer.toString(catalog.categories().ids().size()))))
+            .section("File errors", () -> {
+                List<String> problems = catalog.validate();
+                return problems.isEmpty() ? List.of(DiagnosticReport.Line.of("None"))
+                    : problems.stream().limit(DiagnosticReport.MAX_LINES).map(DiagnosticReport.Line::of).toList();
+            })
+            .section("Hooks", () -> List.of(new DiagnosticReport.Line(CeStandby.PLUGIN,
+                    getServer().getPluginManager().getPlugin(CeStandby.PLUGIN) == null ? "absent" : "present"),
+                new DiagnosticReport.Line("Standby", standby.active() ? "yes" : "no"),
+                new DiagnosticReport.Line("CrazyEnchantments item data kept in step",
+                    mirror != null && mirror.active() ? "yes" : "no")))
+            .section("Metrics", () -> metrics == null
+                ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
+            .section("Engine", () -> {
+                List<DiagnosticReport.Line> lines = new ArrayList<>();
+                lines.add(new DiagnosticReport.Line("Tracked actors", Integer.toString(pipeline.tracked())));
+                lines.add(new DiagnosticReport.Line("Actors with a trace", Integer.toString(pipeline.trace().actors())));
+                pipeline.stats().totals().forEach((trigger, totals) -> lines.add(new DiagnosticReport.Line(trigger,
+                    totals.attempts() + " attempts, " + totals.fired() + " fired, "
+                        + totals.nanos() / 1_000_000 + " ms")));
+                return lines;
+            })
+            .build();
+        return DiagnosticFile.builder(this, report)
+            .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml")))
+            .log(recentLog).write(scheduler);
+    }
+
+    @Override
+    public void onDisable() {
+        if (worn != null && scheduler != null && scheduler.mode() != Scheduler.Mode.FOLIA) {
+            getServer().getOnlinePlayers().forEach(worn::clear);
+        }
+        getServer().getServicesManager().unregisterAll(this);
+        if (recentLog != null) {
+            recentLog.close();
+        }
+        if (recipeGuard != null) {
+            recipeGuard.close();
+        }
+        if (metrics != null) {
+            metrics.shutdown();
+        }
+        if (scheduler != null) {
+            Shutdown.closeQuietly("stop the scheduled tasks", scheduler::close, getLogger(), errors);
+        }
+    }
+}

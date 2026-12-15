@@ -1,0 +1,32 @@
+# An example to learn from, not part of the CrazyEnchantments set. It is switched off.
+# To try it, set enabled to true and run /glintwork reload. To write your own, copy this file under a
+# new name: the file name is the id of the enchantment, in lower case.
+config-version: 1
+enabled: false
+
+# The highest level, the item groups of groups.yml it fits, and the categories of categories.yml it is sold in.
+max-level: 3
+groups: [chestplate]
+categories: [rare]
+
+# What the item gives for as long as it is worn.
+passive:
+  - {type: potion, potion: fire_resistance, level: 1}
+
+# What happens on an event. A number may grow with the level: base is the value at level 1,
+# per-level is added for each further level, and max is the most it reaches.
+triggers:
+  - trigger: damage_taken
+    # 20% at level 1, 30% at level 2, 40% at level 3, and at most once every 20 seconds.
+    chance: {base: 20, per-level: 10}
+    cooldown: 20s
+    # Every condition must hold: a melee hit while the wearer is under half health.
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+      - {type: health_below, percent: 50}
+    # The effects run in this order. An effect acts on its target: self, victim or attacker.
+    effects:
+      - {type: damage_reduce, percent: {base: 20, per-level: 10, max: 40}}
+      - {type: ignite, target: attacker, duration: 2s, duration-per-level: 1s}
+      - {type: sound, sound: item.firecharge.use}
+      - {type: message, where: action_bar, text: "<gold>Ember Ward <level> flares up"}

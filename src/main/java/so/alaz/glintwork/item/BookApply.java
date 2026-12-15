@@ -1,0 +1,113 @@
+package so.alaz.glintwork.item;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.DoubleSupplier;
+import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.config.BookSettings;
+import so.alaz.glintwork.item.Verdict.Reason;
+
+/** Decides what dropping one book on one item does. Changes nothing itself. */
+public final class BookApply {
+
+    private BookApply() {
+    }
+
+    /** What an application does. */
+    public enum Kind {
+        /** The book does not concern the item, and the click stays an ordinary click. */
+        PASS,
+        /** Nothing changes and nothing is used up. */
+        REFUSED,
+        /** The item gained the enchantment. */
+        ADDED,
+        /** The enchantment on the item rose to the level of the book. */
+        UPGRADED,
+        /** The book is used up and the item keeps what it has, less one place when the settings say so. */
+        FAILED,
+        /** The item lost its white-scroll protection in place of being destroyed. */
+        PROTECTED,
+        /** The item kept everything but the enchantment the book was to raise. */
+        ENCHANT_LOST,
+        /** The item is gone. */
+        DESTROYED
+    }
+
+    /**
+     * The decision.
+     *
+     * @param kind what happens
+     * @param next the state of the item afterwards; {@code null} when the item is gone, and the state it had for
+     *     {@link Kind#PASS} and {@link Kind#REFUSED}
+     * @param message the key of the message for the player, or {@code null} for {@link Kind#PASS}
+     * @param details the values the message names
+     */
+    public record Plan(Kind kind, @Nullable ItemState next, @Nullable String message, Map<String, String> details) {
+
+        /** Whether the book is used up. */
+        public boolean consumesBook() {
+            return kind != Kind.PASS && kind != Kind.REFUSED;
+        }
+    }
+
+    /**
+     * What one application does.
+     *
+     * @param book the book
+     * @param bookAmount the size of the stack of the book
+     * @param state what the item holds
+     * @param itemAmount the size of the stack of the item
+     * @param verdict what the policy says about the enchantment of the book at its level on the item
+     * @param creative whether the player is in creative mode
+     * @param roll gives a number from 0 inclusive to 100 exclusive; asked once, and only when nothing refuses
+     */
+    public static Plan plan(Book book, int bookAmount, ItemState state, int itemAmount, Verdict verdict,
+                            boolean creative, BookSettings settings, DoubleSupplier roll) {
+        Map<String, String> details = new LinkedHashMap<>(verdict.details());
+        details.put("enchantment", book.enchantment());
+        details.put("level", Integer.toString(book.level()));
+        Reason reason = verdict.reason();
+        if (reason == Reason.UNKNOWN || reason == Reason.DISABLED || reason == Reason.ITEM) {
+            return new Plan(Kind.PASS, state, null, details);
+        }
+        if (bookAmount != 1) {
+            return new Plan(Kind.REFUSED, state, "book.stacked-book", details);
+        }
+        if (itemAmount != 1) {
+            return new Plan(Kind.REFUSED, state, "book.stacked-item", details);
+        }
+        if (creative && !settings.creative()) {
+            return new Plan(Kind.REFUSED, state, "book.creative", details);
+        }
+        int held = state.level(book.enchantment());
+        boolean upgrade = held > 0;
+        if (upgrade && (!settings.upgrade() || held >= book.level())) {
+            details.put("held", Integer.toString(held));
+            return new Plan(Kind.REFUSED, state, "book.not-upgrade", details);
+        }
+        if (!verdict.allowed()) {
+            return new Plan(Kind.REFUSED, state, verdict.messageKey(), details);
+        }
+        return switch (book.band(roll.getAsDouble())) {
+            case SUCCESS -> new Plan(upgrade ? Kind.UPGRADED : Kind.ADDED,
+                state.with(book.enchantment(), book.level()), upgrade ? "book.upgraded" : "book.added", details);
+            case FAIL -> new Plan(Kind.FAILED,
+                !upgrade && settings.failTakesSlot() ? state.withSlots(oneLess(state.slots())) : state, "book.failed",
+                details);
+            case DESTROY -> {
+                if (state.whiteScroll()) {
+                    yield new Plan(Kind.PROTECTED, state.withWhiteScroll(false), "book.protected", details);
+                }
+                if (upgrade && settings.upgradeBreaksEnchantment()) {
+                    yield new Plan(Kind.ENCHANT_LOST, state.without(book.enchantment()), "book.enchant-lost", details);
+                }
+                yield new Plan(Kind.DESTROYED, null, "book.destroyed", details);
+            }
+        };
+    }
+
+    /** {@code slots} less one, and never below the lowest value both item formats store. */
+    private static int oneLess(int slots) {
+        return (int) Math.max(-Integer.MAX_VALUE, slots - 1L);
+    }
+}

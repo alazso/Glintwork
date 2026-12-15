@@ -1,0 +1,13 @@
+# While sneaking, a hit may be reduced.
+config-version: 1
+max-level: 3
+groups: [armor]
+categories: [mythical]
+triggers:
+  - trigger: damage_taken
+    chance: {base: 10, per-level: 5}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+      - {type: sneaking}
+    effects:
+      - {type: damage_reduce, percent: {base: 15, per-level: 5}}

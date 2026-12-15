@@ -1,0 +1,5 @@
+name: CeCapture
+version: "1"
+main: CeCapture
+api-version: "26.3"
+depend: [CrazyEnchantments]

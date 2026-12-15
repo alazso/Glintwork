@@ -1,0 +1,125 @@
+package so.alaz.glintwork.definition;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.stream.Stream;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.ConfigProblem;
+import so.alaz.taffy.config.StrictYaml;
+
+class CategoriesTest {
+
+    private static final String ONE = """
+        categories:
+          common:
+            rarity: 1
+            cost: 20
+            currency: xp_levels
+            success: {min: 40, max: 90}
+            destroy: 5
+            levels: {min: 1, max: 2}
+        """;
+
+    static Categories read(String text) throws ConfigLoadException {
+        return Categories.read(StrictYaml.parse(text, "categories.yml"), "categories.yml");
+    }
+
+    static String shipped() throws Exception {
+        try (InputStream stream = CategoriesTest.class.getResourceAsStream("/categories.yml")) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static List<String> errors(String text) {
+        ConfigLoadException failure = catchThrowableOfType(ConfigLoadException.class, () -> read(text));
+        assertThat(failure).as("the file loads").isNotNull();
+        return failure.problems().stream().map(ConfigProblem::message).toList();
+    }
+
+    @Test
+    void theShippedFileHoldsTheFourCrazyEnchantmentsTiersWithTheirNumbers() throws Exception {
+        Categories categories = read(shipped());
+
+        assertThat(categories.ids()).containsExactly("common", "rare", "legendary", "mythical");
+        assertThat(categories.find("common")).contains(new Category("common", 1, 20, "xp_levels",
+            new IntRange(40, 90), new IntRange(0, 10), new IntRange(1, 2), NamedTextColor.GRAY));
+        assertThat(categories.find("rare")).contains(new Category("rare", 2, 40, "xp_levels",
+            new IntRange(35, 70), new IntRange(10, 25), new IntRange(2, 3), NamedTextColor.AQUA));
+        assertThat(categories.find("legendary")).contains(new Category("legendary", 3, 60, "xp_levels",
+            new IntRange(25, 50), new IntRange(15, 35), new IntRange(3, 5), NamedTextColor.GOLD));
+        assertThat(categories.find("mythical")).contains(new Category("mythical", 10, 120, "xp_levels",
+            new IntRange(1, 15), new IntRange(20, 95), new IntRange(1, 10), NamedTextColor.LIGHT_PURPLE));
+        assertThat(categories.all()).hasSize(4);
+        assertThat(categories.find("epic")).isEmpty();
+    }
+
+    @Test
+    void aRangeMayBeOneNumberAndTheColorDefaultsToWhite() throws Exception {
+        Category common = read(ONE).find("common").orElseThrow();
+
+        assertThat(common.destroy()).isEqualTo(new IntRange(5, 5));
+        assertThat(common.color()).isEqualTo(NamedTextColor.WHITE);
+        assertThat(common.nameKey()).isEqualTo("category.common.name");
+        assertThat(common.success().contains(40)).isTrue();
+        assertThat(common.success().contains(91)).isFalse();
+    }
+
+    @Test
+    void aColorMayBeHex() throws Exception {
+        assertThat(read(ONE + "    color: \"#FFAA00\"\n").find("common").orElseThrow().color())
+            .isEqualTo(TextColor.color(0xFFAA00));
+    }
+
+    @Test
+    void aRangeRefusesAMinimumAboveItsMaximum() {
+        assertThatThrownBy(() -> new IntRange(3, 2)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    static Stream<Arguments> mistakes() {
+        return Stream.of(
+            Arguments.of("categories: {}\n", "categories holds no category; add at least one category."),
+            Arguments.of(ONE.replace("    rarity: 1\n", ""), "categories.common.rarity is missing;"),
+            Arguments.of(ONE.replace("cost: 20", "cost: -1"), "categories.common.cost is -1"),
+            Arguments.of(ONE.replace("cost: 20", "cost: lots"), "categories.common.cost is \"lots\""),
+            Arguments.of(ONE.replace("xp_levels", "xp_level"),
+                "categories.common.currency is \"xp_level\", which is not a currency; use xp_levels."),
+            Arguments.of(ONE.replace("max: 90", "max: 101"), "categories.common.success.max is 101"),
+            Arguments.of(ONE.replace("{min: 40, max: 90}", "{min: 40}"),
+                "categories.common.success.max is missing;"),
+            Arguments.of(ONE.replace("{min: 40, max: 90}", "{min: 90, max: 40}"),
+                "categories.common.success.max is below min; set it to 90 or more."),
+            Arguments.of(ONE.replace("{min: 1, max: 2}", "{min: 0, max: 2}"), "categories.common.levels.min is 0"),
+            Arguments.of(ONE.replace("    destroy: 5\n", ""), "categories.common.destroy is missing;"),
+            Arguments.of(ONE + "    color: glod\n",
+                "categories.common.color is \"glod\", which is not a color; use gold."),
+            Arguments.of(ONE + "    color: \"#12\"\n", "categories.common.color is \"#12\", which is not a color;"
+                + " use a color name such as gold, or \"#RRGGBB\" in quotes."),
+            Arguments.of(ONE + "    colour: gold\n",
+                "categories.common.colour is not a key this file has; rename it to color, or remove it."),
+            Arguments.of(ONE.replace("common:", "Common:"), "categories.Common is not a category id;"),
+            Arguments.of("categories:\n  common: 3\n", "categories.common is 3, which is not a group of keys;"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("mistakes")
+    void aMistakeIsAnErrorThatNamesItsPath(String text, String expected) {
+        assertThat(errors(text)).anyMatch(line -> line.contains(expected), expected);
+    }
+
+    @Test
+    void oneMistakeGivesOneError() {
+        assertThat(errors(ONE.replace("xp_levels", "xp_level"))).hasSize(1);
+        assertThat(errors(ONE.replace("{min: 40, max: 90}", "{min: 90, max: 40}"))).hasSize(1);
+    }
+}

@@ -1,0 +1,10 @@
+# An arrow may pull who it hits toward the shooter.
+config-version: 1
+max-level: 3
+groups: [bow]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: projectile_hit
+    chance: {base: 25, per-level: 10}
+    effects:
+      - {type: pull, power: 3}

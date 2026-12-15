@@ -1,0 +1,299 @@
+package so.alaz.glintwork.definition;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import so.alaz.taffy.config.ConfigLoadException;
+
+class CatalogTest {
+
+    @TempDir
+    Path folder;
+
+    private final List<String> log = new ArrayList<>();
+    private Logger logger;
+
+    @BeforeEach
+    void captureTheLog() {
+        logger = Logger.getAnonymousLogger();
+        logger.setUseParentHandlers(false);
+        logger.addHandler(new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                log.add(record.getLevel() + " " + record.getMessage());
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        });
+    }
+
+    private static InputStream shipped(String name) {
+        return name.startsWith("enchantments/") ? null : CatalogTest.class.getResourceAsStream("/" + name);
+    }
+
+    private Catalog catalog() throws ConfigLoadException {
+        return Catalog.load(folder, CatalogTest::shipped, Fixtures.types(), new TestMaterials(), logger);
+    }
+
+    private void enchantment(String id, String text) throws Exception {
+        Files.createDirectories(folder.resolve("enchantments"));
+        Files.writeString(folder.resolve("enchantments").resolve(id + ".yml"), text);
+    }
+
+    private static String replaceIn(Path file, String old, String replacement) throws Exception {
+        String text = Files.readString(file);
+        assertThat(text).contains(old);
+        Files.writeString(file, text.replace(old, replacement));
+        return text;
+    }
+
+    @Test
+    void validateListsTheErrorsOfEveryFileAndPutsNothingInEffect() throws Exception {
+        enchantment("stormguard", Fixtures.VALID);
+        Catalog catalog = catalog();
+        assertThat(catalog.validate()).isEmpty();
+
+        enchantment("broken", Fixtures.minimal("max-level: 0\n").replace("max-level: 1\n", ""));
+        enchantment("fresh", Fixtures.minimal(""));
+        String groups = replaceIn(folder.resolve("groups.yml"), "groups:", "groups:\n  bad group: {materials: [bow]}");
+        List<String> lines = catalog.validate();
+
+        assertThat(lines).anySatisfy(line -> assertThat(line).startsWith("broken.yml: ").contains("max-level"))
+            .anySatisfy(line -> assertThat(line).startsWith("groups.yml: "))
+            .noneSatisfy(line -> assertThat(line).startsWith("fresh.yml"));
+        assertThat(catalog.enchantments().ids()).containsExactly("stormguard");
+
+        Files.writeString(folder.resolve("groups.yml"), groups);
+        Files.delete(folder.resolve("enchantments/broken.yml"));
+        assertThat(catalog.validate()).isEmpty();
+        assertThat(catalog.enchantments().ids()).containsExactly("stormguard");
+        assertThat(catalog.reload()).isTrue();
+        assertThat(catalog.enchantments().ids()).containsExactlyInAnyOrder("stormguard", "fresh");
+    }
+
+    @Test
+    void validateChecksTheEnchantmentsAgainstTheGroupsAsTheFileNowHoldsThem() throws Exception {
+        enchantment("stormguard", Fixtures.VALID);
+        Catalog catalog = catalog();
+        Files.writeString(folder.resolve("categories.yml"), "config-version: 1\ncategories: [");
+
+        assertThat(catalog.validate()).anySatisfy(line -> assertThat(line).contains("categories.yml"));
+    }
+
+    @Test
+    void theShippedIdsAreTheNamesOfTheIndexOfTheJar() {
+        assertThat(Catalog.shippedIds(name -> name.equals("enchantments/index.txt")
+            ? new java.io.ByteArrayInputStream("viper.yml\n\n  rekt.yml \nnotes.txt\n".getBytes()) : null))
+            .containsExactly("rekt", "viper");
+        assertThat(Catalog.shippedIds(name -> null)).isEmpty();
+        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(58)
+            .contains("example", "viper");
+        assertThat(Catalog.shippedIds(name -> new InputStream() {
+            @Override
+            public int read() throws java.io.IOException {
+                throw new java.io.IOException("unreadable");
+            }
+        })).isEmpty();
+    }
+
+    @Test
+    void aFreshFolderGetsTheDefaultFilesByteForByte() throws Exception {
+        Catalog catalog = catalog();
+
+        try (InputStream groups = shipped("groups.yml"); InputStream categories = shipped("categories.yml")) {
+            assertThat(Files.readAllBytes(folder.resolve("groups.yml"))).isEqualTo(groups.readAllBytes());
+            assertThat(Files.readAllBytes(folder.resolve("categories.yml"))).isEqualTo(categories.readAllBytes());
+        }
+        assertThat(folder.resolve("enchantments")).isDirectory();
+        assertThat(catalog.groups().ids()).contains("sword", "mace", "damaged_items");
+        assertThat(catalog.categories().ids()).containsExactly("common", "rare", "legendary", "mythical");
+        assertThat(catalog.enchantments().size()).isZero();
+        assertThat(log).contains("INFO Wrote the default groups.yml.", "INFO Wrote the default categories.yml.");
+    }
+
+    private static InputStream withStormguard(String name) {
+        return switch (name) {
+            case "enchantments/index.txt" -> new java.io.ByteArrayInputStream(
+                "stormguard.yml\n\nabsent.yml\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            case "enchantments/stormguard.yml" -> new java.io.ByteArrayInputStream(
+                Fixtures.VALID.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            default -> shipped(name);
+        };
+    }
+
+    @Test
+    void aFreshInstallGetsTheEnchantmentFilesOfTheJar() throws Exception {
+        Catalog catalog = Catalog.load(folder, CatalogTest::withStormguard, Fixtures.types(), new TestMaterials(), logger);
+
+        assertThat(catalog.enchantments().ids()).containsExactly("stormguard");
+        assertThat(folder.resolve("enchantments").resolve("stormguard.yml")).hasContent(Fixtures.VALID);
+        assertThat(log).contains("INFO Wrote 1 default enchantment file.");
+    }
+
+    @Test
+    void aDeletedEnchantmentFileStaysDeleted() throws Exception {
+        Catalog.load(folder, CatalogTest::withStormguard, Fixtures.types(), new TestMaterials(), logger);
+        assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED))).contains("stormguard.yml")
+            .doesNotContain("absent.yml");
+        Files.delete(folder.resolve("enchantments").resolve("stormguard.yml"));
+
+        Catalog catalog = Catalog.load(folder, CatalogTest::withStormguard, Fixtures.types(), new TestMaterials(), logger);
+
+        assertThat(catalog.enchantments().size()).isZero();
+        assertThat(folder.resolve("enchantments")).isEmptyDirectory();
+    }
+
+    @Test
+    void anInstallFromBeforeAFileShippedReceivesItAndKeepsItsOwnFiles() throws Exception {
+        enchantment("stormguard", Fixtures.VALID.replace("max-level: 3", "max-level: 2"));
+        Files.writeString(folder.resolve(Catalog.RECEIVED), "# note\nolder.yml\n");
+
+        Catalog catalog = Catalog.load(folder, name -> name.equals("enchantments/index.txt")
+            ? new java.io.ByteArrayInputStream("stormguard.yml\nbash.yml\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+            : name.equals("enchantments/bash.yml") ? new java.io.ByteArrayInputStream(
+                Fixtures.minimal("").getBytes(java.nio.charset.StandardCharsets.UTF_8))
+            : withStormguard(name), Fixtures.types(), new TestMaterials(), logger);
+
+        assertThat(catalog.enchantments().ids()).containsExactly("bash", "stormguard");
+        assertThat(catalog.enchantments().find("stormguard").orElseThrow().maxLevel()).isEqualTo(2);
+        assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED)))
+            .contains("bash.yml", "older.yml", "stormguard.yml");
+        assertThat(log).contains("INFO Wrote 1 default enchantment file.");
+    }
+
+    @Test
+    void anEnchantmentForSwordsAndMacesAcceptsAMaceAndRejectsAPickaxe() throws Exception {
+        enchantment("bash", Fixtures.minimal("groups: [sword, mace]\n"));
+
+        Catalog catalog = catalog();
+
+        assertThat(catalog.enchantments().ids()).containsExactly("bash");
+        assertThat(catalog.applies("bash", "mace")).isTrue();
+        assertThat(catalog.applies("bash", "copper_sword")).isTrue();
+        assertThat(catalog.applies("bash", "diamond_pickaxe")).isFalse();
+        assertThat(catalog.applies("nothing", "mace")).isFalse();
+    }
+
+    @Test
+    void anEnchantmentMayNameAGroupTheOwnerAdded() throws Exception {
+        catalog();
+        replaceIn(folder.resolve("groups.yml"), "  bow:\n", "  stick:\n    materials: [stick]\n  bow:\n");
+        enchantment("poke", Fixtures.minimal("groups: [stick]\n"));
+        enchantment("lost", Fixtures.minimal("groups: [wand]\n"));
+
+        Catalog catalog = catalog();
+
+        assertThat(catalog.enchantments().ids()).containsExactly("poke");
+        assertThat(catalog.applies("poke", "stick")).isTrue();
+        assertThat(log).anyMatch(line -> line.startsWith("SEVERE lost.yml: groups[0] is \"wand\""));
+    }
+
+    @Test
+    void anUnknownMaterialStopsTheFirstLoadAndNamesTheFileAndPath() throws Exception {
+        catalog();
+        log.clear();
+        replaceIn(folder.resolve("groups.yml"), "materials: [mace]", "materials: [maec]");
+
+        assertThatThrownBy(this::catalog).isInstanceOf(ConfigLoadException.class)
+            .hasMessageContaining("groups.yml has errors");
+        assertThat(log).containsExactly(
+            "SEVERE groups.yml: groups.mace.materials[0] is \"maec\", which is not an item of this server; use mace.");
+    }
+
+    @Test
+    void aBrokenCategoriesFileStopsTheFirstLoad() throws Exception {
+        catalog();
+        log.clear();
+        replaceIn(folder.resolve("categories.yml"), "rarity: 10", "rarity: ten");
+
+        assertThatThrownBy(this::catalog).isInstanceOf(ConfigLoadException.class)
+            .hasMessageContaining("categories.yml has errors");
+        assertThat(log).singleElement().asString()
+            .startsWith("SEVERE categories.yml: categories.mythical.rarity is \"ten\"");
+    }
+
+    @Test
+    void aFileThatIsNotYamlStopsTheFirstLoad() throws Exception {
+        Files.writeString(folder.resolve("groups.yml"), "groups: [\n");
+
+        assertThatThrownBy(this::catalog).isInstanceOf(ConfigLoadException.class);
+        assertThat(log).singleElement().asString().startsWith("SEVERE groups.yml");
+    }
+
+    @Test
+    void aFileOfANewerLayoutIsNotRead() throws Exception {
+        catalog();
+        log.clear();
+        replaceIn(folder.resolve("groups.yml"), "config-version: 1", "config-version: 2");
+
+        assertThatThrownBy(this::catalog).isInstanceOf(ConfigLoadException.class);
+        assertThat(log).containsExactly("SEVERE groups.yml: config-version is 2, newer than the version 1 this"
+            + " build knows, so the file is not read");
+    }
+
+    @Test
+    void aMissingDefaultInTheJarIsAnError() {
+        assertThatThrownBy(() -> Catalog.load(folder, name -> null, Fixtures.types(), new TestMaterials(), logger))
+            .isInstanceOf(ConfigLoadException.class);
+        assertThat(log).containsExactly(
+            "SEVERE groups.yml does not exist and the plugin jar holds no default for it");
+    }
+
+    @Test
+    void aReloadWithAnErrorKeepsWhatWasInEffect() throws Exception {
+        enchantment("bash", Fixtures.minimal("groups: [sword, mace]\n"));
+        Catalog catalog = catalog();
+        String groups = replaceIn(folder.resolve("groups.yml"), "materials: [mace]", "materials: [maec]");
+
+        assertThat(catalog.reload()).isFalse();
+        assertThat(catalog.applies("bash", "mace")).isTrue();
+        assertThat(log).anyMatch(line -> line.contains("groups.mace.materials[0] is \"maec\""));
+
+        Files.writeString(folder.resolve("groups.yml"), groups);
+        replaceIn(folder.resolve("categories.yml"), "cost: 120", "cost: -5");
+
+        assertThat(catalog.reload()).isFalse();
+        assertThat(catalog.categories().find("mythical").orElseThrow().cost()).isEqualTo(120);
+    }
+
+    @Test
+    void aReloadPutsEditedFilesInEffect() throws Exception {
+        enchantment("bash", Fixtures.minimal("groups: [sword, mace]\n"));
+        Catalog catalog = catalog();
+        replaceIn(folder.resolve("groups.yml"), "materials: [mace]", "materials: [mace, stick]");
+        replaceIn(folder.resolve("categories.yml"), "cost: 120", "cost: 150");
+
+        assertThat(catalog.reload()).isTrue();
+        assertThat(catalog.applies("bash", "stick")).isTrue();
+        assertThat(catalog.categories().find("mythical").orElseThrow().cost()).isEqualTo(150);
+    }
+
+    @Test
+    void aReloadDropsNothingWhenAGroupAnEnchantmentNamesIsRemoved() throws Exception {
+        enchantment("bash", Fixtures.minimal("groups: [sword, mace]\n"));
+        Catalog catalog = catalog();
+        replaceIn(folder.resolve("groups.yml"), "  mace:\n    materials: [mace]\n", "");
+        replaceIn(folder.resolve("groups.yml"), "trident, mace, spear", "trident, spear");
+
+        assertThat(catalog.reload()).isFalse();
+        assertThat(catalog.enchantments().ids()).containsExactly("bash");
+        assertThat(log).anyMatch(line -> line.startsWith("SEVERE bash.yml: groups[1] is \"mace\""));
+    }
+}

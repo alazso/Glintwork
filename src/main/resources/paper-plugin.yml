@@ -1,0 +1,68 @@
+name: Glintwork
+version: "${version}"
+main: so.alaz.glintwork.GlintworkPlugin
+description: Custom enchantments, with CrazyEnchantments items read in place.
+authors: [ Alazso ]
+website: https://github.com/alazso/glintwork
+api-version: "26.1"
+folia-supported: true
+load: POSTWORLD
+permissions:
+  glintwork.admin.*:
+    description: Every admin subcommand of /glintwork.
+    default: op
+    children:
+      glintwork.admin.add: true
+      glintwork.admin.remove: true
+      glintwork.admin.book: true
+      glintwork.admin.give: true
+      glintwork.admin.reload: true
+      glintwork.admin.validate: true
+      glintwork.admin.inspect: true
+      glintwork.admin.explain: true
+      glintwork.admin.diagnostics: true
+      glintwork.admin.status: true
+  glintwork.admin.status:
+    description: Lets /glintwork status say whether Glintwork runs or stands by.
+    default: op
+  glintwork.admin.add:
+    description: Lets /glintwork add put an enchantment on the held item.
+    default: op
+  glintwork.admin.remove:
+    description: Lets /glintwork remove take an enchantment off the held item.
+    default: op
+  glintwork.admin.book:
+    description: Lets /glintwork book give enchantment books.
+    default: op
+  glintwork.admin.give:
+    description: Lets /glintwork give hand out an item with an enchantment.
+    default: op
+  glintwork.admin.reload:
+    description: Lets /glintwork reload read the files again.
+    default: op
+  glintwork.admin.validate:
+    description: Lets /glintwork validate check the files without putting them in effect.
+    default: op
+  glintwork.admin.inspect:
+    description: Lets /glintwork inspect list the enchantments on a player's held and worn items.
+    default: op
+  glintwork.admin.explain:
+    description: Lets /glintwork explain show the last attempts of an enchantment for a player.
+    default: op
+  glintwork.admin.diagnostics:
+    description: Lets /glintwork diagnostics write a diagnostics file.
+    default: op
+  glintwork.player.*:
+    description: Everything a player may use.
+    default: true
+    children:
+      glintwork.player.help: true
+  glintwork.player.help:
+    description: Lets /glintwork help list the subcommands the sender may use.
+    default: true
+  glintwork.bypass.policy:
+    description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.
+    default: op
+  glintwork.enchant.*:
+    description: Allows every enchantment where config.yml asks for a permission to add one. A glintwork.enchant.<id> that is set for a player decides for that enchantment.
+    default: true

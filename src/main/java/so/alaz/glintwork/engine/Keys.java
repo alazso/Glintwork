@@ -1,0 +1,39 @@
+package so.alaz.glintwork.engine;
+
+import java.util.List;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.Event;
+
+/** The values the built-in triggers put on an activation. */
+public final class Keys {
+
+    /** The event the trigger came from. */
+    public static final ContextKey<Event> EVENT = ContextKey.of("event");
+    /** The entity the actor hit, killed or shot. */
+    public static final ContextKey<LivingEntity> VICTIM = ContextKey.of("victim");
+    /** The living entity that damaged the actor: the shooter for a projectile. */
+    public static final ContextKey<LivingEntity> ATTACKER = ContextKey.of("attacker");
+    /** The entity that dealt the damage itself, such as the arrow. */
+    public static final ContextKey<Entity> DAMAGER = ContextKey.of("damager");
+    /** The damage of the event, which effects may change. */
+    public static final ContextKey<DamageBox> DAMAGE = ContextKey.of("damage");
+    /** The share of the damage that reaches the health of the victim after armor and the like, from 0 to 1. */
+    public static final ContextKey<Double> FINAL_SHARE = ContextKey.of("final-share");
+    /** The cause of the damage in lower case, such as {@code fall}. */
+    public static final ContextKey<String> CAUSE = ContextKey.of("cause");
+    /** The projectile launched or the one that hit. */
+    public static final ContextKey<Projectile> PROJECTILE = ContextKey.of("projectile");
+    /** The block broken, clicked or hit. */
+    public static final ContextKey<Block> BLOCK = ContextKey.of("block");
+    /** The items a broken block dropped. */
+    public static final ContextKey<List<Item>> DROPS = ContextKey.of("drops");
+    /** Whether the state the trigger reports was entered ({@code true}) or left: sneaking, an item put on. */
+    public static final ContextKey<Boolean> ENTERED = ContextKey.of("entered");
+
+    private Keys() {
+    }
+}

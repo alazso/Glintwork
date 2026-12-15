@@ -1,0 +1,105 @@
+# Changelog
+
+All notable changes to Glintwork are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows
+[Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+### Added
+- Enchantments are read from `plugins/Glintwork/enchantments`, one `<id>.yml` file each. A file with a mistake
+  is not loaded, and the console names the file, the key and a fix for each mistake. The other files still load.
+- `groups.yml` names the sets of items enchantments apply to. A group lists item ids and vanilla item tags, may
+  include other groups and may exclude items. The defaults cover the ten CrazyEnchantments item types and add
+  crossbow, trident, mace, spear, shield, elytra, fishing rod and copper gear.
+- `categories.yml` holds the tiers: rarity, cost, currency, success, destroy and level ranges, and color. The
+  defaults are Common, Rare, Legendary and Mythical with the CrazyEnchantments default numbers.
+- A mistake in `groups.yml` or `categories.yml` is named in the console with its key and a fix. At startup the
+  plugin does not enable until the file is fixed.
+- Enchantments are stored on items in Glintwork's own data, never in lore. An enchantment whose file is missing or
+  has `enabled: false` stays on the item and does nothing. An item cleaned of its last enchantment holds no
+  Glintwork or CrazyEnchantments data and stacks with a fresh one.
+- An enchanted item shows one lore line for each enchantment and the enchanted glint. Lore from other plugins
+  keeps its place. `config.yml` sets where the lines go (`lore.position`), their order (`lore.sort`), whether a
+  line takes the color of its category (`lore.color-by-category`), whether the level of a one-level enchantment
+  is hidden (`lore.hide-level-at-max-one`) and the glint (`lore.glint`).
+- `lang/en.yml` holds the lore line templates and the names of enchantments and categories. Renaming an
+  enchantment there changes how it is shown and never which enchantment an item holds.
+- Enchantments act on thirteen triggers: melee hit, damage taken, projectile launch and hit, block break and drop,
+  interact, kill, death, equipment change, sneak, moving to another block and fishing. Each trigger has a
+  `chance` and a `cooldown`, and the enchantments of a bow travel with its arrow.
+- Damage and other events that an enchantment causes activate no enchantment, so two reflecting enchantments end
+  after one exchange. A trigger with `on-generated: true` answers such an event once.
+- A player with the permission `glintwork.deny.<id>` set gets nothing from that enchantment.
+- `config.yml` has `engine.budget.targets` and `engine.budget.blocks`, the most one activation may affect, and
+  `engine.mobs`, which decides whether mobs use the enchantments on their gear.
+- An enchantment gives a potion effect or changes an attribute for as long as its item is worn, with the
+  `passive` list of its file. Where two worn items give the same thing, the stronger one counts. Taking the item
+  off removes what it gave at once and leaves a potion effect of the same type from another source in place.
+- Effects for enchantment files: `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`,
+  `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`,
+  `sound` and `particle`. An effect acts on the `target` it names: `self`, `victim` or `attacker`.
+- Conditions for enchantment files: `damage_cause`, `health_below`, `sneaking`, `target_type`, `world` and
+  `item_group`.
+- A value outside the range of its option, such as a potion longer than one hour or more than 1024 damage, is an
+  error when the file is read, with the range in the message.
+- 57 enchantments ship in the `enchantments` folder, with the levels, categories and chances of
+  CrazyEnchantments: the potion effects of worn armor, the sword, axe and bow effects on a hit, and the armor
+  effects on being hit. Each file is written once. `received-enchantments.txt` lists the files a server already
+  got, so a deleted file stays deleted and a later version adds only its new files.
+- The effect `mark` and the condition `marked` let an enchantment remember something for a time, as Rocket does
+  for its eight seconds without fall damage. The condition `health_at_most` compares with a number of half
+  hearts, and `push` and `pull` take `from` to name who the movement is measured from.
+- `potion` and `ignite` take `duration-per-level`, and `heal` and `damage` take `hit-percent`, a share of the
+  damage of the hit. The condition `lethal` holds when the hit would take the last health of the wearer.
+- `enchantments/example.yml` is a commented enchantment to copy from. It ships switched off; `enabled: true`
+  turns it on.
+- One set of rules decides whether an enchantment may go on an item: the item group, conflicts in either
+  direction, the highest level, the limit of `enchanting.limit` (10) and, with `enchanting.require-permission`,
+  the permission `glintwork.enchant.<id>`. `enchanting.count-vanilla` makes vanilla enchantments count toward
+  the limit. `glintwork.bypass.policy` lets an admin command go past the rules, and each use is written to the log.
+- Enchantment books: a book holds an enchantment, a level, a success percent and a destroy percent, and is
+  applied by picking it up and clicking it on an item. One roll decides between success, destroy and a plain
+  fail. A refused book is not used up. The `books` section of `config.yml` sets whether a book may raise a level,
+  what a destroyed raise loses, whether a fail takes a place of the limit, and whether creative mode may apply one.
+- `/glintwork` (alias `/gw`): `add` and `remove` change the held item, `book` gives enchantment books, `give`
+  hands out an item with an enchantment, `reload` reads every file again, `validate` lists the errors of the
+  files without putting anything in effect, and `help` lists what the sender may use. The player comes last and
+  defaults to the sender. Each admin subcommand has its permission `glintwork.admin.<name>` (default op), grouped
+  under `glintwork.admin.*`; `glintwork.player.*` (default everyone) holds `glintwork.player.help`.
+- `/glintwork inspect [player]` lists the enchantments on held and worn items with whether each is active and
+  why not. `/glintwork explain <player> <enchantment>` shows the last ten attempts of an enchantment for a player:
+  the trigger, the outcome and what decided it. `/glintwork diagnostics` writes a file to the `diagnostics` folder
+  with versions, file errors, engine counters, the config files and recent log lines.
+- Languages: each file in the `lang` folder is a language, and `locale.default` and `locale.per-player` in
+  `config.yml` choose which one a player sees. A key a language lacks is shown in English, and an update adds
+  its new keys to `lang/en.yml` without touching the text already there.
+- Every enchantment has a description in `lang/en.yml`, shown on its book.
+- `metrics.enabled` in `config.yml` is the one switch for pseudonymous usage statistics and error reports, and the
+  comment above it lists what is sent. `/glintwork diagnostics` shows whether each service is running.
+- Enchantment books cannot be used up by a villager trade, an anvil, a grindstone, an enchanting table, a
+  crafting grid, a crafter, a smithing table, a cartography table, a loom, a stonecutter, a brewing stand, a
+  furnace, a campfire, a composter or a beacon. Plain books and vanilla enchanted books work as before.
+- `enchanting.grindstone-removes` in `config.yml` decides whether a grindstone also removes the Glintwork
+  enchantments of an item. It is off by default.
+- With CrazyEnchantments on the same server, Glintwork stands by: no enchantment runs, no item is changed, and
+  the console and `/glintwork status` say why. `/glintwork inspect` still works. Glintwork runs again after
+  CrazyEnchantments is removed and the server restarted. While it stands by, the potion effects and attribute
+  changes of worn enchantments are taken off players and mobs.
+- `/glintwork reload` handles each enchantment file by itself: a file with a mistake keeps what it had in
+  effect, or is left out when it is new, and every other file takes effect. Worn effects follow the new files
+  at once.
+- Where `glintwork.enchant.<id>` is not set for a player, `glintwork.enchant.*` decides, which every player has
+  by default.
+- `/glintwork status` says whether Glintwork runs or stands by. Its permission is `glintwork.admin.status`.
+- Items from CrazyEnchantments are read where they are: enchantments, white scroll and crystal protection, the
+  slot count and the rates of a book. No item is scanned or converted, and an item Glintwork only reads is not
+  changed. An enchantment Glintwork does not have stays on the item and `/glintwork inspect` names it.
+- From the first start that finds a `plugins/CrazyEnchantments` folder, every change Glintwork makes to an item
+  is also written in the CrazyEnchantments form, so putting CrazyEnchantments back shows the current state.
+  `/glintwork diagnostics` says whether this is on. An item CrazyEnchantments changed in between is read from
+  the CrazyEnchantments values.
+- The lore lines CrazyEnchantments wrote are replaced when Glintwork first changes an item. Their names come
+  from `Enchantments.yml` and `config.yml` in the CrazyEnchantments folder.
+- CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in
+  any of those places either.

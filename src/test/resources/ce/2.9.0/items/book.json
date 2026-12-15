@@ -1,0 +1,49 @@
+{
+  "name": "book",
+  "made-by": "new CEBook(Viper, level 3, amount 1, destroyRate 10, successRate 90).buildBook(console)",
+  "material": "minecraft:book",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:stored_enchantments",
+      "type": "string",
+      "value": "{\"name\":\"Viper\",\"success\":90,\"destroy\":10,\"level\":3}"
+    }
+  ],
+  "custom-name-plain": "Viper III",
+  "custom-name-json": "{\"italic\":false,\"color\":\"gray\",\"text\":\"Viper III\"}",
+  "lore-plain": [
+    "Drag book and drop on Item.",
+    "Right click for more Info.",
+    "",
+    "Has a chance to give",
+    "your enemy poison.",
+    "",
+    "Found in:",
+    " - Common",
+    " - Rare",
+    " - Legendary",
+    "Enchantable Items: Swords",
+    "",
+    "10% Destroy Chance",
+    "90% Success Chance"
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Drag book and drop on Item.\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Right click for more Info.\"}",
+    "{\"italic\":false,\"text\":\"\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Has a chance to give\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"your enemy poison.\"}",
+    "{\"italic\":false,\"text\":\"\"}",
+    "{\"italic\":false,\"color\":\"gold\",\"text\":\"Found in:\"}",
+    "{\"italic\":false,\"extra\":[{\"color\":\"gray\",\"text\":\" - \"},{\"bold\":true,\"underlined\":true,\"color\":\"green\",\"text\":\"Common\"}],\"text\":\"\"}",
+    "{\"italic\":false,\"extra\":[{\"color\":\"gray\",\"text\":\" - \"},{\"bold\":true,\"underlined\":true,\"color\":\"blue\",\"text\":\"Rare\"}],\"text\":\"\"}",
+    "{\"italic\":false,\"extra\":[{\"color\":\"gray\",\"text\":\" - \"},{\"bold\":true,\"underlined\":true,\"color\":\"dark_red\",\"text\":\"Legendary\"}],\"text\":\"\"}",
+    "{\"italic\":false,\"extra\":[{\"color\":\"gold\",\"text\":\"Enchantable Items: \"},{\"color\":\"green\",\"text\":\"Swords\"}],\"text\":\"\"}",
+    "{\"italic\":false,\"text\":\"\"}",
+    "{\"italic\":false,\"color\":\"dark_red\",\"text\":\"10% Destroy Chance\"}",
+    "{\"italic\":false,\"color\":\"green\",\"text\":\"90% Success Chance\"}"
+  ],
+  "components": "[minecraft:custom_name={color: \"gray\", italic: 0b, text: \"Viper III\"},minecraft:lore=[{color: \"gray\", italic: 0b, text: \"Drag book and drop on Item.\"}, {color: \"gray\", italic: 0b, text: \"Right click for more Info.\"}, {italic: 0b, text: \"\"}, {color: \"gray\", italic: 0b, text: \"Has a chance to give\"}, {color: \"gray\", italic: 0b, text: \"your enemy poison.\"}, {italic: 0b, text: \"\"}, {color: \"gold\", italic: 0b, text: \"Found in:\"}, {extra: [{color: \"gray\", text: \" - \"}, {bold: 1b, color: \"green\", text: \"Common\", underlined: 1b}], italic: 0b, text: \"\"}, {extra: [{color: \"gray\", text: \" - \"}, {bold: 1b, color: \"blue\", text: \"Rare\", underlined: 1b}], italic: 0b, text: \"\"}, {extra: [{color: \"gray\", text: \" - \"}, {bold: 1b, color: \"dark_red\", text: \"Legendary\", underlined: 1b}], italic: 0b, text: \"\"}, {extra: [{color: \"gold\", text: \"Enchantable Items: \"}, {color: \"green\", text: \"Swords\"}], italic: 0b, text: \"\"}, {italic: 0b, text: \"\"}, {color: \"dark_red\", italic: 0b, text: \"10% Destroy Chance\"}, {color: \"green\", italic: 0b, text: \"90% Success Chance\"}],minecraft:enchantment_glint_override=1b,minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:stored_enchantments\": '{\"name\":\"Viper\",\"success\":90,\"destroy\":10,\"level\":3}'}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/61UzW/TMBR/WdupDdKEOnaBy1PEbgNtgstyZAVRiQPapF4rN37NrMZ2ZTsdAfG37F/lpVXXskadhsgtz7+P92XHAC14MRBBjMh5ZQ3A8X0XDpSEI60MZU5MQzqxdtaCTmZLEwAgiiHOrJ5bQyb43jaysI5ihhxFcKiCKFQGXWgH+hHgzcCJHGspFEaidHaO1uAwkH7frcWZC+3ciQp2ya+vVX4bMOPYDKfWoWYjHJqpfZoLDbFXX4VHgdmtMBlhsJirBT2p1K9s6ZAM6QrnVnlr/s2994U7KVGZdItuC7kF7UGHkU7UzTz422St0sJ3CA9HndwRmQhiViZX8ERkFEF7wrLRmnF4ZbXmGTfl9mzD9qQoab9f+1o4+j9uXSncbOzYZK9j7xvlZBhbPcuWJdbw48+m3oogJgUtl9OnO11+6OfNnXXS7511U6x/cX6KA/LB2Qqvlju4W2gT75J5N2WWkfePeavMmPR2cxtpVYrmazrOuWFhbBfknJLEV/hkg8tKH6weG6GpYVlHak4Oh8Pho11vkpD8ksTQ/15OWOJTOZupMBK8J74Lpwz8WW2l5FOmcKHj7Rh8/JXUeSRpsvRNzhK/KjhJL8/PErnqWpJe8E9BCyqS9MPv+hV7uUlGCi1yguX3B+QqpNHiBAAA"
+}

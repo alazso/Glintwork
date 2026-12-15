@@ -1,0 +1,412 @@
+package so.alaz.glintwork.engine;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.random.RandomGenerator;
+import java.util.stream.Stream;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.LivingEntity;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import so.alaz.glintwork.definition.DefinitionParser;
+import so.alaz.glintwork.definition.EnchantmentDefinition;
+import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.StoredEnchant;
+
+/** The enchantment files inside the plugin jar, read with the built-in types. */
+class ShippedEnchantmentsTest {
+
+    private final RecordingHost host = new RecordingHost();
+    private final EngineTypes types = EngineTypes.empty();
+    private final List<String> errors = new ArrayList<>();
+    private final long[] clock = {0};
+    private final LivingEntity self = Fakes.living("self");
+    private final LivingEntity victim = Fakes.living("victim");
+    private final LivingEntity attacker = Fakes.living("attacker");
+    private final EnchantmentRegistry registry;
+    private final Pipeline pipeline;
+    private final List<String> described = new ArrayList<>();
+
+    ShippedEnchantmentsTest() throws Exception {
+        Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
+            "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
+            "blindness", "nausea", "wither", "hunger", "weakness"), () -> List.of("zombie"),
+            () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
+            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups());
+        BuiltInTriggers.register(types.triggers());
+        BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
+        BuiltInTargets.register(types.targets());
+        BuiltInEffects.register(types, host, names);
+        BuiltInConditions.register(types, host, names);
+        BuiltInState.register(types, new Marks(() -> clock[0]), host);
+        DefinitionParser parser = new DefinitionParser(types,
+            () -> new Vocabulary(groups(), Set.of("common", "rare", "legendary", "mythical")));
+        List<EnchantmentDefinition> definitions = new ArrayList<>();
+        for (String file : index()) {
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.loadFromString(text("/enchantments/" + file));
+            definitions.add(parser.parse(file.replace(".yml", ""), file, yaml).entry());
+        }
+        registry = EnchantmentRegistry.of(definitions);
+        RandomGenerator alwaysPasses = () -> 0L;
+        pipeline = new Pipeline(() -> registry, types, alwaysPasses, (actor, id) -> false, () -> new Budget(8, 8),
+            (source, error) -> errors.add(source + ": " + error));
+    }
+
+    private static Set<String> groups() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.loadFromString(text("/groups.yml"));
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+        return yaml.getConfigurationSection("groups").getKeys(false);
+    }
+
+    private static String text(String resource) throws Exception {
+        try (InputStream stream = ShippedEnchantmentsTest.class.getResourceAsStream(resource)) {
+            assertThat(stream).as(resource).isNotNull();
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static List<String> index() throws Exception {
+        return text("/enchantments/index.txt").lines().filter(line -> !line.isBlank()).toList();
+    }
+
+    private Held worn(String id, int level) {
+        return new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with(id, level), registry));
+    }
+
+    private List<String> fire(String id, int level, String trigger, Consumer<Activation> seed) {
+        host.calls.clear();
+        pipeline.forget(self.getUniqueId());
+        pipeline.fire(trigger, self, List.of(worn(id, level)), seed);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    private List<Attempt.Outcome> outcomes() {
+        return pipeline.trace().of(self.getUniqueId()).stream().map(Attempt::outcome).toList();
+    }
+
+    @Test
+    void theIndexNamesEveryFileOfTheFolder() throws Exception {
+        Path folder = Path.of(ShippedEnchantmentsTest.class.getResource("/enchantments/index.txt").toURI()).getParent();
+        try (Stream<Path> files = Files.list(folder)) {
+            assertThat(index()).containsExactlyElementsOf(files.map(file -> file.getFileName().toString())
+                .filter(name -> name.endsWith(".yml")).sorted().toList());
+        }
+    }
+
+    @Test
+    void everyEnchantmentHasANameInTheLanguageFile() throws Exception {
+        YamlConfiguration lang = new YamlConfiguration();
+        lang.loadFromString(text("/lang/en.yml"));
+
+        assertThat(registry.ids()).isNotEmpty().allSatisfy(id ->
+            assertThat(lang.getString("enchant." + id + ".name")).as(id).isNotBlank());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        "glowing, 1, helmet, CRL, ,", "mermaid, 3, helmet, CRL, ,", "burnshield, 1, armor, CRL, ,",
+        "overload, 5, armor, CRL, ,", "ninja, 2, armor, CRL, ,", "hulk, 2, armor, CRL, ,", "drunk, 3, armor, CRL, ,",
+        "valor, 2, armor, CRL, ,", "cyborg, 1, armor, L, ,", "springs, 5, boots, CRL, ,", "gears, 3, boots, CRL, ,",
+        "antigravity, 3, boots, CRL, ,", "haste, 3, tool, CRL, 100, 100", "oxygenate, 1, tool, CRL, 100, 100",
+        "slowmo, 3, sword, CRL, 5, 15", "blindness, 2, sword, CRL, 5, 6", "viper, 3, sword, CRL, 10, 20",
+        "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "trap, 2, sword, CRL, 10, 15",
+        "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
+        "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow, CRL, 10, 30", "icefreeze, 1, bow, CRL, 25, 25",
+        "sniper, 2, bow, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35", "vampire, 5, sword, CRL, 5, 25",
+        "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
+        "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
+        "doubledamage, 3, sword, CRL, 5, 7", "fastturn, 2, sword, CRL, 5, 10", "rekt, 3, axe, CRL, 5, 7",
+        "piercing, 3, bow, CRL, 5, 15", "fortify, 3, armor, CRL, 10, 20", "voodoo, 3, armor, CRL, 15, 25",
+        "freeze, 2, armor, CRL, 10, 15", "paingiver, 4, armor, CRL, 10, 25", "smokebomb, 3, armor, CRL, 5, 15",
+        "savior, 5, armor, CRL, 15, 35", "maneuver, 3, armor, M, 10, 20", "crouch, 3, armor, M, 10, 20",
+        "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
+        "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "adrenaline, 3, boots, M, 15, 25",
+        "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow, CRL, 25, 45", "shockwave, 3, armor, M, 10, 20",
+        "rocket, 3, boots, CRL, 15, 25",
+    })
+    void eachFileCarriesTheDefaultLevelGroupCategoriesAndChance(String id, int max, String group, String categories,
+                                                                Double atOne, Double atMax) {
+        EnchantmentDefinition definition = registry.find(id).orElseThrow();
+        described.add(id);
+
+        assertThat(definition.maxLevel()).isEqualTo(max);
+        assertThat(definition.groups()).containsExactly(group);
+        assertThat(definition.categories()).containsExactlyInAnyOrderElementsOf(switch (categories) {
+            case "L" -> List.of("legendary");
+            case "R" -> List.of("rare");
+            case "M" -> List.of("mythical");
+            default -> List.of("common", "rare", "legendary");
+        });
+        if (atOne == null) {
+            assertThat(definition.triggers()).isEmpty();
+            assertThat(definition.passives()).isNotEmpty();
+        } else {
+            assertThat(definition.triggers().getFirst().chance().at(1)).isEqualTo(atOne);
+            assertThat(definition.triggers().getFirst().chance().at(max)).isEqualTo(atMax);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "mermaid | 3 | {water_breathing=2}",
+        "burnshield | 1 | {fire_resistance=0}",
+        "ninja | 2 | {health_boost=1, speed=1}",
+        "hulk | 2 | {resistance=1, slowness=1, strength=1}",
+        "drunk | 3 | {mining_fatigue=2, slowness=2, strength=2}",
+        "valor | 2 | {resistance=1}",
+        "cyborg | 1 | {jump_boost=0, speed=0, strength=1}",
+        "springs | 5 | {jump_boost=4}",
+        "gears | 3 | {speed=2}",
+        "antigravity | 3 | {jump_boost=4}",
+        "insomnia | 1 | {mining_fatigue=0, nausea=0, slowness=0}",
+    })
+    void aPassiveGivesItsPotionEffectsWhileWorn(String id, int level, String potions) {
+        assertThat(WornPlan.of(List.of(worn(id, level)), types.passives()).potions()).hasToString(potions);
+    }
+
+    /** Fires the first trigger of {@code id} in a fight where every condition of a shipped file holds. */
+    private String fight(String id, int level, String cause) {
+        DamageBox damage = new DamageBox(10);
+        List<String> calls = fire(id, level, registry.find(id).orElseThrow().triggers().getFirst().trigger(),
+            activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker).set(Keys.CAUSE, cause)
+                .set(Keys.DAMAGE, damage));
+        return String.join("; ", calls) + (damage.cancelled() ? " #cancelled"
+            : damage.changed() ? " #" + String.format(java.util.Locale.ROOT, "%.3f", damage.result()) : "");
+    }
+
+    private void everyConditionHolds() {
+        host.sneaking.add("self");
+        host.points.put("self", 4.0);
+        host.health.put("victim", 20.0);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "haste | 3 | potion self haste 2 100",
+        "oxygenate | 1 | potion self water_breathing 5 100",
+        "slowmo | 3 | potion victim slowness 3 60",
+        "blindness | 2 | potion victim blindness 1 60",
+        "confusion | 4 | potion victim nausea 0 85",
+        "snare | 3 | potion victim slowness 0 60; potion victim mining_fatigue 0 60",
+        "trap | 2 | potion victim slowness 2 60",
+        "wither | 3 | potion victim wither 2 40",
+        "famished | 3 | potion victim hunger 1 200",
+        "vampire | 5 | heal self 5.0",
+        "nutrition | 3 | feed self 0 6.0",
+        "execute | 5 | potion self strength 3 103",
+        "lightweight | 3 | potion self haste 2 100",
+        "fastturn | 2 | ' #13.333'",
+        "cursed | 3 | potion victim mining_fatigue 1 240",
+        "dizzy | 3 | potion victim nausea 0 240",
+        "feedme | 5 | feed self 10 0.0",
+        "berserk | 3 | potion self mining_fatigue 1 160; potion self strength 0 160",
+        "blessed | 3 | cleanse self [blindness, nausea, hunger, poison, slowness, mining_fatigue, weakness, wither]",
+        "rekt | 3 | ' #20.000'",
+        "icefreeze | 1 | potion victim slowness 1 100",
+        "sniper | 2 | potion victim poison 1 100",
+        "piercing | 3 | ' #20.000'",
+        "pull | 3 | knock victim from self -3.0 0.0",
+        "fortify | 3 | potion attacker weakness 3 100",
+        "voodoo | 3 | potion attacker weakness 3 100",
+        "freeze | 2 | potion attacker slowness 3 60",
+        "paingiver | 4 | potion attacker poison 4 60",
+        "smokebomb | 3 | potion attacker slowness 1 60; potion attacker blindness 0 60",
+        "maneuver | 3 | ' #cancelled'",
+        "crouch | 3 | ' #7.500'",
+        "systemreboot | 3 | heal self 1024.0 #cancelled",
+        "enlightened | 5 | heal self 5.0",
+        "molten | 5 | ignite attacker 200",
+        "insomnia | 1 | damage attacker 11.0 by self",
+        "shockwave | 3 | knock attacker from self 2.0 1.25",
+        "adrenaline | 3 | potion self speed 10 63",
+    })
+    void aTriggeredEnchantmentDoesWhatItsFileSays(String id, int level, String expected) {
+        everyConditionHolds();
+
+        assertThat(fight(id, level, "entity_attack")).isEqualTo(expected);
+    }
+
+    @Test
+    void theExampleShipsSwitchedOffAndWorksOnceSwitchedOn() throws Exception {
+        everyConditionHolds();
+        host.health.put("self", 40.0);
+        EnchantmentDefinition example = registry.find("example").orElseThrow();
+        assertThat(example.enabled()).isFalse();
+        assertThat(fight("example", 3, "entity_attack")).isEmpty();
+        assertThat(WornPlan.of(List.of(worn("example", 3)), types.passives()).isEmpty()).isTrue();
+
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(text("/enchantments/example.yml").replace("enabled: false", "enabled: true"));
+        EnchantmentDefinition on = new DefinitionParser(types, () -> new Vocabulary(groups(),
+            Set.of("common", "rare", "legendary", "mythical"))).parse("example", "example.yml", yaml).entry();
+        EnchantmentRegistry enabled = EnchantmentRegistry.of(List.of(on));
+        Pipeline live = new Pipeline(() -> enabled, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
+            (source, error) -> errors.add(source + ": " + error));
+        Held held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("example", 3), enabled));
+        DamageBox damage = new DamageBox(10);
+        Consumer<Activation> hit = activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, damage);
+        host.calls.clear();
+        live.fire("damage_taken", self, List.of(held), hit);
+        live.fire("damage_taken", self, List.of(held), hit);
+
+        assertThat(on.triggers().getFirst().chance().at(3)).isEqualTo(40);
+        assertThat(damage.result()).isEqualTo(6);
+        assertThat(host.calls).containsExactly("ignite attacker 80", "sound self item.firecharge.use 1.0 1.0",
+            "message self action_bar <gold>Ember Ward <level> flares up"
+                + " {enchantment=example, level=3, player=self, target=self}");
+        assertThat(live.trace().of(self.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+        assertThat(WornPlan.of(List.of(held), types.passives()).potions()).containsExactly(Map.entry("fire_resistance", 0));
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
+    void anArmorEnchantmentAnswersMeleeHitsOnly() {
+        everyConditionHolds();
+
+        assertThat(registry.all().stream()
+            .filter(definition -> definition.triggers().stream().anyMatch(b -> b.trigger().equals("damage_taken")))
+            .map(EnchantmentDefinition::id).filter(id -> !id.equals("rocket") && !id.equals("example")))
+            .hasSize(15).allSatisfy(id -> assertThat(fight(id, 1, "projectile")).as(id).isEmpty());
+    }
+
+    @Test
+    void aConditionOfAFileHoldsItBack() {
+        everyConditionHolds();
+        host.sneaking.clear();
+        host.points.put("self", 4.5);
+        host.health.put("victim", 25.0);
+
+        assertThat(fight("crouch", 3, "entity_attack")).isEmpty();
+        assertThat(fight("adrenaline", 3, "entity_attack")).isEmpty();
+        assertThat(fight("execute", 5, "entity_attack")).isEmpty();
+        host.points.put("self", 10.5);
+        assertThat(fight("systemreboot", 3, "entity_attack")).isEmpty();
+    }
+
+    @Test
+    void everyShippedFileIsCoveredByTheTablesAbove() throws Exception {
+        java.lang.reflect.Method metadata = Arrays.stream(ShippedEnchantmentsTest.class.getDeclaredMethods())
+            .filter(method -> method.getName().equals("eachFileCarriesTheDefaultLevelGroupCategoriesAndChance"))
+            .findFirst().orElseThrow();
+        List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
+            .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
+
+        assertThat(listed).hasSize(57).containsExactlyElementsOf(
+            registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
+    }
+
+    @Test
+    void glowingGivesNightVisionWhileWorn() {
+        assertThat(WornPlan.of(List.of(worn("glowing", 1)), types.passives()).potions())
+            .containsExactly(Map.entry("night_vision", 0));
+    }
+
+    @Test
+    void overloadGivesTheHealthBoostOfTheHighestLevelWorn() {
+        assertThat(WornPlan.of(List.of(worn("overload", 2), worn("overload", 5), worn("overload", 1)),
+            types.passives()).potions()).containsExactly(Map.entry("health_boost", 4));
+    }
+
+    @Test
+    void lifestealHealsTheAttackerByItsLevel() {
+        assertThat(fire("lifesteal", 3, "melee_hit", activation -> activation.set(Keys.VICTIM, victim)))
+            .containsExactly("heal self 3.0");
+    }
+
+    @Test
+    void viperPoisonsTheVictimForFiveSeconds() {
+        assertThat(fire("viper", 1, "melee_hit", activation -> activation.set(Keys.VICTIM, victim)))
+            .containsExactly("potion victim poison 1 100");
+        assertThat(fire("viper", 3, "melee_hit", activation -> activation.set(Keys.VICTIM, victim)))
+            .containsExactly("potion victim poison 3 100");
+    }
+
+    @Test
+    void doubleDamageDoublesTheHit() {
+        DamageBox damage = new DamageBox(6);
+
+        fire("doubledamage", 1, "melee_hit", activation -> activation.set(Keys.VICTIM, victim).set(Keys.DAMAGE, damage));
+
+        assertThat(damage.result()).isEqualTo(12);
+    }
+
+    @Test
+    void saviorHalvesAHitFromAnEntityAndNothingElse() {
+        DamageBox hit = new DamageBox(10);
+        fire("savior", 1, "damage_taken", activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, hit));
+        DamageBox fall = new DamageBox(10);
+        fire("savior", 1, "damage_taken", activation -> activation.set(Keys.CAUSE, "fall").set(Keys.DAMAGE, fall));
+
+        assertThat(hit.result()).isEqualTo(5);
+        assertThat(fall.result()).isEqualTo(10);
+    }
+
+    @Test
+    void cactusDamagesTheAttackerByItsLevel() {
+        assertThat(fire("cactus", 2, "damage_taken", activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, new DamageBox(4))))
+            .containsExactly("damage attacker 2.0 by self");
+        assertThat(fire("cactus", 2, "damage_taken", activation -> activation.set(Keys.CAUSE, "fall")
+            .set(Keys.DAMAGE, new DamageBox(4)))).isEmpty();
+    }
+
+    @Test
+    void venomPoisonsWhoTheArrowHitsForTwoSeconds() {
+        assertThat(fire("venom", 3, "projectile_hit", activation -> activation.set(Keys.VICTIM, victim)))
+            .containsExactly("potion victim poison 2 40");
+        assertThat(fire("venom", 3, "melee_hit", activation -> activation.set(Keys.VICTIM, victim))).isEmpty();
+    }
+
+    @Test
+    void rocketThrowsTheWearerBackAtLowHealthAndCancelsFallDamageForEightSeconds() {
+        Consumer<Activation> hit = activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, new DamageBox(2));
+        host.points.put("self", 9.0);
+        assertThat(fire("rocket", 1, "damage_taken", hit)).isEmpty();
+
+        host.points.put("self", 8.0);
+        assertThat(fire("rocket", 1, "damage_taken", hit))
+            .containsExactly("knock self from attacker 1.0 1.0", "particle self explosion 1");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.CONDITION);
+
+        DamageBox soon = new DamageBox(6);
+        clock[0] += 7_900_000_000L;
+        fire("rocket", 1, "damage_taken", activation -> activation.set(Keys.CAUSE, "fall").set(Keys.DAMAGE, soon));
+        DamageBox late = new DamageBox(6);
+        clock[0] += 200_000_000L;
+        fire("rocket", 1, "damage_taken", activation -> activation.set(Keys.CAUSE, "fall").set(Keys.DAMAGE, late));
+
+        assertThat(soon.cancelled()).isTrue();
+        assertThat(late.cancelled()).isFalse();
+    }
+
+    @Test
+    void obliterateThrowsTheVictimAwayAndUp() {
+        assertThat(fire("obliterate", 1, "melee_hit", activation -> activation.set(Keys.VICTIM, victim)))
+            .containsExactly("knock victim from self 2.0 1.25");
+    }
+}

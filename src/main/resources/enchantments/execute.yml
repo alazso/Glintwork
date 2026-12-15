@@ -1,0 +1,11 @@
+# A hit on a victim under a quarter of its health gives the attacker Strength IV, longer with each level.
+config-version: 1
+max-level: 5
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    conditions:
+      - {type: health_below, target: victim, percent: 25}
+    effects:
+      - {type: potion, target: self, potion: strength, level: 4, duration: 1150ms, duration-per-level: 1s}

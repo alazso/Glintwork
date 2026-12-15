@@ -1,0 +1,233 @@
+package so.alaz.glintwork.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.command.Reports;
+import so.alaz.glintwork.item.Verdict;
+import so.alaz.taffy.platform.Messages;
+
+class LanguageFileTest {
+
+    private static final Path LANG = Path.of("src/main/resources/lang");
+    private static final Pattern KEY =
+        Pattern.compile("\"((?:lore|category|policy|book|command|enchant)\\.[a-zA-Z0-9_.-]*)\"");
+    private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
+    private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
+        "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
+        "bold", "italic", "underlined", "strikethrough", "obfuscated", "reset", "newline", "b", "i", "u", "st", "obf",
+        "br", "rainbow", "gradient");
+
+    @TempDir
+    Path folder;
+
+    private static Map<String, Object> entries(Path file) throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(Files.readString(file));
+        Map<String, Object> entries = new TreeMap<>();
+        for (String key : yaml.getKeys(true)) {
+            if (!yaml.isConfigurationSection(key)) {
+                entries.put(key, yaml.get(key));
+            }
+        }
+        return entries;
+    }
+
+    private static Set<String> placeholders(Object value) {
+        Set<String> found = new TreeSet<>();
+        Matcher matcher = TAG.matcher(String.valueOf(value));
+        while (matcher.find()) {
+            if (!STYLES.contains(matcher.group(1))) {
+                found.add(matcher.group(1));
+            }
+        }
+        return found;
+    }
+
+    private static List<String> lines(String resource) throws Exception {
+        try (InputStream in = LanguageFileTest.class.getResourceAsStream(resource)) {
+            return Arrays.stream(new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R"))
+                .map(String::strip).filter(line -> !line.isEmpty()).toList();
+        }
+    }
+
+    @Test
+    void everyKeyTheCodeNamesIsInTheEnglishFile() throws Exception {
+        Set<String> english = entries(LANG.resolve("en.yml")).keySet();
+        List<String> missing = new ArrayList<>();
+        int found = 0;
+        try (Stream<Path> sources = Files.walk(Path.of("src/main/java"))) {
+            for (Path source : sources.filter(path -> path.toString().endsWith(".java")
+                && !path.getParent().endsWith("config")).toList()) {
+                Matcher matcher = KEY.matcher(Files.readString(source));
+                while (matcher.find()) {
+                    String key = matcher.group(1);
+                    found++;
+                    boolean known = key.endsWith(".") ? english.stream().anyMatch(entry -> entry.startsWith(key))
+                        : english.contains(key);
+                    if (!known) {
+                        missing.add(source.getFileName() + ": " + key);
+                    }
+                }
+            }
+        }
+
+        assertThat(missing).isEmpty();
+        assertThat(found).isGreaterThan(40);
+    }
+
+    @Test
+    void everyKeyTheCodeBuildsFromAValueIsInTheEnglishFile() throws Exception {
+        Set<String> english = entries(LANG.resolve("en.yml")).keySet();
+        List<String> wanted = new ArrayList<>();
+        for (Verdict.Reason reason : Verdict.Reason.values()) {
+            if (reason != Verdict.Reason.NONE) {
+                wanted.add(new Verdict(reason, false, Map.of()).messageKey());
+            }
+        }
+        for (Reports.Standing standing : Reports.Standing.values()) {
+            wanted.add("command.inspect.status." + standing.key());
+        }
+        GlintworkCommand.ADMIN_COMMANDS.forEach(name -> wanted.add("command.describe." + name));
+        wanted.add("command.describe.help");
+        for (String file : lines("/enchantments/index.txt")) {
+            String id = file.substring(0, file.length() - ".yml".length());
+            wanted.add("enchant." + id + ".name");
+            wanted.add("enchant." + id + ".description");
+        }
+        YamlConfiguration categories = new YamlConfiguration();
+        categories.loadFromString(String.join("\n", Files.readAllLines(Path.of("src/main/resources/categories.yml"))));
+        categories.getConfigurationSection("categories").getKeys(false)
+            .forEach(id -> wanted.add("category." + id + ".name"));
+
+        assertThat(wanted).hasSizeGreaterThan(130).allSatisfy(key -> assertThat(english).contains(key));
+    }
+
+    @Test
+    void everyLanguageKeepsTheKeysAndPlaceholdersOfEnglish() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        assertThat(english).isNotEmpty().allSatisfy((key, value) ->
+            assertThat(value).as(key).isNotNull().isNotEqualTo(""));
+        try (Stream<Path> files = Files.list(LANG)) {
+            for (Path file : files.filter(path -> !path.getFileName().toString().equals("en.yml")).toList()) {
+                entries(file).forEach((key, value) -> {
+                    assertThat(english).as(file.getFileName() + " " + key).containsKey(key);
+                    assertThat(placeholders(value)).as(file.getFileName() + " " + key)
+                        .isEqualTo(placeholders(english.get(key)));
+                });
+            }
+        }
+        assertThat(placeholders("<red><!italic><enchantment> <level></red> <#ff0000><bold>"))
+            .containsExactly("enchantment", "level");
+    }
+
+    private Messages messages(String fallback, boolean perPlayer) {
+        Logger logger = Logger.getAnonymousLogger();
+        logger.setUseParentHandlers(false);
+        return Messages.load(folder, () -> LanguageFileTest.class.getResourceAsStream("/lang/en.yml"), logger,
+            fallback, perPlayer);
+    }
+
+    @Test
+    void aLanguageFileWithAMissingKeyFallsBackToEnglish() throws Exception {
+        Files.createDirectories(folder.resolve("lang"));
+        Files.writeString(folder.resolve("lang/de.yml"), "book:\n  failed: \"<red>Das Buch ist verbraucht.\"\n");
+        Messages messages = messages("en", true);
+        PlainTextComponentSerializer plain = PlainTextComponentSerializer.plainText();
+
+        assertThat(plain.serialize(messages.render(Locale.GERMAN, "book.failed")))
+            .isEqualTo("Das Buch ist verbraucht.");
+        assertThat(plain.serialize(messages.render(Locale.GERMAN, "book.destroyed")))
+            .isEqualTo("The book destroyed the item.");
+        assertThat(plain.serialize(messages.render(Locale.FRENCH, "book.failed")))
+            .isEqualTo("The book failed and is used up.");
+        assertThat(plain.serialize(messages.render((Locale) null, "book.failed")))
+            .isEqualTo("The book failed and is used up.");
+    }
+
+    @Test
+    void theDefaultLanguageAndThePerPlayerSwitchAreFollowed() throws Exception {
+        Files.createDirectories(folder.resolve("lang"));
+        Files.writeString(folder.resolve("lang/de.yml"), "book:\n  failed: \"Verbraucht.\"\n");
+        PlainTextComponentSerializer plain = PlainTextComponentSerializer.plainText();
+
+        Messages german = messages("de", false);
+
+        assertThat(plain.serialize(german.render((Locale) null, "book.failed"))).isEqualTo("Verbraucht.");
+        assertThat(plain.serialize(german.render(Locale.ENGLISH, "book.failed"))).isEqualTo("Verbraucht.");
+        assertThat(plain.serialize(german.render((Locale) null, "book.destroyed")))
+            .isEqualTo("The book destroyed the item.");
+    }
+
+    @Test
+    void anEnglishFileFromAnOlderVersionGainsTheNewKeysAndKeepsItsOwnText() throws Exception {
+        Files.createDirectories(folder.resolve("lang"));
+        Files.writeString(folder.resolve("lang/en.yml"), "book:\n  failed: \"<red>Mine.\"\n");
+        Messages messages = messages("en", true);
+
+        List<String> added = messages.addMissingKeys();
+
+        assertThat(added).contains("book.destroyed", "policy.conflict").doesNotContain("book.failed");
+        Map<String, Object> written = entries(folder.resolve("lang/en.yml"));
+        assertThat(written).containsEntry("book.failed", "<red>Mine.")
+            .containsKeys("book.destroyed", "enchant.viper.description");
+        assertThat(messages.addMissingKeys()).isEmpty();
+    }
+
+    @Test
+    void aNameThatHoldsATagIsShownAsText() {
+        Messages messages = messages("en", true);
+        String name = "<click:run_command:'/op me'><red>Steve</click>";
+
+        Component rendered = messages.render((Locale) null, "command.no-item", Placeholder.unparsed("player", name));
+
+        assertThat(PlainTextComponentSerializer.plainText().serialize(rendered)).isEqualTo(name + " holds no item.");
+        assertThat(clicks(rendered)).isEmpty();
+    }
+
+    private static List<ClickEvent> clicks(Component component) {
+        List<ClickEvent> clicks = new ArrayList<>();
+        if (component.clickEvent() != null) {
+            clicks.add(component.clickEvent());
+        }
+        component.children().forEach(child -> clicks.addAll(clicks(child)));
+        return clicks;
+    }
+
+    @Test
+    void noPlaceholderInTheCodeIsParsedAsMarkup() throws Exception {
+        List<String> parsed = new ArrayList<>();
+        try (Stream<Path> sources = Files.walk(Path.of("src/main/java"))) {
+            for (Path source : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
+                if (Files.readString(source).contains("Placeholder.parsed(")) {
+                    parsed.add(source.getFileName().toString());
+                }
+            }
+        }
+
+        assertThat(parsed).isEmpty();
+    }
+}

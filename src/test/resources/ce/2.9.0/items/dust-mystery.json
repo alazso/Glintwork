@@ -1,0 +1,27 @@
+{
+  "name": "dust-mystery",
+  "made-by": "Dust.MYSTERY_DUST.getDust(console, 30, 1)",
+  "material": "minecraft:gunpowder",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazy_dust",
+      "type": "string",
+      "value": "{\"name\":\"MysteryDust\",\"min\":30,\"max\":30,\"chance\":30}"
+    }
+  ],
+  "custom-name-plain": "Mystery Dust",
+  "custom-name-json": "{\"italic\":false,\"color\":\"gray\",\"text\":\"Mystery Dust\"}",
+  "lore-plain": [
+    "1-30% will be on a",
+    "Magical AngelDust or Magical Fixing Dust",
+    "(!) Right click"
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"extra\":[{\"color\":\"green\",\"text\":\"1-30% \"},{\"color\":\"gray\",\"text\":\"will be on a\"}],\"text\":\"\"}",
+    "{\"italic\":false,\"extra\":[{\"color\":\"green\",\"text\":\"Magical AngelDust \"},{\"color\":\"gray\",\"text\":\"or \"},{\"color\":\"yellow\",\"text\":\"Magical Fixing \"},{\"color\":\"gray\",\"text\":\"Dust\"}],\"text\":\"\"}",
+    "{\"italic\":false,\"extra\":[{\"bold\":true,\"color\":\"gray\",\"text\":\"(\"},{\"bold\":true,\"color\":\"gold\",\"text\":\"!\"},{\"bold\":true,\"color\":\"gray\",\"text\":\") \"},{\"color\":\"gray\",\"text\":\"Right click\"}],\"text\":\"\"}"
+  ],
+  "components": "[minecraft:custom_name={color: \"gray\", italic: 0b, text: \"Mystery Dust\"},minecraft:lore=[{extra: [{color: \"green\", text: \"1-30% \"}, {color: \"gray\", text: \"will be on a\"}], italic: 0b, text: \"\"}, {extra: [{color: \"green\", text: \"Magical AngelDust \"}, {color: \"gray\", text: \"or \"}, {color: \"yellow\", text: \"Magical Fixing \"}, {color: \"gray\", text: \"Dust\"}], italic: 0b, text: \"\"}, {extra: [{bold: 1b, color: \"gray\", text: \"(\"}, {bold: 1b, color: \"gold\", text: \"!\"}, {bold: 1b, color: \"gray\", text: \") \"}, {color: \"gray\", text: \"Right click\"}], italic: 0b, text: \"\"}],minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazy_dust\": '{\"name\":\"MysteryDust\",\"min\":30,\"max\":30,\"chance\":30}'}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/5VSQUvDMBR+XbtRO1HZ8OahFgQFhck89aYMbwPxsOvI0mcXliYjTdmq+Fv8qybTrlNWwZwe7/ve931JXgDgQndENJmgypkUAP0PH1osgX7GBFJFXnScFmIpVwkqF9pUFkIDgBNAQGW2lAKFzg/gqKZzqTAwFNeBDtOEMwoH0Ma1VsS2W75VMSRopwpR+OBpA0Ln9mY4uAhhC3upImWFHq4Y5+EMQylCAlXX5Njr4TV49MYkZZTw8F6kyEdFrpv8XKl2oE6JnMtVBR5XMo9szUTapOFZg39k3Qw74M0kT5xqzLncVbfIb8I5/K3QumoK2H1m6VyH1ERa7OQM4LT+TWruILOpIBnW+be/Mi5zjaoM7U1/euxVScymBdB7KmZG5aFYLJieEF5g7sOZIb6WKOicCJ3ZpYo3nWliH/HuLbIJojj6drSG0XVkHKJ4ODAFWX8Vdp6ird/tcp/UGRKSkRRhcz4Bgr6c2/kCAAA="
+}

@@ -1,0 +1,10 @@
+# A hit may deal double damage.
+config-version: 1
+max-level: 3
+groups: [axe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 5, per-level: 1}
+    effects:
+      - {type: damage_multiply, factor: 2}

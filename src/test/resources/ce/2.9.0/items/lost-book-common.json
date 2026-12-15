@@ -1,0 +1,29 @@
+{
+  "name": "lost-book-common",
+  "made-by": "category.getLostBook().getLostBook(category, 1).build(console) for category Common",
+  "material": "minecraft:book",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:lost_book_type",
+      "type": "string",
+      "value": "Common"
+    }
+  ],
+  "custom-name-plain": "A Lost Common Book",
+  "custom-name-json": "{\"italic\":false,\"extra\":[{\"bold\":true,\"underlined\":true,\"color\":\"dark_gray\",\"text\":\"A Lost \"},{\"bold\":true,\"underlined\":true,\"color\":\"green\",\"text\":\"Common Book\"}],\"text\":\"\"}",
+  "lore-plain": [
+    "This book has been lost for centuries",
+    "It is said to be an enchantment book from Common",
+    "But you must clean it off to find out what kind it is.",
+    "(!) Right Click to clean off."
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"This book has been lost for centuries\"}",
+    "{\"italic\":false,\"extra\":[{\"color\":\"gray\",\"text\":\"It is said to be an enchantment book from \"},{\"bold\":true,\"underlined\":true,\"color\":\"green\",\"text\":\"Common\"}],\"text\":\"\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"But you must clean it off to find out what kind it is.\"}",
+    "{\"italic\":false,\"extra\":[{\"bold\":true,\"color\":\"gray\",\"text\":\"(\"},{\"bold\":true,\"color\":\"gold\",\"text\":\"!\"},{\"bold\":true,\"color\":\"gray\",\"text\":\") \"},{\"color\":\"gray\",\"text\":\"Right Click to clean off.\"}],\"text\":\"\"}"
+  ],
+  "components": "[minecraft:custom_name={extra: [{bold: 1b, color: \"dark_gray\", text: \"A Lost \", underlined: 1b}, {bold: 1b, color: \"green\", text: \"Common Book\", underlined: 1b}], italic: 0b, text: \"\"},minecraft:lore=[{color: \"gray\", italic: 0b, text: \"This book has been lost for centuries\"}, {extra: [{color: \"gray\", text: \"It is said to be an enchantment book from \"}, {bold: 1b, color: \"green\", text: \"Common\", underlined: 1b}], italic: 0b, text: \"\"}, {color: \"gray\", italic: 0b, text: \"But you must clean it off to find out what kind it is.\"}, {extra: [{bold: 1b, color: \"gray\", text: \"(\"}, {bold: 1b, color: \"gold\", text: \"!\"}, {bold: 1b, color: \"gray\", text: \") \"}, {color: \"gray\", text: \"Right Click to clean off.\"}], italic: 0b, text: \"\"}],minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:lost_book_type\": \"Common\"}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/5VTPU/kMBCdLFluN0gIga64biiQgIKSgo6FBonidDrRrryxs7ESe5AzFix/hr/KmNV+coIjVSw/vY+Z5wJgB/ZuFasHEzpLHuDodQA9q2HfWW/KoCq+mhA1O9AvKXoGgKyAoiT3SN547obryJaCKQSSZ7BrWbW2hAHkbJ4ZTv7WtsNEhbWSH2M8ttQxVhSwFKYYrOkGSUZYIJ8GNYMVzRD6whJUYu9tohYK53eMItEpq5FJFFB5NL6slWcnAnPxKpBDWDL0p0GcZFBEr01oJYnOMsgn1OpsQbx7Q87JbBZngI/xLkeRcUYRXZRMZWtE2zJSVSUvlfUaSRBPtWJs0skmsxf/lTffRG3by05hDZButgHH8DlD7wzh3zP99cdOa8YbsdSkIPNgkupibRoF/FxVoJT85MZeOfPV9oZahWY8N/TZ/H9c431qyve2tjffGo5k61+Y1fIACjj8HSdidhSbxvKDamOqIwrwZbbWou4qtXacujTm2aNZtkNe0sGKWSunpgbevzepn3JyZgMAAA=="
+}

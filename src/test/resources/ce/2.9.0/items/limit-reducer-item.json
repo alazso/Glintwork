@@ -1,0 +1,30 @@
+{
+  "name": "limit-reducer-item",
+  "made-by": "CrazyManager.changeEnchantmentLimiter(enchanted sword, 1)",
+  "material": "minecraft:diamond_sword",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazyenchants",
+      "type": "string",
+      "value": "{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}"
+    },
+    {
+      "key": "crazyenchantments:limit_reducer",
+      "type": "integer",
+      "value": 1
+    }
+  ],
+  "lore-plain": [
+    "DoubleDamage I",
+    "LifeSteal II",
+    "Viper III"
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"DoubleDamage I\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"LifeSteal II\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Viper III\"}"
+  ],
+  "components": "[minecraft:lore=[{color: \"gray\", italic: 0b, text: \"DoubleDamage I\"}, {color: \"gray\", italic: 0b, text: \"LifeSteal II\"}, {color: \"gray\", italic: 0b, text: \"Viper III\"}],minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazyenchants\": '{\"enchants\":{\"DoubleDamage\":1,\"Viper\":3,\"LifeSteal\":2}}', \"crazyenchantments:limit_reducer\": 1}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4WQPUsDQRCGJ16UyyopFLE0bJ1GLYQt5ZqAhSBce6y7kzhkP8J+oDHkt/hX3RM0QQWLgWF4ZnjeYQAVHDcyyRZDJO8Azt5rOCANF5YcqiDnSWiS1jvdxRcfdAWHymeXAGDAgClvV96hS3EE492K8QFZQaoBHFGShhTUMEz4mmDc+PxksJFWLnAyq/t7BYfhIsg1/OZP7mmOjwmlmcz+p0ctrTAU8ifK4Hynp3JM3na6BGdw+lB8SN3l5ZJSK03GWMNlAd/W6NSzdMn2+cT+JMLthn/1XGz4figurqb804OLmyn/9ufierut/jptyFLqAuqsMPSfLQUfmGbNcp0BAAA="
+}

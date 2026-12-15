@@ -1,0 +1,27 @@
+{
+  "name": "scroll-white",
+  "made-by": "Scrolls.WHITE_SCROLL.getScroll(console, 1)",
+  "material": "minecraft:paper",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:crazy_scroll",
+      "type": "string",
+      "value": "WhiteScroll"
+    }
+  ],
+  "custom-name-plain": "White Scroll",
+  "custom-name-json": "{\"bold\":true,\"italic\":false,\"color\":\"yellow\",\"text\":\"White Scroll\"}",
+  "lore-plain": [
+    "Want to protect an item from a book's destroy rate?",
+    "Drag and drop this on an enchant-able item",
+    "and it will protect the item from the destroy rate."
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Want to protect an item from a book's destroy rate?\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Drag and drop this on an enchant-able item\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"and it will protect the item from the destroy rate.\"}"
+  ],
+  "components": "[minecraft:custom_name={bold: 1b, color: \"yellow\", italic: 0b, text: \"White Scroll\"},minecraft:lore=[{color: \"gray\", italic: 0b, text: \"Want to protect an item from a book's destroy rate?\"}, {color: \"gray\", italic: 0b, text: \"Drag and drop this on an enchant-able item\"}, {color: \"gray\", italic: 0b, text: \"and it will protect the item from the destroy rate.\"}],minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:crazy_scroll\": \"WhiteScroll\"}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4WRwUoDMRCGZ20t61ZUFK+SmyDopbdeBOkDCEJ7LLPZaTc0ySzZWer6Mr6q2VXaYgVzS/j5vpn8GcAAxjMUnFOoDXuAm88UTkwBl8540gFXMq2wojCAU82NFwBIMsg0u4o9eanP4GIftRwoi5FBAiMjaI2GFIZC7wKTBXpRwqoKLKRFoVdGyKlVYKdQ5cyb+1oVVEvgVgUUek47aWTCcB2whWPowyzgOpIKVQSulJSmVuw7NHldRuEj5pZ6z7+sSYcxorbG2t2QUtLBlN3tcMCnX9AMbvd/oZta2C09OjqWnS/KiFVvOrC1CQxztkWyo41aspa3f/KK2FYG169NHnkvzWZjZI62oTqFuxj8aH82d1050/5lWfcaGPfSb2fX/NUeXqDDNUF/vgAh6zi6FgIAAA=="
+}

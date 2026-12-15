@@ -1,0 +1,11 @@
+# A hit may give the attacker Strength and Mining Fatigue II, longer with each level.
+config-version: 1
+max-level: 3
+groups: [axe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 1}
+    effects:
+      - {type: potion, target: self, potion: mining_fatigue, level: 2, duration: 6s, duration-per-level: 1s}
+      - {type: potion, target: self, potion: strength, level: 1, duration: 6s, duration-per-level: 1s}

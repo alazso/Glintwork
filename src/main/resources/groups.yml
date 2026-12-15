@@ -1,0 +1,59 @@
+# The item groups enchantments refer to. A group holds item types:
+#   materials: item ids, such as diamond_sword
+#   tags:      vanilla item tags, such as swords
+#   include:   other groups of this file
+#   exclude:   item ids taken out again
+config-version: 1
+
+groups:
+  helmet:
+    materials: [leather_helmet, chainmail_helmet, copper_helmet, golden_helmet, iron_helmet, diamond_helmet,
+                netherite_helmet, turtle_helmet]
+  chestplate:
+    materials: [leather_chestplate, chainmail_chestplate, copper_chestplate, golden_chestplate, iron_chestplate,
+                diamond_chestplate, netherite_chestplate]
+  leggings:
+    materials: [leather_leggings, chainmail_leggings, copper_leggings, golden_leggings, iron_leggings,
+                diamond_leggings, netherite_leggings]
+  boots:
+    materials: [leather_boots, chainmail_boots, copper_boots, golden_boots, iron_boots, diamond_boots,
+                netherite_boots]
+  armor:
+    include: [helmet, chestplate, leggings, boots]
+
+  sword:
+    materials: [wooden_sword, stone_sword, copper_sword, golden_sword, iron_sword, diamond_sword, netherite_sword]
+  axe:
+    materials: [wooden_axe, stone_axe, copper_axe, golden_axe, iron_axe, diamond_axe, netherite_axe]
+  pickaxe:
+    materials: [wooden_pickaxe, stone_pickaxe, copper_pickaxe, golden_pickaxe, iron_pickaxe, diamond_pickaxe,
+                netherite_pickaxe]
+  shovel:
+    materials: [wooden_shovel, stone_shovel, copper_shovel, golden_shovel, iron_shovel, diamond_shovel,
+                netherite_shovel]
+  hoe:
+    materials: [wooden_hoe, stone_hoe, copper_hoe, golden_hoe, iron_hoe, diamond_hoe, netherite_hoe]
+  tool:
+    include: [pickaxe, axe, shovel, hoe]
+    materials: [shears]
+
+  bow:
+    materials: [bow]
+  crossbow:
+    materials: [crossbow]
+  trident:
+    materials: [trident]
+  mace:
+    materials: [mace]
+  spear:
+    materials: [wooden_spear, stone_spear, copper_spear, golden_spear, iron_spear, diamond_spear, netherite_spear]
+  shield:
+    materials: [shield]
+  elytra:
+    materials: [elytra]
+  fishing_rod:
+    materials: [fishing_rod]
+
+  # Everything that loses durability.
+  damaged_items:
+    include: [armor, tool, sword, bow, crossbow, trident, mace, spear, shield, elytra, fishing_rod]

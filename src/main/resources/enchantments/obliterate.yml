@@ -1,0 +1,10 @@
+# A hit may throw the victim back.
+config-version: 1
+max-level: 3
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 15, per-level: 5}
+    effects:
+      - {type: push, power: 2, lift: 1.25}

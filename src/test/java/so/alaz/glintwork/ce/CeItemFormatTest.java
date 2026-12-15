@@ -1,0 +1,468 @@
+package so.alaz.glintwork.ce;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.kyori.adventure.text.Component;
+import org.bukkit.NamespacedKey;
+import org.bukkit.persistence.PersistentDataType;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import so.alaz.glintwork.item.Book;
+import so.alaz.glintwork.item.BookData;
+import so.alaz.glintwork.item.ItemData;
+import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.ItemView;
+import so.alaz.glintwork.item.MemoryData;
+
+class CeItemFormatTest {
+
+    private static final ItemState SWORD = ItemState.EMPTY.with("doubledamage", 1).with("viper", 3)
+        .with("lifesteal", 2);
+
+    private final AtomicBoolean mirrored = new AtomicBoolean(true);
+    private final CeItemFormat format = new CeItemFormat(CeAliases.load(), mirrored::get, CeLore.of(CeAliases.load()));
+    private final ItemData data = new ItemData(format);
+    private final BookData books = new BookData(format);
+
+    @Test
+    void theEnchantedFixtureReadsToItsEnchantmentsAndLevels() throws IOException {
+        ItemView view = data.read(fixture("items/enchanted-item"));
+
+        assertThat(view.source()).isEqualTo(ItemView.Source.FOREIGN);
+        assertThat(view.state()).isEqualTo(SWORD);
+        assertThat(view.notes()).isEmpty();
+    }
+
+    @Test
+    void theStateFixturesReadToTheirFlagsAndSlots() throws IOException {
+        assertThat(data.read(fixture("items/white-scroll-protected-item")).state())
+            .isEqualTo(SWORD.withWhiteScroll(true));
+        assertThat(data.read(fixture("items/crystal-protected-item")).state()).isEqualTo(SWORD.withCrystal(true));
+        assertThat(data.read(fixture("items/limit-reducer-item")).state()).isEqualTo(SWORD.withSlots(-1));
+        assertThat(data.read(fixture("built/negative-limit-reducer-item")).state()).isEqualTo(SWORD.withSlots(1));
+    }
+
+    @Test
+    void theBookFixtureReadsToItsEnchantmentLevelAndRates() throws IOException {
+        MemoryData book = fixture("items/book");
+
+        assertThat(books.read(book)).contains(new Book("viper", 3, 90, 10));
+        assertThat(data.read(book)).isEqualTo(ItemView.NONE);
+        assertThat(format.ceToken(book)).contains(new CeToken(CeToken.Kind.BOOK, "Viper", 3, 90, 10));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        "dust-success, DUST, SuccessDust, 25, 2, 30",
+        "dust-destroy, DUST, DestroyDust, 5, 2, 10",
+        "dust-mystery, DUST, MysteryDust, 30, 30, 30",
+        "scroll-black, SCROLL, BlackScroll, 0, 0, 0",
+        "scroll-white, SCROLL, WhiteScroll, 0, 0, 0",
+        "scroll-transmog, SCROLL, TransmogScroll, 0, 0, 0",
+        "lost-book-common, LOST_BOOK, Common, 0, 0, 0",
+        "lost-book-rare, LOST_BOOK, Rare, 0, 0, 0",
+        "lost-book-legendary, LOST_BOOK, Legendary, 0, 0, 0",
+        "lost-book-mythical, LOST_BOOK, Mythical, 0, 0, 0",
+        "scrambler, SCRAMBLER, '', 0, 0, 0",
+        "protection-crystal, PROTECTION_CRYSTAL, '', 0, 0, 0",
+        "slot-crystal, SLOT_CRYSTAL, '', 0, 0, 0",
+        "xp-bottle, EXPERIENCE_BOTTLE, 100, 100, 0, 0"})
+    void eachTokenFixtureReadsToItsKindAndValues(String name, CeToken.Kind kind, String held, int value, int first,
+                                                 int second) throws IOException {
+        MemoryData item = fixture("items/" + name);
+
+        assertThat(format.ceToken(item)).contains(new CeToken(kind, held, value, first, second));
+        assertThat(format.token(item)).get().asString().startsWith("The item is a CrazyEnchantments ");
+        assertThat(data.read(item)).isEqualTo(ItemView.NONE);
+        assertThat(books.read(item)).isEmpty();
+    }
+
+    @Test
+    void failedDustAndEnchantedItemsAreNoTokens() throws IOException {
+        assertThat(format.ceToken(fixture("items/dust-failed"))).isEmpty();
+        assertThat(format.ceToken(fixture("items/enchanted-item"))).isEmpty();
+    }
+
+    @Test
+    void readingAFixtureChangesNothing() throws IOException {
+        for (JsonElement name : json("manifest.json").getAsJsonArray("items")) {
+            MemoryData item = fixture("items/" + name.getAsString());
+            Map<NamespacedKey, Object> before = item.snapshot();
+
+            data.read(item);
+            data.describe(item);
+            books.read(item);
+            format.token(item);
+
+            assertThat(item.snapshot()).as(name.getAsString()).isEqualTo(before);
+        }
+    }
+
+    @Test
+    void readingTheEnchantedFixtureStoresNoStamp() throws IOException {
+        MemoryData item = fixture("items/enchanted-item");
+
+        assertThat(data.read(item).state()).isEqualTo(SWORD);
+        assertThat(item.has(ItemData.FOREIGN_KEY)).isFalse();
+        assertThat(data.foreignLeads(item)).isTrue();
+    }
+
+    @Test
+    void afterEachWriteTheCrazyEnchantmentsDataDecodesToTheSameState() throws IOException {
+        MemoryData item = fixture("items/white-scroll-protected-item");
+
+        agree(item, data.read(item).state().with("glowing", 1));
+        agree(item, data.read(item).state().with("viper", 4));
+        agree(item, data.read(item).state().without("lifesteal"));
+        agree(item, data.read(item).state().withWhiteScroll(false));
+        agree(item, data.read(item).state().withSlots(-2));
+        agree(item, data.read(item).state().withCrystal(true));
+
+        assertThat(string(item, CeItemFormat.ENCHANTS))
+            .isEqualTo("{\"enchants\":{\"DoubleDamage\":1,\"Glowing\":1,\"Viper\":4}}");
+        assertThat(item.get(CeItemFormat.SLOTS, PersistentDataType.INTEGER)).isEqualTo(2);
+        assertThat(item.has(CeItemFormat.WHITE_SCROLL)).isFalse();
+        assertThat(item.get(CeItemFormat.CRYSTAL, PersistentDataType.BOOLEAN)).isTrue();
+    }
+
+    @Test
+    void removingTheLastEnchantmentRemovesBothFormats() throws IOException {
+        MemoryData item = fixture("items/enchanted-item");
+
+        data.write(item, data.read(item).state().without("viper").without("lifesteal"));
+        assertThat(format.read(item).state()).isEqualTo(ItemState.EMPTY.with("doubledamage", 1));
+        data.write(item, data.read(item).state().without("doubledamage"));
+
+        assertThat(item.isEmpty()).isTrue();
+        assertThat(data.read(item)).isEqualTo(ItemView.NONE);
+    }
+
+    @Test
+    void addedSlotsStayWithGlintworkBecauseCrazyEnchantmentsCannotHoldThem() throws IOException {
+        MemoryData item = fixture("built/negative-limit-reducer-item");
+
+        data.write(item, data.read(item).state().with("viper", 4));
+
+        assertThat(item.has(CeItemFormat.SLOTS)).isFalse();
+        assertThat(data.read(item).state()).isEqualTo(SWORD.with("viper", 4).withSlots(1));
+        assertThat(data.read(item).notes()).isEmpty();
+    }
+
+    @Test
+    void anEnchantmentCrazyEnchantmentsDoesNotHaveIsStoredByGlintworkOnly() throws IOException {
+        MemoryData item = fixture("items/enchanted-item");
+
+        data.write(item, data.read(item).state().with("my_custom", 2));
+
+        assertThat(format.read(item).state()).isEqualTo(SWORD);
+        assertThat(data.read(item).state()).isEqualTo(SWORD.with("my_custom", 2));
+    }
+
+    @Test
+    void anItemCrazyEnchantmentsChangedAfterwardsIsReadFromCrazyEnchantments() throws IOException {
+        MemoryData item = fixture("items/enchanted-item");
+        data.write(item, data.read(item).state().with("my_custom", 2).withSlots(1));
+        assertThat(data.read(item).notes()).isEmpty();
+
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.STRING, "{\"enchants\":{\"Viper\":5,\"Hulk\":1}}");
+        item.set(CeItemFormat.WHITE_SCROLL, PersistentDataType.BOOLEAN, true);
+
+        ItemView view = data.read(item);
+        assertThat(view.source()).isEqualTo(ItemView.Source.GLINTWORK);
+        assertThat(view.state()).isEqualTo(ItemState.EMPTY.with("viper", 5).with("my_custom", 2).with("hulk", 1)
+            .withSlots(1).withWhiteScroll(true));
+        assertThat(view.notes()).first().asString().contains("changed after Glintwork wrote the item");
+
+        data.write(item, view.state().with("hulk", 2));
+        assertThat(data.read(item).notes()).isEmpty();
+        assertThat(format.read(item).state().enchants()).containsOnly(Map.entry("viper", 5), Map.entry("hulk", 2));
+    }
+
+    @Test
+    void theSameCrazyEnchantmentsValuesInAnotherOrderGiveTheSameState() throws IOException {
+        MemoryData item = fixture("items/enchanted-item");
+        data.write(item, data.read(item).state().with("viper", 4));
+        ItemState written = data.read(item).state();
+
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.STRING,
+            "{\"enchants\":{\"LifeSteal\":2,\"Viper\":4,\"DoubleDamage\":1}}");
+
+        assertThat(data.read(item).state().enchants()).containsExactlyInAnyOrderEntriesOf(written.enchants());
+    }
+
+    @Test
+    void crazyEnchantmentsRemovingItsLastEnchantmentRemovesItHere() throws IOException {
+        MemoryData item = fixture("items/enchanted-item");
+        data.write(item, data.read(item).state().with("viper", 4));
+
+        item.remove(CeItemFormat.ENCHANTS);
+
+        assertThat(data.read(item).state()).isEqualTo(ItemState.EMPTY);
+    }
+
+    @Test
+    void anUnknownKeyIsNotedAndKeptThroughAnUpgradeAndAnEmptying() {
+        MemoryData item = new MemoryData();
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.STRING,
+            "{\"enchants\":{\"viper\":2,\"ServerOwnersOwn\":7}}");
+
+        ItemView view = data.read(item);
+        assertThat(view.state()).isEqualTo(ItemState.EMPTY.with("viper", 2));
+        assertThat(view.notes()).singleElement().asString().contains("ServerOwnersOwn").contains("unknown");
+
+        data.write(item, view.state().with("viper", 3));
+        assertThat(string(item, CeItemFormat.ENCHANTS))
+            .isEqualTo("{\"enchants\":{\"Viper\":3,\"ServerOwnersOwn\":7}}");
+        assertThat(data.read(item).notes()).isEmpty();
+        assertThat(data.describe(item).notes()).singleElement().asString().contains("ServerOwnersOwn");
+
+        data.write(item, ItemState.EMPTY);
+        assertThat(string(item, CeItemFormat.ENCHANTS)).isEqualTo("{\"enchants\":{\"ServerOwnersOwn\":7}}");
+        assertThat(item.snapshot()).containsOnlyKeys(CeItemFormat.ENCHANTS);
+        assertThat(data.read(item).state()).isEqualTo(ItemState.EMPTY);
+
+        mirrored.set(false);
+        data.write(item, ItemState.EMPTY.with("viper", 1));
+        assertThat(string(item, CeItemFormat.ENCHANTS)).isEqualTo("{\"enchants\":{\"ServerOwnersOwn\":7}}");
+        assertThat(data.read(item).state()).isEqualTo(ItemState.EMPTY.with("viper", 1));
+    }
+
+    @Test
+    void withoutMirroringAWriteRemovesTheCrazyEnchantmentsState() throws IOException {
+        mirrored.set(false);
+        MemoryData item = fixture("items/white-scroll-protected-item");
+
+        data.write(item, data.read(item).state().with("viper", 4));
+
+        assertThat(format.present(item)).isFalse();
+        assertThat(item.has(ItemData.FOREIGN_KEY)).isFalse();
+        assertThat(data.read(item).state()).isEqualTo(SWORD.with("viper", 4).withWhiteScroll(true));
+    }
+
+    @Test
+    void entriesThatAreNotLevelsAndDataOfAnotherFormAreNotedAndNotRead() {
+        MemoryData item = new MemoryData();
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.STRING,
+            "{\"enchants\":{\"Viper\":0,\"Hulk\":\"two\",\"VIPER\":2,\"viper\":1}}");
+        assertThat(data.read(item).state()).isEqualTo(ItemState.EMPTY.with("viper", 2));
+        assertThat(data.read(item).notes()).hasSize(2).anyMatch(note -> note.contains("Viper"))
+            .anyMatch(note -> note.contains("Hulk"));
+
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.STRING, "not json {");
+        assertThat(data.read(item).state()).isEqualTo(ItemState.EMPTY);
+        assertThat(data.read(item).notes()).singleElement().asString().contains("not in the form");
+
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.INTEGER, 4);
+        assertThat(data.read(item).state()).isEqualTo(ItemState.EMPTY);
+        assertThat(data.read(item).notes()).singleElement().asString().contains("not in the form");
+    }
+
+    @Test
+    void aBookGlintworkWritesCarriesTheCrazyEnchantmentsFormAndFollowsItsChanges() throws IOException {
+        MemoryData item = fixture("items/book");
+
+        books.write(item, new Book("viper", 3, 95, 5));
+        assertThat(string(item, CeItemFormat.BOOK))
+            .isEqualTo("{\"name\":\"Viper\",\"success\":95,\"destroy\":5,\"level\":3}");
+        assertThat(books.read(item)).contains(new Book("viper", 3, 95, 5));
+        assertThat(format.book(item)).contains(new Book("viper", 3, 95, 5));
+
+        item.set(CeItemFormat.BOOK, PersistentDataType.STRING,
+            "{\"name\":\"Viper\",\"success\":40,\"destroy\":60,\"level\":3}");
+        assertThat(books.read(item)).contains(new Book("viper", 3, 40, 60));
+
+        books.write(item, new Book("my_custom", 1, 100, 0));
+        assertThat(item.has(CeItemFormat.BOOK)).isFalse();
+        assertThat(books.read(item)).contains(new Book("my_custom", 1, 100, 0));
+
+        mirrored.set(false);
+        books.write(item, new Book("viper", 1, 100, 0));
+        assertThat(item.has(CeItemFormat.BOOK)).isFalse();
+    }
+
+    @Test
+    void aBookOfAnUnknownEnchantmentOrWithValuesOutOfRangeIsNoGlintworkBook() {
+        MemoryData item = new MemoryData();
+        item.set(CeItemFormat.BOOK, PersistentDataType.STRING,
+            "{\"name\":\"ServerOwnersOwn\",\"success\":90,\"destroy\":10,\"level\":3}");
+        assertThat(books.read(item)).isEmpty();
+        assertThat(format.ceToken(item)).contains(new CeToken(CeToken.Kind.BOOK, "ServerOwnersOwn", 3, 90, 10));
+
+        item.set(CeItemFormat.BOOK, PersistentDataType.STRING,
+            "{\"name\":\"Viper\",\"success\":190,\"destroy\":10,\"level\":3}");
+        assertThat(books.read(item)).isEmpty();
+        item.set(CeItemFormat.BOOK, PersistentDataType.STRING, "{\"name\":\"Viper\"}");
+        assertThat(books.read(item)).isEmpty();
+    }
+
+    @Test
+    void addedSlotsTakeTheChangeCrazyEnchantmentsMade() throws IOException {
+        MemoryData item = fixture("items/enchanted-item");
+        data.write(item, SWORD.withSlots(2));
+
+        item.set(CeItemFormat.SLOTS, PersistentDataType.INTEGER, 1);
+
+        assertThat(data.read(item).state()).isEqualTo(SWORD.withSlots(1));
+        data.write(item, data.read(item).state().with("viper", 4));
+        assertThat(item.has(CeItemFormat.SLOTS)).isFalse();
+        assertThat(data.read(item).state()).isEqualTo(SWORD.with("viper", 4).withSlots(1));
+    }
+
+    @Test
+    void whatCrazyEnchantmentsAddsToAnItemWrittenWithoutMirroringIsAddedToTheState() {
+        mirrored.set(false);
+        MemoryData item = new MemoryData();
+        data.write(item, ItemState.EMPTY.with("lifesteal", 2).withSlots(1));
+        assertThat(data.foreignLeads(item)).isFalse();
+        mirrored.set(true);
+
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.STRING, "{\"enchants\":{\"Viper\":3}}");
+        item.set(CeItemFormat.SLOTS, PersistentDataType.INTEGER, 1);
+        item.set(CeItemFormat.CRYSTAL, PersistentDataType.BOOLEAN, true);
+
+        ItemState merged = ItemState.EMPTY.with("lifesteal", 2).with("viper", 3).withCrystal(true);
+        assertThat(data.read(item).state()).isEqualTo(merged);
+        assertThat(data.foreignLeads(item)).isTrue();
+        agree(item, merged.with("viper", 4));
+    }
+
+    @Test
+    void damagedCrazyEnchantmentsDataOnAnItemGlintworkWroteChangesNothing() throws IOException {
+        MemoryData item = fixture("items/enchanted-item");
+        data.write(item, SWORD.with("viper", 4));
+
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.STRING, "not json {");
+
+        assertThat(data.read(item).state()).isEqualTo(SWORD.with("viper", 4));
+        assertThat(data.read(item).notes()).singleElement().asString().contains("not in the form");
+        assertThat(data.foreignLeads(item)).isFalse();
+        agree(item, SWORD.with("viper", 5));
+    }
+
+    @Test
+    void theLargestNumberOfLostSlotsIsRead() {
+        MemoryData item = new MemoryData();
+        item.set(CeItemFormat.SLOTS, PersistentDataType.INTEGER, Integer.MIN_VALUE);
+
+        assertThat(data.read(item).state().slots()).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @Test
+    void theLargestNumberOfLostSlotsIsMirroredAsLostSlots() {
+        MemoryData item = new MemoryData();
+
+        assertThat(format.mirror(item, ItemState.EMPTY.withSlots(Integer.MIN_VALUE))).isTrue();
+
+        assertThat(item.get(CeItemFormat.SLOTS, PersistentDataType.INTEGER)).isEqualTo(Integer.MAX_VALUE);
+        assertThat(format.read(item).state().slots()).isEqualTo(-Integer.MAX_VALUE);
+    }
+
+    @Test
+    void staleLinesOfCrazyEnchantmentsAreRemovedAndOtherLinesStay(@TempDir Path folder) throws IOException {
+        Files.writeString(folder.resolve("Enchantments.yml"),
+            "Enchantments:\n  LifeSteal:\n    Name: '&7Soul <red>Drain'\n  Viper:\n    Name: '\u0417\u043c\u0435\u044f'\n");
+        Files.writeString(folder.resolve("config.yml"), "Settings:\n  WhiteScroll:\n    ProtectedName: '&b&lSAFE'\n");
+        List<Exception> failures = new java.util.ArrayList<>();
+        CeAliases aliases = CeAliases.load();
+        CeItemFormat known = new CeItemFormat(aliases, () -> true, CeLore.load(aliases, folder, failures::add));
+        Component white = Component.text("\u00a7b\u00a7lSAFE");
+        Component crystal = Component.text("Ancient Protection");
+        List<Component> others = List.of(Component.text("Forged by Steve II"), Component.text("Haste II"),
+            Component.text("Glowing"), Component.text("Soul Drain IV"));
+        List<Component> lore = new java.util.ArrayList<>(List.of(Component.text("DoubleDamage I"),
+            Component.text("\u0417\u043c\u0435\u044f III"), Component.text("Soul Drain II"), white, crystal));
+        lore.addAll(others);
+        ItemState held = SWORD.withWhiteScroll(true).withCrystal(true);
+
+        assertThat(failures).isEmpty();
+        assertThat(known.withoutLore(lore, held, held, held))
+            .containsExactly(white, crystal, others.get(0), others.get(1), others.get(2), others.get(3));
+        assertThat(known.withoutLore(lore, held, held.withWhiteScroll(false), null)).hasSize(8).doesNotContain(white);
+        assertThat(known.withoutLore(lore, held, held.withCrystal(false), null)).hasSize(8).doesNotContain(crystal);
+        assertThat(known.withoutLore(lore, SWORD, SWORD, null)).isEqualTo(lore);
+        assertThat(format.withoutLore(lore, held, ItemState.EMPTY, held)).hasSize(8)
+            .doesNotContain(Component.text("DoubleDamage I"));
+    }
+
+    @Test
+    void theLoreOfTheFixturesIsRecognisedFromTheKeysAlone() throws IOException {
+        CeLore lore = CeLore.of(CeAliases.load());
+        List<String> lines = new java.util.ArrayList<>();
+        json("items/enchanted-item.json").getAsJsonArray("lore-plain").forEach(line -> lines.add(line.getAsString()));
+
+        assertThat(lines).containsExactly("DoubleDamage I", "LifeSteal II", "Viper III");
+        assertThat(lore.enchantLine(lines.get(0), "DoubleDamage", 1)).isTrue();
+        assertThat(lore.enchantLine(lines.get(1), "LifeSteal", 2)).isTrue();
+        assertThat(lore.enchantLine(lines.get(2), "Viper", 3)).isTrue();
+        assertThat(lore.enchantLine("Viper 3", "Viper", 3)).isTrue();
+        assertThat(lore.enchantLine("Viper IV", "Viper", 3)).isFalse();
+        assertThat(lore.enchantLine("Viper", "Viper", 3)).isFalse();
+        assertThat(lore.whiteScrollLine("PROTECTED")).isFalse();
+    }
+
+    @Test
+    void aBrokenFileIsReportedAndTheOtherFileIsStillRead(@TempDir Path folder) throws IOException {
+        Files.writeString(folder.resolve("Enchantments.yml"), "Enchantments: [unclosed\n  x: {");
+        Files.writeString(folder.resolve("config.yml"), "Settings:\n  WhiteScroll:\n    ProtectedName: '&b&lSAFE'\n");
+        List<Exception> failures = new java.util.ArrayList<>();
+
+        CeLore lore = CeLore.load(CeAliases.load(), folder, failures::add);
+
+        assertThat(failures).hasSize(1);
+        assertThat(lore.whiteScrollLine("\u00a7bSAFE")).isTrue();
+        assertThat(lore.crystalLine("\u00a76Ancient Protection")).isTrue();
+        assertThat(lore.enchantLine("Viper III", "viper", 3)).isTrue();
+    }
+
+    private void agree(MemoryData item, ItemState next) {
+        assertThat(data.write(item, next)).isTrue();
+        assertThat(data.read(item).state()).isEqualTo(next);
+        assertThat(data.read(item).notes()).isEmpty();
+        ItemState decoded = format.read(item).state();
+        assertThat(decoded.enchants()).containsExactlyInAnyOrderEntriesOf(next.enchants());
+        assertThat(decoded.slots()).isEqualTo(next.slots());
+        assertThat(decoded.whiteScroll()).isEqualTo(next.whiteScroll());
+        assertThat(decoded.crystal()).isEqualTo(next.crystal());
+    }
+
+    private static String string(MemoryData item, NamespacedKey key) {
+        return item.get(key, PersistentDataType.STRING);
+    }
+
+    private static MemoryData fixture(String name) throws IOException {
+        MemoryData item = new MemoryData();
+        for (JsonElement element : json(name + ".json").getAsJsonArray("persistent-data")) {
+            JsonObject entry = element.getAsJsonObject();
+            NamespacedKey key = NamespacedKey.fromString(entry.get("key").getAsString());
+            switch (entry.get("type").getAsString()) {
+                case "string" -> item.set(key, PersistentDataType.STRING, entry.get("value").getAsString());
+                case "byte" -> item.set(key, PersistentDataType.BYTE, entry.get("value").getAsByte());
+                case "integer" -> item.set(key, PersistentDataType.INTEGER, entry.get("value").getAsInt());
+                default -> throw new IllegalStateException(entry.toString());
+            }
+        }
+        return item;
+    }
+
+    private static JsonObject json(String path) throws IOException {
+        try (InputStream in = CeItemFormatTest.class.getResourceAsStream("/ce/2.9.0/" + path);
+             Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+            return JsonParser.parseReader(reader).getAsJsonObject();
+        }
+    }
+}

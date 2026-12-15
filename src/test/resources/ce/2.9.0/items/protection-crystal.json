@@ -1,0 +1,31 @@
+{
+  "name": "protection-crystal",
+  "made-by": "ProtectionCrystalSettings.getCrystal(console, 1)",
+  "material": "minecraft:emerald",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:is_protections_crystal",
+      "type": "byte",
+      "value": 1
+    }
+  ],
+  "custom-name-plain": "Protection Crystal",
+  "custom-name-json": "{\"italic\":false,\"extra\":[{\"bold\":true,\"color\":\"dark_purple\",\"text\":\"Protection \"},{\"bold\":true,\"color\":\"aqua\",\"text\":\"Crystal\"}],\"text\":\"\"}",
+  "lore-plain": [
+    "A rare crystal that is said to",
+    "protect items from getting lost",
+    "while the owners away in the after life.",
+    "",
+    "(!) Drag and drop on an item."
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"A rare crystal that is said to\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"protect items from getting lost\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"while the owners away in the after life.\"}",
+    "{\"italic\":false,\"text\":\"\"}",
+    "{\"italic\":false,\"extra\":[{\"bold\":true,\"color\":\"gray\",\"text\":\"(\"},{\"bold\":true,\"color\":\"gold\",\"text\":\"!\"},{\"bold\":true,\"color\":\"gray\",\"text\":\") \"},{\"color\":\"gray\",\"text\":\"Drag and drop on an item.\"}],\"text\":\"\"}"
+  ],
+  "components": "[minecraft:custom_name={extra: [{bold: 1b, color: \"dark_purple\", text: \"Protection \"}, {bold: 1b, color: \"aqua\", text: \"Crystal\"}], italic: 0b, text: \"\"},minecraft:lore=[{color: \"gray\", italic: 0b, text: \"A rare crystal that is said to\"}, {color: \"gray\", italic: 0b, text: \"protect items from getting lost\"}, {color: \"gray\", italic: 0b, text: \"while the owners away in the after life.\"}, {italic: 0b, text: \"\"}, {extra: [{bold: 1b, color: \"gray\", text: \"(\"}, {bold: 1b, color: \"gold\", text: \"!\"}, {bold: 1b, color: \"gray\", text: \") \"}, {color: \"gray\", text: \"Drag and drop on an item.\"}], italic: 0b, text: \"\"}],minecraft:enchantment_glint_override=1b,minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:is_protections_crystal\": 1b}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4VTy1LbQBAcGRuMXJXiUTlwSYYqDs6FD+CWwAdw4qoatGN5y/tQZkdxzM/kV1mbh4VDgQ4q1Ux3q3tntgTYg8kNKd2xJBsDwOm/MQysgWNvA9dCM71iz0LO7MGojl1QAChKKOvo2xg4aDqEL1uwi8JlhowK2LdKztYwhqHyX4VvP1FIGGtZpdxBnZOiTZjIGtQ4XutnOgwboRX8z//eSlSuM0fZJ5xJ9Niwqg0Nupj0U4Hpcm4d5/8yxmXIiZGWtEIbNqXsngWdnfHlp0rQqx3CKJeE1qmHb5kFDO+jM8ULrZhCD7Du7ALO4WOFwQ/cQbx0zm6EGqRg0EhsMYb8vTmpyzeuL3pzDfWcgvo8w6pxNr/jHxaxhvN8v25xdZc0+iqQ5/dTD14dTQzJomo7aR3vWp/cPo0vr1k/A/3uaBd6cP20Ij3n7zkyeXFLOLnt7rOjX91iYfWOXMepgGkGPqx6CdOVTVX76iBVz1tYrK/A0VbakKeGYfM8As5nSdkfAwAA"
+}

@@ -1,0 +1,43 @@
+# The tiers enchantments are offered in.
+#   rarity:   a higher number is rarer
+#   cost:     the price of one book, in the currency below
+#   currency: xp_levels, xp_points or money
+#   success:  the range a book's success rate is drawn from, in percent
+#   destroy:  the range a book's destroy rate is drawn from, in percent
+#   levels:   the range a book's level is drawn from
+#   color:   a color name such as gold, or "#RRGGBB" in quotes
+config-version: 1
+
+categories:
+  common:
+    rarity: 1
+    cost: 20
+    currency: xp_levels
+    success: {min: 40, max: 90}
+    destroy: {min: 0, max: 10}
+    levels: {min: 1, max: 2}
+    color: gray
+  rare:
+    rarity: 2
+    cost: 40
+    currency: xp_levels
+    success: {min: 35, max: 70}
+    destroy: {min: 10, max: 25}
+    levels: {min: 2, max: 3}
+    color: aqua
+  legendary:
+    rarity: 3
+    cost: 60
+    currency: xp_levels
+    success: {min: 25, max: 50}
+    destroy: {min: 15, max: 35}
+    levels: {min: 3, max: 5}
+    color: gold
+  mythical:
+    rarity: 10
+    cost: 120
+    currency: xp_levels
+    success: {min: 1, max: 15}
+    destroy: {min: 20, max: 95}
+    levels: {min: 1, max: 10}
+    color: light_purple

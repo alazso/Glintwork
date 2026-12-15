@@ -1,0 +1,10 @@
+# A hit may give the victim Hunger II for 10 seconds.
+config-version: 1
+max-level: 3
+groups: [sword]
+categories: [rare]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 5}
+    effects:
+      - {type: potion, potion: hunger, level: 2, duration: 10s}

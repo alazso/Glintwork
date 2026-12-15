@@ -1,0 +1,31 @@
+{
+  "name": "slot-crystal",
+  "made-by": "CrazyItems.getSlotCrystal(null player, 1)",
+  "material": "minecraft:emerald",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:slot_crystal",
+      "type": "string",
+      "value": ""
+    }
+  ],
+  "custom-name-plain": "Slot Crystal",
+  "custom-name-json": "{\"italic\":false,\"extra\":[{\"bold\":true,\"color\":\"dark_purple\",\"text\":\"Slot \"},{\"bold\":true,\"color\":\"aqua\",\"text\":\"Crystal\"}],\"text\":\"\"}",
+  "lore-plain": [
+    "A rare crystal that is said to",
+    "increase the amount of enchants",
+    "that can be added onto an item.",
+    "",
+    "(!) Drag and drop on an item."
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"A rare crystal that is said to\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"increase the amount of enchants\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"that can be added onto an item.\"}",
+    "{\"italic\":false,\"text\":\"\"}",
+    "{\"italic\":false,\"extra\":[{\"bold\":true,\"color\":\"gray\",\"text\":\"(\"},{\"bold\":true,\"color\":\"gold\",\"text\":\"!\"},{\"bold\":true,\"color\":\"gray\",\"text\":\") \"},{\"color\":\"gray\",\"text\":\"Drag and drop on an item.\"}],\"text\":\"\"}"
+  ],
+  "components": "[minecraft:custom_name={extra: [{bold: 1b, color: \"dark_purple\", text: \"Slot \"}, {bold: 1b, color: \"aqua\", text: \"Crystal\"}], italic: 0b, text: \"\"},minecraft:lore=[{color: \"gray\", italic: 0b, text: \"A rare crystal that is said to\"}, {color: \"gray\", italic: 0b, text: \"increase the amount of enchants\"}, {color: \"gray\", italic: 0b, text: \"that can be added onto an item.\"}, {italic: 0b, text: \"\"}, {extra: [{bold: 1b, color: \"gray\", text: \"(\"}, {bold: 1b, color: \"gold\", text: \"!\"}, {bold: 1b, color: \"gray\", text: \") \"}, {color: \"gray\", text: \"Drag and drop on an item.\"}], italic: 0b, text: \"\"}],minecraft:enchantment_glint_override=1b,minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:slot_crystal\": \"\"}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4VSTU8CMRCdhUVhSYwf8eAFa+JBL/4Abio/wMSEKxnaYWnYtth2jfhn/KvOgsCCRnroYea91/c6kwE0oTvAiEPyQTsLcPHVhoZWcGa0JelxEvtkyGOhmtCSrrQRAJIMMunM3FmyMXTgZAsunKeMIa0EjnTEQktoQxrpI0LvUXj0JKRfBO6IOMUodBABtRLRtSt9pkOae1zAb/61ttITBmImCTSVGeEmgqycIvs4LLB8UaIVY+YrRUo4G53ggo5kHg4KQK3WgRaXPFZh011mAunYFSpZ05I7qAGqzj7gBv5XaNyLPcS6czXwmHMCJZR3c86zSbPj+rY2ztV3GR7dKC803+6dvNeKeKyXW5wsQ3RmZNHQ36kbG0ddhX42mpd+XtC+9dZr4WLdPb6VuA86fl7tRM3zX14Ub2oG5y/lmL08lbOZjkMsSuLR9xj4uahlC/3AD49+lo0FedVPt4oKDeYEy/MNT4UW7QcDAAA="
+}

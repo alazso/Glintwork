@@ -1,0 +1,29 @@
+{
+  "name": "scrambler",
+  "made-by": "CrazyItems.getScramblers(null player, 1)",
+  "material": "minecraft:sunflower",
+  "amount": 1,
+  "persistent-data": [
+    {
+      "key": "crazyenchantments:isscrambler",
+      "type": "byte",
+      "value": 1
+    }
+  ],
+  "custom-name-plain": "The Grand Scrambler",
+  "custom-name-json": "{\"bold\":true,\"italic\":false,\"color\":\"yellow\",\"text\":\"The Grand Scrambler\"}",
+  "lore-plain": [
+    "The The Grand Scrambler will allow",
+    "you to re-roll the destroy and success rates.",
+    "Drag and drop it on an enchantment book",
+    "to get a new destroy and success rate."
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"extra\":[{\"color\":\"gray\",\"text\":\"The \"},{\"bold\":true,\"color\":\"yellow\",\"text\":\"The Grand Scrambler \"},{\"color\":\"gray\",\"text\":\"will allow\"}],\"text\":\"\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"you to re-roll the destroy and success rates.\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"Drag and drop it on an enchantment book\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"to get a new destroy and success rate.\"}"
+  ],
+  "components": "[minecraft:custom_name={bold: 1b, color: \"yellow\", italic: 0b, text: \"The Grand Scrambler\"},minecraft:lore=[{extra: [{color: \"gray\", text: \"The \"}, {bold: 1b, color: \"yellow\", text: \"The Grand Scrambler \"}, {color: \"gray\", text: \"will allow\"}], italic: 0b, text: \"\"}, {color: \"gray\", italic: 0b, text: \"you to re-roll the destroy and success rates.\"}, {color: \"gray\", italic: 0b, text: \"Drag and drop it on an enchantment book\"}, {color: \"gray\", italic: 0b, text: \"to get a new destroy and success rate.\"}],minecraft:enchantment_glint_override=1b,minecraft:damage=0,minecraft:custom_data={PublicBukkitValues: {\"crazyenchantments:isscrambler\": 1b}}]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4VSTU8CMRCdlYXAmhgjejTpwegJfwBHQ+LVRMOVlHZYGrod0g9x/TP+VWdJYCFg7KFJZ9689zKvBUAHLicyyin6YMgBDH/6cGE0DCvjUHm5iOOQ3MLSBn0HuoqSiwCQFVAoqtbk0MUwgKsWbsljwZA8g56J0hoFA+jiV/SyKXf6DQuDIC+9rPuQR+5B/rFEAfter0bLmhnkc7I626FuG9Srl06Ld1ar5hb9wdQRY7Ex1grZ0MCuxsb3pna1UU1JRBIeR554IrKExhA91aIRCkkpDEF4GTE8H2udoXuaeFluB7WntTBRkOOnQKeW0sWK9yXmRKt/iR7ZU4lRSOFw86ejU0MPbRQHmrPSGr7pE703Gjm/uxanUohUzZys8NTH8MzO21yO84JztJr/VwE3b2nOtC9ptTJxKm3CkME9A7/rA5thbEJoVfh7Xrd8WlayRNieX4EpCvW7AgAA"
+}

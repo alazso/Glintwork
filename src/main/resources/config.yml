@@ -1,0 +1,66 @@
+config-version: 1
+
+# The language of messages. Each language is a file in the lang folder, named by its code, such as de.yml.
+# A key a file lacks is shown in English. Both settings are read when the server starts.
+locale:
+  # The language of the console, of item lore, and of players whose language has no file.
+  default: en
+  # Whether each player gets messages in the language of their client when the lang folder has its file.
+  per-player: true
+
+# How enchantments are shown on an item. The lines are written in the language of lang/en.yml,
+# or of the file for the default locale when one exists.
+lore:
+  # Where the enchantment lines go on an item that has none yet: top or bottom.
+  # Lore from other plugins keeps its place.
+  position: top
+  # Leave the level out for an enchantment whose highest level is 1.
+  hide-level-at-max-one: true
+  # Color each line by the rarest category that offers the enchantment.
+  color-by-category: true
+  # The order of the lines: category (rarest first), name or id.
+  sort: category
+  # Give an item that holds an enchantment the enchanted glint.
+  glint: true
+
+engine:
+  # What one activation of an enchantment may affect before it stops.
+  budget:
+    targets: 16
+    blocks: 64
+  # Whether mobs use the enchantments on what they wear and hold.
+  mobs: true
+
+# The rules for putting an enchantment on an item. Books, commands and every other way follow them.
+enchanting:
+  # The most enchantments one item holds. Raising the level of an enchantment the item has needs no free place.
+  limit: 10
+  # Whether vanilla enchantments take a place under the limit.
+  count-vanilla: false
+  # Whether a player needs the permission glintwork.enchant.<id> to add an enchantment. Where that permission is
+  # not set for a player, glintwork.enchant.* decides, which every player has unless you take it away.
+  require-permission: false
+  # Whether a grindstone removes the Glintwork enchantments of an item, as it removes vanilla ones.
+  grindstone-removes: false
+
+# Enchantment books. A book is applied by picking it up and clicking it on an item in an inventory.
+# One roll from 0 to 100 decides: under the success percent of the book the enchantment goes on the item,
+# from there up to success plus destroy the item is destroyed, and any other roll only uses up the book.
+books:
+  # Whether a book of a higher level raises an enchantment the item already holds.
+  upgrade: true
+  # What a raise loses when it destroys: enchantment (the item stays, without that enchantment) or item.
+  upgrade-destroy: enchantment
+  # Whether a failed book for a new enchantment takes one place of the item's limit.
+  fail-takes-slot: true
+  # Whether a player in creative mode may apply a book.
+  creative: false
+
+# Pseudonymous usage statistics and error reports, sent to FastStats under a random server id.
+# Read when the server starts.
+# Sent: the server and Java version, the player count, the number of enchantments and how many of them are
+# your own files, how many times enchantments ran and books were applied, whether messages follow each
+# player's language, and errors Glintwork handled.
+# Never sent: player names, addresses, items or the content of your files.
+metrics:
+  enabled: true

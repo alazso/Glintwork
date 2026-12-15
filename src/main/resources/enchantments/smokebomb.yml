@@ -1,0 +1,13 @@
+# Being hit may give the attacker Slowness II and Blindness for 3 seconds.
+config-version: 1
+max-level: 3
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: damage_taken
+    chance: {base: 5, per-level: 5}
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+    effects:
+      - {type: potion, target: attacker, potion: slowness, level: 2, duration: 3s}
+      - {type: potion, target: attacker, potion: blindness, level: 1, duration: 3s}

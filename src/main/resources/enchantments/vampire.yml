@@ -1,0 +1,10 @@
+# A hit may heal the attacker by half its damage.
+config-version: 1
+max-level: 5
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 5, per-level: 5}
+    effects:
+      - {type: heal, hit-percent: 50}

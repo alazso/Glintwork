@@ -1,0 +1,21 @@
+{
+  "name": "dust-failed",
+  "made-by": "Dust.FAILED_DUST.getDust(console, 0, 1)",
+  "material": "minecraft:gunpowder",
+  "amount": 1,
+  "persistent-data": [],
+  "custom-name-plain": "Failed Dust",
+  "custom-name-json": "{\"italic\":false,\"color\":\"gray\",\"text\":\"Failed Dust\"}",
+  "lore-plain": [
+    "This dust has failed.",
+    "It is now useless unless you",
+    "needed to make TNT or a throwable potion."
+  ],
+  "lore-json": [
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"This dust has failed.\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"It is now useless unless you\"}",
+    "{\"italic\":false,\"color\":\"gray\",\"text\":\"needed to make TNT or a throwable potion.\"}"
+  ],
+  "components": "[minecraft:custom_name={color: \"gray\", italic: 0b, text: \"Failed Dust\"},minecraft:lore=[{color: \"gray\", italic: 0b, text: \"This dust has failed.\"}, {color: \"gray\", italic: 0b, text: \"It is now useless unless you\"}, {color: \"gray\", italic: 0b, text: \"needed to make TNT or a throwable potion.\"}],minecraft:damage=0]",
+  "item-bytes-base64": "H4sIAAAAAAAA/4WPsU7DQBBENzgg40gRUpSOYlsaPoA6QqKhsmjR4tvYJ+5urbs9mXwNv8rFjaWkYJtp5s3ONAAVbA6k9MExWQkAu98abqyBnbeBu0hHfelzGGUyHCu47SQHBYBVA00nfpTAQdM9bBe7k8hNsVQruLNKznZQw1r5R2HfDjahyUlxoIRHso7Nc32OLRSs+0gnuMYe3xQLF2TCnNhxSpjDLCfJ/9JPgdmwQRX09M3YvrcoEQl1iDLRl2McRcv4yyIN7JdVXSkt/jOQ5+sXm9d5CR6K6SKkgoclxJCnnmG+P5VLFsV8AQAA"
+}

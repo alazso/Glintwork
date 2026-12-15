@@ -1,0 +1,22 @@
+plugins {
+    id("so.alaz.taffy.paper-plugin")
+}
+
+description = "Custom enchantments for Paper servers, with CrazyEnchantments items read in place."
+
+dependencies {
+    compileOnly(alaz.paper.api)
+    implementation(project(":glintwork-api"))
+    implementation(alaz.taffy.platform)
+    implementation(alaz.taffy.config)
+    implementation(alaz.taffy.metrics)
+
+    testImplementation(alaz.paper.api)
+    testImplementation(alaz.junit.jupiter)
+    testImplementation(alaz.assertj.core)
+    testRuntimeOnly(alaz.junit.platform.launcher)
+}
+
+coverage {
+    exclusions.addAll("**/GlintworkPlugin.class", "**/ServerMaterials.class", "**/ItemAccess*.class", "**/ItemPresenter.class", "**/ItemEnchanter*.class", "**/BookItems*.class", "**/BookListener.class", "**/StationListener.class", "**/GlintworkCommand.class", "**/engine/bukkit/**")
+}
