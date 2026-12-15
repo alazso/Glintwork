@@ -192,13 +192,37 @@ class EligibilityTest {
         assertThat(verdict.allowed()).isTrue();
         assertThat(verdict.bypassed()).isTrue();
         assertThat(verdict.reason()).isEqualTo(Reason.CONFLICT);
+        assertThat(log).isEmpty();
+
+        eligibility.record(conflict, eligibility.check(conflict));
+        assertThat(log).isEmpty();
+        eligibility.record(conflict, verdict);
         assertThat(log).containsExactly(
             "Sam bypassed the enchantment policy: wither 1 on iron_sword, which the rule conflict refuses.");
+    }
+
+    @ParameterizedTest(name = "{0} on an item holding {1}")
+    @CsvSource({"wither, viper", "viper, wither"})
+    void theBookAndTheCommandRefuseTheSameConflictingPair(String added, String held) {
+        Eligibility.Request request = request(added, 1, held, "iron_sword", PLAYER);
+
+        Verdict command = eligibility.check(request, true);
+        BookApply.Plan book = BookApply.plan(new Book(added, 1, 100, 0), 1, holding(held), 1,
+            eligibility.check(request), false, so.alaz.glintwork.config.BookSettings.DEFAULTS, () -> 0);
+
+        assertThat(command.allowed()).isFalse();
+        assertThat(command.messageKey()).isEqualTo("policy.conflict");
+        assertThat(book.kind()).isEqualTo(BookApply.Kind.REFUSED);
+        assertThat(book.message()).isEqualTo("policy.conflict");
+        assertThat(book.consumesBook()).isFalse();
+        assertThat(book.details()).containsAllEntriesOf(command.details());
+        assertThat(log).isEmpty();
     }
 
     @Test
     void aBypassIsNotLoggedWhenNoRuleStoodInTheWay() {
         Verdict verdict = eligibility.check(request("viper", 1, null, "iron_sword", ADMIN), true);
+        eligibility.record(request("viper", 1, null, "iron_sword", ADMIN), verdict);
 
         assertThat(verdict).isEqualTo(Verdict.ALLOWED);
         assertThat(log).isEmpty();
@@ -212,7 +236,9 @@ class EligibilityTest {
     })
     void aBypassStopsAtAnUnknownEnchantmentAndALevelNoItemCanHold(String id, int level, String material,
                                                                  boolean bypassed) {
-        Verdict verdict = eligibility.check(request(id, level, null, material, ADMIN), true);
+        Eligibility.Request request = request(id, level, null, material, ADMIN);
+        Verdict verdict = eligibility.check(request, true);
+        eligibility.record(request, verdict);
 
         assertThat(verdict.bypassed()).isEqualTo(bypassed);
         assertThat(verdict.allowed()).isEqualTo(bypassed);

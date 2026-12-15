@@ -42,14 +42,19 @@ public final class ItemEnchanter {
      * Puts {@code enchantment} at {@code level} on {@code item} when the policy allows it.
      *
      * @param bypass whether the route lets an applicant with the bypass permission past the rules
-     * @return the verdict, and whether the item was written; an item whose data is of a newer layout is not
+     * @return the verdict, and whether the item was written; an item whose data is of a newer layout is not. A
+     *     bypass is logged only when the item was changed
      */
     public Outcome add(@Nullable ItemStack item, String enchantment, int level, Applicant applicant, boolean bypass) {
-        Verdict verdict = eligibility.check(request(item, enchantment, level, applicant), bypass);
+        Eligibility.Request request = request(item, enchantment, level, applicant);
+        Verdict verdict = eligibility.check(request, bypass);
         if (!verdict.allowed() || item == null || item.isEmpty()) {
             return new Outcome(verdict, false);
         }
         ItemAccess.Edit edit = items.edit(item, state -> state.with(enchantment, level));
+        if (edit == ItemAccess.Edit.CHANGED) {
+            eligibility.record(request, verdict);
+        }
         return new Outcome(verdict, edit != ItemAccess.Edit.REFUSED);
     }
 

@@ -96,7 +96,7 @@ public final class Eligibility {
     /**
      * Answers {@code request}. With {@code bypass}, an applicant who holds {@link #BYPASS} is allowed past every
      * rule except an unknown enchantment and a level outside 1 to {@link #HIGHEST_LEVEL}; the verdict then names
-     * the rule that was set aside, and the log receives a line.
+     * the rule that was set aside. The caller passes that verdict to {@link #record} once the item is written.
      */
     public Verdict check(Request request, boolean bypass) {
         Verdict verdict = rules(request);
@@ -104,10 +104,16 @@ public final class Eligibility {
             || request.level() < 1 || request.level() > HIGHEST_LEVEL || !request.applicant().has(BYPASS)) {
             return verdict;
         }
-        log.accept(request.applicant().name() + " bypassed the enchantment policy: " + request.enchantment() + " "
-            + request.level() + " on " + request.material() + ", which the rule "
-            + verdict.reason().name().toLowerCase(java.util.Locale.ROOT) + " refuses.");
         return new Verdict(verdict.reason(), true, verdict.details());
+    }
+
+    /** Writes the log line of a bypass. Does nothing for a verdict that set no rule aside. */
+    public void record(Request request, Verdict verdict) {
+        if (verdict.bypassed()) {
+            log.accept(request.applicant().name() + " bypassed the enchantment policy: " + request.enchantment()
+                + " " + request.level() + " on " + request.material() + ", which the rule "
+                + verdict.reason().name().toLowerCase(java.util.Locale.ROOT) + " refuses.");
+        }
     }
 
     private Verdict rules(Request request) {
