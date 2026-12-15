@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
@@ -25,6 +27,7 @@ class SettingsTest {
             assertThat(shipped.enchant()).isEqualTo(EnchantSettings.DEFAULTS);
             assertThat(shipped.books()).isEqualTo(BookSettings.DEFAULTS);
             assertThat(shipped.locale()).isEqualTo(LocaleSettings.DEFAULTS);
+            assertThat(shipped.economy()).isEqualTo(EconomySettings.DEFAULTS);
         }
     }
 
@@ -71,6 +74,45 @@ class SettingsTest {
             .isEqualTo(new LocaleSettings("pt_br", false));
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("locale: {default: Deutsch!}\n"))
             .problems()).extracting(ConfigProblem::path).containsExactly("locale.default");
+    }
+
+    @Test
+    void theEconomyIsRead() throws Exception {
+        assertThat(read("config-version: 1\n").economy()).isEqualTo(EconomySettings.DEFAULTS);
+        assertThat(read("economy: {provider: coinsengine, currency: gems}\n").economy())
+            .isEqualTo(new EconomySettings("coinsengine", "gems"));
+        assertThat(read("economy: {provider: none, currency: 7}\n").economy())
+            .isEqualTo(new EconomySettings("none", "7"));
+        assertThat(EconomySettings.PROVIDERS).allSatisfy(provider ->
+            assertThat(read("economy: {provider: " + provider + "}\n").economy().provider()).isEqualTo(provider));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("economy: {provider: gold}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("economy.provider");
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("economy: {currency: [a, b]}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("economy.currency");
+    }
+
+    @Test
+    void anEconomyWithoutItsCurrencyIsReadWithAWarning() throws Exception {
+        List<String> warnings = new ArrayList<>();
+
+        Settings blank = Settings.read(
+            StrictYaml.parse("economy: {provider: coinsengine, currency: \"  \"}\n", "config.yml"), "config.yml",
+            warnings::add);
+
+        assertThat(blank.economy()).isEqualTo(new EconomySettings("coinsengine", ""));
+        assertThat(blank.economy().unnamedCurrency()).isTrue();
+        assertThat(warnings).singleElement().asString().contains("economy.currency", "coinsengine");
+        warnings.clear();
+        assertThat(Settings.read(StrictYaml.parse("economy: {provider: coinsengine}\n", "config.yml"), "config.yml",
+            warnings::add).economy().unnamedCurrency()).isTrue();
+        assertThat(warnings).hasSize(1);
+        warnings.clear();
+        Settings.read(StrictYaml.parse("economy: {provider: coinsengine, currency: gems}\n", "config.yml"),
+            "config.yml", warnings::add);
+        Settings.read(StrictYaml.parse("economy: {provider: vault, currency: \"\"}\n", "config.yml"), "config.yml",
+            warnings::add);
+        assertThat(warnings).isEmpty();
+        assertThat(read("economy: {provider: coinsengine}\n").economy().provider()).isEqualTo("coinsengine");
     }
 
     @Test

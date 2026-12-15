@@ -41,6 +41,8 @@ import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.hook.ReviewEntry;
+import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.item.Applicant;
 import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookItems;
@@ -56,8 +58,8 @@ import so.alaz.taffy.platform.Scheduler;
 
 /**
  * The {@code /glintwork} command, alias {@code /gw}: {@code add}, {@code remove}, {@code book}, {@code give},
- * {@code reload}, {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics} and {@code help}. A subcommand that changes a player's items runs on that
- * player's thread.
+ * {@code reload}, {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics}, {@code status},
+ * {@code transactions} and {@code help}. A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
 
@@ -68,7 +70,7 @@ public final class GlintworkCommand {
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
         List.of("add", "remove", "book", "give", "reload", "validate", "inspect", "explain", "diagnostics",
-            "status");
+            "status", "transactions");
 
     private final Catalog catalog;
     private final ItemAccess items;
@@ -85,7 +87,7 @@ public final class GlintworkCommand {
     /**
      * @param validate reads every file without putting it in effect and gives one line for each error
      * @param reload reads every file again and says whether all of them are in effect
-     * @param tools what inspect, explain and diagnostics read
+     * @param tools what inspect, explain, diagnostics and transactions read
      */
     public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
                             Messages messages, Scheduler scheduler, RandomGenerator random,
@@ -103,7 +105,7 @@ public final class GlintworkCommand {
     }
 
     /**
-     * What inspect, explain and diagnostics read.
+     * What inspect, explain, diagnostics and transactions read.
      *
      * @param equipment reads the enchantments of an item
      * @param pipeline holds the trace of attempts
@@ -111,9 +113,11 @@ public final class GlintworkCommand {
      * @param diagnostics writes the diagnostics file and gives its path
      * @param standby whether Glintwork stands by, which refuses every subcommand that changes an item and is said
      *     first by inspect and explain
+     * @param transactions the exchanges that need an admin
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
-                        Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby) {
+                        Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
+                        ReviewList transactions) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -190,6 +194,10 @@ public final class GlintworkCommand {
                 Map.of("count", Integer.toString(catalog.enchantments().size())));
             return Command.SINGLE_SUCCESS;
         }));
+        SuggestionProvider<CommandSourceStack> open = (context, builder) -> CommandHelpers.suggest(builder,
+            tools.transactions().open().stream().map(ReviewEntry::reference).toList());
+        root.then(admin("transactions").executes(this::transactions)
+            .then(Commands.literal("resolve").then(word("reference", open).executes(this::resolve))));
         built = root.build();
         tree = built;
         return built;
@@ -411,6 +419,24 @@ public final class GlintworkCommand {
                 "outcome", line.attempt().outcome().name().toLowerCase(Locale.ROOT), "detail", line.detail()));
         }
         return Command.SINGLE_SUCCESS;
+    }
+
+    private int transactions(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        List<Map<String, String>> lines = Reports.transactions(tools.transactions().open());
+        send(sender, lines.isEmpty() ? "command.transactions.empty" : "command.transactions.header",
+            Map.of("count", Integer.toString(lines.size())));
+        lines.forEach(line -> send(sender, "command.transactions.line", line));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int resolve(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        String reference = StringArgumentType.getString(context, "reference").toUpperCase(Locale.ROOT);
+        boolean resolved = tools.transactions().resolve(reference, sender.getName());
+        send(sender, resolved ? "command.transactions.resolved" : "command.transactions.unknown",
+            Map.of("reference", reference));
+        return resolved ? Command.SINGLE_SUCCESS : 0;
     }
 
     private static void hand(Player target, ItemStack item) {

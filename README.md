@@ -122,6 +122,8 @@ The player comes last in a command and defaults to you.
 | `/glintwork explain <player> <enchantment>` | Shows the last ten attempts of an enchantment and what decided each | `glintwork.admin.explain` |
 | `/glintwork diagnostics` | Writes a file with versions, file errors, counters and recent log lines | `glintwork.admin.diagnostics` |
 | `/glintwork status` | Says whether Glintwork runs or stands by | `glintwork.admin.status` |
+| `/glintwork transactions` | Lists the transactions that need an admin | `glintwork.admin.transactions` |
+| `/glintwork transactions resolve <reference>` | Marks one of them resolved | `glintwork.admin.transactions` |
 
 The admin permissions default to operators, and `glintwork.admin.*` grants all of them.
 
@@ -130,6 +132,43 @@ The admin permissions default to operators, and `glintwork.admin.*` grants all o
 | `glintwork.enchant.<id>` | Needed to add that enchantment when `enchanting.require-permission` is on. Where it is not set, `glintwork.enchant.*` decides |
 | `glintwork.deny.<id>` | A player with it gets nothing from that enchantment |
 | `glintwork.bypass.policy` | Lets an admin command go past the enchanting rules. Each use is written to the log |
+
+## Money, XP and the review list
+
+A price is paid in a currency, and a file names a currency by its id, never by the text players see:
+
+| Id | What is taken |
+| --- | --- |
+| `xp_levels` | Experience levels. The bar keeps its fill, as it does at an enchanting table |
+| `xp_points` | Experience points, counted exactly as the game counts them |
+| `money` | The balance with your economy plugin |
+
+`economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
+when the economy registers after Glintwork), `playerpoints`, `coinsengine` (the plugin named ExcellentEconomy,
+with the currency id in `economy.currency`) or `none`. It is read when the server starts. Glintwork stores no
+balances. The names players see for the three currencies are under `exchange.currency` in `lang/en.yml`.
+
+Nothing in this version charges a price yet. The shop is the first thing that will. Every exchange ends in
+one of six ways:
+
+- **Success.** The price is taken and the player has the goods.
+- **Refused.** A check said no before anything was touched: too little balance, no room in the inventory, an
+  item that moved, no economy installed, or Glintwork standing by. The player is told why.
+- **Payment failed.** The economy declined. Nothing is taken and nothing is given.
+- **Reverted.** The price was taken but the goods could not be given, for example because another plugin filled
+  the inventory during the payment. The price is refunded and items go back to the slots they came from.
+- **Payment unknown.** The economy plugin threw an error during the payment, so nobody knows whether it charged.
+  Nothing is given, nothing is refunded and nothing is tried again. The player gets a reference.
+- **Needs review.** The goods could not be given and the refund failed too. The player gets a reference.
+
+The last two need you. Each one warns in the console, adds a line to `plugins/Glintwork/transactions.log`
+(player, time, currency, amount, items and the error) and stays in `/glintwork transactions` until you run
+`/glintwork transactions resolve <reference>`. Glintwork does not correct the balance for you: look at the entry,
+set things right with your economy plugin, then mark it resolved. The list survives a restart.
+
+Two things are not covered. A server crash in the middle of an exchange is not recovered, because the economy
+and the player data are saved separately. And an economy that reports success without charging cannot be
+detected.
 
 ## Write an enchantment
 

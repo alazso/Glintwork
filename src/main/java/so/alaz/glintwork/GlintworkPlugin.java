@@ -3,6 +3,8 @@ package so.alaz.glintwork;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -27,6 +29,7 @@ import so.alaz.glintwork.ce.CeAliases;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
 import so.alaz.glintwork.ce.CeMirror;
+import so.alaz.glintwork.config.EconomySettings;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.ItemGroups;
@@ -52,6 +55,13 @@ import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.hook.Currencies;
+import so.alaz.glintwork.hook.EconomyHook;
+import so.alaz.glintwork.hook.ExchangeCoordinator;
+import so.alaz.glintwork.hook.OwnedThreads;
+import so.alaz.glintwork.hook.ReviewList;
+import so.alaz.glintwork.hook.ServerXpBars;
+import so.alaz.glintwork.hook.TransactionLog;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.ce.CeStandby;
@@ -110,6 +120,10 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ConfigLoader configFile;
     private GlintworkCommand command;
     private RecentLog recentLog;
+    private EconomyHook economy;
+    private ReviewList reviews;
+    private Currencies currencies;
+    private ExchangeCoordinator exchanges;
 
     /** The {@code /glintwork} command. Set once the plugin is enabled. */
     public GlintworkCommand command() {
@@ -151,6 +165,16 @@ public final class GlintworkPlugin extends JavaPlugin {
         return catalog;
     }
 
+    /** Runs every exchange of a price or of items for goods. Set once the plugin is enabled. */
+    public ExchangeCoordinator exchanges() {
+        return exchanges;
+    }
+
+    /** The currencies a price is named in, by id. Set once the plugin is enabled. */
+    public Currencies currencies() {
+        return currencies;
+    }
+
     /** The reader and writer of item state. Set once the plugin is enabled. */
     public ItemAccess items() {
         return items;
@@ -190,7 +214,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                 getLogger(), loaded -> groups = loaded);
             ConfigLoader config = configFile = new ConfigLoader(getDataFolder().toPath(), () -> getResource("config.yml"),
                 getLogger());
-            settings = ConfigHolder.load(() -> Settings.read(config.load(), ConfigLoader.FILE_NAME),
+            settings = ConfigHolder.load(
+                () -> Settings.read(config.load(), ConfigLoader.FILE_NAME,
+                    warning -> getLogger().warning(ConfigLoader.FILE_NAME + ": " + warning)),
                 getLogger()::warning);
         } catch (ConfigLoadException failure) {
             getLogger().severe("The settings could not be read, so the plugin is disabled: " + failure.getMessage());
@@ -219,6 +245,20 @@ public final class GlintworkPlugin extends JavaPlugin {
             getLogger()::info);
         enchanter = new ItemEnchanter(items, eligibility);
 
+        TransactionLog transactionLog = new TransactionLog(folder.resolve(TransactionLog.FILE_NAME),
+            scheduler::asyncOrRun, errors::report);
+        reviews = new ReviewList(transactionLog.read(), transactionLog::append, getLogger()::warning,
+            InstantSource.system(), ReviewList.references(new SecureRandom()));
+        if (reviews.unreadable() > 0) {
+            getLogger().warning(reviews.unreadable() + " lines of " + TransactionLog.FILE_NAME
+                + " could not be read and are left out of /glintwork transactions.");
+        }
+        EconomySettings money = settings.get().economy();
+        economy = EconomyHook.start(this, errors, scheduler, money);
+        currencies = new Currencies(new ServerXpBars(getServer()), economy::current);
+        exchanges = new ExchangeCoordinator(currencies, new OwnedThreads(getServer(), scheduler), reviews,
+            standby::active, errors::report);
+
         RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
         books = new BookItems(items, new BookData(ceFormat), eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
@@ -244,7 +284,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> problems = new ArrayList<>(catalog.validate());
                 try {
-                    Settings.read(configFile.load(), ConfigLoader.FILE_NAME);
+                    Settings.read(configFile.load(), ConfigLoader.FILE_NAME,
+                        warning -> problems.add(ConfigLoader.FILE_NAME + ": " + warning));
                 } catch (ConfigLoadException failure) {
                     problems.add(ConfigLoader.FILE_NAME + ": " + failure.getMessage());
                 }
@@ -254,9 +295,13 @@ public final class GlintworkPlugin extends JavaPlugin {
                 boolean catalogLoaded = catalog.reload();
                 messages.reload();
                 wornSweep.run();
+                if (!settings.get().economy().equals(money)) {
+                    getLogger().warning("The economy settings are read when the server starts. Restart the server to"
+                        + " put the new ones in effect.");
+                }
                 return settingsLoaded && catalogLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
-                standby::active));
+                standby::active, reviews));
         command.register(this);
         worn = new WornState(equipment, types.passives());
         wornSweep = new WornSweep(worn, scheduler, getServer());
@@ -328,7 +373,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                     getServer().getPluginManager().getPlugin(CeStandby.PLUGIN) == null ? "absent" : "present"),
                 new DiagnosticReport.Line("Standby", standby.active() ? "yes" : "no"),
                 new DiagnosticReport.Line("CrazyEnchantments item data kept in step",
-                    mirror != null && mirror.active() ? "yes" : "no")))
+                    mirror != null && mirror.active() ? "yes" : "no"),
+                new DiagnosticReport.Line("Economy", economy.status().line()),
+                new DiagnosticReport.Line("Transactions to review", Integer.toString(reviews.open().size()))))
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {
@@ -342,7 +389,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             })
             .build();
         return DiagnosticFile.builder(this, report)
-            .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml")))
+            .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml"),
+                folder.resolve(TransactionLog.FILE_NAME)))
             .log(recentLog).write(scheduler);
     }
 
@@ -364,6 +412,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         }
         if (metrics != null) {
             metrics.shutdown();
+        }
+        if (economy != null) {
+            Shutdown.closeQuietly("stop watching the economy", economy::close, getLogger(), errors);
         }
         if (scheduler != null) {
             Shutdown.closeQuietly("stop the scheduled tasks", scheduler::close, getLogger(), errors);

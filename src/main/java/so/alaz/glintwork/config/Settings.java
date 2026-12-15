@@ -2,6 +2,7 @@ package so.alaz.glintwork.config;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.engine.OptionType;
@@ -18,10 +19,11 @@ import so.alaz.taffy.config.ConfigReader;
  * @param enchant the rules for putting an enchantment on an item
  * @param books the rules for enchantment books
  * @param locale the language settings
+ * @param economy the economy behind the currency {@code money}
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
-                       LocaleSettings locale, boolean metrics) {
+                       LocaleSettings locale, EconomySettings economy, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -43,6 +45,9 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
     private static final OptionType<String> LOSS =
         OptionTypes.choice("a loss", () -> List.of("enchantment", "item"));
 
+    private static final OptionType<String> ECONOMY =
+        OptionTypes.choice("an economy", () -> EconomySettings.PROVIDERS);
+
     private static final OptionType<String> POSITION = OptionTypes.choice("a position", () -> List.of("top", "bottom"));
     private static final OptionType<String> SORT =
         OptionTypes.choice("an order", () -> List.of("category", "name", "id"));
@@ -54,6 +59,18 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
      * @throws ConfigLoadException when a value is not one the key accepts, with every error as a problem
      */
     public static Settings read(YamlConfiguration yaml, String fileName) throws ConfigLoadException {
+        return read(yaml, fileName, line -> { });
+    }
+
+    /**
+     * Reads a parsed {@code config.yml}. A key the file lacks has its shipped value.
+     *
+     * @param fileName the name of the file, for the problems
+     * @param warnings takes each problem that leaves the file readable, as one line
+     * @throws ConfigLoadException when a value is not one the key accepts, with every error as a problem
+     */
+    public static Settings read(YamlConfiguration yaml, String fileName, Consumer<String> warnings)
+        throws ConfigLoadException {
         ConfigReader reader = new ConfigReader(yaml, fileName, line -> { });
         LoreSettings defaults = LoreSettings.DEFAULTS;
         String position = or(reader, "lore.position", POSITION, defaults.top() ? "top" : "bottom");
@@ -81,17 +98,28 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Boolean grindstone =
             or(reader, "enchanting.grindstone-removes", OptionTypes.bool(), rules.grindstoneRemoves());
         Boolean metrics = or(reader, "metrics.enabled", OptionTypes.bool(), true);
+        EconomySettings money = EconomySettings.DEFAULTS;
+        String provider = or(reader, "economy.provider", ECONOMY, money.provider());
+        // An empty text is a value here, which the text type reads as a missing one.
+        String currency = reader.value("economy.currency") instanceof String text ? text.strip()
+            : or(reader, "economy.currency", OptionTypes.text(), money.currency());
+        if (provider != null && currency != null && new EconomySettings(provider, currency).unnamedCurrency()) {
+            reader.warn("economy.currency", "is empty while economy.provider is coinsengine, so the currency money"
+                + " cannot be used", "set it to the id of an ExcellentEconomy currency");
+        }
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
         if (!problems.isEmpty()) {
             throw ConfigLoadException.withProblems(
                 String.join(" ", problems.stream().map(ConfigProblem::message).toList()), problems);
         }
+        reader.problems().stream().filter(problem -> problem.severity() == ConfigProblem.Severity.WARNING)
+            .map(ConfigProblem::message).forEach(warnings);
         return new Settings(new LoreSettings("top".equals(position), hide, color,
             LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs),
             new EnchantSettings(limit, vanilla, permission, grindstone),
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
-            new LocaleSettings(language, perPlayer), metrics);
+            new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency), metrics);
     }
 
     private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {

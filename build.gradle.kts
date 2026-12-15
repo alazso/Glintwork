@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":glintwork-api"))
     implementation(alaz.taffy.platform)
     implementation(alaz.taffy.config)
+    implementation(alaz.taffy.hooks)
     implementation(alaz.taffy.metrics)
 
     testImplementation(alaz.paper.api)
@@ -18,5 +19,5 @@ dependencies {
 }
 
 coverage {
-    exclusions.addAll("**/GlintworkPlugin.class", "**/ServerMaterials.class", "**/ItemAccess*.class", "**/ItemPresenter.class", "**/ItemEnchanter*.class", "**/BookItems*.class", "**/BookListener.class", "**/StationListener.class", "**/TokenUseListener.class", "**/TokenFeedListener.class", "**/GlintworkCommand.class", "**/engine/bukkit/**")
+    exclusions.addAll("**/GlintworkPlugin.class", "**/ServerMaterials.class", "**/ItemAccess*.class", "**/ItemPresenter.class", "**/ItemEnchanter*.class", "**/BookItems*.class", "**/BookListener.class", "**/StationListener.class", "**/TokenUseListener.class", "**/TokenFeedListener.class", "**/GlintworkCommand.class", "**/engine/bukkit/**", "**/hook/EconomyHook.class", "**/hook/OwnedThreads.class", "**/hook/ServerXpBars.class", "**/hook/BukkitSlots*.class")
 }

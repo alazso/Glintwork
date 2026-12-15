@@ -27,6 +27,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.command.Reports;
+import so.alaz.glintwork.definition.Categories;
+import so.alaz.glintwork.hook.ExchangeOutcome;
+import so.alaz.glintwork.hook.ExchangeResult;
+import so.alaz.glintwork.hook.Refusal;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.taffy.platform.Messages;
 
@@ -34,7 +38,7 @@ class LanguageFileTest {
 
     private static final Path LANG = Path.of("src/main/resources/lang");
     private static final Pattern KEY =
-        Pattern.compile("\"((?:lore|category|policy|book|command|enchant)\\.[a-zA-Z0-9_.-]*)\"");
+        Pattern.compile("\"((?:lore|category|policy|book|command|enchant|exchange)\\.[a-zA-Z0-9_.-]*)\"");
     private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
     private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
         "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
@@ -111,6 +115,17 @@ class LanguageFileTest {
         for (Reports.Standing standing : Reports.Standing.values()) {
             wanted.add("command.inspect.status." + standing.key());
         }
+        for (Refusal.Reason reason : Refusal.Reason.values()) {
+            if (reason != Refusal.Reason.POLICY) {
+                wanted.add(Refusal.of(reason).messageKey());
+            }
+        }
+        for (ExchangeOutcome outcome : ExchangeOutcome.values()) {
+            if (outcome != ExchangeOutcome.SUCCESS && outcome != ExchangeOutcome.REFUSED) {
+                wanted.add(new ExchangeResult(outcome, null, "", null, Map.of()).messageKey());
+            }
+        }
+        Categories.CURRENCIES.forEach(id -> wanted.add("exchange.currency." + id));
         GlintworkCommand.ADMIN_COMMANDS.forEach(name -> wanted.add("command.describe." + name));
         wanted.add("command.describe.help");
         for (String file : lines("/enchantments/index.txt")) {
