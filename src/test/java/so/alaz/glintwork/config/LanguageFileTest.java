@@ -28,17 +28,22 @@ import org.junit.jupiter.api.io.TempDir;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
+import so.alaz.glintwork.enchanter.ShopButtonView;
+import so.alaz.glintwork.enchanter.ShopNotices;
+import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.hook.ExchangeOutcome;
 import so.alaz.glintwork.hook.ExchangeResult;
 import so.alaz.glintwork.hook.Refusal;
 import so.alaz.glintwork.item.Verdict;
+import so.alaz.taffy.config.StrictYaml;
+import so.alaz.taffy.gui.Menus;
 import so.alaz.taffy.platform.Messages;
 
 class LanguageFileTest {
 
     private static final Path LANG = Path.of("src/main/resources/lang");
     private static final Pattern KEY =
-        Pattern.compile("\"((?:lore|category|policy|book|command|enchant|exchange)\\.[a-zA-Z0-9_.-]*)\"");
+        Pattern.compile("\"((?:lore|category|policy|book|command|enchant|exchange|gui|shop)\\.[a-zA-Z0-9_.-]*)\"");
     private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
     private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
         "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
@@ -139,6 +144,32 @@ class LanguageFileTest {
             .forEach(id -> wanted.add("category." + id + ".name"));
 
         assertThat(wanted).hasSizeGreaterThan(130).allSatisfy(key -> assertThat(english).contains(key));
+    }
+
+    @Test
+    void everyShopButtonTakesItsTextFromTheLangFile() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        Categories categories = Categories.read(StrictYaml.parse(
+            Files.readString(Path.of("src/main/resources/categories.yml")), "categories.yml"), "categories.yml");
+        List<String> texts = List.of(ShopKind.CATEGORY_TEXT + ".name", ShopKind.CATEGORY_TEXT + ".lore",
+            ShopKind.UNAVAILABLE_TEXT + ".name", ShopKind.UNAVAILABLE_TEXT + ".lore");
+
+        assertThat(Menus.keys(List.of(ShopKind.kind(categories.ids()))))
+            .containsExactly("gui.error", "gui.shop.title", ShopKind.CATEGORY_TEXT + ".name")
+            .allSatisfy(key -> assertThat(english).containsKey(key));
+        assertThat(english).containsKeys(texts.toArray(String[]::new))
+            .containsKeys(ShopNotices.BOUGHT, ShopNotices.EMPTY, ShopNotices.CHANGED);
+        assertThat(categories.all()).hasSize(4).allSatisfy(category -> {
+            ShopButtonView view = ShopButtonView.of(category, 1);
+            Set<String> offered = new TreeSet<>(view.tags().keySet());
+            offered.addAll(view.named().keySet());
+            assertThat(texts).allSatisfy(key ->
+                assertThat(offered).as(key).containsAll(placeholders(english.get(key))));
+            assertThat(view.named().values()).allSatisfy(key -> assertThat(english).containsKey(key));
+        });
+        assertThat(placeholders(english.get(ShopKind.CATEGORY_TEXT + ".lore")))
+            .contains("cost", "currency", "success_min", "success_max", "destroy_min", "destroy_max", "level_min",
+                "level_max");
     }
 
     @Test

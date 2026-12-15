@@ -6,7 +6,9 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.InstantSource;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
@@ -34,6 +36,9 @@ import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
+import so.alaz.glintwork.definition.ShippedYaml;
+import so.alaz.glintwork.enchanter.PurchaseGuard;
+import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.BuiltInConditions;
 import so.alaz.glintwork.engine.BuiltInEffects;
@@ -55,6 +60,13 @@ import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.gui.ShopFile;
+import so.alaz.glintwork.gui.ShopKind;
+import so.alaz.glintwork.gui.ShopLayouts;
+import so.alaz.glintwork.gui.ShopMenu;
+import so.alaz.glintwork.gui.ShopMessenger;
+import so.alaz.glintwork.gui.ShopOpener;
+import so.alaz.glintwork.gui.ShopTableListener;
 import so.alaz.glintwork.hook.Currencies;
 import so.alaz.glintwork.hook.EconomyHook;
 import so.alaz.glintwork.hook.ExchangeCoordinator;
@@ -78,10 +90,12 @@ import so.alaz.glintwork.item.LoreLines;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigLoader;
+import so.alaz.taffy.gui.Menus;
 import so.alaz.taffy.metrics.MetricChart;
 import so.alaz.taffy.metrics.Metrics;
 import so.alaz.taffy.metrics.MetricsBuilder;
 import so.alaz.taffy.platform.DiagnosticFile;
+import so.alaz.taffy.platform.EntityThread;
 import so.alaz.taffy.platform.RecipeGuard;
 import so.alaz.taffy.platform.DiagnosticReport;
 import so.alaz.taffy.platform.ErrorReports;
@@ -124,6 +138,8 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ReviewList reviews;
     private Currencies currencies;
     private ExchangeCoordinator exchanges;
+    private ConfigHolder<ShopFile> shopFile;
+    private Menus menus;
 
     /** The {@code /glintwork} command. Set once the plugin is enabled. */
     public GlintworkCommand command() {
@@ -175,6 +191,11 @@ public final class GlintworkPlugin extends JavaPlugin {
         return currencies;
     }
 
+    /** The menus, which hold the shop. Set once the plugin is enabled. */
+    public Menus menus() {
+        return menus;
+    }
+
     /** The reader and writer of item state. Set once the plugin is enabled. */
     public ItemAccess items() {
         return items;
@@ -209,14 +230,23 @@ public final class GlintworkPlugin extends JavaPlugin {
         BuiltInConditions.register(types, host, names);
         Marks marks = new Marks();
         BuiltInState.register(types, marks, host);
+        ShippedYaml shopYaml = new ShippedYaml(getDataFolder().toPath(), ShopFile.NAME,
+            () -> getResource(ShopFile.NAME), ShopFile.VERSION_KEY, ShopFile.VERSION, getLogger());
+        // The menu has one action for each category of the first load. A category of a later reload has none.
+        Set<String> shopCategories = new LinkedHashSet<>();
         try {
             catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, new ServerMaterials(),
                 getLogger(), loaded -> groups = loaded);
+            shopCategories.addAll(catalog.categories().ids());
             ConfigLoader config = configFile = new ConfigLoader(getDataFolder().toPath(), () -> getResource("config.yml"),
                 getLogger());
             settings = ConfigHolder.load(
                 () -> Settings.read(config.load(), ConfigLoader.FILE_NAME,
                     warning -> getLogger().warning(ConfigLoader.FILE_NAME + ": " + warning)),
+                getLogger()::warning);
+            shopFile = ConfigHolder.load(
+                () -> ShopFile.read(shopYaml.load(), ShopFile.NAME, shopCategories, catalog.categories().ids(),
+                    ShopLayouts.ITEM),
                 getLogger()::warning);
         } catch (ConfigLoadException failure) {
             getLogger().severe("The settings could not be read, so the plugin is disabled: " + failure.getMessage());
@@ -263,6 +293,17 @@ public final class GlintworkPlugin extends JavaPlugin {
         books = new BookItems(items, new BookData(ceFormat), eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active), this);
+        shopFile.get().warnings().forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
+        EntityThread entity = EntityThread.on(scheduler, getServer());
+        Menus shopMenus = menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity, entity, errors)
+            .layouts(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()))));
+        PurchaseGuard shopGuard = new PurchaseGuard();
+        shopMenus.register(new ShopMenu(ShopKind.kind(shopCategories), catalog::categories, catalog::enchantments,
+            shopFile, messages, new ShopPurchase<>(catalog::categories, catalog::enchantments, books::create,
+                exchanges::run, shopGuard, random, new ShopMessenger(entity, messages)::tell, errors::report)));
+        ShopOpener shop = new ShopOpener(shopMenus, standby::active, messages);
+        getServer().getPluginManager().registerEvents(
+            new ShopTableListener(() -> settings.get().shop(), standby::active, shop, shopGuard), this);
         Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
             || items.foreignToken(item).isPresent();
         getServer().getPluginManager().registerEvents(
@@ -289,19 +330,40 @@ public final class GlintworkPlugin extends JavaPlugin {
                 } catch (ConfigLoadException failure) {
                     problems.add(ConfigLoader.FILE_NAME + ": " + failure.getMessage());
                 }
+                try {
+                    ShopFile.read(shopYaml.load(), ShopFile.NAME, shopCategories, catalog.categoryIdsOnDisk(),
+                        ShopLayouts.ITEM).warnings().forEach(warning -> problems.add(ShopFile.NAME + ": " + warning));
+                } catch (ConfigLoadException failure) {
+                    String message = String.valueOf(failure.getMessage());
+                    problems.add(message.startsWith(ShopFile.NAME) ? message : ShopFile.NAME + ": " + message);
+                }
                 return problems;
             }, () -> {
                 boolean settingsLoaded = settings.reload();
                 boolean catalogLoaded = catalog.reload();
                 messages.reload();
+                boolean shopLoaded = shopFile.reload();
+                if (shopLoaded) {
+                    try {
+                        shopMenus.reload(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get())));
+                        shopFile.get().warnings()
+                            .forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
+                    } catch (IllegalArgumentException failure) {
+                        getLogger().warning(ShopFile.NAME + " is not applied, and the shop keeps its last layout: "
+                            + failure.getMessage());
+                        shopLoaded = false;
+                    }
+                }
+                getServer().getOnlinePlayers().forEach(player ->
+                    shopMenus.session(player.getUniqueId()).ifPresent(shopMenus::rerenderLater));
                 wornSweep.run();
                 if (!settings.get().economy().equals(money)) {
                     getLogger().warning("The economy settings are read when the server starts. Restart the server to"
                         + " put the new ones in effect.");
                 }
-                return settingsLoaded && catalogLoaded;
+                return settingsLoaded && catalogLoaded && shopLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
-                standby::active, reviews));
+                standby::active, reviews, shop::open));
         command.register(this);
         worn = new WornState(equipment, types.passives());
         wornSweep = new WornSweep(worn, scheduler, getServer());
@@ -390,7 +452,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             .build();
         return DiagnosticFile.builder(this, report)
             .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml"),
-                folder.resolve(TransactionLog.FILE_NAME)))
+                folder.resolve(ShopFile.NAME), folder.resolve(TransactionLog.FILE_NAME)))
             .log(recentLog).write(scheduler);
     }
 
@@ -412,6 +474,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         }
         if (metrics != null) {
             metrics.shutdown();
+        }
+        if (menus != null) {
+            Shutdown.closeQuietly("close the menus", menus::shutdown, getLogger(), errors);
         }
         if (economy != null) {
             Shutdown.closeQuietly("stop watching the economy", economy::close, getLogger(), errors);

@@ -10,7 +10,7 @@ import so.alaz.taffy.config.ConfigProblem;
 import so.alaz.taffy.config.ConfigReader;
 
 /** The checks every strictly read file shares: no key the format lacks, and no warning that is not an error. */
-final class Strict {
+public final class Strict {
 
     private Strict() {
     }
@@ -21,7 +21,7 @@ final class Strict {
      *
      * @param known the key names the format has, for the suggested fix
      */
-    static void rejectUnreadKeys(ConfigReader reader, Collection<String> known) {
+    public static void rejectUnreadKeys(ConfigReader reader, Collection<String> known) {
         List<String> failed = reader.problems().stream().map(ConfigProblem::path).filter(Objects::nonNull)
             .map(path -> path + ".").toList();
         for (String unread : reader.unreadKeys()) {
@@ -39,7 +39,7 @@ final class Strict {
      *
      * @throws ConfigLoadException with every line joined by a space and every problem as an error
      */
-    static void requireClean(ConfigReader reader) throws ConfigLoadException {
+    public static void requireClean(ConfigReader reader) throws ConfigLoadException {
         List<ConfigProblem> problems = reader.problems().stream()
             .map(problem -> new ConfigProblem(problem.file(), problem.path(), ConfigProblem.Severity.ERROR,
                 problem.message(), problem.fix()))

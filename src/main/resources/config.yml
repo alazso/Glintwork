@@ -67,6 +67,12 @@ economy:
   # The ExcellentEconomy currency id. Read only when provider is coinsengine.
   currency: ""
 
+# The shop that /glintwork opens. Its layout is in menus/shop.yml.
+shop:
+  # Whether a right click on an enchanting table opens the shop in place of the table.
+  # A sneaking player still gets the table.
+  enchanting-table: false
+
 # Pseudonymous usage statistics and error reports, sent to FastStats under a random server id.
 # Read when the server starts.
 # Sent: the server and Java version, the player count, the number of enchantments and how many of them are

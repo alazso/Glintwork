@@ -98,6 +98,28 @@ class CatalogTest {
     }
 
     @Test
+    void theCategoryIdsOnDiskAreThoseAReloadWouldLeaveInEffect() throws Exception {
+        Catalog catalog = catalog();
+        List<String> inEffect = List.copyOf(catalog.categories().ids());
+        String first = inEffect.getFirst();
+        String shippedText = replaceIn(folder.resolve("categories.yml"), "  " + first + ":", "  renamed:");
+
+        assertThat(catalog.categoryIdsOnDisk()).contains("renamed").doesNotContain(first)
+            .hasSameSizeAs(inEffect);
+        assertThat(catalog.categories().ids()).containsExactlyElementsOf(inEffect);
+        assertThat(catalog.reload()).isTrue();
+        assertThat(catalog.categoryIdsOnDisk()).containsExactlyElementsOf(catalog.categories().ids())
+            .contains("renamed");
+
+        Files.writeString(folder.resolve("categories.yml"), "config-version: 1\ncategories: [");
+        assertThat(catalog.categoryIdsOnDisk()).containsExactlyElementsOf(catalog.categories().ids());
+        assertThat(catalog.reload()).isFalse();
+        assertThat(catalog.categoryIdsOnDisk()).contains("renamed");
+        Files.writeString(folder.resolve("categories.yml"), shippedText);
+        assertThat(catalog.categoryIdsOnDisk()).containsExactlyElementsOf(inEffect);
+    }
+
+    @Test
     void theShippedIdsAreTheNamesOfTheIndexOfTheJar() {
         assertThat(Catalog.shippedIds(name -> name.equals("enchantments/index.txt")
             ? new java.io.ByteArrayInputStream("viper.yml\n\n  rekt.yml \nnotes.txt\n".getBytes()) : null))

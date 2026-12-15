@@ -65,6 +65,39 @@ exchange:
     xp_points: "experience points"
     money: "money"
 
+# What a buyer is told in chat. <enchantment> is the name of the enchantment of the book, <level> its level,
+# <success> and <destroy> its percents, <category> the name of the category, <amount> the price and <currency>
+# the name of the currency.
+shop:
+  bought: "<green>You bought <enchantment> <level> for <amount> <currency>. <gray>Success <success>%, destroy <destroy>%."
+  category-empty: "<red>This category has no book for sale right now. Nothing was taken."
+  category-changed: "<red>This category changed while the shop was open. Nothing was taken. Look at the price and click again."
+
+# The menus. Where each button sits and which item it shows is in the files of the menus folder.
+gui:
+  error: "<red>The menu could not be shown. Tell an admin."
+  shop:
+    title: "Enchantment shop"
+    # The button of a category that sells books. <category> is its name, <cost> the price of one book,
+    # <currency> the name of the currency, and the other values are the ends of the ranges of categories.yml.
+    category:
+      name: "<category>"
+      lore:
+        - "One random book of this category."
+        - ""
+        - "Price: <white><cost> <currency>"
+        - "Success: <white><success_min>% to <success_max>%"
+        - "Destroy: <white><destroy_min>% to <destroy_max>%"
+        - "Level: <white><level_min> to <level_max>"
+        - ""
+        - "<yellow>Click to buy one book."
+    # The button of a category while none of its enchantments is enabled. It takes the same values.
+    unavailable:
+      name: "<category>"
+      lore:
+        - "<red>Not for sale."
+        - "No enchantment of this category is enabled."
+
 # The /glintwork command.
 command:
   help:
