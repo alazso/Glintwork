@@ -24,6 +24,7 @@ import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -57,9 +58,10 @@ import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * The {@code /glintwork} command, alias {@code /gw}: {@code add}, {@code remove}, {@code book}, {@code give},
- * {@code reload}, {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics}, {@code status},
- * {@code transactions} and {@code help}. A subcommand that changes a player's items runs on that player's thread.
+ * The {@code /glintwork} command, alias {@code /gw}. Without a subcommand it opens the shop for a player who
+ * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
+ * {@code book}, {@code give}, {@code reload}, {@code validate}, {@code inspect}, {@code explain},
+ * {@code diagnostics}, {@code status}, {@code transactions} and {@code help}. A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
 
@@ -67,6 +69,8 @@ public final class GlintworkCommand {
     public static final String ADMIN = "glintwork.admin.";
     /** The permission for {@code help}. */
     public static final String HELP = "glintwork.player.help";
+    /** The permission to open the shop with the command alone. */
+    public static final String SHOP = "glintwork.player.shop";
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
         List.of("add", "remove", "book", "give", "reload", "validate", "inspect", "explain", "diagnostics",
@@ -114,10 +118,11 @@ public final class GlintworkCommand {
      * @param standby whether Glintwork stands by, which refuses every subcommand that changes an item and is said
      *     first by inspect and explain
      * @param transactions the exchanges that need an admin
+     * @param shop opens the shop for a player
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
-                        ReviewList transactions) {
+                        ReviewList transactions, Consumer<Player> shop) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -144,9 +149,13 @@ public final class GlintworkCommand {
             return CommandHelpers.suggest(builder, fitting);
         };
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("glintwork")
-            .requires(source -> source.getSender().hasPermission(HELP)
+            .requires(source -> source.getSender().hasPermission(HELP) || source.getSender().hasPermission(SHOP)
                 || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name)))
             .executes(context -> {
+                if (context.getSource().getSender() instanceof Player player && player.hasPermission(SHOP)) {
+                    tools.shop().accept(player);
+                    return Command.SINGLE_SUCCESS;
+                }
                 if (!context.getSource().getSender().hasPermission(HELP)) {
                     throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
                 }

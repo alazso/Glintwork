@@ -93,7 +93,23 @@ All notable changes to Glintwork are documented here. The format follows
   by default.
 - `/glintwork status` says whether Glintwork runs or stands by. Its permission is `glintwork.admin.status`.
 - Prices are paid in one of three currencies, named by id: `xp_levels`, `xp_points` (counted exactly as the game
-  counts experience) and `money`. Nothing charges a price yet. The shop is the first thing that will.
+  counts experience) and `money`. The shop is the first thing that charges a price.
+- `/glintwork` without a subcommand opens the shop for a player. Each category of `categories.yml` has a button
+  that sells one random enabled book of the category for its cost, with a level, a success percent and a destroy
+  percent drawn from the ranges of the category. The console, and a player without `glintwork.player.shop`, get
+  the list of commands as before.
+- `menus/shop.yml` places the buttons of the shop: rows, filler, and the slot and item of each button. It holds
+  no text. Every name and lore line of the shop is in `lang/en.yml` under `gui.shop`, and a button shows the
+  cost, currency and ranges of its category from `categories.yml`. `/glintwork reload` applies the file, and a
+  file with a mistake keeps the last layout.
+- A purchase with a full inventory is refused before the payment. A book that cannot be given after the payment
+  is refunded, and the player is told. A category with no enabled enchantment shows as not for sale and charges
+  nothing. A double click buys one book. `/glintwork reload` redraws every open shop, and a click on a button
+  drawn before its category changed charges nothing.
+- `shop.enchanting-table` in `config.yml` makes a right click on an enchanting table open the shop in place of
+  the table. It is off by default, and a sneaking player still gets the table.
+- The permission `glintwork.player.shop` lets a player open the shop and buy from it. Every player has it by
+  default, and `glintwork.player.*` grants it.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.

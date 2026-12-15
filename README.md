@@ -16,6 +16,9 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   armor, the sword, axe and bow effects on a hit, and the armor effects on being hit.
 - **Enchantment books.** A book holds an enchantment, a level, a success percent and a destroy percent. Pick it
   up and click it on an item to apply it.
+- **The shop.** `/glintwork` opens a menu that sells one random book of a category for the price of that
+  category. A purchase that cannot be finished is refunded, and the rare one that cannot be refunded is listed
+  for an admin in `/glintwork transactions`.
 - **Your own enchantments**, written as one small file each, with no code.
 - **One set of rules** for what may go on an item: item type, conflicts, highest level, a limit per item and an
   optional permission per enchantment.
@@ -24,7 +27,7 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.1.0: the enchanter shop and other menus, scrolls, dust, scramblers, protection crystals, kits, the tool
+Not in 0.1.0: the other menus, lost books, scrolls, dust, scramblers, protection crystals, kits, the tool
 enchantments that break or plant blocks, and an importer for CrazyEnchantments settings.
 
 The shipped enchantments are: adrenaline, antigravity, berserk, blessed, blindness, burnshield, cactus,
@@ -111,6 +114,7 @@ The player comes last in a command and defaults to you.
 
 | Command | Does | Permission |
 | --- | --- | --- |
+| `/glintwork` | Opens the shop. For the console, and for a player without the permission, it lists the commands | `glintwork.player.shop` (everyone) |
 | `/glintwork help` | Lists the commands you may use | `glintwork.player.help` (everyone) |
 | `/glintwork add <enchantment> [level] [player]` | Puts an enchantment on the held item | `glintwork.admin.add` |
 | `/glintwork remove <enchantment> [player]` | Takes an enchantment off the held item | `glintwork.admin.remove` |
@@ -125,13 +129,66 @@ The player comes last in a command and defaults to you.
 | `/glintwork transactions` | Lists the transactions that need an admin | `glintwork.admin.transactions` |
 | `/glintwork transactions resolve <reference>` | Marks one of them resolved | `glintwork.admin.transactions` |
 
-The admin permissions default to operators, and `glintwork.admin.*` grants all of them.
+The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The two player
+permissions default to everyone, and `glintwork.player.*` grants both.
 
 | Permission | Meaning |
 | --- | --- |
 | `glintwork.enchant.<id>` | Needed to add that enchantment when `enchanting.require-permission` is on. Where it is not set, `glintwork.enchant.*` decides |
 | `glintwork.deny.<id>` | A player with it gets nothing from that enchantment |
 | `glintwork.bypass.policy` | Lets an admin command go past the enchanting rules. Each use is written to the log |
+
+## The shop
+
+A player opens the shop with `/glintwork` (or `/gw`). With `shop.enchanting-table: true` in `config.yml`, a right
+click on an enchanting table opens it too, in place of the table; a sneaking player still gets the table. The
+setting is off by default and `/glintwork reload` applies it. Both ways need `glintwork.player.shop`, which
+every player has unless you take it away. While Glintwork stands by, the shop does not open.
+
+The menu shows one button for each category. A click buys one book: a random enabled enchantment of that
+category, with a level, a success percent and a destroy percent drawn from the ranges of the category. Every
+enchantment of the category is as likely as the others, and the level never goes above the highest level of the
+enchantment.
+
+Three files shape the shop:
+
+- **`categories.yml`** sets what a category costs, the currency, and the success, destroy and level ranges.
+  The button shows these numbers by itself, so they are written in one place only.
+- **`menus/shop.yml`** sets the number of rows, the filler item, and the slot and the item of each button.
+  Slots count from 0 at the top left, 9 to a row. A category with no entry there is not sold in the menu. The
+  file holds no names and no lore; a `name`, `lore` or `title` key in it is reported as a mistake.
+- **`lang/en.yml`** holds every text of the menu under `gui.shop`: the title, the name and lore of a category
+  button, and the name and lore of a category that is not for sale. The chat messages are under `shop` and
+  `exchange`.
+
+`/glintwork reload` applies all three, and `/glintwork validate` checks the first two. A `menus/shop.yml` with a mistake
+is not applied, the console names the key and a fix, and the shop keeps its last layout. A category you add to
+`categories.yml` gets its button after a restart; until then the console says so at each reload.
+
+`menus/shop.yml` also places buttons for lost books, dust, scrolls, crystals, the scrambler, the blacksmith, the
+tinkerer and the info menu. These features are not in this version, so their slots show the filler. Each button
+appears with the version that brings its feature, with no change to your file.
+
+What a player sees after a click:
+
+| What happened | What the player sees |
+| --- | --- |
+| The book is bought | A chat line with the enchantment, its level, the price, and the success and destroy percents. The book is in the inventory |
+| The inventory is full | "Your inventory has no room." Nothing is taken. This is checked before the payment |
+| The balance is too low | The price that is needed. Nothing is taken |
+| The category is priced in `money` and no economy is installed | That the currency cannot be used right now. Nothing is taken |
+| The economy declines the payment | That the payment did not go through, with the reason the economy gave. Nothing is taken |
+| The book cannot be given after the payment | That the exchange could not be finished. The price is refunded |
+| The economy plugin throws an error during the payment | A reference to give an admin. Nothing is given |
+| The book cannot be given and the refund fails too | A reference to give an admin |
+| No enchantment of the category is enabled | The button shows the item named by `unavailable` in `menus/shop.yml` and says it is not for sale. A click does nothing. A category emptied by a reload while the menu is open answers "no book for sale" and takes nothing |
+| The category was changed by a reload after the menu drew its button | That the category changed, and to look at the price and click again. Nothing is taken. `/glintwork reload` redraws every open shop, so this takes a click in the same moment as the reload |
+| A second click while a purchase is still being paid | Nothing. One purchase runs at a time for each player, so a double click buys one book |
+
+A category with `cost: 0` gives its book for free. A player in creative mode pays like everyone else. A player
+who leaves the server before the result arrives gets no chat line; the two rows that give a reference (the
+economy error during the payment, and the book that cannot be given with a refund that fails too) are also kept
+in `/glintwork transactions`.
 
 ## Money, XP and the review list
 
@@ -148,8 +205,7 @@ when the economy registers after Glintwork), `playerpoints`, `coinsengine` (the 
 with the currency id in `economy.currency`) or `none`. It is read when the server starts. Glintwork stores no
 balances. The names players see for the three currencies are under `exchange.currency` in `lang/en.yml`.
 
-Nothing in this version charges a price yet. The shop is the first thing that will. Every exchange ends in
-one of six ways:
+The shop is the first thing that charges a price. Every exchange ends in one of six ways:
 
 - **Success.** The price is taken and the player has the goods.
 - **Refused.** A check said no before anything was touched: too little balance, no room in the inventory, an

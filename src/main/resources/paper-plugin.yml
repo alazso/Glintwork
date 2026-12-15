@@ -75,8 +75,12 @@ permissions:
     default: true
     children:
       glintwork.player.help: true
+      glintwork.player.shop: true
   glintwork.player.help:
     description: Lets /glintwork help list the subcommands the sender may use.
+    default: true
+  glintwork.player.shop:
+    description: Lets a player open the shop with /glintwork or an enchanting table and buy from it.
     default: true
   glintwork.bypass.policy:
     description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.

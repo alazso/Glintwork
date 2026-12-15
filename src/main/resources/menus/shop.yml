@@ -1,0 +1,61 @@
+# The layout of the shop that /glintwork opens. This file places the buttons and names the item each one shows.
+# Names and lore are not written here. They are in the lang files under gui.shop.
+# The price, the currency and the success, destroy and level ranges of a category are in categories.yml,
+# and the buttons show those numbers by themselves.
+# Slots count from 0 at the top left, 9 to a row. /glintwork reload applies this file.
+# A file with a mistake is not applied and the shop keeps its last layout.
+config-version: 1
+
+# The number of rows, 1 to 6.
+rows: 6
+
+# The item in every slot that holds no button.
+filler: GRAY_STAINED_GLASS_PANE
+
+# The item a category button shows while no enchantment of the category is enabled.
+# Such a category sells nothing and charges nothing.
+unavailable: BARRIER
+
+# One entry for each category of categories.yml that the shop sells. A click buys one random book of the category.
+# A category with no entry is not sold here. A category added to categories.yml gets its button after a restart.
+categories:
+  common:
+    slot: 19
+    material: BOOK
+  rare:
+    slot: 21
+    material: WRITABLE_BOOK
+  legendary:
+    slot: 23
+    material: ENCHANTED_BOOK
+  mythical:
+    slot: 25
+    material: KNOWLEDGE_BOOK
+
+# The buttons of features that are not in this version yet. Each one appears with the version that brings its
+# feature. Until then its slot shows the filler.
+buttons:
+  lost-books:
+    slot: 37
+    material: BOOKSHELF
+  dust:
+    slot: 38
+    material: GLOWSTONE_DUST
+  scrolls:
+    slot: 39
+    material: PAPER
+  crystals:
+    slot: 40
+    material: AMETHYST_SHARD
+  scrambler:
+    slot: 41
+    material: SUNFLOWER
+  blacksmith:
+    slot: 42
+    material: ANVIL
+  tinkerer:
+    slot: 43
+    material: GRINDSTONE
+  info:
+    slot: 49
+    material: COMPASS

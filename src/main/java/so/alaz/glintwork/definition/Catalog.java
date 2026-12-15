@@ -37,9 +37,11 @@ public final class Catalog {
     private final ConfigHolder<Categories> categories;
     private final DefinitionStore definitions;
     private final Validator validator;
+    private final Read<Categories> categoriesOnDisk;
 
     private Catalog(ConfigHolder<ItemGroups> groups, ConfigHolder<Categories> categories,
-                    DefinitionStore definitions, Validator validator) {
+                    DefinitionStore definitions, Validator validator, Read<Categories> categoriesOnDisk) {
+        this.categoriesOnDisk = categoriesOnDisk;
         this.groups = groups;
         this.categories = categories;
         this.definitions = definitions;
@@ -123,7 +125,8 @@ public final class Catalog {
             }
             return lines;
         };
-        return new Catalog(groups, categories, definitions, validator);
+        return new Catalog(groups, categories, definitions, validator,
+            () -> Categories.read(categoriesFile.load(), categoriesFile.name()));
     }
 
     /**
@@ -183,6 +186,18 @@ public final class Catalog {
     /** The categories in effect. */
     public Categories categories() {
         return categories.get();
+    }
+
+    /**
+     * The ids of the categories a {@link #reload()} would leave in effect: those of {@code categories.yml} as the
+     * file now holds it, or those in effect when the file has an error. Puts nothing in effect.
+     */
+    public Set<String> categoryIdsOnDisk() {
+        try {
+            return categoriesOnDisk.read().ids();
+        } catch (ConfigLoadException failure) {
+            return categories.get().ids();
+        }
     }
 
     /** The enchantments in effect. */

@@ -28,6 +28,7 @@ class SettingsTest {
             assertThat(shipped.books()).isEqualTo(BookSettings.DEFAULTS);
             assertThat(shipped.locale()).isEqualTo(LocaleSettings.DEFAULTS);
             assertThat(shipped.economy()).isEqualTo(EconomySettings.DEFAULTS);
+            assertThat(shipped.shop()).isEqualTo(ShopSettings.DEFAULTS);
         }
     }
 
@@ -113,6 +114,14 @@ class SettingsTest {
             warnings::add);
         assertThat(warnings).isEmpty();
         assertThat(read("economy: {provider: coinsengine}\n").economy().provider()).isEqualTo("coinsengine");
+    }
+
+    @Test
+    void theEnchantingTableSwitchOfTheShopIsRead() throws Exception {
+        assertThat(read("config-version: 1\n").shop().enchantingTable()).isFalse();
+        assertThat(read("shop: {enchanting-table: true}\n").shop()).isEqualTo(new ShopSettings(true));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("shop: {enchanting-table: sometimes}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("shop.enchanting-table");
     }
 
     @Test

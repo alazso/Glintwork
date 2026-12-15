@@ -1,0 +1,41 @@
+package so.alaz.glintwork.enchanter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import so.alaz.glintwork.definition.Category;
+
+class ShopButtonViewTest {
+
+    @Test
+    void aCategoryWithNoEnabledEnchantmentIsNotAvailable() {
+        Category common = ShopFixtures.shipped().find("common").orElseThrow();
+
+        assertThat(ShopButtonView.of(common, 0).available()).isFalse();
+        assertThat(ShopButtonView.of(common, 1).available()).isTrue();
+        assertThat(ShopButtonView.of(common, 0).tags()).isEqualTo(ShopButtonView.of(common, 7).tags());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "common, 20, 40, 90, 0, 10, 1, 2",
+        "rare, 40, 35, 70, 10, 25, 2, 3",
+        "legendary, 60, 25, 50, 15, 35, 3, 5",
+        "mythical, 120, 1, 15, 20, 95, 1, 10",
+    })
+    void theTagsAreTheValuesOfTheCategoryRecord(String id, String cost, String successMin, String successMax,
+                                                String destroyMin, String destroyMax, String levelMin,
+                                                String levelMax) {
+        ShopButtonView view = ShopButtonView.of(ShopFixtures.shipped().find(id).orElseThrow(), 3);
+
+        assertThat(view.tags()).containsOnly(Map.entry("category", id), Map.entry("cost", cost),
+            Map.entry("success_min", successMin), Map.entry("success_max", successMax),
+            Map.entry("destroy_min", destroyMin), Map.entry("destroy_max", destroyMax),
+            Map.entry("level_min", levelMin), Map.entry("level_max", levelMax));
+        assertThat(view.named()).containsOnly(Map.entry("category", "category." + id + ".name"),
+            Map.entry("currency", "exchange.currency.xp_levels"));
+    }
+}
