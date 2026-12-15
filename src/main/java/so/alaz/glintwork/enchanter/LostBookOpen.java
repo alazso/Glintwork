@@ -2,7 +2,6 @@ package so.alaz.glintwork.enchanter;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
@@ -10,7 +9,6 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
-import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
@@ -18,7 +16,6 @@ import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.hook.Exchange;
 import so.alaz.glintwork.hook.ExchangeResult;
 import so.alaz.glintwork.hook.Goods;
-import so.alaz.glintwork.hook.SlotGoods;
 import so.alaz.glintwork.hook.Slots;
 import so.alaz.glintwork.item.Book;
 
@@ -37,11 +34,8 @@ public final class LostBookOpen<I> {
     private final Supplier<Categories> categories;
     private final Supplier<EnchantmentRegistry> enchantments;
     private final Function<Book, I> items;
-    private final Function<Exchange, CompletableFuture<ExchangeResult>> exchanges;
-    private final PurchaseGuard guard;
     private final RandomGenerator random;
-    private final BiFunction<UUID, LostBookNotice, CompletableFuture<?>> tell;
-    private final BiConsumer<String, Throwable> errors;
+    private final InPlaceExchange<LostBookNotice> exchange;
 
     /**
      * Who opens.
@@ -73,11 +67,8 @@ public final class LostBookOpen<I> {
         this.categories = categories;
         this.enchantments = enchantments;
         this.items = items;
-        this.exchanges = exchanges;
-        this.guard = guard;
         this.random = random;
-        this.tell = tell;
-        this.errors = errors;
+        this.exchange = new InPlaceExchange<>(KIND, exchanges, guard, tell, errors, LostBookNotice::error);
     }
 
     /**
@@ -93,73 +84,19 @@ public final class LostBookOpen<I> {
      * @return {@code false} when the player has an exchange in flight, so that nothing was done
      */
     public boolean open(Holder<I> holder, int slot, I held, String category) {
-        OptionalLong entered = guard.enter(holder.id());
-        if (entered.isEmpty()) {
-            return false;
-        }
-        long token = entered.getAsLong();
-        try {
+        return exchange.run(holder.id(), holder.name(), () -> {
             Optional<Category> found = categories.get().find(category);
             if (found.isEmpty()) {
-                finish(holder.id(), token, LostBookNotice.unknown(category));
-                return true;
+                return InPlaceExchange.Step.stop(LostBookNotice.unknown(category));
             }
             Category drawn = found.get();
             List<EnchantmentDefinition> pool = ShopDraw.pool(enchantments.get(), category);
             if (pool.isEmpty()) {
-                finish(holder.id(), token, LostBookNotice.empty(drawn));
-                return true;
+                return InPlaceExchange.Step.stop(LostBookNotice.empty(drawn));
             }
             Book book = ShopDraw.draw(drawn, pool, random);
-            Goods goods = goods(holder.slots(), slot, held, items.apply(book));
-            exchanges.apply(Exchange.items(holder.id(), holder.name(), KIND, Optional::empty, goods))
-                .whenComplete((result, failure) -> {
-                    LostBookNotice notice = LostBookNotice.error();
-                    try {
-                        notice = notice(result, failure, drawn, book);
-                    } finally {
-                        finish(holder.id(), token, notice);
-                    }
-                });
-        } catch (Throwable failure) {
-            try {
-                errors.accept("lost-book:open", failure);
-            } finally {
-                finish(holder.id(), token, LostBookNotice.error());
-            }
-        }
-        return true;
-    }
-
-    private static <I> Goods goods(Slots<I> slots, int slot, I held, I drawn) {
-        SlotGoods.Builder<I> goods = SlotGoods.of(slots);
-        return slots.amount(held) == 1 ? goods.replace(slot, held, drawn).build()
-            : goods.take(slot, held, 1).give(drawn).build();
-    }
-
-    private LostBookNotice notice(@Nullable ExchangeResult result, @Nullable Throwable failure, Category category,
-                                  Book book) {
-        if (failure != null) {
-            errors.accept("lost-book:exchange", failure);
-            return LostBookNotice.error();
-        }
-        try {
-            return LostBookNotice.of(result, category, book);
-        } catch (Throwable thrown) {
-            errors.accept("lost-book:notice", thrown);
-            return LostBookNotice.error();
-        }
-    }
-
-    private void finish(UUID player, long token, LostBookNotice notice) {
-        try {
-            tell.apply(player, notice).whenComplete((done, failure) -> guard.leave(player, token));
-        } catch (Throwable failure) {
-            try {
-                errors.accept("lost-book:tell", failure);
-            } finally {
-                guard.leave(player, token);
-            }
-        }
+            Goods goods = InPlaceExchange.turn(holder.slots(), slot, held, items.apply(book));
+            return InPlaceExchange.Step.exchange(goods, result -> LostBookNotice.of(result, drawn, book));
+        });
     }
 }

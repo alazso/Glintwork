@@ -65,6 +65,19 @@ lost-books:
   # Whether opening a lost book sets off a firework above the player. It hurts no one.
   firework: false
 
+# Dust. Success dust raises the success percent of an enchantment book and destroy dust lowers its destroy
+# percent, each by the percent of the dust. Pick the dust up and click it on a single book in your inventory.
+# A right click with mystery dust in the hand turns it into a success, destroy or failed dust.
+dust:
+  mystery:
+    # How often a mystery dust becomes each dust, as shares of the sum of the three numbers.
+    # 40, 40 and 20 are 40 percent success dust, 40 percent destroy dust and 20 percent failed dust.
+    success: 40
+    destroy: 40
+    failed: 20
+    # The lowest percent of the dust a mystery dust becomes. The highest is the percent of the mystery dust.
+    lowest: 1
+
 # Money for prices. Read when the server starts.
 # A server crash in the middle of an exchange is not recovered, and an economy that reports
 # success without charging is not detected.

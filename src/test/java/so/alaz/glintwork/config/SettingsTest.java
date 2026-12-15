@@ -1,6 +1,7 @@
 package so.alaz.glintwork.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import java.io.InputStream;
@@ -30,7 +31,37 @@ class SettingsTest {
             assertThat(shipped.economy()).isEqualTo(EconomySettings.DEFAULTS);
             assertThat(shipped.shop()).isEqualTo(ShopSettings.DEFAULTS);
             assertThat(shipped.lostBooks()).isEqualTo(LostBookSettings.DEFAULTS);
+            assertThat(shipped.dust()).isEqualTo(DustSettings.DEFAULTS);
         }
+    }
+
+    @Test
+    void theSharesAndTheLowestPercentOfMysteryDustAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").dust()).isEqualTo(new DustSettings(40, 40, 20, 1));
+        assertThat(read("dust: {mystery: {success: 1, destroy: 0, failed: 3, lowest: 5}}\n").dust())
+            .isEqualTo(new DustSettings(1, 0, 3, 5));
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("dust: {mystery: {success: -1, lowest: 0}}\n")).problems())
+            .extracting(ConfigProblem::path).containsExactly("dust.mystery.success", "dust.mystery.lowest");
+    }
+
+    @Test
+    void aMysteryDustWithoutAnOutcomeIsAnError() {
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("dust: {mystery: {success: 0, destroy: 0, failed: 0}}\n")).problems())
+            .extracting(ConfigProblem::path).containsExactly("dust.mystery");
+    }
+
+    @Test
+    void dustSettingsOutsideTheirRangesAreRefused() {
+        assertThatIllegalArgumentException().isThrownBy(() -> new DustSettings(-1, 1, 1, 1));
+        assertThatIllegalArgumentException().isThrownBy(() -> new DustSettings(1, -1, 1, 1));
+        assertThatIllegalArgumentException().isThrownBy(() -> new DustSettings(1, 1, -1, 1));
+        assertThatIllegalArgumentException().isThrownBy(() -> new DustSettings(0, 0, 0, 1));
+        assertThatIllegalArgumentException().isThrownBy(() -> new DustSettings(1, 1, 1, 0));
+        assertThatIllegalArgumentException().isThrownBy(() -> new DustSettings(1, 1, 1, 101));
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new DustSettings(Integer.MAX_VALUE, Integer.MAX_VALUE, 0, 1));
     }
 
     @Test

@@ -24,6 +24,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookData;
+import so.alaz.glintwork.item.Dust;
+import so.alaz.glintwork.item.DustData;
 import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
@@ -109,6 +111,36 @@ class CeItemFormatTest {
         assertThat(format.lostBook(fixture("items/book"))).isEmpty();
         assertThat(format.lostBook(fixture("items/scroll-black"))).isEmpty();
         assertThat(format.lostBook(new MemoryData())).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"success, SUCCESS, 25", "destroy, DESTROY, 5", "mystery, MYSTERY, 30"})
+    void eachDustFixtureReadsToTheGlintworkDustOfItsKindAndPercent(String name, Dust.Kind kind, int percent)
+        throws IOException {
+        MemoryData item = fixture("items/dust-" + name);
+        Map<NamespacedKey, Object> before = item.snapshot();
+
+        assertThat(new DustData(format).read(item)).contains(new Dust(kind, percent));
+        assertThat(item.snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void onlyAWholeDustIsReadAsADust() throws IOException {
+        assertThat(format.dust(fixture("items/dust-failed"))).isEmpty();
+        assertThat(format.dust(fixture("items/book"))).isEmpty();
+        assertThat(format.dust(new MemoryData())).isEmpty();
+        assertThat(format.dust(dust("{\"name\":\"OtherDust\",\"chance\":5}"))).isEmpty();
+        assertThat(format.dust(dust("{\"name\":\"SuccessDust\"}"))).isEmpty();
+        assertThat(format.dust(dust("{\"name\":\"SuccessDust\",\"chance\":0}"))).isEmpty();
+        assertThat(format.dust(dust("{\"name\":\"DestroyDust\",\"chance\":101}"))).isEmpty();
+        assertThat(format.dust(dust("{\"chance\":5}"))).isEmpty();
+        assertThat(format.dust(dust("not json"))).isEmpty();
+    }
+
+    private static MemoryData dust(String stored) {
+        MemoryData item = new MemoryData();
+        item.set(CeItemFormat.DUST, PersistentDataType.STRING, stored);
+        return item;
     }
 
     @Test

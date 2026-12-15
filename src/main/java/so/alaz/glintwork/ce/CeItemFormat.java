@@ -20,6 +20,7 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.item.Book;
+import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.ForeignFormat;
 import so.alaz.glintwork.item.ItemState;
 
@@ -30,7 +31,9 @@ import so.alaz.glintwork.item.ItemState;
  * signed whole number {@code limit_reducer}, the number of slots lost; and the flags
  * {@code white_scroll_protection} and {@code isprotected}, where presence is the test. Books hold
  * {@code stored_enchantments}, a string of JSON {@code {"name","success","destroy","level"}}. Lost books hold
- * {@code lost_book_type}, the name of a category, which is read in lower case as a category id.
+ * {@code lost_book_type}, the name of a category, which is read in lower case as a category id. Dust holds
+ * {@code crazy_dust}, a string of JSON whose {@code name} is {@code SuccessDust}, {@code DestroyDust} or
+ * {@code MysteryDust} and whose {@code chance} is the percent of the dust. Failed dust holds no data.
  *
  * <p>An enchantment key the alias table does not hold is never read as state and never removed.
  */
@@ -205,6 +208,21 @@ public final class CeItemFormat implements ForeignFormat {
     public Optional<String> lostBook(PersistentDataContainerView data) {
         return data.has(LOST_BOOK, PersistentDataType.STRING)
             ? Optional.of(data.get(LOST_BOOK, PersistentDataType.STRING).toLowerCase(Locale.ROOT)) : Optional.empty();
+    }
+
+    @Override
+    public Optional<Dust> dust(PersistentDataContainerView data) {
+        JsonObject stored = object(data, DUST);
+        Integer percent = stored == null ? null : whole(stored.get("chance"));
+        if (percent == null) {
+            return Optional.empty();
+        }
+        return switch (text(stored.get("name"))) {
+            case "SuccessDust" -> Dust.of(Dust.Kind.SUCCESS, percent);
+            case "DestroyDust" -> Dust.of(Dust.Kind.DESTROY, percent);
+            case "MysteryDust" -> Dust.of(Dust.Kind.MYSTERY, percent);
+            default -> Optional.empty();
+        };
     }
 
     /** The CrazyEnchantments token the item is. */

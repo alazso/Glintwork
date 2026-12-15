@@ -21,6 +21,8 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   for an admin in `/glintwork transactions`.
 - **Lost books.** A lost book names a category. A right click with it in the hand turns it into one random
   book of that category.
+- **Dust.** Success dust raises the success percent of a book and destroy dust lowers its destroy percent.
+  Mystery dust turns into one of the two, or into failed dust, on a right click.
 - **Your own enchantments**, written as one small file each, with no code.
 - **One set of rules** for what may go on an item: item type, conflicts, highest level, a limit per item and an
   optional permission per enchantment.
@@ -29,7 +31,7 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.1.0: the other menus, lost books in the shop, scrolls, dust, scramblers, protection crystals, kits, the tool
+Not in 0.1.0: the other menus, lost books and dust in the shop, scrolls, scramblers, protection crystals, kits, the tool
 enchantments that break or plant blocks, and an importer for CrazyEnchantments settings.
 
 The shipped enchantments are: adrenaline, antigravity, berserk, blessed, blindness, burnshield, cactus,
@@ -92,7 +94,9 @@ What this build does with items that CrazyEnchantments enchanted:
   removed, so the item stacks with a fresh one.
 - **A CrazyEnchantments lost book opens like a Glintwork one.** Its category is read by name without regard to
   letter case, so a lost book of Common opens as the Glintwork category `common`. See [Lost books](#lost-books).
-- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Dust, scrolls,
+- **CrazyEnchantments dust works like Glintwork dust.** Its success, destroy and mystery dust keep their percent.
+  See [Dust](#dust).
+- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Scrolls,
   scramblers, crystals and tinkerer bottles cannot be used up in an anvil, a grindstone, an enchanting table, a
   crafting grid, a brewing stand, a smithing table or a trade, and cannot be placed, thrown or fed to an animal. Using them for what they are for comes in later releases.
 
@@ -124,6 +128,7 @@ The player comes last in a command and defaults to you.
 | `/glintwork remove <enchantment> [player]` | Takes an enchantment off the held item | `glintwork.admin.remove` |
 | `/glintwork book <enchantment> [level] [amount] [player] [success] [destroy]` | Gives enchantment books | `glintwork.admin.book` |
 | `/glintwork lostbook <category> [amount] [player]` | Gives lost books of a category | `glintwork.admin.lostbook` |
+| `/glintwork dust <kind> [percent] [amount] [player]` | Gives success, destroy, mystery or failed dust | `glintwork.admin.dust` |
 | `/glintwork give <item> <enchantment> [level] [player]` | Gives an item with an enchantment | `glintwork.admin.give` |
 | `/glintwork reload` | Reads every file again | `glintwork.admin.reload` |
 | `/glintwork validate` | Lists the mistakes in the files | `glintwork.admin.validate` |
@@ -231,6 +236,61 @@ Two settings in the `lost-books` section of `config.yml` shape the moment a lost
 A lost book made by CrazyEnchantments opens the same way when Glintwork has a category with its name. A lost
 book made by Glintwork is stored in Glintwork's own data only, so CrazyEnchantments does not know it. While
 Glintwork stands by, a right click with a lost book does nothing in Glintwork.
+
+## Dust
+
+Dust changes the two rates of an enchantment book. There are four kinds:
+
+| Kind | Item | Does |
+| --- | --- | --- |
+| Success dust | Glowstone dust | Raises the success percent of a book by the percent of the dust, up to 100 |
+| Destroy dust | Redstone | Lowers the destroy percent of a book by the percent of the dust, down to 0 |
+| Mystery dust | Blaze powder | Turns into success, destroy or failed dust on a right click |
+| Failed dust | Gunpowder | Nothing. Every failed dust is the same item, so they stack |
+
+To use success or destroy dust, a player picks it up in the inventory and clicks it on a single book in their own
+inventory. One dust leaves the stack on the cursor and the book shows its new rate. The book keeps its
+enchantment and level.
+
+Give dust with `/glintwork dust <kind> [percent] [amount] [player]`, where the kind is `success`, `destroy`,
+`mystery` or `failed`, the percent is 1 to 100 (10 when left out) and the amount is up to 64. For mystery dust
+the percent is the highest percent of the dust it can become. Failed dust has no percent, but the command still
+reads the first number as one, so `/glintwork dust failed 1 16` gives 16. The shop does not sell dust in this version. The name and the lore of each kind and every message are in `lang/en.yml` under `dust`.
+
+| What happens | What the player gets |
+| --- | --- |
+| Success dust on a book under 100% success | The new success percent. One dust is used up |
+| Destroy dust on a book above 0% destroy | The new destroy percent. One dust is used up |
+| Success dust on a book at 100%, or destroy dust on a book at 0% | A chat line saying so. Nothing is taken |
+| Dust on a stack of books | A chat line asking for a single book. Nothing is taken |
+| Dust on a book in a chest or another inventory | A chat line asking to move the book. Nothing is taken |
+| Failed or mystery dust on a book | A chat line saying why. Nothing is taken |
+| Success or destroy dust on an item that is no book | A chat line, and the click swaps the two items as usual |
+| Dust clicked on a book in the creative inventory | A chat line. Nothing is taken |
+| A second click while the first is still running | Nothing. One exchange runs at a time for each player |
+
+A player holds mystery dust in the main hand or the off hand and right-clicks to open it. One mystery dust alone
+changes in its own slot, which works with a full inventory. A stack loses one mystery dust and the new dust goes
+to a free slot. With no free slot the player is told and nothing is taken. A click on a block that answers a
+click, such as a chest, uses the block. Sneak while clicking to open the dust.
+
+The `dust.mystery` section of `config.yml` sets what a mystery dust becomes, and `/glintwork reload` applies it:
+
+| Key | Default | Does |
+| --- | --- | --- |
+| `success` | `40` | The share of mystery dusts that become success dust |
+| `destroy` | `40` | The share that become destroy dust |
+| `failed` | `20` | The share that become failed dust |
+| `lowest` | `1` | The lowest percent of the new dust. The highest is the percent of the mystery dust |
+
+The three shares are parts of their sum, so 40, 40 and 20 are 40, 40 and 20 percent, and 1, 1 and 0 are half
+success dust and half destroy dust.
+
+Dust cannot be placed, thrown, brewed or used up in a crafting grid or any other station. Success, destroy and
+mystery dust made by CrazyEnchantments work the same way with the percent they hold, and a CrazyEnchantments
+mystery dust becomes a Glintwork dust. Dust made by Glintwork is stored in Glintwork's own data only, so
+CrazyEnchantments does not know it. A book changed by dust keeps its CrazyEnchantments form in step where
+Glintwork keeps that form for books. While Glintwork stands by, it does nothing with dust.
 
 ## Money, XP and the review list
 

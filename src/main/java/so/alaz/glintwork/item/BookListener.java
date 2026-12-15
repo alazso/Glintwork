@@ -3,6 +3,7 @@ package so.alaz.glintwork.item;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.GameMode;
@@ -16,28 +17,33 @@ import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.ItemStack;
+import org.jspecify.annotations.Nullable;
 import so.alaz.taffy.platform.Messages;
 
 /**
  * Applies a book held on the cursor to the item it is clicked on. The whole change happens in the click event,
- * on the cursor and the clicked slot. A click another plugin cancelled before {@link EventPriority#HIGHEST}
- * applies nothing.
+ * on the cursor and the clicked slot. A book clicked on a token, such as a dust, stays an ordinary click. A click
+ * another plugin cancelled before {@link EventPriority#HIGHEST} applies nothing.
  */
 public final class BookListener implements Listener {
 
     private final BookItems books;
     private final Messages messages;
     private final BooleanSupplier standby;
+    private final Predicate<@Nullable ItemStack> token;
 
     /**
      * @param books applies a book to an item
      * @param messages gives the messages for the player
      * @param standby whether no book is applied
+     * @param token whether an item is a book or another token, which no book is applied to
      */
-    public BookListener(BookItems books, Messages messages, BooleanSupplier standby) {
+    public BookListener(BookItems books, Messages messages, BooleanSupplier standby,
+                        Predicate<@Nullable ItemStack> token) {
         this.books = Objects.requireNonNull(books, "books");
         this.messages = Objects.requireNonNull(messages, "messages");
         this.standby = Objects.requireNonNull(standby, "standby");
+        this.token = Objects.requireNonNull(token, "token");
     }
 
     /**
@@ -47,7 +53,8 @@ public final class BookListener implements Listener {
      */
     static boolean swaps(ClickType click, InventoryAction action) {
         return click == ClickType.CREATIVE
-            || (click == ClickType.LEFT || click == ClickType.RIGHT) && (action == InventoryAction.SWAP_WITH_CURSOR || action == InventoryAction.NOTHING);
+            || (click == ClickType.LEFT || click == ClickType.RIGHT)
+                && (action == InventoryAction.SWAP_WITH_CURSOR || action == InventoryAction.NOTHING);
     }
 
     /**
@@ -72,7 +79,7 @@ public final class BookListener implements Listener {
         ItemStack cursor = event.getCursor();
         ItemStack target = event.getCurrentItem();
         Optional<Book> book = books.read(cursor);
-        if (book.isEmpty() || target == null || target.isEmpty()) {
+        if (book.isEmpty() || target == null || target.isEmpty() || token.test(target)) {
             return;
         }
         BookItems.Applied applied = books.apply(book.get(), cursor.getAmount(), target,

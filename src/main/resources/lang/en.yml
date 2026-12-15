@@ -56,6 +56,50 @@ lost-book:
   category-empty: "<red>No enchantment of the category <category> is enabled, so this lost book cannot be opened. Nothing was taken."
   no-room: "<red>Free one slot of your inventory to open a lost book of a stack. Nothing was taken."
 
+# Dust. On the items, <percent> is the percent of the dust. In the messages, <enchantment> is the name of the
+# enchantment of the book, <level> its level, <percent> the percent of the dust, and <from> and <to> the rate of
+# the book before and after.
+dust:
+  success:
+    name: "<!italic><green>Success dust"
+    lore:
+      - "<!italic><green>+<percent>% success"
+      - "<!italic><gray>Raises the success rate of one enchantment book."
+      - "<!italic><dark_gray>Pick it up and click it on a book."
+  destroy:
+    name: "<!italic><aqua>Destroy dust"
+    lore:
+      - "<!italic><aqua>-<percent>% destroy"
+      - "<!italic><gray>Lowers the destroy rate of one enchantment book."
+      - "<!italic><dark_gray>Pick it up and click it on a book."
+  mystery:
+    name: "<!italic><light_purple>Mystery dust"
+    lore:
+      - "<!italic><gray>Becomes success, destroy or failed dust,"
+      - "<!italic><gray>of up to <percent>%."
+      - "<!italic><dark_gray>Right click with it in your hand to open it."
+  failed:
+    name: "<!italic><gray>Failed dust"
+    lore:
+      - "<!italic><dark_gray>This dust does nothing."
+  applied:
+    success: "<green>The success rate of <enchantment> <level> rose from <from>% to <to>%."
+    destroy: "<green>The destroy rate of <enchantment> <level> fell from <from>% to <to>%."
+  opened:
+    success: "<green>The mystery dust became success dust of <percent>%."
+    destroy: "<green>The mystery dust became destroy dust of <percent>%."
+    failed: "<red>The mystery dust became failed dust."
+  no-room: "<red>Free one slot of your inventory to open a mystery dust of a stack. Nothing was taken."
+  refused:
+    not-a-book: "<red>This dust goes on an enchantment book."
+    failed: "<red>Failed dust does nothing. Nothing was taken."
+    mystery: "<red>Open the mystery dust first: right click with it in your hand. Nothing was taken."
+    creative: "<red>Dust cannot be used from the creative inventory. Nothing was taken."
+    other-inventory: "<red>Move the book to your own inventory to use dust on it. Nothing was taken."
+    stacked-book: "<red>Dust goes on a single book, not a stack. Nothing was taken."
+    success-full: "<red>The success rate of this book is 100% already. Nothing was taken."
+    destroy-empty: "<red>The destroy rate of this book is 0% already. Nothing was taken."
+
 # The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price,
 # <reason> what the economy or an error said and <reference> the name of the entry in /glintwork transactions.
 exchange:
@@ -122,6 +166,7 @@ command:
     remove: "Takes an enchantment off the held item."
     book: "Gives enchantment books."
     lostbook: "Gives lost books of a category."
+    dust: "Gives success, destroy, mystery or failed dust."
     give: "Gives an item with an enchantment."
     reload: "Reads the files again."
     validate: "Checks the files without putting them in effect."
@@ -146,6 +191,10 @@ command:
   lostbook:
     done: "<green>Gave <player> <amount> lost books of the category <category>."
     unknown: "<red>There is no category <category>."
+  dust:
+    done: "<green>Gave <player> <amount> <kind> dust of <percent>%."
+    done-failed: "<green>Gave <player> <amount> failed dust."
+    unknown: "<red>There is no dust <kind>. The kinds are success, destroy, mystery and failed."
   give:
     done: "<green>Gave <player> a <item> with <enchantment> <level>."
     no-item: "<red><item> is not an item."

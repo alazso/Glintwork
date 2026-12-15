@@ -10,13 +10,16 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.random.RandomGenerator;
 import org.bukkit.Location;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.inventory.ItemStack;
@@ -37,7 +40,10 @@ import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
+import so.alaz.glintwork.enchanter.DustApply;
+import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.LostBookOpen;
+import so.alaz.glintwork.enchanter.MysteryDustOpen;
 import so.alaz.glintwork.enchanter.PurchaseGuard;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.engine.Budget;
@@ -83,7 +89,11 @@ import so.alaz.glintwork.item.BookListener;
 import so.alaz.glintwork.item.LostBookData;
 import so.alaz.glintwork.item.LostBookEffects;
 import so.alaz.glintwork.item.LostBookItems;
-import so.alaz.glintwork.item.LostBookListener;
+import so.alaz.glintwork.item.HandOpenListener;
+import so.alaz.glintwork.item.Dust;
+import so.alaz.glintwork.item.DustData;
+import so.alaz.glintwork.item.DustItems;
+import so.alaz.glintwork.item.DustListener;
 import so.alaz.glintwork.item.StationListener;
 import so.alaz.glintwork.item.TokenFeedListener;
 import so.alaz.glintwork.item.TokenUseListener;
@@ -298,7 +308,6 @@ public final class GlintworkPlugin extends JavaPlugin {
         RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
         books = new BookItems(items, new BookData(ceFormat), eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
-        getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active), this);
         shopFile.get().warnings().forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
         EntityThread entity = EntityThread.on(scheduler, getServer());
         Menus shopMenus = menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity, entity, errors)
@@ -321,11 +330,30 @@ public final class GlintworkPlugin extends JavaPlugin {
                 }
             }), errors::report);
         getServer().getPluginManager().registerEvents(lostBookEffects, this);
-        getServer().getPluginManager().registerEvents(new LostBookListener(lostBooks, standby::active,
-            (player, slot, held, category) -> lostBookOpen.open(new LostBookOpen.Holder<>(player.getUniqueId(),
-                player.getName(), new BukkitSlots(player)), slot, held, category)), this);
+        getServer().getPluginManager().registerEvents(new HandOpenListener<>(lostBooks::read, standby::active,
+            (player, slot, held, category) -> lostBookOpen.open(holder(player), slot, held, category)), this);
+        DustItems dusts = new DustItems(new DustData(ceFormat), messages);
+        BiFunction<UUID, DustNotice, CompletableFuture<?>> tellDust = (player, notice) ->
+            messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
+                if (notice.done()) {
+                    online.playSound(online.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1f, 1f);
+                }
+            });
+        DustApply<ItemStack> dustApply = new DustApply<>(books::rewrite, exchanges::run, shopGuard, tellDust,
+            errors::report);
+        MysteryDustOpen<ItemStack> dustOpen = new MysteryDustOpen<>(() -> settings.get().dust(),
+            dust -> dusts.create(dust, 1), exchanges::run, shopGuard, random, tellDust, errors::report);
+        getServer().getPluginManager().registerEvents(new DustListener(dusts, books, standby::active,
+            (player, slot, clicked, cursor, dust, book, plan) ->
+                dustApply.apply(holder(player), slot, clicked, cursor, dust, book, plan)), this);
+        getServer().getPluginManager().registerEvents(new HandOpenListener<>(
+            item -> dusts.read(item).filter(dust -> dust.kind() == Dust.Kind.MYSTERY), standby::active,
+            (player, slot, held, dust) -> dustOpen.open(holder(player), slot, held, dust)), this);
         Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
-            || lostBooks.read(item).isPresent() || items.foreignToken(item).isPresent();
+            || lostBooks.read(item).isPresent() || dusts.read(item).isPresent()
+            || items.foreignToken(item).isPresent();
+        getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
+            this);
         getServer().getPluginManager().registerEvents(
             new StationListener(token, items, () -> settings.get().enchant()), this);
         getServer().getPluginManager().registerEvents(new TokenUseListener(token, standby::active, this::nextTick), this);
@@ -341,7 +369,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
             new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler), this);
-        command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, messages, scheduler,
+        command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, messages, scheduler,
             () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> problems = new ArrayList<>(catalog.validate());
                 try {
@@ -431,6 +459,10 @@ public final class GlintworkPlugin extends JavaPlugin {
         });
         String version = getPluginMeta().getVersion();
         getServer().getServicesManager().register(Glintwork.class, () -> version, this, ServicePriority.Normal);
+    }
+
+    private static LostBookOpen.Holder<ItemStack> holder(Player player) {
+        return new LostBookOpen.Holder<>(player.getUniqueId(), player.getName(), new BukkitSlots(player));
     }
 
     private static boolean denied(Player player, String id) {
