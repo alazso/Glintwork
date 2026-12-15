@@ -15,9 +15,8 @@ import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Refuses a token that a hopper or a dropper moves into a composter. A listener for this event makes the server
- * build the event for every hopper move, so the plugin registers this class only where CrazyEnchantments tokens
- * are expected.
+ * Refuses a token that a hopper or a dropper moves into a composter. A scrambler is a sunflower, which a
+ * composter takes.
  */
 public final class TokenFeedListener implements Listener {
 

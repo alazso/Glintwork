@@ -59,7 +59,8 @@ public final class LoreLines {
         Categories tiers = categories.get();
         List<Line> lines = new ArrayList<>();
         for (StoredEnchant stored : StoredEnchant.of(state, registry.get())) {
-            Category category = stored.definition() == null ? null : rarest(stored.definition(), tiers);
+            Category category = stored.definition() == null ? null
+                : tiers.rarest(stored.definition().categories()).orElse(null);
             lines.add(new Line(stored, name(stored.id()), category));
         }
         lines.sort(order(lore.sort()));
@@ -139,17 +140,5 @@ public final class LoreLines {
             case NAME -> byName;
             case ID -> byId;
         };
-    }
-
-    private static @Nullable Category rarest(EnchantmentDefinition definition, Categories tiers) {
-        Category rarest = null;
-        for (String id : definition.categories()) {
-            Category category = tiers.find(id).orElse(null);
-            if (category != null && (rarest == null || category.rarity() > rarest.rarity()
-                || (category.rarity() == rarest.rarity() && category.id().compareTo(rarest.id()) < 0))) {
-                rarest = category;
-            }
-        }
-        return rarest;
     }
 }

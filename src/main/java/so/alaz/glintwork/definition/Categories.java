@@ -97,6 +97,22 @@ public final class Categories {
         return categories.values();
     }
 
+    /**
+     * The rarest category of {@code ids}, the one with the smallest id among those of equal rarity, or empty when
+     * none of them is a category. Ids that are no category are skipped.
+     */
+    public Optional<Category> rarest(Collection<String> ids) {
+        Category rarest = null;
+        for (String id : ids) {
+            Category category = categories.get(id);
+            if (category != null && (rarest == null || category.rarity() > rarest.rarity()
+                || (category.rarity() == rarest.rarity() && category.id().compareTo(rarest.id()) < 0))) {
+                rarest = category;
+            }
+        }
+        return Optional.ofNullable(rarest);
+    }
+
     private static <T> @Nullable T required(ConfigReader reader, String path, OptionType<T> type) {
         if (reader.value(path) == null) {
             reader.error(path, "is missing", "add " + type.expected());

@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
 import org.bukkit.NamespacedKey;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import so.alaz.glintwork.enchanter.ScramblerApply;
+import so.alaz.glintwork.enchanter.ShopFixtures;
 import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.Dust;
@@ -31,6 +34,7 @@ import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.LostBookData;
 import so.alaz.glintwork.item.MemoryData;
+import so.alaz.glintwork.item.ScramblerData;
 import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.ScrollData;
 
@@ -369,6 +373,33 @@ class CeItemFormatTest {
         mirrored.set(false);
         books.write(item, new Book("viper", 1, 100, 0));
         assertThat(item.has(CeItemFormat.BOOK)).isFalse();
+    }
+
+    @Test
+    void theScramblerFixtureIsAScramblerAndNoOtherFixtureIs() throws IOException {
+        MemoryData item = fixture("items/scrambler");
+        Map<NamespacedKey, Object> before = item.snapshot();
+
+        assertThat(new ScramblerData(format).read(item)).isTrue();
+        assertThat(item.snapshot()).isEqualTo(before);
+        assertThat(format.scrambler(fixture("items/book"))).isFalse();
+        assertThat(format.scrambler(fixture("items/scroll-white"))).isFalse();
+        assertThat(format.scrambler(fixture("items/dust-success"))).isFalse();
+    }
+
+    @Test
+    void aCrazyEnchantmentsBookRerolledByAScramblerKeepsItsFormInStep() throws IOException {
+        MemoryData item = fixture("items/book");
+        Book held = books.read(item).orElseThrow();
+        ScramblerApply.Plan plan = ScramblerApply.plan(new ScramblerApply.Target(held, false, 1, true, false), false,
+            ShopFixtures.shipped(), ShopFixtures.registry(ShopFixtures.enchantment("viper", true, 3, "legendary")),
+            ShopFixtures.scripted(5, 7));
+
+        books.write(item, Objects.requireNonNull(plan.next()));
+
+        assertThat(books.read(item)).contains(new Book("viper", 3, 30, 22));
+        assertThat(string(item, CeItemFormat.BOOK))
+            .isEqualTo("{\"name\":\"Viper\",\"success\":30,\"destroy\":22,\"level\":3}");
     }
 
     @Test

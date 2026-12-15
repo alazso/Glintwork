@@ -89,6 +89,16 @@ scrolls:
     success: {min: 30, max: 70}
     destroy: {min: 5, max: 20}
 
+# The scrambler. Pick it up and click it on a single enchantment book in your inventory. The book keeps its
+# enchantment and level and gets a new success and a new destroy percent, drawn from the ranges in
+# categories.yml of the rarest category that offers the enchantment. The book changes at the click.
+scrambler:
+  # Whether a menu then shows a few drawn rates before it lands on the new ones. The menu only shows the book:
+  # closing it or leaving the server changes nothing.
+  animation: true
+  # How long the animation runs, in ticks (20 ticks are one second), 2 to 200.
+  animation-ticks: 30
+
 # Money for prices. Read when the server starts.
 # A server crash in the middle of an exchange is not recovered, and an economy that reports
 # success without charging is not detected.

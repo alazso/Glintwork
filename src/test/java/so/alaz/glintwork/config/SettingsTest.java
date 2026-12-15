@@ -77,6 +77,12 @@ class SettingsTest {
     }
 
     @Test
+    void aScramblerThatIsNoSectionIsAnError() {
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("scrambler: false\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("scrambler");
+    }
+
+    @Test
     void scrollRangesOutside0To100AreRefused() {
         assertThatIllegalArgumentException()
             .isThrownBy(() -> new ScrollSettings(new IntRange(-1, 10), new IntRange(0, 10)));

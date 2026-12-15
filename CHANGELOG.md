@@ -165,6 +165,24 @@ All notable changes to Glintwork are documented here. The format follows
   CrazyEnchantments protection as well where Glintwork keeps the CrazyEnchantments form in step. Glintwork
   scrolls cannot be placed, thrown, handed to an allay or used up in any station, and no book or dust is
   applied to one.
+- The scrambler: a player picks it up and clicks it on a single enchantment book in their own inventory. In that
+  click one scrambler is used up and the book gets a new success and a new destroy percent, drawn from the ranges
+  of the rarest category that offers its enchantment, and keeps its enchantment and level. A stack of books, a
+  book whose enchantment is unknown, switched off or in no category, the creative inventory and a click while
+  another exchange of the player runs use up nothing and tell the player why. A scrambler on a book, or on
+  an item with a Glintwork enchantment or a protection, in a container, or on an item in the player's own
+  inventory that is no book and no other Glintwork or CrazyEnchantments item, tells the player and leaves the
+  click as an ordinary click.
+- After a scrambler is used, a menu shows the book with a few drawn rates and lands on the new ones. The book has
+  its new rates before the menu opens, and the menu shows copies only, so closing it, leaving the server or
+  stopping the server changes nothing. `scrambler.animation` (on) and `scrambler.animation-ticks` (30, from 2 to
+  200) in `config.yml` switch it and set its length. The menu opens only while no chest or other container is
+  open, and puts any scramblers left on the cursor back in the inventory first.
+- `/glintwork scrambler [amount] [player]` gives scramblers. Its permission is `glintwork.admin.scrambler`,
+  which `glintwork.admin.*` grants.
+- A CrazyEnchantments scrambler works as a Glintwork scrambler, also on a CrazyEnchantments book, whose
+  CrazyEnchantments form follows the new rates where Glintwork keeps that form in step. Glintwork scramblers
+  cannot be placed, thrown or used up in any station, and no book, dust or scroll is applied to one.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.

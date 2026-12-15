@@ -32,6 +32,7 @@ permissions:
       glintwork.admin.lostbook: true
       glintwork.admin.dust: true
       glintwork.admin.scroll: true
+      glintwork.admin.scrambler: true
       glintwork.admin.give: true
       glintwork.admin.reload: true
       glintwork.admin.validate: true
@@ -60,6 +61,9 @@ permissions:
     default: op
   glintwork.admin.scroll:
     description: Lets /glintwork scroll give white, black and transmog scrolls.
+    default: op
+  glintwork.admin.scrambler:
+    description: Lets /glintwork scrambler give scramblers.
     default: op
   glintwork.admin.give:
     description: Lets /glintwork give hand out an item with an enchantment.
