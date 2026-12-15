@@ -1,5 +1,7 @@
 package so.alaz.glintwork;
 
+import java.nio.file.Files;
+import java.time.Duration;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,6 +12,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.random.RandomGenerator;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.inventory.ItemStack;
@@ -54,6 +57,8 @@ import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.ce.CeStandby;
 import so.alaz.glintwork.item.BookListener;
 import so.alaz.glintwork.item.StationListener;
+import so.alaz.glintwork.item.TokenFeedListener;
+import so.alaz.glintwork.item.TokenUseListener;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemData;
@@ -222,6 +227,10 @@ public final class GlintworkPlugin extends JavaPlugin {
             || items.foreignToken(item).isPresent();
         getServer().getPluginManager().registerEvents(
             new StationListener(token, items, () -> settings.get().enchant()), this);
+        getServer().getPluginManager().registerEvents(new TokenUseListener(token, standby::active, this::nextTick), this);
+        if (mirror.active() || Files.isDirectory(folder.resolveSibling(CeStandby.PLUGIN))) {
+            getServer().getPluginManager().registerEvents(new TokenFeedListener(token, this::nextTick), this);
+        }
         recipeGuard = RecipeGuard.protect(this, errors, token::test, Set.of(RecipeGuard.Station.SMITHING));
         pipeline = new Pipeline(catalog::enchantments, types, random,
             (actor, id) -> actor instanceof Player player && denied(player, id),
@@ -335,6 +344,10 @@ public final class GlintworkPlugin extends JavaPlugin {
         return DiagnosticFile.builder(this, report)
             .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml")))
             .log(recentLog).write(scheduler);
+    }
+
+    private void nextTick(Location location, Runnable task) {
+        scheduler.delayedRegion(location, task, Duration.ofMillis(50));
     }
 
     @Override

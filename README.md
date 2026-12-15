@@ -87,7 +87,7 @@ What this build does with items that CrazyEnchantments enchanted:
   removed, so the item stacks with a fresh one.
 - **Other CrazyEnchantments items are recognised and protected, not usable yet.** Dust, scrolls, lost books,
   scramblers, crystals and tinkerer bottles cannot be used up in an anvil, a grindstone, an enchanting table, a
-  crafting grid, a brewing stand, a smithing table or a trade. Using them for what they are for comes in later releases.
+  crafting grid, a brewing stand, a smithing table or a trade, and cannot be placed, thrown or fed to an animal. Using them for what they are for comes in later releases.
 
 Lost slots that CrazyEnchantments stored on an item are counted, also where its `Enable-SlotCrystal` setting was
 off.
