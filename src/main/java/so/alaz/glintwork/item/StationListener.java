@@ -29,7 +29,8 @@ import so.alaz.glintwork.config.EnchantSettings;
  * Keeps tokens from being used up by the anvil, the grindstone, the enchanting table, villager trades, the
  * cartography table, the loom, the stonecutter, the brewing stand, furnaces, campfires and the composter, and
  * applies the grindstone rule for enchanted items. Crafting, the crafter and smithing are guarded by the recipe
- * guard.
+ * guard, a composter fed by a hopper by {@link TokenFeedListener}, and the use of a token as a plain item by
+ * {@link TokenUseListener}.
  */
 public final class StationListener implements Listener {
 
@@ -178,11 +179,16 @@ public final class StationListener implements Listener {
         }
     }
 
-    /** Refuses a token as furnace fuel. */
+    /**
+     * Burns nothing when the fuel is a token or a token waits to be smelted. The event is not cancelled, so the
+     * furnace still updates its lit state.
+     */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBurn(FurnaceBurnEvent event) {
-        if (token.test(event.getFuel())) {
-            event.setCancelled(true);
+        if (token.test(event.getFuel()) || event.getBlock().getState(false) instanceof org.bukkit.block.Furnace furnace
+            && token.test(furnace.getInventory().getSmelting())) {
+            event.setBurnTime(0);
+            event.setBurning(false);
         }
     }
 

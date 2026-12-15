@@ -102,4 +102,5 @@ All notable changes to Glintwork are documented here. The format follows
 - The lore lines CrazyEnchantments wrote are replaced when Glintwork first changes an item. Their names come
   from `Enchantments.yml` and `config.yml` in the CrazyEnchantments folder.
 - CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in
-  any of those places either.
+  any of those places either. They also cannot be placed as a block, thrown, fed to an animal, used on a sign or
+  fired by a dispenser, so a tinkerer bottle or a scrambler is not lost by a right click.
