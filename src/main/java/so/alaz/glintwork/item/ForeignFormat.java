@@ -90,6 +90,14 @@ public interface ForeignFormat {
         return false;
     }
 
+    /**
+     * The category the format says the item is a lost book of, in lower case. The category need not be one in
+     * effect.
+     */
+    default Optional<String> lostBook(PersistentDataContainerView data) {
+        return Optional.empty();
+    }
+
     /** What the item is to the other plugin when it is one of its tokens: a book, a dust, a scroll. */
     default Optional<String> token(PersistentDataContainerView data) {
         return Optional.empty();

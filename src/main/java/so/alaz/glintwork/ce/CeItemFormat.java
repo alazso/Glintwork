@@ -9,6 +9,7 @@ import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -28,7 +29,8 @@ import so.alaz.glintwork.item.ItemState;
  * <p>Enchanted items hold {@code crazyenchants}, a string of JSON {@code {"enchants":{"<key>":<level>}}}; the
  * signed whole number {@code limit_reducer}, the number of slots lost; and the flags
  * {@code white_scroll_protection} and {@code isprotected}, where presence is the test. Books hold
- * {@code stored_enchantments}, a string of JSON {@code {"name","success","destroy","level"}}.
+ * {@code stored_enchantments}, a string of JSON {@code {"name","success","destroy","level"}}. Lost books hold
+ * {@code lost_book_type}, the name of a category, which is read in lower case as a category id.
  *
  * <p>An enchantment key the alias table does not hold is never read as state and never removed.
  */
@@ -197,6 +199,12 @@ public final class CeItemFormat implements ForeignFormat {
         stored.addProperty("level", book.level());
         data.set(BOOK, PersistentDataType.STRING, stored.toString());
         return true;
+    }
+
+    @Override
+    public Optional<String> lostBook(PersistentDataContainerView data) {
+        return data.has(LOST_BOOK, PersistentDataType.STRING)
+            ? Optional.of(data.get(LOST_BOOK, PersistentDataType.STRING).toLowerCase(Locale.ROOT)) : Optional.empty();
     }
 
     /** The CrazyEnchantments token the item is. */

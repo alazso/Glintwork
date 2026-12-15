@@ -56,6 +56,15 @@ books:
   # Whether a player in creative mode may apply a book.
   creative: false
 
+# Lost books. A lost book names a category, and a right click with it in the hand turns it into one random
+# enabled book of that category, with a level, a success percent and a destroy percent from categories.yml.
+# A single lost book changes where it is. A stack needs one free slot for the book.
+lost-books:
+  # Whether opening a lost book plays a sound to the player.
+  sound: true
+  # Whether opening a lost book sets off a firework above the player. It hurts no one.
+  firework: false
+
 # Money for prices. Read when the server starts.
 # A server crash in the middle of an exchange is not recovered, and an economy that reports
 # success without charging is not detected.

@@ -27,6 +27,7 @@ import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
+import so.alaz.glintwork.item.LostBookData;
 import so.alaz.glintwork.item.MemoryData;
 
 class CeItemFormatTest {
@@ -90,6 +91,24 @@ class CeItemFormatTest {
         assertThat(format.token(item)).get().asString().startsWith("The item is a CrazyEnchantments ");
         assertThat(data.read(item)).isEqualTo(ItemView.NONE);
         assertThat(books.read(item)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"common", "rare", "legendary", "mythical"})
+    void eachLostBookFixtureReadsToTheGlintworkCategoryOfItsName(String category) throws IOException {
+        MemoryData item = fixture("items/lost-book-" + category);
+        Map<NamespacedKey, Object> before = item.snapshot();
+
+        assertThat(new LostBookData(format).read(item)).contains(category);
+        assertThat(Files.readString(Path.of("src/main/resources/categories.yml"))).contains("\n  " + category + ":");
+        assertThat(item.snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void onlyALostBookIsReadAsALostBook() throws IOException {
+        assertThat(format.lostBook(fixture("items/book"))).isEmpty();
+        assertThat(format.lostBook(fixture("items/scroll-black"))).isEmpty();
+        assertThat(format.lostBook(new MemoryData())).isEmpty();
     }
 
     @Test

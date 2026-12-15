@@ -110,6 +110,19 @@ All notable changes to Glintwork are documented here. The format follows
   the table. It is off by default, and a sneaking player still gets the table.
 - The permission `glintwork.player.shop` lets a player open the shop and buy from it. Every player has it by
   default, and `glintwork.player.*` grants it.
+- Lost books: a lost book names a category, and a right click with it in the main hand or the off hand turns it
+  into one random enabled book of that category, with a level, a success percent and a destroy percent drawn from
+  the ranges of the category. A single lost book is replaced in its own slot, so it opens with a full inventory.
+  A stack loses one lost book and needs one free slot, and without one the player is told and nothing is taken.
+  A lost book of a category that is gone or has no enabled enchantment stays closed and says why.
+- A right click with a lost book on a block that answers a click, such as a chest, uses the block and leaves the
+  lost book closed. A sneaking click opens the lost book. Two fast clicks open one lost book.
+- `/glintwork lostbook <category> [amount] [player]` gives lost books. Its permission is
+  `glintwork.admin.lostbook`, which `glintwork.admin.*` grants.
+- `lost-books.sound` (on) and `lost-books.firework` (off) in `config.yml` add a sound and a firework to an opened
+  lost book. The firework has the color of the category and damages nothing.
+- A CrazyEnchantments lost book opens as a Glintwork one when Glintwork has a category with its name. A Glintwork
+  lost book cannot be used as a plain book in any station, the same as an enchantment book.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.

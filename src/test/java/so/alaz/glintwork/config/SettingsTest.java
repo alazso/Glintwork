@@ -29,6 +29,7 @@ class SettingsTest {
             assertThat(shipped.locale()).isEqualTo(LocaleSettings.DEFAULTS);
             assertThat(shipped.economy()).isEqualTo(EconomySettings.DEFAULTS);
             assertThat(shipped.shop()).isEqualTo(ShopSettings.DEFAULTS);
+            assertThat(shipped.lostBooks()).isEqualTo(LostBookSettings.DEFAULTS);
         }
     }
 
@@ -114,6 +115,15 @@ class SettingsTest {
             warnings::add);
         assertThat(warnings).isEmpty();
         assertThat(read("economy: {provider: coinsengine}\n").economy().provider()).isEqualTo("coinsengine");
+    }
+
+    @Test
+    void theSoundAndFireworkSwitchesOfLostBooksAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").lostBooks()).isEqualTo(new LostBookSettings(true, false));
+        assertThat(read("lost-books: {sound: false, firework: true}\n").lostBooks())
+            .isEqualTo(new LostBookSettings(false, true));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("lost-books: {firework: loud}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("lost-books.firework");
     }
 
     @Test

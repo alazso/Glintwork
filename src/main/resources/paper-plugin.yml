@@ -29,6 +29,7 @@ permissions:
       glintwork.admin.add: true
       glintwork.admin.remove: true
       glintwork.admin.book: true
+      glintwork.admin.lostbook: true
       glintwork.admin.give: true
       glintwork.admin.reload: true
       glintwork.admin.validate: true
@@ -48,6 +49,9 @@ permissions:
     default: op
   glintwork.admin.book:
     description: Lets /glintwork book give enchantment books.
+    default: op
+  glintwork.admin.lostbook:
+    description: Lets /glintwork lostbook give lost books.
     default: op
   glintwork.admin.give:
     description: Lets /glintwork give hand out an item with an enchantment.

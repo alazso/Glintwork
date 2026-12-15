@@ -51,6 +51,7 @@ import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemView;
+import so.alaz.glintwork.item.LostBookItems;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.taffy.platform.CommandHelpers;
@@ -60,7 +61,7 @@ import so.alaz.taffy.platform.Scheduler;
 /**
  * The {@code /glintwork} command, alias {@code /gw}. Without a subcommand it opens the shop for a player who
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
- * {@code book}, {@code give}, {@code reload}, {@code validate}, {@code inspect}, {@code explain},
+ * {@code book}, {@code lostbook}, {@code give}, {@code reload}, {@code validate}, {@code inspect}, {@code explain},
  * {@code diagnostics}, {@code status}, {@code transactions} and {@code help}. A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -73,13 +74,14 @@ public final class GlintworkCommand {
     public static final String SHOP = "glintwork.player.shop";
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
-        List.of("add", "remove", "book", "give", "reload", "validate", "inspect", "explain", "diagnostics",
+        List.of("add", "remove", "book", "lostbook", "give", "reload", "validate", "inspect", "explain", "diagnostics",
             "status", "transactions");
 
     private final Catalog catalog;
     private final ItemAccess items;
     private final ItemEnchanter enchanter;
     private final BookItems books;
+    private final LostBookItems lostBooks;
     private final Messages messages;
     private final Scheduler scheduler;
     private final RandomGenerator random;
@@ -94,12 +96,13 @@ public final class GlintworkCommand {
      * @param tools what inspect, explain, diagnostics and transactions read
      */
     public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
-                            Messages messages, Scheduler scheduler, RandomGenerator random,
+                            LostBookItems lostBooks, Messages messages, Scheduler scheduler, RandomGenerator random,
                             Supplier<List<String>> validate, Supplier<Boolean> reload, Tools tools) {
         this.catalog = catalog;
         this.items = items;
         this.enchanter = enchanter;
         this.books = books;
+        this.lostBooks = lostBooks;
         this.messages = messages;
         this.scheduler = scheduler;
         this.random = random;
@@ -173,6 +176,11 @@ public final class GlintworkCommand {
                         .then(Commands.argument("success", IntegerArgumentType.integer(0, 100)).executes(this::book)
                             .then(Commands.argument("destroy", IntegerArgumentType.integer(0, 100))
                                 .executes(this::book))))))));
+        SuggestionProvider<CommandSourceStack> categories = (context, builder) ->
+            CommandHelpers.suggest(builder, new TreeSet<>(catalog.categories().ids()));
+        root.then(admin("lostbook").then(word("category", categories).executes(this::lostBook)
+            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::lostBook)
+                .then(player().executes(this::lostBook)))));
         root.then(admin("give").then(word("item", materials).then(word("enchantment", ids).executes(this::give)
             .then(level().executes(this::give).then(player().executes(this::give))))));
         root.then(admin("reload").executes(context -> {
@@ -323,6 +331,29 @@ public final class GlintworkCommand {
                 hand(target, books.create(book));
             }
             send(sender, "command.book.done", Map.of("enchantment", definition.id(), "level", Integer.toString(level),
+                "amount", Integer.toString(amount), "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int lostBook(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        String category = StringArgumentType.getString(context, "category").toLowerCase(Locale.ROOT);
+        if (catalog.categories().find(category).isEmpty()) {
+            send(sender, "command.lostbook.unknown", Map.of("category", category));
+            return 0;
+        }
+        int amount = optional(context, "amount", Integer.class, 1);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            hand(target, lostBooks.create(category, amount));
+            send(sender, "command.lostbook.done", Map.of("category", category,
                 "amount", Integer.toString(amount), "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
