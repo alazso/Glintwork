@@ -16,7 +16,8 @@ import so.alaz.glintwork.engine.Ids;
  * <p>The data sits under the {@code glintwork} namespace: {@code schema} (the layout version), {@code enchants}
  * (a container with one whole number for each enchantment id), {@code slots}, {@code white_scroll} and
  * {@code crystal}. An item with an empty state holds none of them. {@code foreign} holds the stamp of the
- * foreign data written with the state.
+ * foreign data written with the state. {@code suffix} and {@code suffix_own} hold the count suffix a transmog scroll
+ * appended to the name of the item: see {@link ItemPresenter}.
  *
  * <p>An item without Glintwork data has the state its foreign data holds. Glintwork data, once written, is the
  * state, unless the foreign data changed after that write: then the foreign values win for what the format can
@@ -39,6 +40,8 @@ public final class ItemData {
     static final NamespacedKey CRYSTAL = new NamespacedKey(NAMESPACE, "crystal");
     /** The key that holds the stamp of the foreign data written with the state. */
     public static final NamespacedKey FOREIGN_KEY = new NamespacedKey(NAMESPACE, "foreign");
+    static final NamespacedKey SUFFIX = new NamespacedKey(NAMESPACE, "suffix");
+    static final NamespacedKey SUFFIX_OWN = new NamespacedKey(NAMESPACE, "suffix_own");
     private static final List<NamespacedKey> STATE_KEYS = List.of(SCHEMA_KEY, ENCHANTS, SLOTS, WHITE_SCROLL, CRYSTAL);
 
     private final ForeignFormat foreign;
@@ -144,7 +147,8 @@ public final class ItemData {
 
     /**
      * Makes {@code state} the state of the item and brings the foreign format in line with it in the same call.
-     * An empty state removes every Glintwork key and the state the foreign format holds.
+     * An empty state removes every Glintwork key, the keys of the count suffix included, and the state the foreign
+     * format holds.
      *
      * @return {@code false} when the item holds data of a newer schema, in which case nothing changed
      */
@@ -155,6 +159,8 @@ public final class ItemData {
         if (state.isEmpty()) {
             STATE_KEYS.forEach(data::remove);
             data.remove(FOREIGN_KEY);
+            data.remove(SUFFIX);
+            data.remove(SUFFIX_OWN);
             foreign.mirror(data, state);
             return true;
         }

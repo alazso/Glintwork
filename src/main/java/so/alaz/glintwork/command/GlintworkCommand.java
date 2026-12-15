@@ -55,6 +55,8 @@ import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.LostBookItems;
+import so.alaz.glintwork.item.Scroll;
+import so.alaz.glintwork.item.ScrollItems;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.taffy.platform.CommandHelpers;
@@ -64,9 +66,9 @@ import so.alaz.taffy.platform.Scheduler;
 /**
  * The {@code /glintwork} command, alias {@code /gw}. Without a subcommand it opens the shop for a player who
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
- * {@code book}, {@code lostbook}, {@code dust}, {@code give}, {@code reload}, {@code validate}, {@code inspect},
- * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions} and {@code help}. A subcommand that
- * changes a player's items runs on that player's thread.
+ * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code give}, {@code reload}, {@code validate},
+ * {@code inspect}, {@code explain}, {@code diagnostics}, {@code status}, {@code transactions} and {@code help}.
+ * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
 
@@ -78,8 +80,8 @@ public final class GlintworkCommand {
     public static final String SHOP = "glintwork.player.shop";
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
-        List.of("add", "remove", "book", "lostbook", "dust", "give", "reload", "validate", "inspect", "explain",
-            "diagnostics", "status", "transactions");
+        List.of("add", "remove", "book", "lostbook", "dust", "scroll", "give", "reload", "validate", "inspect",
+            "explain", "diagnostics", "status", "transactions");
 
     /** The percent of a dust given without one. */
     public static final int DEFAULT_DUST_PERCENT = 10;
@@ -90,6 +92,7 @@ public final class GlintworkCommand {
     private final BookItems books;
     private final LostBookItems lostBooks;
     private final DustItems dusts;
+    private final ScrollItems scrolls;
     private final Messages messages;
     private final Scheduler scheduler;
     private final RandomGenerator random;
@@ -104,7 +107,8 @@ public final class GlintworkCommand {
      * @param tools what inspect, explain, diagnostics and transactions read
      */
     public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
-                            LostBookItems lostBooks, DustItems dusts, Messages messages, Scheduler scheduler,
+                            LostBookItems lostBooks, DustItems dusts, ScrollItems scrolls, Messages messages,
+                            Scheduler scheduler,
                             RandomGenerator random,
                             Supplier<List<String>> validate, Supplier<Boolean> reload, Tools tools) {
         this.catalog = catalog;
@@ -113,6 +117,7 @@ public final class GlintworkCommand {
         this.books = books;
         this.lostBooks = lostBooks;
         this.dusts = dusts;
+        this.scrolls = scrolls;
         this.messages = messages;
         this.scheduler = scheduler;
         this.random = random;
@@ -197,6 +202,11 @@ public final class GlintworkCommand {
             .then(Commands.argument("percent", IntegerArgumentType.integer(1, 100)).executes(this::dust)
                 .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::dust)
                     .then(player().executes(this::dust))))));
+        SuggestionProvider<CommandSourceStack> scrollKinds = (context, builder) -> CommandHelpers.suggest(builder,
+            Arrays.stream(Scroll.values()).map(Scroll::id).toList());
+        root.then(admin("scroll").then(word("kind", scrollKinds).executes(this::scroll)
+            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::scroll)
+                .then(player().executes(this::scroll)))));
         root.then(admin("give").then(word("item", materials).then(word("enchantment", ids).executes(this::give)
             .then(level().executes(this::give).then(player().executes(this::give))))));
         root.then(admin("reload").executes(context -> {
@@ -398,6 +408,30 @@ public final class GlintworkCommand {
             send(sender, dust.kind() == Dust.Kind.FAILED ? "command.dust.done-failed" : "command.dust.done",
                 Map.of("kind", id, "percent", Integer.toString(dust.percent()), "amount", Integer.toString(amount),
                     "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int scroll(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        String id = StringArgumentType.getString(context, "kind").toLowerCase(Locale.ROOT);
+        Optional<Scroll> scroll = Scroll.of(id);
+        if (scroll.isEmpty()) {
+            send(sender, "command.scroll.unknown", Map.of("kind", id));
+            return 0;
+        }
+        int amount = optional(context, "amount", Integer.class, 1);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            hand(target, scrolls.create(scroll.get(), amount));
+            send(sender, "command.scroll.done", Map.of("kind", id, "amount", Integer.toString(amount),
+                "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
     }

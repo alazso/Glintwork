@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -31,6 +32,8 @@ class LoreLinesTest {
         lore:
           enchant: "<!italic><tier><name> <level>"
           enchant-single: "<!italic><tier><name>"
+          white-scroll: "<!italic><white>Protected"
+          count: "<!italic><gray> [<count>]"
         enchant:
           viper:
             name: "Viper"
@@ -146,5 +149,34 @@ class LoreLinesTest {
         assertThat(after.lore().stream().map(PlainTextComponentSerializer.plainText()::serialize))
             .containsExactly("Serpent II", "Soulbound");
         assertThat(state.level("viper")).isEqualTo(2);
+    }
+
+    @Test
+    void aWhiteScrollAddsItsLineAfterTheEnchantments() {
+        ItemState state = ItemState.EMPTY.with("viper", 1).with("glowing", 1);
+
+        assertThat(text(state.withWhiteScroll(true))).containsExactly("Glowing", "Viper I", "Protected");
+        assertThat(text(ItemState.EMPTY.withWhiteScroll(true))).containsExactly("Protected");
+        assertThat(text(state.withCrystal(true))).containsExactly("Glowing", "Viper I");
+    }
+
+    @Test
+    void theCountSuffixNamesTheNumberOfEnchantments() {
+        Component suffix = lines().count(3);
+
+        assertThat(PlainTextComponentSerializer.plainText().serialize(suffix)).isEqualTo(" [3]");
+        assertThat(suffix.decoration(TextDecoration.ITALIC)).isEqualTo(TextDecoration.State.FALSE);
+    }
+
+    @Test
+    void anyCountMatchesTheCountSuffixWithEveryNumberAndNothingElse() {
+        Pattern count = lines().anyCount();
+
+        assertThat(count.matcher(" [3]").matches()).isTrue();
+        assertThat(count.matcher(" [120]").matches()).isTrue();
+        assertThat(count.matcher(" []").matches()).isFalse();
+        assertThat(count.matcher(" [x]").matches()).isFalse();
+        assertThat(count.matcher("[3]").matches()).isFalse();
+        assertThat(count.matcher(" (3)").matches()).isFalse();
     }
 }

@@ -109,8 +109,7 @@ public final class Categories {
     private static @Nullable IntRange range(ConfigReader reader, String path, int lowest, int highest) {
         OptionType<Integer> bound = OptionTypes.integer(lowest, highest);
         if (!reader.isSection(path)) {
-            Integer single = required(reader, path, bound);
-            return single == null ? null : new IntRange(single, single);
+            return required(reader, path, bound) == null ? null : IntRange.single(reader, path, lowest, highest);
         }
         Integer min = required(reader, path + ".min", bound);
         Integer max = required(reader, path + ".max", bound);

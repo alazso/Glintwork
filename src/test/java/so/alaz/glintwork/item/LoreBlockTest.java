@@ -95,4 +95,20 @@ class LoreBlockTest {
         assertThat(LoreBlock.Marker.of(new int[] {-1, 2, 3})).isNull();
         assertThat(LoreBlock.Marker.of(new int[] {0, 0, 3})).isNull();
     }
+
+    @Test
+    void onlyTheLinesOutsideTheBlockOfGlintworkAreChanged() {
+        LoreBlock.Placed placed = LoreBlock.place(lines("Protected", "Signed"), null, lines("Viper I", "Protected"),
+            false);
+        List<Component> lore = new ArrayList<>(placed.lore());
+        lore.add(Component.text("Protected"));
+        java.util.function.UnaryOperator<List<Component>> dropProtected =
+            part -> part.stream().filter(line -> !text(List.of(line)).contains("Protected")).toList();
+
+        assertThat(text(LoreBlock.outside(lore, placed.marker(), dropProtected)))
+            .containsExactly("Signed", "Viper I", "Protected");
+        assertThat(text(LoreBlock.outside(lore, null, dropProtected))).containsExactly("Signed", "Viper I");
+        assertThat(text(LoreBlock.outside(lore, new LoreBlock.Marker(0, 2, 7), dropProtected)))
+            .containsExactly("Signed", "Viper I");
+    }
 }

@@ -78,6 +78,17 @@ dust:
     # The lowest percent of the dust a mystery dust becomes. The highest is the percent of the mystery dust.
     lowest: 1
 
+# Scrolls. Pick a scroll up and click it on a single item in your inventory.
+# A white scroll protects the item from the next book that would destroy it. A black scroll takes one random
+# enchantment off the item and gives it back as a book, which needs one free slot. A transmog scroll puts the
+# enchantment lines of the item in order and shows how many it holds after its name.
+scrolls:
+  black:
+    # The ranges the success and destroy percents of the book a black scroll gives are drawn from, 0 to 100.
+    # A single number, such as success: 100, is a fixed percent. A range needs min, max or both.
+    success: {min: 30, max: 70}
+    destroy: {min: 5, max: 20}
+
 # Money for prices. Read when the server starts.
 # A server crash in the middle of an exchange is not recovered, and an economy that reports
 # success without charging is not detected.

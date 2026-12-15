@@ -23,6 +23,8 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   book of that category.
 - **Dust.** Success dust raises the success percent of a book and destroy dust lowers its destroy percent.
   Mystery dust turns into one of the two, or into failed dust, on a right click.
+- **Scrolls.** A white scroll protects an item from the next book that would destroy it, a black scroll takes
+  one enchantment off an item as a book, and a transmog scroll puts the enchantments of an item in order.
 - **Your own enchantments**, written as one small file each, with no code.
 - **One set of rules** for what may go on an item: item type, conflicts, highest level, a limit per item and an
   optional permission per enchantment.
@@ -31,7 +33,7 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.1.0: the other menus, lost books and dust in the shop, scrolls, scramblers, protection crystals, kits, the tool
+Not in 0.1.0: the other menus, lost books, dust and scrolls in the shop, scramblers, protection crystals, kits, the tool
 enchantments that break or plant blocks, and an importer for CrazyEnchantments settings.
 
 The shipped enchantments are: adrenaline, antigravity, berserk, blessed, blindness, burnshield, cactus,
@@ -96,9 +98,11 @@ What this build does with items that CrazyEnchantments enchanted:
   letter case, so a lost book of Common opens as the Glintwork category `common`. See [Lost books](#lost-books).
 - **CrazyEnchantments dust works like Glintwork dust.** Its success, destroy and mystery dust keep their percent.
   See [Dust](#dust).
-- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Scrolls,
-  scramblers, crystals and tinkerer bottles cannot be used up in an anvil, a grindstone, an enchanting table, a
-  crafting grid, a brewing stand, a smithing table or a trade, and cannot be placed, thrown or fed to an animal. Using them for what they are for comes in later releases.
+- **CrazyEnchantments scrolls work like Glintwork scrolls.** See [Scrolls](#scrolls).
+- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Scramblers, crystals and
+  tinkerer bottles cannot be used up in an anvil, a grindstone, an enchanting table, a crafting grid, a brewing
+  stand, a smithing table or a trade, and cannot be placed, thrown, fed to an animal or handed to an allay. Using
+  them for what they are for comes in later releases.
 
 Lost slots that CrazyEnchantments stored on an item are counted, also where its `Enable-SlotCrystal` setting was
 off.
@@ -129,6 +133,7 @@ The player comes last in a command and defaults to you.
 | `/glintwork book <enchantment> [level] [amount] [player] [success] [destroy]` | Gives enchantment books | `glintwork.admin.book` |
 | `/glintwork lostbook <category> [amount] [player]` | Gives lost books of a category | `glintwork.admin.lostbook` |
 | `/glintwork dust <kind> [percent] [amount] [player]` | Gives success, destroy, mystery or failed dust | `glintwork.admin.dust` |
+| `/glintwork scroll <kind> [amount] [player]` | Gives white, black or transmog scrolls | `glintwork.admin.scroll` |
 | `/glintwork give <item> <enchantment> [level] [player]` | Gives an item with an enchantment | `glintwork.admin.give` |
 | `/glintwork reload` | Reads every file again | `glintwork.admin.reload` |
 | `/glintwork validate` | Lists the mistakes in the files | `glintwork.admin.validate` |
@@ -291,6 +296,75 @@ mystery dust made by CrazyEnchantments work the same way with the percent they h
 mystery dust becomes a Glintwork dust. Dust made by Glintwork is stored in Glintwork's own data only, so
 CrazyEnchantments does not know it. A book changed by dust keeps its CrazyEnchantments form in step where
 Glintwork keeps that form for books. While Glintwork stands by, it does nothing with dust.
+
+## Scrolls
+
+A scroll changes the item it is dropped on. There are three kinds:
+
+| Kind | Item | Does |
+| --- | --- | --- |
+| White scroll | Paper | Protects the item: the next book that would destroy it uses up the protection and leaves the item |
+| Black scroll | Black dye | Takes one random enchantment off the item and gives it back as a book at its level |
+| Transmog scroll | Amethyst shard | Puts the enchantment lines of the item in order and shows their number after its name |
+
+To use a scroll, a player picks it up in the inventory and clicks it on a single item in their own inventory. One
+scroll leaves the stack on the cursor and the item changes in its slot.
+
+- A white scroll goes on an item that some group of `groups.yml` holds, or that has a Glintwork enchantment.
+  The item shows the line `lore.white-scroll` of `lang/en.yml` while it is protected, and only that one: the
+  protection line CrazyEnchantments wrote goes when Glintwork writes the item. The protection works once: a book
+  whose roll destroys takes the protection and the line away and the item stays, and the next destroy destroys
+  it. A book that fails or succeeds leaves the protection in place.
+- A black scroll draws one of the Glintwork enchantments of the item that are known and enabled, each as likely
+  as the others, takes it off the item and gives a book of it at the level the item had. The success and destroy
+  percents of the book are drawn from `scrolls.black` in `config.yml`. The book needs one free slot in the
+  inventory.
+- A transmog scroll writes the enchantment lines of the item again in the order of `lore.sort`, in the place
+  they had, and leaves the lore of other plugins where it is. After the name of the item it shows the number of
+  Glintwork enchantments, as `lore.count` of `lang/en.yml` writes it. From then on the number follows every
+  change: a book, a black scroll, a grindstone or a command. When the last Glintwork enchantment goes, the
+  number goes too and the item has the name it had before the first transmog scroll again (a CrazyEnchantments
+  number on the item's own name is left off). A transmog scroll on an item without an enchantment that still
+  shows the number takes the number off, uses one scroll and tells the player. A name that ends with a number in the form of `lore.count` already, such as an anvil
+  name that kept it, a name typed with the number, or a CrazyEnchantments transmog name on the item's own name,
+  shows the number once. A transmog scroll on such a name uses one scroll and makes Glintwork keep the number
+  in step from then on. An anvil name without the number, or a name cleared in the anvil, stops the number:
+  later changes leave that name alone until the next transmog scroll.
+- A protection line of Glintwork stays on the item also when `lore.white-scroll` reads the same as the
+  protection line of CrazyEnchantments. Only a line of that text outside the Glintwork lines is taken off.
+
+| What happens | What the player gets |
+| --- | --- |
+| A white scroll on an item that is protected already | A chat line saying so. Nothing is taken |
+| A black scroll with no free slot for the book | A chat line asking for room. Nothing is taken |
+| A transmog scroll on an item that shows its lines in order and its number already | A chat line saying so. Nothing is taken |
+| A transmog scroll on an item whose Glintwork lines another plugin changed | A chat line saying so. Nothing is taken |
+| A scroll on a stack or in the creative inventory | A chat line saying why. Nothing is taken |
+| A scroll on an item in a chest, another container or the crafting grid | The click swaps the two items as usual, with a chat line when the item has a Glintwork enchantment or is protected |
+| A scroll on an enchantment book | A chat line, and the click swaps the two items as usual |
+| A white scroll on an item no group holds, a black scroll on an item without a Glintwork enchantment that is known and enabled, or a transmog scroll on an item without a Glintwork enchantment and without a number after its name | A chat line, and the click swaps the two items as usual |
+| A scroll on a dust, a lost book or another scroll | An ordinary click |
+| A click while an exchange of the player is still running | A chat line asking to try again. Nothing is taken. One exchange runs at a time for each player |
+
+Give scrolls with `/glintwork scroll <kind> [amount] [player]`, where the kind is `white`, `black` or `transmog`
+and the amount is up to 64. The shop does not sell scrolls in this version. The name and the lore of each kind
+and every message are in `lang/en.yml` under `scroll`.
+
+The `scrolls.black` section of `config.yml` sets the book a black scroll gives, and `/glintwork reload` applies
+it:
+
+| Key | Default | Does |
+| --- | --- | --- |
+| `success` | `{min: 30, max: 70}` | The range the success percent of the book is drawn from, 0 to 100 |
+| `destroy` | `{min: 5, max: 20}` | The range the destroy percent of the book is drawn from, 0 to 100 |
+
+A single number instead of `min` and `max`, such as `success: 100`, is a fixed percent.
+
+Scrolls cannot be placed, thrown, handed to an allay or used up in a crafting grid or any other station, and no
+book or dust is applied to one. White, black and transmog scrolls made by CrazyEnchantments work the same way. A white scroll
+sets the CrazyEnchantments protection too where Glintwork keeps the CrazyEnchantments form of items in step,
+and a transmog scroll on an item CrazyEnchantments enchanted writes it as a Glintwork item. While Glintwork
+stands by, it does nothing with scrolls.
 
 ## Money, XP and the review list
 

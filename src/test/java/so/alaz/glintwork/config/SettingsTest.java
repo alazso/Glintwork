@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.definition.IntRange;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
 import so.alaz.taffy.config.StrictYaml;
@@ -32,7 +33,59 @@ class SettingsTest {
             assertThat(shipped.shop()).isEqualTo(ShopSettings.DEFAULTS);
             assertThat(shipped.lostBooks()).isEqualTo(LostBookSettings.DEFAULTS);
             assertThat(shipped.dust()).isEqualTo(DustSettings.DEFAULTS);
+            assertThat(shipped.scrolls()).isEqualTo(ScrollSettings.DEFAULTS);
         }
+    }
+
+    @Test
+    void theRangesOfTheBlackScrollAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").scrolls())
+            .isEqualTo(new ScrollSettings(new IntRange(30, 70), new IntRange(5, 20)));
+        assertThat(read("scrolls: {black: {success: {min: 10, max: 10}, destroy: {min: 0, max: 100}}}\n").scrolls())
+            .isEqualTo(new ScrollSettings(new IntRange(10, 10), new IntRange(0, 100)));
+        assertThat(read("scrolls: {black: {success: {max: 50}}}\n").scrolls())
+            .isEqualTo(new ScrollSettings(new IntRange(30, 50), new IntRange(5, 20)));
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("scrolls: {black: {success: {min: 80, max: 20}, destroy: {min: -1, max: 101}}}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactlyInAnyOrder("scrolls.black.success",
+                "scrolls.black.destroy.min", "scrolls.black.destroy.max");
+    }
+
+    @Test
+    void aSingleNumberIsAFixedRangeOfTheBlackScrollAndAnythingElseIsAnError() throws Exception {
+        assertThat(read("scrolls: {black: {success: 100, destroy: 0}}\n").scrolls())
+            .isEqualTo(new ScrollSettings(new IntRange(100, 100), new IntRange(0, 0)));
+        assertThat(read("scrolls: {black: {destroy: 15}}\n").scrolls())
+            .isEqualTo(new ScrollSettings(new IntRange(30, 70), new IntRange(15, 15)));
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("scrolls: {black: {success: \"50-60\", destroy: [1, 2]}}\n"))
+            .problems()).extracting(ConfigProblem::path)
+            .containsExactlyInAnyOrder("scrolls.black.success", "scrolls.black.destroy");
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("scrolls: {black: {success: 101}}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("scrolls.black.success");
+    }
+
+    @Test
+    void aRangeWithoutMinAndMaxAndABlackScrollThatIsNoSectionAreErrors() {
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("scrolls: {black: {success: {low: 10}, destroy: {}}}\n"))
+            .problems()).extracting(ConfigProblem::path)
+            .containsExactlyInAnyOrder("scrolls.black.success", "scrolls.black.destroy");
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("scrolls: {black: 50}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("scrolls.black");
+    }
+
+    @Test
+    void scrollRangesOutside0To100AreRefused() {
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new ScrollSettings(new IntRange(-1, 10), new IntRange(0, 10)));
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new ScrollSettings(new IntRange(0, 101), new IntRange(0, 10)));
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new ScrollSettings(new IntRange(0, 10), new IntRange(-1, 10)));
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new ScrollSettings(new IntRange(0, 10), new IntRange(0, 101)));
     }
 
     @Test

@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
+import so.alaz.glintwork.definition.IntRange;
 import so.alaz.glintwork.engine.OptionType;
 import so.alaz.glintwork.engine.OptionTypes;
 import so.alaz.taffy.config.ConfigLoadException;
@@ -23,11 +24,12 @@ import so.alaz.taffy.config.ConfigReader;
  * @param shop the settings of the shop
  * @param lostBooks the settings of lost books
  * @param dust the settings of dust
+ * @param scrolls the settings of scrolls
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
                        LocaleSettings locale, EconomySettings economy, ShopSettings shop, LostBookSettings lostBooks,
-                       DustSettings dust, boolean metrics) {
+                       DustSettings dust, ScrollSettings scrolls, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -51,6 +53,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
 
     private static final OptionType<String> ECONOMY =
         OptionTypes.choice("an economy", () -> EconomySettings.PROVIDERS);
+
+    private static final OptionType<Integer> PERCENT = OptionTypes.integer(0, 100);
 
     private static final OptionType<String> POSITION = OptionTypes.choice("a position", () -> List.of("top", "bottom"));
     private static final OptionType<String> SORT =
@@ -117,6 +121,13 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             reader.error("dust.mystery", "has 0 for success, destroy and failed, so a mystery dust has no outcome",
                 "set one of the three above 0");
         }
+        ScrollSettings scroll = ScrollSettings.DEFAULTS;
+        if (reader.value("scrolls.black") != null && !reader.isSection("scrolls.black")) {
+            reader.error("scrolls.black", "is " + ConfigReader.describe(reader.value("scrolls.black"))
+                + ", which is not a section", "write success and destroy beneath it");
+        }
+        IntRange blackSuccess = percents(reader, "scrolls.black.success", scroll.blackSuccess());
+        IntRange blackDestroy = percents(reader, "scrolls.black.destroy", scroll.blackDestroy());
         EconomySettings money = EconomySettings.DEFAULTS;
         String provider = or(reader, "economy.provider", ECONOMY, money.provider());
         // An empty text is a value here, which the text type reads as a missing one.
@@ -140,7 +151,34 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
             new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency), new ShopSettings(table),
             new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),
-            metrics);
+            new ScrollSettings(blackSuccess, blackDestroy), metrics);
+    }
+
+    /**
+     * A range of percents at {@code path}: one whole number for a fixed percent, or {@code min} and {@code max}
+     * beneath the key, each taken from {@code fallback} when the file lacks it. A section with neither is an error.
+     *
+     * @return the range, or {@code null} after an error
+     */
+    private static @Nullable IntRange percents(ConfigReader reader, String path, IntRange fallback) {
+        if (reader.value(path) != null && !reader.isSection(path)) {
+            return IntRange.single(reader, path, 0, 100);
+        }
+        if (reader.isSection(path) && reader.value(path + ".min") == null && reader.value(path + ".max") == null) {
+            reader.error(path, "has neither min nor max", "set min and max beneath it, or one number");
+            return null;
+        }
+        Integer min = or(reader, path + ".min", PERCENT, fallback.min());
+        Integer max = or(reader, path + ".max", PERCENT, fallback.max());
+        if (min == null || max == null) {
+            return null;
+        }
+        if (min > max) {
+            reader.error(path, "has a min of " + min + " above its max of " + max + ", so it is no range",
+                "set min to " + max + " or less");
+            return null;
+        }
+        return new IntRange(min, max);
     }
 
     private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {

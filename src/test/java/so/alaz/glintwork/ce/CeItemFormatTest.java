@@ -31,6 +31,8 @@ import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.LostBookData;
 import so.alaz.glintwork.item.MemoryData;
+import so.alaz.glintwork.item.Scroll;
+import so.alaz.glintwork.item.ScrollData;
 
 class CeItemFormatTest {
 
@@ -122,6 +124,29 @@ class CeItemFormatTest {
 
         assertThat(new DustData(format).read(item)).contains(new Dust(kind, percent));
         assertThat(item.snapshot()).isEqualTo(before);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"white, WHITE", "black, BLACK", "transmog, TRANSMOG"})
+    void eachScrollFixtureReadsToTheGlintworkScrollOfItsKind(String name, Scroll scroll) throws IOException {
+        MemoryData item = fixture("items/scroll-" + name);
+        Map<NamespacedKey, Object> before = item.snapshot();
+
+        assertThat(new ScrollData(format).read(item)).contains(scroll);
+        assertThat(item.snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void onlyAKnownScrollIsReadAsAScroll() throws IOException {
+        MemoryData other = new MemoryData();
+        other.set(CeItemFormat.SCROLL, PersistentDataType.STRING, "GreyScroll");
+        MemoryData number = new MemoryData();
+        number.set(CeItemFormat.SCROLL, PersistentDataType.INTEGER, 1);
+
+        assertThat(format.scroll(other)).isEmpty();
+        assertThat(format.scroll(number)).isEmpty();
+        assertThat(format.scroll(fixture("items/white-scroll-protected-item"))).isEmpty();
+        assertThat(format.scroll(fixture("items/dust-success"))).isEmpty();
     }
 
     @Test
@@ -442,12 +467,29 @@ class CeItemFormatTest {
 
         assertThat(failures).isEmpty();
         assertThat(known.withoutLore(lore, held, held, held))
-            .containsExactly(white, crystal, others.get(0), others.get(1), others.get(2), others.get(3));
+            .containsExactly(crystal, others.get(0), others.get(1), others.get(2), others.get(3));
         assertThat(known.withoutLore(lore, held, held.withWhiteScroll(false), null)).hasSize(8).doesNotContain(white);
-        assertThat(known.withoutLore(lore, held, held.withCrystal(false), null)).hasSize(8).doesNotContain(crystal);
+        assertThat(known.withoutLore(lore, held, held.withCrystal(false), null)).hasSize(7)
+            .doesNotContain(crystal, white);
         assertThat(known.withoutLore(lore, SWORD, SWORD, null)).isEqualTo(lore);
         assertThat(format.withoutLore(lore, held, ItemState.EMPTY, held)).hasSize(8)
             .doesNotContain(Component.text("DoubleDamage I"));
+    }
+
+    @Test
+    void theProtectionLineOfCrazyEnchantmentsGoesWhileGlintworkShowsItsOwn(@TempDir Path folder) throws IOException {
+        Files.writeString(folder.resolve("config.yml"), "Settings:\n  WhiteScroll:\n    ProtectedName: '&b&lSAFE'\n");
+        CeAliases aliases = CeAliases.load();
+        CeItemFormat known = new CeItemFormat(aliases, () -> true, CeLore.load(aliases, folder, failure -> { }));
+        Component white = Component.text("§b§lSAFE");
+        Component signed = Component.text("Signed by Steve");
+        List<Component> lore = List.of(white, signed);
+        ItemState kept = SWORD.withWhiteScroll(true);
+
+        assertThat(known.withoutLore(lore, kept, kept, null)).containsExactly(signed);
+        assertThat(known.withoutLore(lore, kept, kept.with("haste", 1), kept)).containsExactly(signed);
+        assertThat(known.withoutLore(lore, SWORD, kept, null)).containsExactly(signed);
+        assertThat(known.withoutLore(lore, SWORD, SWORD.with("haste", 1), null)).isEqualTo(lore);
     }
 
     @Test
