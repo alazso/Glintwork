@@ -2,6 +2,7 @@ package so.alaz.glintwork.item;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.jetbrains.annotations.Nullable;
@@ -67,6 +68,34 @@ public final class LoreBlock {
         }
         lore.addAll(start, lines);
         return new Placed(List.copyOf(lore), lines.isEmpty() ? null : new Marker(start, lines.size(), hash(lines)));
+    }
+
+    /**
+     * Whether {@link #place} finds the lines {@code marker} stands for in {@code existing}: at the place of the
+     * marker or anywhere else, with their hash.
+     */
+    public static boolean found(List<Component> existing, Marker marker) {
+        return find(existing, marker) >= 0;
+    }
+
+    /**
+     * {@code existing} with the lines before and after the lines {@code marker} stands for each replaced by what
+     * {@code change} makes of them, and those lines kept as they are. The lines are found as {@link #place}
+     * finds them. When they are not found, {@code change} gets every line.
+     *
+     * @param change gets a run of lines and gives the lines to keep in its place
+     */
+    public static List<Component> outside(List<Component> existing, @Nullable Marker marker,
+                                          UnaryOperator<List<Component>> change) {
+        int start = find(existing, marker);
+        if (start < 0) {
+            return List.copyOf(change.apply(List.copyOf(existing)));
+        }
+        int end = start + marker.count();
+        List<Component> lore = new ArrayList<>(change.apply(List.copyOf(existing.subList(0, start))));
+        lore.addAll(existing.subList(start, end));
+        lore.addAll(change.apply(List.copyOf(existing.subList(end, existing.size()))));
+        return List.copyOf(lore);
     }
 
     private static int find(List<Component> lore, @Nullable Marker marker) {

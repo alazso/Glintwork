@@ -37,6 +37,7 @@ import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.EconomySettings;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.Catalog;
+import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
@@ -45,6 +46,8 @@ import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.LostBookOpen;
 import so.alaz.glintwork.enchanter.MysteryDustOpen;
 import so.alaz.glintwork.enchanter.PurchaseGuard;
+import so.alaz.glintwork.enchanter.ScrollApply;
+import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.BuiltInConditions;
@@ -94,6 +97,9 @@ import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.DustData;
 import so.alaz.glintwork.item.DustItems;
 import so.alaz.glintwork.item.DustListener;
+import so.alaz.glintwork.item.ScrollData;
+import so.alaz.glintwork.item.ScrollItems;
+import so.alaz.glintwork.item.ScrollListener;
 import so.alaz.glintwork.item.StationListener;
 import so.alaz.glintwork.item.TokenFeedListener;
 import so.alaz.glintwork.item.TokenUseListener;
@@ -349,9 +355,28 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new HandOpenListener<>(
             item -> dusts.read(item).filter(dust -> dust.kind() == Dust.Kind.MYSTERY), standby::active,
             (player, slot, held, dust) -> dustOpen.open(holder(player), slot, held, dust)), this);
+        ScrollItems scrolls = new ScrollItems(new ScrollData(ceFormat), items, messages);
         Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
-            || lostBooks.read(item).isPresent() || dusts.read(item).isPresent()
+            || lostBooks.read(item).isPresent() || dusts.read(item).isPresent() || scrolls.read(item).isPresent()
             || items.foreignToken(item).isPresent();
+        BiFunction<UUID, ScrollNotice, CompletableFuture<?>> tellScroll = (player, notice) ->
+            messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
+                if (notice.done()) {
+                    online.playSound(online.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1f, 1f);
+                }
+            });
+        ScrollApply<ItemStack> scrollApply = new ScrollApply<>(() -> settings.get().scrolls(),
+            id -> catalog.enchantments().find(id).filter(EnchantmentDefinition::enabled).isPresent(), random,
+            scrolls::change, books::create, exchanges::run, shopGuard, tellScroll, errors::report);
+        Predicate<ItemStack> enchantable = item -> {
+            ItemGroups loaded = catalog.groups();
+            String material = ServerMaterials.id(item.getType());
+            return loaded.ids().stream().anyMatch(group -> loaded.contains(group, material));
+        };
+        getServer().getPluginManager().registerEvents(new ScrollListener(scrolls, books, dusts, token, enchantable,
+            standby::active, scrollApply::plan, (player, slot, clicked, cursor, plan) ->
+                scrollApply.apply(holder(player), slot, clicked, cursor, plan),
+            player -> tellScroll.apply(player.getUniqueId(), ScrollNotice.busy())), this);
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
         getServer().getPluginManager().registerEvents(
@@ -369,8 +394,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
             new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler), this);
-        command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, messages, scheduler,
-            () -> ThreadLocalRandom.current().nextLong(), () -> {
+        command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, messages,
+            scheduler, () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> problems = new ArrayList<>(catalog.validate());
                 try {
                     Settings.read(configFile.load(), ConfigLoader.FILE_NAME,

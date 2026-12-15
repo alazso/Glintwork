@@ -48,6 +48,20 @@ class ItemDataTest {
     }
 
     @Test
+    void anEmptyStateTakesTheKeysOfTheCountSuffixAlong() {
+        data.write(item, ItemState.EMPTY.with("lifesteal", 2));
+        item.set(ItemData.SUFFIX, PersistentDataType.STRING, " [1]");
+        item.set(ItemData.SUFFIX_OWN, PersistentDataType.BYTE, (byte) 1);
+        item.set(OTHER, PersistentDataType.STRING, "someone");
+
+        assertThat(data.write(item, ItemState.EMPTY.withWhiteScroll(true))).isTrue();
+        assertThat(item.has(ItemData.SUFFIX)).isTrue();
+        assertThat(data.write(item, ItemState.EMPTY)).isTrue();
+
+        assertThat(item.snapshot()).containsOnlyKeys(OTHER);
+    }
+
+    @Test
     void anUpgradeReplacesTheLevel() {
         data.write(item, ItemState.EMPTY.with("lifesteal", 2).with("viper", 1));
         data.write(item, state().with("lifesteal", 5));

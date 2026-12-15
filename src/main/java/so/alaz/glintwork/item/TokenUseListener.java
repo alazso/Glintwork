@@ -14,6 +14,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.Dispenser;
 import org.bukkit.block.data.Directional;
 import org.bukkit.entity.AbstractHorse;
+import org.bukkit.entity.Allay;
 import org.bukkit.entity.Animals;
 import org.bukkit.entity.Camel;
 import org.bukkit.entity.Item;
@@ -33,8 +34,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Keeps a token from being used as the plain item of its material: placed as a block, thrown, eaten, fed to an
- * animal, used on a sign or fired by a dispenser. Does nothing on standby, where the plugin that owns the token
- * handles its use.
+ * animal, handed to an allay, used on a sign or fired by a dispenser. Does nothing on standby, where the plugin
+ * that owns the token handles its use.
  */
 public final class TokenUseListener implements Listener {
 
@@ -71,7 +72,23 @@ public final class TokenUseListener implements Listener {
     }
 
     /**
-     * Whether a right click on a mob with an item of this material uses the item up.
+     * Whether a right click on a mob with an item uses the item up or hands it over. An allay takes any item into
+     * its hand, and a dancing allay takes an amethyst shard to duplicate itself.
+     *
+     * @param allay whether the mob is an allay
+     * @param material the material of the item
+     * @param animal whether the mob is an animal
+     * @param horse whether the mob is a horse, a donkey, a mule or a llama
+     * @param breeds whether the item is the animal's breeding food
+     * @param dye whether the item is a dye
+     */
+    public static boolean mobTakes(boolean allay, Material material, boolean animal, boolean horse, boolean breeds,
+                                   boolean dye) {
+        return allay || mobTakes(material, animal, horse, breeds, dye);
+    }
+
+    /**
+     * Whether a right click on a mob that is no allay with an item of this material uses the item up.
      *
      * @param animal whether the mob is an animal
      * @param horse whether the mob is a horse, a donkey, a mule or a llama
@@ -114,14 +131,17 @@ public final class TokenUseListener implements Listener {
         }
     }
 
-    /** Refuses a right click on a mob that would use the token up. Mounting and other clicks stay. */
+    /**
+     * Refuses a right click on a mob that would use the token up, and any right click on an allay with a token.
+     * Mounting and other clicks stay.
+     */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onFeed(PlayerInteractEntityEvent event) {
         if (!(event.getRightClicked() instanceof LivingEntity mob)) {
             return;
         }
         ItemStack item = event.getPlayer().getInventory().getItem(event.getHand());
-        if (kept(item) && mobTakes(item.getType(), mob instanceof Animals,
+        if (kept(item) && mobTakes(mob instanceof Allay, item.getType(), mob instanceof Animals,
             mob instanceof AbstractHorse && !(mob instanceof Camel),
             mob instanceof Animals animal && animal.isBreedItem(item), Tag.ITEMS_DYES.isTagged(item.getType()))) {
             event.setCancelled(true);

@@ -23,6 +23,7 @@ import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.ForeignFormat;
 import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.Scroll;
 
 /**
  * The data CrazyEnchantments 2.x keeps on an item, read as item state and written as its mirror.
@@ -33,7 +34,8 @@ import so.alaz.glintwork.item.ItemState;
  * {@code stored_enchantments}, a string of JSON {@code {"name","success","destroy","level"}}. Lost books hold
  * {@code lost_book_type}, the name of a category, which is read in lower case as a category id. Dust holds
  * {@code crazy_dust}, a string of JSON whose {@code name} is {@code SuccessDust}, {@code DestroyDust} or
- * {@code MysteryDust} and whose {@code chance} is the percent of the dust. Failed dust holds no data.
+ * {@code MysteryDust} and whose {@code chance} is the percent of the dust. Failed dust holds no data. Scrolls
+ * hold {@code crazy_scroll}, the text {@code WhiteScroll}, {@code BlackScroll} or {@code TransmogScroll}.
  *
  * <p>An enchantment key the alias table does not hold is never read as state and never removed.
  */
@@ -225,6 +227,19 @@ public final class CeItemFormat implements ForeignFormat {
         };
     }
 
+    @Override
+    public Optional<Scroll> scroll(PersistentDataContainerView data) {
+        if (!data.has(SCROLL, PersistentDataType.STRING)) {
+            return Optional.empty();
+        }
+        return switch (data.get(SCROLL, PersistentDataType.STRING)) {
+            case "WhiteScroll" -> Optional.of(Scroll.WHITE);
+            case "BlackScroll" -> Optional.of(Scroll.BLACK);
+            case "TransmogScroll" -> Optional.of(Scroll.TRANSMOG);
+            default -> Optional.empty();
+        };
+    }
+
     /** The CrazyEnchantments token the item is. */
     public Optional<CeToken> ceToken(PersistentDataContainerView data) {
         JsonObject book = object(data, BOOK);
@@ -273,7 +288,7 @@ public final class CeItemFormat implements ForeignFormat {
     @Override
     public List<Component> withoutLore(List<Component> existing, ItemState previous, ItemState next,
                                        @Nullable ItemState held) {
-        boolean white = previous.whiteScroll() && !next.whiteScroll();
+        boolean white = previous.whiteScroll() || next.whiteScroll();
         boolean crystal = previous.crystal() && !next.crystal();
         List<Component> kept = new ArrayList<>(existing.size());
         for (Component line : existing) {

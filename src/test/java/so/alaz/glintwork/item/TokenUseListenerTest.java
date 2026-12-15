@@ -30,4 +30,12 @@ class TokenUseListenerTest {
     void aNameTagIsTakenByAnyMob() {
         assertThat(TokenUseListener.mobTakes(Material.NAME_TAG, false, false, false, false)).isTrue();
     }
+
+    @Test
+    void anAllayTakesAnyTokenAndOtherMobsWhatTheirMaterialSays() {
+        assertThat(TokenUseListener.mobTakes(true, Material.AMETHYST_SHARD, false, false, false, false)).isTrue();
+        assertThat(TokenUseListener.mobTakes(true, Material.PAPER, false, false, false, false)).isTrue();
+        assertThat(TokenUseListener.mobTakes(false, Material.AMETHYST_SHARD, false, false, false, false)).isFalse();
+        assertThat(TokenUseListener.mobTakes(false, Material.NAME_TAG, false, false, false, false)).isTrue();
+    }
 }

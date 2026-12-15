@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -27,6 +28,8 @@ import so.alaz.taffy.platform.Messages;
 public final class LoreLines {
 
     private static final TextColor PLAIN = NamedTextColor.GRAY;
+    /** Stands in for the number of a count suffix, as a character no language file writes. */
+    private static final String NUMBER = "\uE000";
 
     private final Supplier<EnchantmentRegistry> registry;
     private final Supplier<Categories> categories;
@@ -47,7 +50,10 @@ public final class LoreLines {
         this.settings = Objects.requireNonNull(settings, "settings");
     }
 
-    /** One line for each enchantment of {@code state}, inactive ones included, in the configured order. */
+    /**
+     * One line for each enchantment of {@code state}, inactive ones included, in the configured order, followed
+     * by the line {@code lore.white-scroll} when a white scroll protects the item.
+     */
     public List<Component> render(ItemState state) {
         LoreSettings lore = settings.get();
         Categories tiers = categories.get();
@@ -68,7 +74,30 @@ public final class LoreLines {
                 Placeholder.component("name", line.name()),
                 Placeholder.unparsed("level", Roman.of(line.stored().level()))));
         }
+        if (state.whiteScroll()) {
+            rendered.add(messages.render((Locale) null, "lore.white-scroll"));
+        }
         return rendered;
+    }
+
+    /** The count suffix a transmog scroll appends to the name of an item: {@code lore.count} with {@code count}. */
+    public Component count(int count) {
+        return messages.render((Locale) null, "lore.count", Placeholder.unparsed("count", Integer.toString(count)));
+    }
+
+    /** Matches the whole plain text of a {@link #count} suffix with any number of digits as its number. */
+    public Pattern anyCount() {
+        String text = PlainTextComponentSerializer.plainText().serialize(
+            messages.render((Locale) null, "lore.count", Placeholder.unparsed("count", NUMBER)));
+        StringBuilder pattern = new StringBuilder();
+        String[] parts = text.split(Pattern.quote(NUMBER), -1);
+        for (int index = 0; index < parts.length; index++) {
+            if (index > 0) {
+                pattern.append("\\d+");
+            }
+            pattern.append(Pattern.quote(parts[index]));
+        }
+        return Pattern.compile(pattern.toString(), Pattern.DOTALL);
     }
 
     /** The display name of the enchantment {@code id}: the lang entry, or the id in title case when it has none. */

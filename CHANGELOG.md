@@ -137,6 +137,34 @@ All notable changes to Glintwork are documented here. The format follows
 - CrazyEnchantments success, destroy and mystery dust work as Glintwork dust with the percent they hold.
   Glintwork dust cannot be placed, thrown or used up in any station, and no book is applied to a dust, a lost
   book or another CrazyEnchantments item.
+- Scrolls: a player picks a scroll up and clicks it on a single item in their own inventory, and one scroll is
+  used up. A white scroll protects an item that can hold enchantments: the next book that would destroy it uses up
+  the protection instead, and the item shows one protection line until then, which replaces the line of
+  CrazyEnchantments, also when the two read the same. A black scroll takes one random enchantment that is known
+  and enabled off an item and gives it back as a book at its level, and needs one free slot for the book. A
+  transmog scroll puts the enchantment lines of an item in order, leaves the lore of other plugins in its place,
+  and shows the number of enchantments after the name. Every later change of the item keeps that number in step,
+  and the last enchantment takes it away and gives the item its earlier name back. A name that ends with such a
+  number already shows it once, also the own name a CrazyEnchantments transmog scroll wrote, and a transmog scroll
+  on it makes Glintwork keep the number in step. A name renamed in the anvil without the number, or cleared, keeps
+  no number until the next transmog scroll.
+- A scroll that would change nothing uses up nothing and tells the player why: a white scroll on a protected
+  item, a black scroll with no room for its book, a transmog scroll on an item that is in order already or whose
+  lines another plugin changed, a scroll on a stack or in the creative inventory, and a click while another
+  exchange of the player runs. A scroll on a book, a white scroll on an item that cannot hold enchantments, and a
+  black or transmog scroll on an item without an enchantment tell the player and leave the click as an ordinary
+  click. A scroll on an item in a container or the crafting grid is an ordinary click, and tells the player when
+  the item has an enchantment or is protected.
+- `scrolls.black.success` (30 to 70) and `scrolls.black.destroy` (5 to 20) in `config.yml` set the ranges the
+  rates of the book of a black scroll are drawn from, and a single number sets a fixed rate. A section with
+  neither `min` nor `max`, or a `scrolls.black` that is no section, is an error naming the key.
+  `lore.white-scroll` and `lore.count` in `lang/en.yml` are the protection line and the count after the name.
+- `/glintwork scroll <kind> [amount] [player]` gives white, black or transmog scrolls. Its permission is
+  `glintwork.admin.scroll`, which `glintwork.admin.*` grants.
+- CrazyEnchantments white, black and transmog scrolls work as Glintwork scrolls. A white scroll sets the
+  CrazyEnchantments protection as well where Glintwork keeps the CrazyEnchantments form in step. Glintwork
+  scrolls cannot be placed, thrown, handed to an allay or used up in any station, and no book or dust is
+  applied to one.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.
@@ -161,5 +189,5 @@ All notable changes to Glintwork are documented here. The format follows
 - The lore lines CrazyEnchantments wrote are replaced when Glintwork first changes an item. Their names come
   from `Enchantments.yml` and `config.yml` in the CrazyEnchantments folder.
 - CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in
-  any of those places either. They also cannot be placed as a block, thrown, fed to an animal, used on a sign or
-  fired by a dispenser, so a tinkerer bottle or a scrambler is not lost by a right click.
+  any of those places either. They also cannot be placed as a block, thrown, fed to an animal, handed to an
+  allay, used on a sign or fired by a dispenser, so a tinkerer bottle or a scrambler is not lost by a right click.
