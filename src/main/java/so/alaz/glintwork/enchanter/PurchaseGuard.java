@@ -6,7 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Holds one purchase in flight for each player. Every method can be called on any thread. */
+/** Holds one purchase or other exchange in flight for each player. Every method can be called on any thread. */
 public final class PurchaseGuard {
 
     private final Map<UUID, Long> held = new ConcurrentHashMap<>();

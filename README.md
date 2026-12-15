@@ -19,6 +19,8 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **The shop.** `/glintwork` opens a menu that sells one random book of a category for the price of that
   category. A purchase that cannot be finished is refunded, and the rare one that cannot be refunded is listed
   for an admin in `/glintwork transactions`.
+- **Lost books.** A lost book names a category. A right click with it in the hand turns it into one random
+  book of that category.
 - **Your own enchantments**, written as one small file each, with no code.
 - **One set of rules** for what may go on an item: item type, conflicts, highest level, a limit per item and an
   optional permission per enchantment.
@@ -27,7 +29,7 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.1.0: the other menus, lost books, scrolls, dust, scramblers, protection crystals, kits, the tool
+Not in 0.1.0: the other menus, lost books in the shop, scrolls, dust, scramblers, protection crystals, kits, the tool
 enchantments that break or plant blocks, and an importer for CrazyEnchantments settings.
 
 The shipped enchantments are: adrenaline, antigravity, berserk, blessed, blindness, burnshield, cactus,
@@ -88,7 +90,9 @@ What this build does with items that CrazyEnchantments enchanted:
   Glintwork had written, Glintwork takes the CrazyEnchantments values for everything CrazyEnchantments can hold.
 - **A cleaned item is clean.** When the last enchantment and protection is taken off an item, both formats are
   removed, so the item stacks with a fresh one.
-- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Dust, scrolls, lost books,
+- **A CrazyEnchantments lost book opens like a Glintwork one.** Its category is read by name without regard to
+  letter case, so a lost book of Common opens as the Glintwork category `common`. See [Lost books](#lost-books).
+- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Dust, scrolls,
   scramblers, crystals and tinkerer bottles cannot be used up in an anvil, a grindstone, an enchanting table, a
   crafting grid, a brewing stand, a smithing table or a trade, and cannot be placed, thrown or fed to an animal. Using them for what they are for comes in later releases.
 
@@ -119,6 +123,7 @@ The player comes last in a command and defaults to you.
 | `/glintwork add <enchantment> [level] [player]` | Puts an enchantment on the held item | `glintwork.admin.add` |
 | `/glintwork remove <enchantment> [player]` | Takes an enchantment off the held item | `glintwork.admin.remove` |
 | `/glintwork book <enchantment> [level] [amount] [player] [success] [destroy]` | Gives enchantment books | `glintwork.admin.book` |
+| `/glintwork lostbook <category> [amount] [player]` | Gives lost books of a category | `glintwork.admin.lostbook` |
 | `/glintwork give <item> <enchantment> [level] [player]` | Gives an item with an enchantment | `glintwork.admin.give` |
 | `/glintwork reload` | Reads every file again | `glintwork.admin.reload` |
 | `/glintwork validate` | Lists the mistakes in the files | `glintwork.admin.validate` |
@@ -166,7 +171,7 @@ is not applied, the console names the key and a fix, and the shop keeps its last
 `categories.yml` gets its button after a restart; until then the console says so at each reload.
 
 `menus/shop.yml` also places buttons for lost books, dust, scrolls, crystals, the scrambler, the blacksmith, the
-tinkerer and the info menu. These features are not in this version, so their slots show the filler. Each button
+tinkerer and the info menu. The shop does not sell these in this version, so their slots show the filler. Each button
 appears with the version that brings its feature, with no change to your file.
 
 What a player sees after a click:
@@ -189,6 +194,43 @@ A category with `cost: 0` gives its book for free. A player in creative mode pay
 who leaves the server before the result arrives gets no chat line; the two rows that give a reference (the
 economy error during the payment, and the book that cannot be given with a refund that fails too) are also kept
 in `/glintwork transactions`.
+
+## Lost books
+
+A lost book is a book item that names a category of `categories.yml`. A player holds it in the main hand or the
+off hand and right-clicks. It becomes one random enabled enchantment book of that category, with a level, a
+success percent and a destroy percent drawn from the ranges of the category, exactly as a book bought in the shop.
+Opening costs nothing and needs no permission.
+
+Give lost books with `/glintwork lostbook <category> [amount] [player]`, up to 64 at a time. The shop does not
+sell them in this version. The name and the lore of the item and every message are in `lang/en.yml` under
+`lost-book`.
+
+| What happens | What the player gets |
+| --- | --- |
+| One lost book is held | The book takes its place in the same slot. This works with a full inventory |
+| A stack of lost books is held | One lost book leaves the stack and the book goes to a free slot |
+| A stack is held and the inventory is full | A chat line asking to free one slot. Nothing is taken |
+| The category is not in `categories.yml` | A chat line naming the category. Nothing is taken |
+| No enchantment of the category is enabled | A chat line saying so. Nothing is taken |
+| A second click while the first is still running | Nothing. One lost book opens at a time for each player |
+
+A right click on a block that answers a click, such as a chest, a door or a crafting table, uses the block and
+leaves the lost book closed. The server counts a few blocks that do nothing among them, such as a fence or a pumpkin. Sneak
+while clicking, or click the air or another block, to open the lost book. A
+lost book cannot be placed, thrown or used up in an anvil, a grindstone, a crafting grid or any other station.
+
+Two settings in the `lost-books` section of `config.yml` shape the moment a lost book opens, and
+`/glintwork reload` applies both:
+
+| Key | Default | Does |
+| --- | --- | --- |
+| `sound` | `true` | Plays a sound to the player |
+| `firework` | `false` | Sets off a firework above the player, in the color of the category. It hurts no one |
+
+A lost book made by CrazyEnchantments opens the same way when Glintwork has a category with its name. A lost
+book made by Glintwork is stored in Glintwork's own data only, so CrazyEnchantments does not know it. While
+Glintwork stands by, a right click with a lost book does nothing in Glintwork.
 
 ## Money, XP and the review list
 

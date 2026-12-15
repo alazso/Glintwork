@@ -37,6 +37,7 @@ import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
+import so.alaz.glintwork.enchanter.LostBookOpen;
 import so.alaz.glintwork.enchanter.PurchaseGuard;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.engine.Budget;
@@ -67,6 +68,7 @@ import so.alaz.glintwork.gui.ShopMenu;
 import so.alaz.glintwork.gui.ShopMessenger;
 import so.alaz.glintwork.gui.ShopOpener;
 import so.alaz.glintwork.gui.ShopTableListener;
+import so.alaz.glintwork.hook.BukkitSlots;
 import so.alaz.glintwork.hook.Currencies;
 import so.alaz.glintwork.hook.EconomyHook;
 import so.alaz.glintwork.hook.ExchangeCoordinator;
@@ -78,6 +80,10 @@ import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.ce.CeStandby;
 import so.alaz.glintwork.item.BookListener;
+import so.alaz.glintwork.item.LostBookData;
+import so.alaz.glintwork.item.LostBookEffects;
+import so.alaz.glintwork.item.LostBookItems;
+import so.alaz.glintwork.item.LostBookListener;
 import so.alaz.glintwork.item.StationListener;
 import so.alaz.glintwork.item.TokenFeedListener;
 import so.alaz.glintwork.item.TokenUseListener;
@@ -298,14 +304,28 @@ public final class GlintworkPlugin extends JavaPlugin {
         Menus shopMenus = menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity, entity, errors)
             .layouts(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()))));
         PurchaseGuard shopGuard = new PurchaseGuard();
+        ShopMessenger messenger = new ShopMessenger(entity, messages);
         shopMenus.register(new ShopMenu(ShopKind.kind(shopCategories), catalog::categories, catalog::enchantments,
             shopFile, messages, new ShopPurchase<>(catalog::categories, catalog::enchantments, books::create,
-                exchanges::run, shopGuard, random, new ShopMessenger(entity, messages)::tell, errors::report)));
+                exchanges::run, shopGuard, random, messenger::tell, errors::report)));
         ShopOpener shop = new ShopOpener(shopMenus, standby::active, messages);
         getServer().getPluginManager().registerEvents(
             new ShopTableListener(() -> settings.get().shop(), standby::active, shop, shopGuard), this);
+        LostBookItems lostBooks = new LostBookItems(new LostBookData(ceFormat), catalog::categories, messages);
+        LostBookEffects lostBookEffects = new LostBookEffects(() -> settings.get().lostBooks(), catalog::categories);
+        LostBookOpen<ItemStack> lostBookOpen = new LostBookOpen<>(catalog::categories, catalog::enchantments,
+            books::create, exchanges::run, shopGuard, random,
+            (player, notice) -> messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
+                if (notice.opened()) {
+                    lostBookEffects.play(online, notice.tags().getOrDefault("category", ""));
+                }
+            }), errors::report);
+        getServer().getPluginManager().registerEvents(lostBookEffects, this);
+        getServer().getPluginManager().registerEvents(new LostBookListener(lostBooks, standby::active,
+            (player, slot, held, category) -> lostBookOpen.open(new LostBookOpen.Holder<>(player.getUniqueId(),
+                player.getName(), new BukkitSlots(player)), slot, held, category)), this);
         Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
-            || items.foreignToken(item).isPresent();
+            || lostBooks.read(item).isPresent() || items.foreignToken(item).isPresent();
         getServer().getPluginManager().registerEvents(
             new StationListener(token, items, () -> settings.get().enchant()), this);
         getServer().getPluginManager().registerEvents(new TokenUseListener(token, standby::active, this::nextTick), this);
@@ -321,7 +341,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
             new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler), this);
-        command = new GlintworkCommand(catalog, items, enchanter, books, messages, scheduler,
+        command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, messages, scheduler,
             () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> problems = new ArrayList<>(catalog.validate());
                 try {

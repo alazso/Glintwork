@@ -43,6 +43,19 @@ book:
   creative: "<red>Books cannot be applied in creative mode."
   not-upgrade: "<red>The item holds <enchantment> at level <held> already."
 
+# A lost book. On the item, <category> is the name of its category. In the messages, <enchantment> is the name of
+# the enchantment of the book it held, <level> its level, <success> and <destroy> its percents, and <category> the
+# name of the category, or its id where no category has it.
+lost-book:
+  name: "<!italic><yellow>Lost <category> book"
+  lore:
+    - "<!italic><gray>Holds one random enchantment of the category <category>."
+    - "<!italic><dark_gray>Right click with it in your hand to open it."
+  opened: "<green>The lost book held <enchantment> <level>. <gray>Success <success>%, destroy <destroy>%."
+  unknown-category: "<red>There is no category <category>, so this lost book cannot be opened. Nothing was taken."
+  category-empty: "<red>No enchantment of the category <category> is enabled, so this lost book cannot be opened. Nothing was taken."
+  no-room: "<red>Free one slot of your inventory to open a lost book of a stack. Nothing was taken."
+
 # The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price,
 # <reason> what the economy or an error said and <reference> the name of the entry in /glintwork transactions.
 exchange:
@@ -108,6 +121,7 @@ command:
     add: "Puts an enchantment on the held item."
     remove: "Takes an enchantment off the held item."
     book: "Gives enchantment books."
+    lostbook: "Gives lost books of a category."
     give: "Gives an item with an enchantment."
     reload: "Reads the files again."
     validate: "Checks the files without putting them in effect."
@@ -129,6 +143,9 @@ command:
     not-held: "<red>The item <player> holds has no <enchantment>."
   book:
     done: "<green>Gave <player> <amount> of the book <enchantment> <level>."
+  lostbook:
+    done: "<green>Gave <player> <amount> lost books of the category <category>."
+    unknown: "<red>There is no category <category>."
   give:
     done: "<green>Gave <player> a <item> with <enchantment> <level>."
     no-item: "<red><item> is not an item."

@@ -21,10 +21,12 @@ import so.alaz.taffy.config.ConfigReader;
  * @param locale the language settings
  * @param economy the economy behind the currency {@code money}
  * @param shop the settings of the shop
+ * @param lostBooks the settings of lost books
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
-                       LocaleSettings locale, EconomySettings economy, ShopSettings shop, boolean metrics) {
+                       LocaleSettings locale, EconomySettings economy, ShopSettings shop, LostBookSettings lostBooks,
+                       boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -101,6 +103,9 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Boolean metrics = or(reader, "metrics.enabled", OptionTypes.bool(), true);
         Boolean table =
             or(reader, "shop.enchanting-table", OptionTypes.bool(), ShopSettings.DEFAULTS.enchantingTable());
+        Boolean sound = or(reader, "lost-books.sound", OptionTypes.bool(), LostBookSettings.DEFAULTS.sound());
+        Boolean firework =
+            or(reader, "lost-books.firework", OptionTypes.bool(), LostBookSettings.DEFAULTS.firework());
         EconomySettings money = EconomySettings.DEFAULTS;
         String provider = or(reader, "economy.provider", ECONOMY, money.provider());
         // An empty text is a value here, which the text type reads as a missing one.
@@ -123,7 +128,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new EnchantSettings(limit, vanilla, permission, grindstone),
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
             new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency), new ShopSettings(table),
-            metrics);
+            new LostBookSettings(sound, firework), metrics);
     }
 
     private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {

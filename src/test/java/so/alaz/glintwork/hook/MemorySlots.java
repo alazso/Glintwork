@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  * An inventory held in an array. A stack is a text such as {@code diamond*3}: the item and the amount. The first
  * slots are the storage slots, and a stack holds up to 64 items.
  */
-final class MemorySlots implements Slots<String> {
+public final class MemorySlots implements Slots<String> {
 
     private static final int MAX = 64;
 
@@ -23,7 +23,7 @@ final class MemorySlots implements Slots<String> {
     private final int storage;
 
     /** @param storage how many of the first slots are storage slots */
-    MemorySlots(int storage) {
+    public MemorySlots(int storage) {
         this.storage = storage;
     }
 
