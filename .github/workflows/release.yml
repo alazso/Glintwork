@@ -146,8 +146,11 @@ jobs:
         if: steps.published.outputs.build == 'true'
         run: ./gradlew build compileAgainstPaperFloor --no-configuration-cache --stacktrace
 
+      # A dry run of a version that has no section yet takes the notes of the Unreleased section.
       - name: Stage release artifacts
         if: steps.published.outputs.build == 'true'
+        env:
+          DRY_RUN: ${{ github.event_name != 'push' && inputs.dry_run == true }}
         run: |
           set -euo pipefail
           VERSION="${{ steps.version.outputs.version }}"
@@ -161,6 +164,13 @@ jobs:
             /^## \[/ {f=0}
             f
           ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ] && [ "$DRY_RUN" = "true" ]; then
+            awk '
+              /^## \[Unreleased\]/ {f=1; next}
+              /^## \[/ {f=0}
+              f
+            ' CHANGELOG.md > release-notes.md
+          fi
           if [ ! -s release-notes.md ]; then
             echo "CHANGELOG.md has no section for ${VERSION}" >&2
             exit 1
@@ -222,6 +232,7 @@ jobs:
           loaders: |
             paper
             purpur
+            folia
           game-versions: |
             26.1.2
             26.2
