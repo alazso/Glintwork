@@ -15,6 +15,7 @@ import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -47,6 +48,8 @@ import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.item.Applicant;
 import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookItems;
+import so.alaz.glintwork.item.Dust;
+import so.alaz.glintwork.item.DustItems;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemEnchanter;
@@ -61,8 +64,9 @@ import so.alaz.taffy.platform.Scheduler;
 /**
  * The {@code /glintwork} command, alias {@code /gw}. Without a subcommand it opens the shop for a player who
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
- * {@code book}, {@code lostbook}, {@code give}, {@code reload}, {@code validate}, {@code inspect}, {@code explain},
- * {@code diagnostics}, {@code status}, {@code transactions} and {@code help}. A subcommand that changes a player's items runs on that player's thread.
+ * {@code book}, {@code lostbook}, {@code dust}, {@code give}, {@code reload}, {@code validate}, {@code inspect},
+ * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions} and {@code help}. A subcommand that
+ * changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
 
@@ -74,14 +78,18 @@ public final class GlintworkCommand {
     public static final String SHOP = "glintwork.player.shop";
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
-        List.of("add", "remove", "book", "lostbook", "give", "reload", "validate", "inspect", "explain", "diagnostics",
-            "status", "transactions");
+        List.of("add", "remove", "book", "lostbook", "dust", "give", "reload", "validate", "inspect", "explain",
+            "diagnostics", "status", "transactions");
+
+    /** The percent of a dust given without one. */
+    public static final int DEFAULT_DUST_PERCENT = 10;
 
     private final Catalog catalog;
     private final ItemAccess items;
     private final ItemEnchanter enchanter;
     private final BookItems books;
     private final LostBookItems lostBooks;
+    private final DustItems dusts;
     private final Messages messages;
     private final Scheduler scheduler;
     private final RandomGenerator random;
@@ -96,13 +104,15 @@ public final class GlintworkCommand {
      * @param tools what inspect, explain, diagnostics and transactions read
      */
     public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
-                            LostBookItems lostBooks, Messages messages, Scheduler scheduler, RandomGenerator random,
+                            LostBookItems lostBooks, DustItems dusts, Messages messages, Scheduler scheduler,
+                            RandomGenerator random,
                             Supplier<List<String>> validate, Supplier<Boolean> reload, Tools tools) {
         this.catalog = catalog;
         this.items = items;
         this.enchanter = enchanter;
         this.books = books;
         this.lostBooks = lostBooks;
+        this.dusts = dusts;
         this.messages = messages;
         this.scheduler = scheduler;
         this.random = random;
@@ -181,6 +191,12 @@ public final class GlintworkCommand {
         root.then(admin("lostbook").then(word("category", categories).executes(this::lostBook)
             .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::lostBook)
                 .then(player().executes(this::lostBook)))));
+        SuggestionProvider<CommandSourceStack> kinds = (context, builder) -> CommandHelpers.suggest(builder,
+            Arrays.stream(Dust.Kind.values()).map(Dust.Kind::id).toList());
+        root.then(admin("dust").then(word("kind", kinds).executes(this::dust)
+            .then(Commands.argument("percent", IntegerArgumentType.integer(1, 100)).executes(this::dust)
+                .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::dust)
+                    .then(player().executes(this::dust))))));
         root.then(admin("give").then(word("item", materials).then(word("enchantment", ids).executes(this::give)
             .then(level().executes(this::give).then(player().executes(this::give))))));
         root.then(admin("reload").executes(context -> {
@@ -355,6 +371,33 @@ public final class GlintworkCommand {
             hand(target, lostBooks.create(category, amount));
             send(sender, "command.lostbook.done", Map.of("category", category,
                 "amount", Integer.toString(amount), "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int dust(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        String id = StringArgumentType.getString(context, "kind").toLowerCase(Locale.ROOT);
+        Optional<Dust.Kind> kind = Dust.Kind.of(id);
+        if (kind.isEmpty()) {
+            send(sender, "command.dust.unknown", Map.of("kind", id));
+            return 0;
+        }
+        Dust dust = Dust.of(kind.get(), optional(context, "percent", Integer.class, DEFAULT_DUST_PERCENT))
+            .orElseThrow();
+        int amount = optional(context, "amount", Integer.class, 1);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            hand(target, dusts.create(dust, amount));
+            send(sender, dust.kind() == Dust.Kind.FAILED ? "command.dust.done-failed" : "command.dust.done",
+                Map.of("kind", id, "percent", Integer.toString(dust.percent()), "amount", Integer.toString(amount),
+                    "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
     }

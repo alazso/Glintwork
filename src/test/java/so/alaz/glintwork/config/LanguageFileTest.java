@@ -28,12 +28,14 @@ import org.junit.jupiter.api.io.TempDir;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
+import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopNotices;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.hook.ExchangeOutcome;
 import so.alaz.glintwork.hook.ExchangeResult;
 import so.alaz.glintwork.hook.Refusal;
+import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.taffy.config.StrictYaml;
 import so.alaz.taffy.gui.Menus;
@@ -43,7 +45,8 @@ class LanguageFileTest {
 
     private static final Path LANG = Path.of("src/main/resources/lang");
     private static final Pattern KEY =
-        Pattern.compile("\"((?:lore|category|policy|book|lost-book|command|enchant|exchange|gui|shop)\\.[a-zA-Z0-9_.-]*)\"");
+        Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|command|enchant|exchange|gui|shop)"
+            + "\\.[a-zA-Z0-9_.-]*)\"");
     private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
     private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
         "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
@@ -138,6 +141,16 @@ class LanguageFileTest {
             wanted.add("enchant." + id + ".name");
             wanted.add("enchant." + id + ".description");
         }
+        for (Dust.Kind kind : Dust.Kind.values()) {
+            wanted.add("dust." + kind.id() + ".name");
+            wanted.add("dust." + kind.id() + ".lore");
+        }
+        for (Dust.Kind kind : List.of(Dust.Kind.SUCCESS, Dust.Kind.DESTROY)) {
+            wanted.add(DustNotice.APPLIED + kind.id());
+            wanted.add(DustNotice.OPENED + kind.id());
+        }
+        wanted.add(DustNotice.OPENED + Dust.Kind.FAILED.id());
+        wanted.add(DustNotice.NO_ROOM);
         YamlConfiguration categories = new YamlConfiguration();
         categories.loadFromString(String.join("\n", Files.readAllLines(Path.of("src/main/resources/categories.yml"))));
         categories.getConfigurationSection("categories").getKeys(false)

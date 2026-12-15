@@ -123,6 +123,20 @@ All notable changes to Glintwork are documented here. The format follows
   lost book. The firework has the color of the category and damages nothing.
 - A CrazyEnchantments lost book opens as a Glintwork one when Glintwork has a category with its name. A Glintwork
   lost book cannot be used as a plain book in any station, the same as an enchantment book.
+- Dust: success dust raises the success percent of an enchantment book and destroy dust lowers its destroy
+  percent, each by the percent of the dust and within 0 to 100. A player picks the dust up and clicks it on a
+  single book in their own inventory, and one dust is used up. A book already at 100 success or 0 destroy, a
+  stack of books, and failed or mystery dust on a book use up nothing and tell the player why.
+- Mystery dust turns into success, destroy or failed dust on a right click with it in the main hand or the off
+  hand. A single mystery dust is replaced in its own slot, so it opens with a full inventory. A stack loses one
+  and needs one free slot. Every failed dust is the same item, so failed dust stacks.
+- `dust.mystery` in `config.yml` sets the shares of the three outcomes (`success`, `destroy`, `failed`: 40, 40
+  and 20) and the lowest percent of the new dust (`lowest`: 1). The highest is the percent of the mystery dust.
+- `/glintwork dust <kind> [percent] [amount] [player]` gives dust. Its permission is `glintwork.admin.dust`,
+  which `glintwork.admin.*` grants.
+- CrazyEnchantments success, destroy and mystery dust work as Glintwork dust with the percent they hold.
+  Glintwork dust cannot be placed, thrown or used up in any station, and no book is applied to a dust, a lost
+  book or another CrazyEnchantments item.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.

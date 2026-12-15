@@ -62,6 +62,22 @@ public final class BookItems {
     /** A new book item. */
     public ItemStack create(Book book) {
         ItemStack item = new ItemStack(Material.BOOK);
+        dress(item, book);
+        item.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+        return item;
+    }
+
+    /**
+     * A copy of the book item {@code item} that is the book {@code book}, with the name and the lore of that
+     * book. The foreign book data of the copy is brought in line with it.
+     */
+    public ItemStack rewrite(ItemStack item, Book book) {
+        ItemStack changed = item.clone();
+        dress(changed, book);
+        return changed;
+    }
+
+    private void dress(ItemStack item, Book book) {
         item.editPersistentDataContainer(data -> bookData.write(data, book));
         TagResolver[] tags = {
             Placeholder.component("name", name(book.enchantment())),
@@ -72,8 +88,6 @@ public final class BookItems {
         };
         item.setData(DataComponentTypes.CUSTOM_NAME, messages.render((Locale) null, "book.name", tags));
         item.lore(messages.lines(null, "book.lore", tags));
-        item.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
-        return item;
     }
 
     /** The book {@code item} is, or empty. */

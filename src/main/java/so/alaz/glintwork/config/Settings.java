@@ -22,11 +22,12 @@ import so.alaz.taffy.config.ConfigReader;
  * @param economy the economy behind the currency {@code money}
  * @param shop the settings of the shop
  * @param lostBooks the settings of lost books
+ * @param dust the settings of dust
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
                        LocaleSettings locale, EconomySettings economy, ShopSettings shop, LostBookSettings lostBooks,
-                       boolean metrics) {
+                       DustSettings dust, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -106,6 +107,16 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Boolean sound = or(reader, "lost-books.sound", OptionTypes.bool(), LostBookSettings.DEFAULTS.sound());
         Boolean firework =
             or(reader, "lost-books.firework", OptionTypes.bool(), LostBookSettings.DEFAULTS.firework());
+        DustSettings dust = DustSettings.DEFAULTS;
+        Integer dustSuccess = or(reader, "dust.mystery.success", OptionTypes.integer(0, 1000), dust.success());
+        Integer dustDestroy = or(reader, "dust.mystery.destroy", OptionTypes.integer(0, 1000), dust.destroy());
+        Integer dustFailed = or(reader, "dust.mystery.failed", OptionTypes.integer(0, 1000), dust.failed());
+        Integer dustLowest = or(reader, "dust.mystery.lowest", OptionTypes.integer(1, 100), dust.lowest());
+        if (dustSuccess != null && dustDestroy != null && dustFailed != null
+            && dustSuccess + dustDestroy + dustFailed == 0) {
+            reader.error("dust.mystery", "has 0 for success, destroy and failed, so a mystery dust has no outcome",
+                "set one of the three above 0");
+        }
         EconomySettings money = EconomySettings.DEFAULTS;
         String provider = or(reader, "economy.provider", ECONOMY, money.provider());
         // An empty text is a value here, which the text type reads as a missing one.
@@ -128,7 +139,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new EnchantSettings(limit, vanilla, permission, grindstone),
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
             new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency), new ShopSettings(table),
-            new LostBookSettings(sound, firework), metrics);
+            new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),
+            metrics);
     }
 
     private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {

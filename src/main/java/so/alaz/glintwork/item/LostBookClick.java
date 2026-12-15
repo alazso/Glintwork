@@ -2,7 +2,7 @@ package so.alaz.glintwork.item;
 
 import org.bukkit.event.block.Action;
 
-/** Decides whether a click with a lost book in the hand opens it. */
+/** Decides whether a click with a lost book in the hand opens it. A mystery dust opens on the same clicks. */
 public final class LostBookClick {
 
     private LostBookClick() {

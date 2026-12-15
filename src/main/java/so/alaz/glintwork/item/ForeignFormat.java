@@ -98,6 +98,11 @@ public interface ForeignFormat {
         return Optional.empty();
     }
 
+    /** The dust the format says the item is. A dust the format holds with a percent outside 1 to 100 is none. */
+    default Optional<Dust> dust(PersistentDataContainerView data) {
+        return Optional.empty();
+    }
+
     /** What the item is to the other plugin when it is one of its tokens: a book, a dust, a scroll. */
     default Optional<String> token(PersistentDataContainerView data) {
         return Optional.empty();
