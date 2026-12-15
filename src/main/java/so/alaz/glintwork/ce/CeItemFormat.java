@@ -36,6 +36,7 @@ import so.alaz.glintwork.item.Scroll;
  * {@code crazy_dust}, a string of JSON whose {@code name} is {@code SuccessDust}, {@code DestroyDust} or
  * {@code MysteryDust} and whose {@code chance} is the percent of the dust. Failed dust holds no data. Scrolls
  * hold {@code crazy_scroll}, the text {@code WhiteScroll}, {@code BlackScroll} or {@code TransmogScroll}.
+ * Scramblers hold {@code isscrambler}, where presence is the test.
  *
  * <p>An enchantment key the alias table does not hold is never read as state and never removed.
  */
@@ -238,6 +239,11 @@ public final class CeItemFormat implements ForeignFormat {
             case "TransmogScroll" -> Optional.of(Scroll.TRANSMOG);
             default -> Optional.empty();
         };
+    }
+
+    @Override
+    public boolean scrambler(PersistentDataContainerView data) {
+        return data.has(SCRAMBLER);
     }
 
     /** The CrazyEnchantments token the item is. */

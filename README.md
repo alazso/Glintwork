@@ -25,6 +25,8 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   Mystery dust turns into one of the two, or into failed dust, on a right click.
 - **Scrolls.** A white scroll protects an item from the next book that would destroy it, a black scroll takes
   one enchantment off an item as a book, and a transmog scroll puts the enchantments of an item in order.
+- **The scrambler.** It gives an enchantment book a new success and destroy percent from the ranges of its
+  category, in the click. A short animation follows, which changes nothing.
 - **Your own enchantments**, written as one small file each, with no code.
 - **One set of rules** for what may go on an item: item type, conflicts, highest level, a limit per item and an
   optional permission per enchantment.
@@ -33,7 +35,7 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.1.0: the other menus, lost books, dust and scrolls in the shop, scramblers, protection crystals, kits, the tool
+Not in 0.1.0: the other menus, lost books, dust, scrolls and scramblers in the shop, protection crystals, kits, the tool
 enchantments that break or plant blocks, and an importer for CrazyEnchantments settings.
 
 The shipped enchantments are: adrenaline, antigravity, berserk, blessed, blindness, burnshield, cactus,
@@ -99,8 +101,9 @@ What this build does with items that CrazyEnchantments enchanted:
 - **CrazyEnchantments dust works like Glintwork dust.** Its success, destroy and mystery dust keep their percent.
   See [Dust](#dust).
 - **CrazyEnchantments scrolls work like Glintwork scrolls.** See [Scrolls](#scrolls).
-- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Scramblers, crystals and
-  tinkerer bottles cannot be used up in an anvil, a grindstone, an enchanting table, a crafting grid, a brewing
+- **A CrazyEnchantments scrambler works like a Glintwork one.** See [The scrambler](#the-scrambler).
+- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Crystals and tinkerer bottles
+  cannot be used up in an anvil, a grindstone, an enchanting table, a crafting grid, a brewing
   stand, a smithing table or a trade, and cannot be placed, thrown, fed to an animal or handed to an allay. Using
   them for what they are for comes in later releases.
 
@@ -134,6 +137,7 @@ The player comes last in a command and defaults to you.
 | `/glintwork lostbook <category> [amount] [player]` | Gives lost books of a category | `glintwork.admin.lostbook` |
 | `/glintwork dust <kind> [percent] [amount] [player]` | Gives success, destroy, mystery or failed dust | `glintwork.admin.dust` |
 | `/glintwork scroll <kind> [amount] [player]` | Gives white, black or transmog scrolls | `glintwork.admin.scroll` |
+| `/glintwork scrambler [amount] [player]` | Gives scramblers | `glintwork.admin.scrambler` |
 | `/glintwork give <item> <enchantment> [level] [player]` | Gives an item with an enchantment | `glintwork.admin.give` |
 | `/glintwork reload` | Reads every file again | `glintwork.admin.reload` |
 | `/glintwork validate` | Lists the mistakes in the files | `glintwork.admin.validate` |
@@ -365,6 +369,55 @@ book or dust is applied to one. White, black and transmog scrolls made by CrazyE
 sets the CrazyEnchantments protection too where Glintwork keeps the CrazyEnchantments form of items in step,
 and a transmog scroll on an item CrazyEnchantments enchanted writes it as a Glintwork item. While Glintwork
 stands by, it does nothing with scrolls.
+
+## The scrambler
+
+A scrambler (a sunflower) gives an enchantment book new rates. A player picks it up in the inventory and clicks
+it on a single book in their own inventory. In that click one scrambler leaves the stack on the cursor and the
+book gets a new success percent and a new destroy percent. It keeps its enchantment and its level. Both
+percents are drawn from the ranges in `categories.yml` of the rarest category that offers the enchantment, the
+category whose color the enchantment shows on items. Every number of a range is as likely as the others, so the
+new rates can be better or worse than the old ones.
+
+The book changes in its slot at the click, before anything else happens. Then a small menu opens and shows the
+book with a few drawn rates, one after the other, until it lands on the rates the book now has. The menu only
+shows copies: nothing can be taken out of it or put in, and closing it, leaving the server or a server stop
+changes nothing, because the book in the inventory has its new rates already. CrazyEnchantments takes the book
+away for the length of its animation; Glintwork never does. The menu opens only while no chest or other container
+is open, and any scramblers left on the cursor go back into the inventory first (what does not fit drops at the
+player's feet, as when the inventory is closed). A player who used the scrambler in the inventory part of an open
+chest or another container keeps that container open and sees the chat line only, and so does a player in
+creative mode.
+
+| What happens | What the player gets |
+| --- | --- |
+| A scrambler on a single book in the inventory | The new rates in a chat line. One scrambler is used up |
+| A scrambler on a stack of books | A chat line asking for a single book. Nothing is taken |
+| A scrambler on a book whose enchantment is unknown or switched off, or that no category offers | A chat line saying so. Nothing is taken |
+| A scrambler in the creative inventory | A chat line. Nothing is taken |
+| A scrambler on a book in a chest, another container or the crafting grid | A chat line asking to move the book, and the click swaps the two items as usual |
+| A scrambler on an item with a Glintwork enchantment or a protection in a chest, another container or the crafting grid | A chat line saying the scrambler goes on a book, and the click swaps the two items as usual. Any other item there swaps without a line |
+| A scrambler on another item in the inventory that is no book | A chat line, and the click swaps the two items as usual |
+| A scrambler on a dust, a lost book, a scroll, another scrambler or another CrazyEnchantments item such as a crystal | An ordinary click |
+| A click while an exchange of the player is still running | A chat line asking to try again. Nothing is taken. One exchange runs at a time for each player |
+
+Give scramblers with `/glintwork scrambler [amount] [player]`, up to 64 at a time. The shop does not sell them in
+this version. The name and the lore of the item and every message are in `lang/en.yml` under `scrambler`, and
+the title of the menu under `gui.scrambler`.
+
+The `scrambler` section of `config.yml` shapes the animation, and `/glintwork reload` applies it:
+
+| Key | Default | Does |
+| --- | --- | --- |
+| `animation` | `true` | Whether the menu opens after a scrambler is used. Off, the chat line is all the player sees |
+| `animation-ticks` | `30` | How long the animation runs, in ticks, 2 to 200. 20 ticks are one second |
+
+A scrambler made by CrazyEnchantments works the same way, also on a book made by CrazyEnchantments. Such a book
+keeps its CrazyEnchantments form in step with the new rates where Glintwork keeps that form for books. A
+scrambler cannot be placed, thrown or used up in a crafting grid or any other station, and no book, dust or
+scroll is applied to one. A scrambler made by Glintwork is stored in Glintwork's own data only, so
+CrazyEnchantments does not know it. While Glintwork stands by, it does nothing with scramblers and the menu
+does not open.
 
 ## Money, XP and the review list
 

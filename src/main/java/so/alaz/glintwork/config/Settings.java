@@ -25,11 +25,12 @@ import so.alaz.taffy.config.ConfigReader;
  * @param lostBooks the settings of lost books
  * @param dust the settings of dust
  * @param scrolls the settings of scrolls
+ * @param scrambler the settings of the scrambler
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
                        LocaleSettings locale, EconomySettings economy, ShopSettings shop, LostBookSettings lostBooks,
-                       DustSettings dust, ScrollSettings scrolls, boolean metrics) {
+                       DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -128,6 +129,15 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         }
         IntRange blackSuccess = percents(reader, "scrolls.black.success", scroll.blackSuccess());
         IntRange blackDestroy = percents(reader, "scrolls.black.destroy", scroll.blackDestroy());
+        ScramblerSettings scrambler = ScramblerSettings.DEFAULTS;
+        if (reader.value("scrambler") != null && !reader.isSection("scrambler")) {
+            reader.error("scrambler", "is " + ConfigReader.describe(reader.value("scrambler"))
+                + ", which is not a section", "write animation and animation-ticks beneath it");
+        }
+        Boolean animation = or(reader, "scrambler.animation", OptionTypes.bool(), scrambler.animation());
+        Integer animationTicks = or(reader, "scrambler.animation-ticks",
+            OptionTypes.integer(ScramblerSettings.LEAST_TICKS, ScramblerSettings.MOST_TICKS),
+            scrambler.animationTicks());
         EconomySettings money = EconomySettings.DEFAULTS;
         String provider = or(reader, "economy.provider", ECONOMY, money.provider());
         // An empty text is a value here, which the text type reads as a missing one.
@@ -151,7 +161,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
             new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency), new ShopSettings(table),
             new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),
-            new ScrollSettings(blackSuccess, blackDestroy), metrics);
+            new ScrollSettings(blackSuccess, blackDestroy), new ScramblerSettings(animation, animationTicks), metrics);
     }
 
     /**

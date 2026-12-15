@@ -29,9 +29,11 @@ import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.enchanter.DustNotice;
+import so.alaz.glintwork.enchanter.ScramblerNotice;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopNotices;
+import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.hook.ExchangeOutcome;
 import so.alaz.glintwork.hook.ExchangeResult;
@@ -47,8 +49,8 @@ class LanguageFileTest {
 
     private static final Path LANG = Path.of("src/main/resources/lang");
     private static final Pattern KEY =
-        Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|command|enchant|exchange|gui|shop)"
-            + "\\.[a-zA-Z0-9_.-]*)\"");
+        Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|scrambler|command|enchant|exchange|gui"
+            + "|shop)\\.[a-zA-Z0-9_.-]*)\"");
     private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
     private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
         "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
@@ -162,6 +164,11 @@ class LanguageFileTest {
         wanted.add(ScrollNotice.UNCHANGED);
         wanted.add(ScrollNotice.BUSY);
         wanted.add(ScrollNotice.TRANSMOG_CLEARED);
+        wanted.add("scrambler.name");
+        wanted.add("scrambler.lore");
+        wanted.add(ScramblerNotice.APPLIED);
+        wanted.add(ScramblerNotice.BUSY);
+        wanted.addAll(Menus.keys(List.of(ScramblerKind.kind())));
         YamlConfiguration categories = new YamlConfiguration();
         categories.loadFromString(String.join("\n", Files.readAllLines(Path.of("src/main/resources/categories.yml"))));
         categories.getConfigurationSection("categories").getKeys(false)

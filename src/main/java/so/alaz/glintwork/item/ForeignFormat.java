@@ -108,6 +108,11 @@ public interface ForeignFormat {
         return Optional.empty();
     }
 
+    /** Whether the format says the item is a scrambler. */
+    default boolean scrambler(PersistentDataContainerView data) {
+        return false;
+    }
+
     /** What the item is to the other plugin when it is one of its tokens: a book, a dust, a scroll. */
     default Optional<String> token(PersistentDataContainerView data) {
         return Optional.empty();

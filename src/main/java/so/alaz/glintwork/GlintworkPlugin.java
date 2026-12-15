@@ -1,6 +1,5 @@
 package so.alaz.glintwork;
 
-import java.nio.file.Files;
 import java.time.Duration;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -25,6 +24,7 @@ import org.bukkit.plugin.ServicePriority;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -35,8 +35,10 @@ import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
 import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.EconomySettings;
+import so.alaz.glintwork.config.ScramblerSettings;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.Catalog;
+import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
@@ -46,6 +48,9 @@ import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.LostBookOpen;
 import so.alaz.glintwork.enchanter.MysteryDustOpen;
 import so.alaz.glintwork.enchanter.PurchaseGuard;
+import so.alaz.glintwork.enchanter.ScramblerApply;
+import so.alaz.glintwork.enchanter.ScramblerNotice;
+import so.alaz.glintwork.enchanter.ScramblerReel;
 import so.alaz.glintwork.enchanter.ScrollApply;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopPurchase;
@@ -70,6 +75,8 @@ import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.gui.ScramblerKind;
+import so.alaz.glintwork.gui.ScramblerMenu;
 import so.alaz.glintwork.gui.ShopFile;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.gui.ShopLayouts;
@@ -85,6 +92,7 @@ import so.alaz.glintwork.hook.OwnedThreads;
 import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.hook.ServerXpBars;
 import so.alaz.glintwork.hook.TransactionLog;
+import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.ce.CeStandby;
@@ -97,6 +105,9 @@ import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.DustData;
 import so.alaz.glintwork.item.DustItems;
 import so.alaz.glintwork.item.DustListener;
+import so.alaz.glintwork.item.ScramblerData;
+import so.alaz.glintwork.item.ScramblerItems;
+import so.alaz.glintwork.item.ScramblerListener;
 import so.alaz.glintwork.item.ScrollData;
 import so.alaz.glintwork.item.ScrollItems;
 import so.alaz.glintwork.item.ScrollListener;
@@ -317,7 +328,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         shopFile.get().warnings().forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
         EntityThread entity = EntityThread.on(scheduler, getServer());
         Menus shopMenus = menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity, entity, errors)
-            .layouts(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()))));
+            .layouts(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()), ScramblerKind.MENU,
+                ScramblerMenu.layout())));
         PurchaseGuard shopGuard = new PurchaseGuard();
         ShopMessenger messenger = new ShopMessenger(entity, messages);
         shopMenus.register(new ShopMenu(ShopKind.kind(shopCategories), catalog::categories, catalog::enchantments,
@@ -356,9 +368,10 @@ public final class GlintworkPlugin extends JavaPlugin {
             item -> dusts.read(item).filter(dust -> dust.kind() == Dust.Kind.MYSTERY), standby::active,
             (player, slot, held, dust) -> dustOpen.open(holder(player), slot, held, dust)), this);
         ScrollItems scrolls = new ScrollItems(new ScrollData(ceFormat), items, messages);
+        ScramblerItems scramblers = new ScramblerItems(new ScramblerData(ceFormat), items, messages);
         Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
             || lostBooks.read(item).isPresent() || dusts.read(item).isPresent() || scrolls.read(item).isPresent()
-            || items.foreignToken(item).isPresent();
+            || scramblers.is(item) || items.foreignToken(item).isPresent();
         BiFunction<UUID, ScrollNotice, CompletableFuture<?>> tellScroll = (player, notice) ->
             messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
                 if (notice.done()) {
@@ -377,14 +390,40 @@ public final class GlintworkPlugin extends JavaPlugin {
             standby::active, scrollApply::plan, (player, slot, clicked, cursor, plan) ->
                 scrollApply.apply(holder(player), slot, clicked, cursor, plan),
             player -> tellScroll.apply(player.getUniqueId(), ScrollNotice.busy())), this);
+        ScramblerMenu scramblerMenu = new ScramblerMenu(shopMenus, books::create, standby::active);
+        shopMenus.register(scramblerMenu);
+        BiFunction<UUID, ScramblerNotice, CompletableFuture<?>> tellScrambler = (player, notice) ->
+            messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
+                ScramblerApply.Plan plan = notice.plan();
+                Book next = plan == null ? null : plan.next();
+                Category category = plan == null ? null : plan.category();
+                if (!notice.done() || next == null || category == null) {
+                    return;
+                }
+                online.playSound(online.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1f, 1f);
+                ScramblerSettings scrambling = settings.get().scrambler();
+                if (!scrambling.animation() || online.getOpenInventory().getType() != InventoryType.CRAFTING) {
+                    return;
+                }
+                if (!online.getItemOnCursor().isEmpty()) {
+                    // Opening a menu over the player's own inventory keeps the cursor stack on that inventory
+                    // out of sight; closing it first puts the stack back in the inventory.
+                    online.closeInventory();
+                }
+                scramblerMenu.open(online, ScramblerReel.of(next, category, scrambling.animationTicks(), random));
+            });
+        ScramblerApply<ItemStack> scramblerApply = new ScramblerApply<>(catalog::categories, catalog::enchantments,
+            random, books::rewrite, exchanges::run, shopGuard, tellScrambler, errors::report);
+        getServer().getPluginManager().registerEvents(new ScramblerListener(scramblers, books, dusts, scrolls, token,
+            standby::active, scramblerApply::plan, (player, slot, clicked, cursor, plan) ->
+                scramblerApply.apply(holder(player), slot, clicked, cursor, plan),
+            player -> tellScrambler.apply(player.getUniqueId(), ScramblerNotice.busy())), this);
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
         getServer().getPluginManager().registerEvents(
             new StationListener(token, items, () -> settings.get().enchant()), this);
         getServer().getPluginManager().registerEvents(new TokenUseListener(token, standby::active, this::nextTick), this);
-        if (mirror.active() || Files.isDirectory(folder.resolveSibling(CeStandby.PLUGIN))) {
-            getServer().getPluginManager().registerEvents(new TokenFeedListener(token, this::nextTick), this);
-        }
+        getServer().getPluginManager().registerEvents(new TokenFeedListener(token, this::nextTick), this);
         recipeGuard = RecipeGuard.protect(this, errors, token::test, Set.of(RecipeGuard.Station.SMITHING));
         pipeline = new Pipeline(catalog::enchantments, types, random,
             (actor, id) -> actor instanceof Player player && denied(player, id),
@@ -394,7 +433,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
             new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler), this);
-        command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, messages,
+        command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
+            messages,
             scheduler, () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> problems = new ArrayList<>(catalog.validate());
                 try {
@@ -418,7 +458,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                 boolean shopLoaded = shopFile.reload();
                 if (shopLoaded) {
                     try {
-                        shopMenus.reload(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get())));
+                        shopMenus.reload(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()),
+                            ScramblerKind.MENU, ScramblerMenu.layout()));
                         shopFile.get().warnings()
                             .forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
                     } catch (IllegalArgumentException failure) {
