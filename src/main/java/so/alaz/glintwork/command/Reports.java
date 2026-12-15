@@ -1,15 +1,19 @@
 package so.alaz.glintwork.command;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.Attempt;
+import so.alaz.glintwork.hook.ReviewEntry;
 import so.alaz.glintwork.item.StoredEnchant;
 
-/** What the inspect and explain subcommands show. */
+/** What the inspect, explain and transactions subcommands show. */
 public final class Reports {
 
     /** The most attempts explain shows. */
@@ -110,5 +114,28 @@ public final class Reports {
             }
         }
         return shown;
+    }
+
+    /**
+     * The values of the line for each of {@code open}, in its order, by placeholder: {@code reference},
+     * {@code time} (ISO-8601, UTC), {@code outcome}, {@code player}, {@code kind}, {@code currency}, {@code amount},
+     * {@code items} and {@code error}.
+     */
+    public static List<Map<String, String>> transactions(List<ReviewEntry> open) {
+        List<Map<String, String>> lines = new ArrayList<>();
+        for (ReviewEntry entry : open) {
+            Map<String, String> line = new LinkedHashMap<>();
+            line.put("reference", entry.reference());
+            line.put("time", entry.time().toString());
+            line.put("outcome", entry.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '));
+            line.put("player", entry.playerName());
+            line.put("kind", entry.kind());
+            line.put("currency", entry.currency());
+            line.put("amount", entry.amount());
+            line.put("items", entry.items());
+            line.put("error", entry.error());
+            lines.add(line);
+        }
+        return lines;
     }
 }

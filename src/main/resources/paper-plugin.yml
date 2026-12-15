@@ -7,6 +7,20 @@ website: https://github.com/alazso/glintwork
 api-version: "26.1"
 folia-supported: true
 load: POSTWORLD
+dependencies:
+  server:
+    Vault:
+      load: BEFORE
+      required: false
+    PlayerPoints:
+      load: BEFORE
+      required: false
+    ExcellentEconomy:
+      load: BEFORE
+      required: false
+    nightcore:
+      load: BEFORE
+      required: false
 permissions:
   glintwork.admin.*:
     description: Every admin subcommand of /glintwork.
@@ -22,6 +36,7 @@ permissions:
       glintwork.admin.explain: true
       glintwork.admin.diagnostics: true
       glintwork.admin.status: true
+      glintwork.admin.transactions: true
   glintwork.admin.status:
     description: Lets /glintwork status say whether Glintwork runs or stands by.
     default: op
@@ -51,6 +66,9 @@ permissions:
     default: op
   glintwork.admin.diagnostics:
     description: Lets /glintwork diagnostics write a diagnostics file.
+    default: op
+  glintwork.admin.transactions:
+    description: Lets /glintwork transactions list and resolve transactions that need an admin.
     default: op
   glintwork.player.*:
     description: Everything a player may use.

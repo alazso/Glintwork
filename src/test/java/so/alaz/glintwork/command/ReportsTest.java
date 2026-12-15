@@ -3,9 +3,12 @@ package so.alaz.glintwork.command;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.command.Reports.Standing;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
@@ -14,6 +17,8 @@ import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.engine.Attempt;
 import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Scaled;
+import so.alaz.glintwork.hook.ExchangeOutcome;
+import so.alaz.glintwork.hook.ReviewEntry;
 import so.alaz.glintwork.item.StoredEnchant;
 
 class ReportsTest {
@@ -39,6 +44,19 @@ class ReportsTest {
             .isEqualTo(Standing.WRONG_SLOT);
         assertThat(Reports.standing(stored(true), Slot.MAIN_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.DENIED);
         assertThat(Standing.WRONG_SLOT.key()).isEqualTo("wrong_slot");
+    }
+
+    @Test
+    void transactionLinesCarryEveryField() {
+        ReviewEntry entry = new ReviewEntry("ABC234", Instant.parse("2026-03-04T12:00:00Z"),
+            ExchangeOutcome.PAYMENT_UNKNOWN, new UUID(1, 2), "Steve", "shop", "money", "12.50", "give 1x book",
+            "java.lang.IllegalStateException: lost");
+
+        assertThat(Reports.transactions(List.of())).isEmpty();
+        assertThat(Reports.transactions(List.of(entry, entry))).hasSize(2).first().isEqualTo(Map.of(
+            "reference", "ABC234", "time", "2026-03-04T12:00:00Z", "outcome", "payment unknown", "player", "Steve",
+            "kind", "shop", "currency", "money", "amount", "12.50", "items", "give 1x book",
+            "error", "java.lang.IllegalStateException: lost"));
     }
 
     private static StoredEnchant triggered(Set<Slot> slots, String... triggers) {

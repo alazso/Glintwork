@@ -43,6 +43,28 @@ book:
   creative: "<red>Books cannot be applied in creative mode."
   not-upgrade: "<red>The item holds <enchantment> at level <held> already."
 
+# The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price,
+# <reason> what the economy or an error said and <reference> the name of the entry in /glintwork transactions.
+exchange:
+  refused:
+    standby: "<red>Glintwork stands by, so nothing can be bought or exchanged."
+    offline: "<red>You have to be on the server for this."
+    slots: "<red>Your items changed. Nothing was taken. Try again."
+    capacity: "<red>Your inventory has no room. Nothing was taken."
+    currency-unavailable: "<red><currency> cannot be used right now. Nothing was taken."
+    amount: "<red>A price of <amount> cannot be paid in <currency>. Nothing was taken."
+    balance: "<red>You need <amount> <currency>. Nothing was taken."
+    unavailable: "<red>This cannot be done right now. Nothing was taken."
+    error: "<red>Something went wrong before anything was taken. Tell an admin."
+  payment-failed: "<red>The payment of <amount> <currency> did not go through: <reason>. Nothing was taken."
+  reverted: "<yellow>The exchange could not be finished. What was taken is back."
+  payment-unknown: "<red>The payment may or may not have gone through, and you got nothing. Give an admin the reference <reference>."
+  needs-review: "<red>The exchange failed and not everything could be given back. Give an admin the reference <reference>."
+  currency:
+    xp_levels: "levels"
+    xp_points: "experience points"
+    money: "money"
+
 # The /glintwork command.
 command:
   help:
@@ -60,6 +82,7 @@ command:
     explain: "Shows why an enchantment did or did not run."
     diagnostics: "Writes a diagnostics file."
     status: "Says whether Glintwork runs or stands by."
+    transactions: "Lists the transactions that need an admin, or marks one resolved."
   status:
     running: "<green>Glintwork runs, with <count> enchantments."
     standby: "<red>Glintwork stands by because CrazyEnchantments is on this server: no enchantment runs and no item is changed. Remove CrazyEnchantments and restart the server to run Glintwork."
@@ -99,6 +122,12 @@ command:
     header: "<yellow>Last attempts of <enchantment> for <player>, newest first"
     none: "<gray>No attempt of <enchantment> is recorded for <player>."
     line: "<gray><ago> ago <white><trigger> <gray>level <level> <yellow><outcome> <gray><detail>"
+  transactions:
+    empty: "<green>No transaction needs an admin."
+    header: "<yellow><count> transactions need an admin, oldest first. Mark one with /glintwork transactions resolve <white>reference"
+    line: "<yellow><reference> <gray><time> <red><outcome> <white><player> <gray><kind>, <amount> <currency>, items: <items>, error: <error>"
+    resolved: "<green><reference> is marked resolved."
+    unknown: "<red>No open transaction has the reference <reference>."
   diagnostics:
     done: "<green>Wrote <file>."
     failed: "<red>The diagnostics file could not be written: <file>"

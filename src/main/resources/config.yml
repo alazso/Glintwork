@@ -56,6 +56,17 @@ books:
   # Whether a player in creative mode may apply a book.
   creative: false
 
+# Money for prices. Read when the server starts.
+# A server crash in the middle of an exchange is not recovered, and an economy that reports
+# success without charging is not detected.
+economy:
+  # The economy behind the currency "money": vault, playerpoints, coinsengine or none.
+  # vault also covers VaultUnlocked, and an economy that registers late is picked up.
+  # coinsengine reads the plugin named ExcellentEconomy.
+  provider: vault
+  # The ExcellentEconomy currency id. Read only when provider is coinsengine.
+  currency: ""
+
 # Pseudonymous usage statistics and error reports, sent to FastStats under a random server id.
 # Read when the server starts.
 # Sent: the server and Java version, the player count, the number of enchantments and how many of them are

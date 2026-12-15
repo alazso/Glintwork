@@ -92,6 +92,22 @@ All notable changes to Glintwork are documented here. The format follows
 - Where `glintwork.enchant.<id>` is not set for a player, `glintwork.enchant.*` decides, which every player has
   by default.
 - `/glintwork status` says whether Glintwork runs or stands by. Its permission is `glintwork.admin.status`.
+- Prices are paid in one of three currencies, named by id: `xp_levels`, `xp_points` (counted exactly as the game
+  counts experience) and `money`. Nothing charges a price yet. The shop is the first thing that will.
+- `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
+  when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
+  `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.
+- A payment and what it buys change hands together. When the goods cannot be given after the payment, for
+  example because another plugin filled the inventory, the payment is refunded. A server without an economy
+  refuses a `money` price and touches nothing.
+- A payment whose result is unknown because the economy plugin threw an error, and a refund that failed, are
+  written to `transactions.log` with the player, time, currency, amount, items and error. Each warns in the
+  console and gives the player a reference.
+- `/glintwork transactions` lists those transactions until `/glintwork transactions resolve <reference>` marks
+  one resolved. The permission is `glintwork.admin.transactions`.
+- `/glintwork diagnostics` shows the state of the economy and how many transactions wait for an admin.
+- Not covered: a server crash in the middle of an exchange is not recovered, and an economy that reports
+  success without charging is not detected.
 - Items from CrazyEnchantments are read where they are: enchantments, white scroll and crystal protection, the
   slot count and the rates of a book. No item is scanned or converted, and an item Glintwork only reads is not
   changed. An enchantment Glintwork does not have stays on the item and `/glintwork inspect` names it.
