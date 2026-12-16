@@ -803,9 +803,9 @@ The shop and the blacksmith charge a price. Every exchange ends in one of six wa
 
 A payout, such as the money of a tinkerer sale or the points of a bottle of experience, runs the other way: the
 goods change hands first and the currency is paid last. A payout the currency declines takes the goods back, and
-is listed for an admin when it cannot; one
-whose result is unknown keeps them where they are and is listed like a payment whose result is unknown. Its
-amount shows as `payout <amount>` in the list.
+is listed for an admin when it cannot; one whose result is unknown keeps them where they are and is listed like a
+payment whose result is unknown. A payout that a server stop interrupts before the currency is paid is listed
+for an admin as well. Its amount shows as `payout <amount>` in the list.
 
 The last two need you. Each one warns in the console, adds a line to `plugins/Glintwork/transactions.log`
 (player, time, currency, amount, items and the error) and stays in `/glintwork transactions` until you run

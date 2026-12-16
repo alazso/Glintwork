@@ -16,6 +16,8 @@ dependencies {
     testImplementation(alaz.paper.api)
     testImplementation(alaz.junit.jupiter)
     testImplementation(alaz.assertj.core)
+    testImplementation(alaz.taffy.test)
+    testImplementation(alaz.mockito.core)
     testRuntimeOnly(alaz.junit.platform.launcher)
 }
 

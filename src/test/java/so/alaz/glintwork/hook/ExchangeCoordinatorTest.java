@@ -61,7 +61,7 @@ class ExchangeCoordinatorTest {
     }
 
     private void balance(String amount) {
-        economy.balance = new BigDecimal(amount);
+        economy.balances.put(PLAYER, new BigDecimal(amount));
     }
 
     @Test
@@ -73,7 +73,7 @@ class ExchangeCoordinatorTest {
         assertThat(result.outcome()).isEqualTo(ExchangeOutcome.SUCCESS);
         assertThat(result.success()).isTrue();
         assertThat(calls).containsExactly("check", "balance", "withdraw 40", "check", "commit");
-        assertThat(economy.balance).isEqualByComparingTo("60");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("60");
         assertThat(reviews.open()).isEmpty();
         assertThat(appended).isEmpty();
         assertThat(errors).isEmpty();
@@ -109,7 +109,7 @@ class ExchangeCoordinatorTest {
         assertThat(declined.tags()).containsEntry("reason", "the bank is closed");
         assertThat(declined.messageKey()).isEqualTo("exchange.payment-failed");
         assertThat(calls).doesNotContain("commit", "deposit 40").filteredOn("withdraw 40"::equals).hasSize(2);
-        assertThat(economy.balance).isEqualByComparingTo("100");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("100");
         assertThat(reviews.open()).isEmpty();
     }
 
@@ -125,7 +125,7 @@ class ExchangeCoordinatorTest {
         assertThat(result.messageKey()).isEqualTo("exchange.reverted");
         assertThat(calls).containsExactly("check", "balance", "withdraw 40", "check", "commit", "rollback",
             "deposit 40");
-        assertThat(economy.balance).isEqualByComparingTo("100");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("100");
         assertThat(reviews.open()).isEmpty();
         assertThat(errors).containsExactly("exchange:give");
     }
@@ -192,7 +192,7 @@ class ExchangeCoordinatorTest {
         assertThat(result.outcome()).isEqualTo(ExchangeOutcome.REVERTED);
         assertThat(result.refusal().reason()).isEqualTo(Reason.CAPACITY);
         assertThat(calls).containsExactly("balance", "withdraw 40", "deposit 40");
-        assertThat(economy.balance).isEqualByComparingTo("100");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("100");
         assertThat(slots.slots[0]).isEqualTo("dirt*64");
         assertThat(slots.slots[1]).isEqualTo("stone*64");
         assertThat(reviews.open()).isEmpty();
@@ -402,7 +402,7 @@ class ExchangeCoordinatorTest {
 
         assertThat(result.outcome()).isEqualTo(ExchangeOutcome.NEEDS_REVIEW);
         assertThat(calls).filteredOn("deposit 40"::equals).hasSize(1);
-        assertThat(economy.balance).isEqualByComparingTo("100");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("100");
         assertThat(reviews.open()).singleElement().extracting(ReviewEntry::error).asString()
             .contains("undo: items not put back").endsWith("refund: moved");
     }
@@ -536,7 +536,7 @@ class ExchangeCoordinatorTest {
 
         assertThat(result.outcome()).isEqualTo(ExchangeOutcome.SUCCESS);
         assertThat(calls).containsExactly("check", "check", "commit", "deposit 40");
-        assertThat(economy.balance).isEqualByComparingTo("40");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("40");
         assertThat(reviews.open()).isEmpty();
     }
 

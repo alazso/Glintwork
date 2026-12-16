@@ -83,7 +83,7 @@ class BlacksmithExchangeTest {
             pieces.put("viper_book_a*" + amount, BlacksmithFixtures.books(new Book("viper", 1, 90, 5), amount));
         }
         pieces.put("dirt*1", new BlacksmithPlan.Piece(null, false, true, ItemState.EMPTY, "dirt", 0, 1, false));
-        economy.balance = new BigDecimal("100");
+        economy.balances.put(PLAYER, new BigDecimal("100"));
     }
 
     private String make(String first, BlacksmithPlan plan) {
@@ -125,7 +125,7 @@ class BlacksmithExchangeTest {
     private void assertUntouched(String first, String second) {
         assertThat(slots.get(FIRST)).isEqualTo(first);
         assertThat(slots.get(SECOND)).isEqualTo(second);
-        assertThat(economy.balance).isEqualByComparingTo("100");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("100");
         assertThat(guard.held(PLAYER)).isFalse();
     }
 
@@ -138,7 +138,7 @@ class BlacksmithExchangeTest {
         assertThat(slots.get(FIRST)).isEqualTo(FORGED);
         assertThat(slots.get(SECOND)).isNull();
         assertThat(economy.calls).containsExactly("balance", "withdraw 13");
-        assertThat(economy.balance).isEqualByComparingTo("87");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("87");
         assertThat(exchanges).singleElement().satisfies(exchange -> {
             assertThat(exchange.kind()).isEqualTo(BlacksmithForge.KIND);
             assertThat(exchange.payment()).isEqualTo(new Exchange.Payment("money", new BigDecimal(13)));
@@ -200,7 +200,7 @@ class BlacksmithExchangeTest {
         assertThat(slots.get(FIRST)).isEqualTo(VIPER_SWORD);
         assertThat(slots.get(SECOND)).isEqualTo("dirt*1");
         assertThat(economy.calls).containsExactly("balance", "withdraw 13", "deposit 13");
-        assertThat(economy.balance).isEqualByComparingTo("100");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("100");
         assertThat(notices).singleElement().satisfies(notice -> {
             assertThat(notice.key()).isEqualTo("exchange.reverted");
             assertThat(notice.reset()).isTrue();
@@ -224,7 +224,7 @@ class BlacksmithExchangeTest {
 
     @Test
     void insufficientFundsConsumeNothing() {
-        economy.balance = new BigDecimal("12");
+        economy.balances.put(PLAYER, new BigDecimal("12"));
         BlacksmithSelection<String> selection = select(VIPER_SWORD, MIXED_SWORD);
 
         assertThat(confirm(selection)).isTrue();
@@ -232,7 +232,7 @@ class BlacksmithExchangeTest {
         assertThat(slots.get(FIRST)).isEqualTo(VIPER_SWORD);
         assertThat(slots.get(SECOND)).isEqualTo(MIXED_SWORD);
         assertThat(economy.calls).containsExactly("balance");
-        assertThat(economy.balance).isEqualByComparingTo("12");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("12");
         assertThat(notices).singleElement().satisfies(notice -> {
             assertThat(notice.key()).isEqualTo("exchange.refused.balance");
             assertThat(notice.tags()).containsEntry("amount", "13");
@@ -337,7 +337,7 @@ class BlacksmithExchangeTest {
 
         assertThat(slots.get(FIRST)).isEqualTo(STACK_OF_FOUR);
         assertThat(economy.calls).isEmpty();
-        assertThat(economy.balance).isEqualByComparingTo("100");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("100");
         assertThat(notices).singleElement().satisfies(notice -> {
             assertThat(notice.key()).isEqualTo(Refusal.Reason.CAPACITY.key());
             assertThat(notice.done()).isFalse();

@@ -76,7 +76,7 @@ class ShopExchangeTest {
 
     @Test
     void aPurchaseWithAFullInventoryIsRefusedBeforeAnyCharge() {
-        economy.balance = new BigDecimal("100");
+        economy.balances.put(PLAYER, new BigDecimal("100"));
         fill();
 
         ShopNotice notice = buy("rare");
@@ -84,7 +84,7 @@ class ShopExchangeTest {
         assertThat(notice.key()).isEqualTo("exchange.refused.capacity");
         assertThat(notice.bought()).isFalse();
         assertThat(economy.calls).isEmpty();
-        assertThat(economy.balance).isEqualByComparingTo("100");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("100");
         assertThat(slots.slots).doesNotContain("book_viper*1");
     }
 
@@ -102,7 +102,7 @@ class ShopExchangeTest {
 
     @Test
     void aGiveThatFailsAfterTheChargeIsRefundedAndShown() {
-        economy.balance = new BigDecimal("100");
+        economy.balances.put(PLAYER, new BigDecimal("100"));
         slots.addFailure = new IllegalStateException("the slot is gone");
 
         ShopNotice notice = buy("rare");
@@ -111,14 +111,14 @@ class ShopExchangeTest {
         assertThat(notice.bought()).isFalse();
         assertThat(notices).hasSize(1);
         assertThat(economy.calls).endsWith("withdraw 40", "deposit 40");
-        assertThat(economy.balance).isEqualByComparingTo("100");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("100");
         assertThat(slots.slots).containsOnlyNulls();
         assertThat(reviews.open()).isEmpty();
     }
 
     @Test
     void aProviderThatThrowsEndsAsPaymentUnknownWithAReference() {
-        economy.balance = new BigDecimal("100");
+        economy.balances.put(PLAYER, new BigDecimal("100"));
         economy.withdraws.add(new IllegalStateException("the bank burned down"));
 
         ShopNotice notice = buy("rare");
@@ -133,7 +133,7 @@ class ShopExchangeTest {
 
     @Test
     void aFailedRefundEndsAsNeedsReviewWithAReference() {
-        economy.balance = new BigDecimal("100");
+        economy.balances.put(PLAYER, new BigDecimal("100"));
         slots.addFailure = new IllegalStateException("the slot is gone");
         economy.deposits.add(EconomyResult.failed("the bank is closed"));
 
@@ -141,13 +141,13 @@ class ShopExchangeTest {
 
         assertThat(notice.key()).isEqualTo("exchange.needs-review");
         assertThat(notice.tags()).containsEntry("reference", "REF001");
-        assertThat(economy.balance).isEqualByComparingTo("60");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("60");
         assertThat(reviews.open()).hasSize(1);
     }
 
     @Test
     void standbyBuysNothing() {
-        economy.balance = new BigDecimal("100");
+        economy.balances.put(PLAYER, new BigDecimal("100"));
         standby = true;
 
         ShopNotice notice = buy("rare");
@@ -159,7 +159,7 @@ class ShopExchangeTest {
 
     @Test
     void aShortBalanceIsRefused() {
-        economy.balance = new BigDecimal("39.99");
+        economy.balances.put(PLAYER, new BigDecimal("39.99"));
 
         ShopNotice notice = buy("rare");
 
@@ -172,14 +172,14 @@ class ShopExchangeTest {
 
     @Test
     void aSuccessGivesTheBookAndSaysSo() {
-        economy.balance = new BigDecimal("100");
+        economy.balances.put(PLAYER, new BigDecimal("100"));
 
         ShopNotice notice = buy("rare");
 
         assertThat(notice.key()).isEqualTo("shop.bought");
         assertThat(notice.bought()).isTrue();
         assertThat(notice.tags()).containsEntry("enchantment", "viper").containsEntry("amount", "40");
-        assertThat(economy.balance).isEqualByComparingTo("60");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("60");
         assertThat(slots.slots).filteredOn(stack -> stack != null).containsExactly("book_viper*1");
         assertThat(errors).isEmpty();
     }

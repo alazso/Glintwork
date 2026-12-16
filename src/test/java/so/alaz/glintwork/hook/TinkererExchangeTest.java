@@ -174,7 +174,7 @@ class TinkererExchangeTest {
         assertThat(notice.lines().getFirst().tags()).containsEntry("points", "160");
         assertThat(notice.lines().getLast().tags()).containsEntry("amount", "81");
         assertThat(economy.calls).containsExactly("deposit 81");
-        assertThat(economy.balance).isEqualByComparingTo("81");
+        assertThat(economy.balances.get(PLAYER)).isEqualByComparingTo("81");
         assertThat(stacks()).containsExactly("bottle160*1");
         assertThat(exchanges).singleElement().satisfies(exchange -> {
             assertThat(exchange.kind()).isEqualTo(TinkererSale.KIND);
@@ -241,7 +241,7 @@ class TinkererExchangeTest {
         assertThat(slots.get(30)).isEqualTo("dirt*64");
         assertThat(stacks()).hasSize(3);
         assertThat(economy.calls).containsExactly("deposit 42");
-        assertThat(economy.balance).isEqualByComparingTo("0");
+        assertThat(economy.balances.getOrDefault(PLAYER, BigDecimal.ZERO)).isEqualByComparingTo("0");
         assertThat(reviews.open()).isEmpty();
     }
 
