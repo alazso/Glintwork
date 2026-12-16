@@ -40,6 +40,7 @@ permissions:
       glintwork.admin.scroll: true
       glintwork.admin.scrambler: true
       glintwork.admin.slotcrystal: true
+      glintwork.admin.protectioncrystal: true
       glintwork.admin.xpbottle: true
       glintwork.admin.limit: true
       glintwork.admin.give: true
@@ -76,6 +77,9 @@ permissions:
     default: op
   glintwork.admin.slotcrystal:
     description: Lets /glintwork slotcrystal give slot crystals.
+    default: op
+  glintwork.admin.protectioncrystal:
+    description: Lets /glintwork protectioncrystal give protection crystals.
     default: op
   glintwork.admin.xpbottle:
     description: Lets /glintwork xpbottle give bottles of experience.

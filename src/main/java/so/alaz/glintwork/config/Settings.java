@@ -26,13 +26,14 @@ import so.alaz.taffy.config.ConfigReader;
  * @param dust the settings of dust
  * @param scrolls the settings of scrolls
  * @param scrambler the settings of the scrambler
+ * @param protectionCrystals the settings of protection crystals
  * @param info the settings of the enchantment info
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
                        LocaleSettings locale, EconomySettings economy, ShopSettings shop, LostBookSettings lostBooks,
-                       DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler, InfoSettings info,
-                       boolean metrics) {
+                       DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler,
+                       ProtectionCrystalSettings protectionCrystals, InfoSettings info, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -159,6 +160,14 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Integer animationTicks = or(reader, "scrambler.animation-ticks",
             OptionTypes.integer(ScramblerSettings.LEAST_TICKS, ScramblerSettings.MOST_TICKS),
             scrambler.animationTicks());
+        ProtectionCrystalSettings crystals = ProtectionCrystalSettings.DEFAULTS;
+        if (reader.value("protection-crystals") != null && !reader.isSection("protection-crystals")) {
+            reader.error("protection-crystals", "is " + ConfigReader.describe(reader.value("protection-crystals"))
+                + ", which is not a section", "write success and lose-protection-on-death beneath it");
+        }
+        Integer crystalSuccess = or(reader, "protection-crystals.success", PERCENT, crystals.success());
+        Boolean loseOnDeath = or(reader, "protection-crystals.lose-protection-on-death", OptionTypes.bool(),
+            crystals.loseOnDeath());
         if (reader.value("info") != null && !reader.isSection("info")) {
             reader.error("info", "is " + ConfigReader.describe(reader.value("info"))
                 + ", which is not a section", "write book-right-click beneath it");
@@ -189,7 +198,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency), new ShopSettings(table),
             new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),
             new ScrollSettings(blackSuccess, blackDestroy), new ScramblerSettings(animation, animationTicks),
-            new InfoSettings(bookRightClick), metrics);
+            new ProtectionCrystalSettings(crystalSuccess, loseOnDeath), new InfoSettings(bookRightClick), metrics);
     }
 
     /**

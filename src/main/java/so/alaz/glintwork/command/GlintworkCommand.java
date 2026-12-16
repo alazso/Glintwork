@@ -61,6 +61,7 @@ import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.LostBookItems;
+import so.alaz.glintwork.item.ProtectionCrystalItems;
 import so.alaz.glintwork.item.ScramblerItems;
 import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.ScrollItems;
@@ -77,9 +78,10 @@ import so.alaz.taffy.platform.Scheduler;
  * The {@code /glintwork} command, alias {@code /gw}. Without a subcommand it opens the shop for a player who
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
  * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code slotcrystal},
- * {@code xpbottle}, {@code give}, {@code reload}, {@code validate}, {@code inspect}, {@code explain},
- * {@code diagnostics}, {@code status}, {@code transactions}, {@code tinkerer}, {@code info}, {@code list},
- * {@code limit} and {@code help}. {@code info} and {@code list} only read, and work while Glintwork stands by.
+ * {@code protectioncrystal}, {@code xpbottle}, {@code give}, {@code reload}, {@code validate}, {@code inspect},
+ * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}, {@code tinkerer}, {@code info},
+ * {@code list}, {@code limit} and {@code help}. {@code info} and {@code list} only read, and work while Glintwork
+ * stands by.
  * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -104,7 +106,8 @@ public final class GlintworkCommand {
     public static final List<String> PLAYER_COMMANDS = List.of("info", "limit", "list", "tinkerer");
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
-        List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "slotcrystal", "xpbottle", "give",
+        List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "slotcrystal", "protectioncrystal",
+            "xpbottle", "give",
             "reload", "validate", "inspect", "explain", "diagnostics", "status", "transactions");
 
     /** The percent of a dust given without one. */
@@ -119,6 +122,7 @@ public final class GlintworkCommand {
     private final ScrollItems scrolls;
     private final ScramblerItems scramblers;
     private final SlotCrystalItems crystals;
+    private final ProtectionCrystalItems protectionCrystals;
     private final XpBottleItems bottles;
     private final Eligibility eligibility;
     private final Messages messages;
@@ -132,6 +136,7 @@ public final class GlintworkCommand {
 
     /**
      * @param crystals makes slot crystals
+     * @param protectionCrystals makes protection crystals
      * @param eligibility gives the limit of an item for a player
      * @param validate reads every file without putting it in effect and gives one line for each error
      * @param reload reads every file again and says whether all of them are in effect
@@ -139,8 +144,8 @@ public final class GlintworkCommand {
      */
     public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
                             LostBookItems lostBooks, DustItems dusts, ScrollItems scrolls, ScramblerItems scramblers,
-                            SlotCrystalItems crystals, XpBottleItems bottles, Eligibility eligibility,
-                            Messages messages,
+                            SlotCrystalItems crystals, ProtectionCrystalItems protectionCrystals,
+                            XpBottleItems bottles, Eligibility eligibility, Messages messages,
                             Scheduler scheduler,
                             RandomGenerator random,
                             Supplier<List<String>> validate, Supplier<Boolean> reload, Tools tools) {
@@ -153,6 +158,7 @@ public final class GlintworkCommand {
         this.scrolls = scrolls;
         this.scramblers = scramblers;
         this.crystals = crystals;
+        this.protectionCrystals = protectionCrystals;
         this.bottles = bottles;
         this.eligibility = eligibility;
         this.messages = messages;
@@ -264,6 +270,9 @@ public final class GlintworkCommand {
         root.then(admin("slotcrystal").executes(this::slotCrystal)
             .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::slotCrystal)
                 .then(player().executes(this::slotCrystal))));
+        root.then(admin("protectioncrystal").executes(this::protectionCrystal)
+            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::protectionCrystal)
+                .then(player().executes(this::protectionCrystal))));
         SuggestionProvider<CommandSourceStack> points = (context, builder) ->
             CommandHelpers.suggest(builder, List.of("100", "1000", "10000"));
         root.then(admin("xpbottle").then(Commands.argument("amount", IntegerArgumentType.integer(1))
@@ -581,6 +590,24 @@ public final class GlintworkCommand {
         scheduler.entity(target, () -> {
             hand(target, crystals.create(amount));
             send(sender, "command.slotcrystal.done", Map.of("amount", Integer.toString(amount),
+                "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int protectionCrystal(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        int amount = optional(context, "amount", Integer.class, 1);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            hand(target, protectionCrystals.create(amount));
+            send(sender, "command.protectioncrystal.done", Map.of("amount", Integer.toString(amount),
                 "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;

@@ -119,6 +119,11 @@ public interface ForeignFormat {
         return false;
     }
 
+    /** Whether the format says the item is a protection crystal. */
+    default boolean protectionCrystal(PersistentDataContainerView data) {
+        return false;
+    }
+
     /**
      * The experience points the format says the item is a bottle of. A bottle the format holds with no whole
      * number of points above zero is none.
@@ -134,8 +139,8 @@ public interface ForeignFormat {
 
     /**
      * {@code lore} without the lines of the other plugin that a write makes stale: the line of a protection the
-     * write used up, the line of a white scroll protection while Glintwork shows its own, and the enchantment
-     * lines of {@code held}.
+     * write used up, the lines of a white scroll protection and of a crystal protection while Glintwork shows its
+     * own, and the enchantment lines of {@code held}.
      *
      * @param previous the state before the write
      * @param next the state after it

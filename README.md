@@ -29,6 +29,8 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   category, in the click. A short animation follows, which changes nothing.
 - **Slot limits and slot crystals.** Each item holds a limited number of enchantments, set in `config.yml` or by
   permission, and a slot crystal gives an item one more place, up to a maximum.
+- **Protection crystals.** A protected item stays in the inventory when its player dies and is there again on
+  respawn.
 - **Your own enchantments**, written as one small file each, with no code.
 - **One set of rules** for what may go on an item: item type, conflicts, highest level, a limit per item and an
   optional permission per enchantment.
@@ -37,8 +39,8 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.1.0: the other menus, lost books, dust, scrolls and scramblers in the shop, protection crystals, kits, the tool
-enchantments that break or plant blocks, and an importer for CrazyEnchantments settings.
+Not in 0.1.0: the other menus, lost books, dust, scrolls, scramblers, slot crystals and protection crystals in the
+shop, kits, the tool enchantments that break or plant blocks, and an importer for CrazyEnchantments settings.
 
 The shipped enchantments are: adrenaline, antigravity, berserk, blessed, blindness, burnshield, cactus,
 confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, famished, fastturn, feedme,
@@ -78,9 +80,9 @@ After an edit, `/glintwork validate` lists the mistakes in the files without cha
 **Remove CrazyEnchantments before you run Glintwork.** Both plugins would act on the same items. If Glintwork
 finds CrazyEnchantments on the server it stands by: no enchantment runs, no item is changed, and the console and
 `/glintwork status` say why. It runs again once CrazyEnchantments is removed and the server restarted. While it
-stands by, books, lost books, dust, scrolls, scramblers, slot crystals and bottles of experience in Glintwork's own
-format still cannot be placed, thrown, used or fired by a dispenser, so the game does not use them up; items in the
-CrazyEnchantments format are left to CrazyEnchantments.
+stands by, books, lost books, dust, scrolls, scramblers, slot crystals, protection crystals and bottles of
+experience in Glintwork's own format still cannot be placed, thrown, used or fired by a dispenser, so the game does
+not use them up; items in the CrazyEnchantments format are left to CrazyEnchantments.
 
 What this build does with items that CrazyEnchantments enchanted:
 
@@ -109,12 +111,10 @@ What this build does with items that CrazyEnchantments enchanted:
 - **A CrazyEnchantments scrambler works like a Glintwork one.** See [The scrambler](#the-scrambler).
 - **A CrazyEnchantments slot crystal works like a Glintwork one.** See
   [Slot limits and slot crystals](#slot-limits-and-slot-crystals).
+- **A CrazyEnchantments protection crystal works like a Glintwork one, and an item it protected is kept on
+  death.** See [Protection crystals](#protection-crystals).
 - **A CrazyEnchantments tinkerer bottle works like a Glintwork bottle of experience.** A right click drinks it.
   See [The tinkerer](#the-tinkerer).
-- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Protection crystals cannot be
-  used up in an anvil, a grindstone, an enchanting table, a crafting grid, a brewing stand, a smithing table or a
-  trade, and cannot be placed, thrown, fed to an animal or handed to an allay. Using them for what they are for
-  comes in later releases.
 
 Lost slots that CrazyEnchantments stored on an item are counted, also where its `Enable-SlotCrystal` setting was
 off, and so are the extra slots an older CrazyEnchantments stored after a slot crystal.
@@ -122,9 +122,10 @@ off, and so are the extra slots an older CrazyEnchantments stored after a slot c
 A book keeps its two rates, and Glintwork applies them as shares of all uses: a book with 90 success and 10 destroy
 destroys on 10 of 100 uses. CrazyEnchantments rolled destroy only after the success roll failed.
 
-The lore lines CrazyEnchantments wrote are replaced by Glintwork's when Glintwork first changes an item. Glintwork
-reads the names from `plugins/CrazyEnchantments/Enchantments.yml` and the protection lines from its `config.yml`
-to find them, so leave that folder where it is.
+The lore lines CrazyEnchantments wrote are replaced by Glintwork's when Glintwork first changes an item: the
+enchantment lines, and the protection line of a white scroll or a protection crystal. Glintwork reads the names
+from `plugins/CrazyEnchantments/Enchantments.yml` and the protection lines from its `config.yml` to find them, so
+leave that folder where it is.
 
 Going back to CrazyEnchantments, with everything as it was (items, balances, kit cooldowns and settings), means
 restoring the backup from step 1. Nothing else is a full rollback.
@@ -151,6 +152,7 @@ The player comes last in a command and defaults to you.
 | `/glintwork scroll <kind> [amount] [player]` | Gives white, black or transmog scrolls | `glintwork.admin.scroll` |
 | `/glintwork scrambler [amount] [player]` | Gives scramblers | `glintwork.admin.scrambler` |
 | `/glintwork slotcrystal [amount] [player]` | Gives slot crystals | `glintwork.admin.slotcrystal` |
+| `/glintwork protectioncrystal [amount] [player]` | Gives protection crystals | `glintwork.admin.protectioncrystal` |
 | `/glintwork xpbottle <amount> [count] [player]` | Gives bottles of experience that hold that many points | `glintwork.admin.xpbottle` |
 | `/glintwork limit [player]` | Shows how many enchantments the held item may hold, and where each number comes from | `glintwork.player.limit` (everyone) for your own item, `glintwork.admin.limit` for another player |
 | `/glintwork give <item> <enchantment> [level] [player]` | Gives an item with an enchantment | `glintwork.admin.give` |
@@ -454,9 +456,10 @@ stack that was picked, priced by the rates in effect: after a sale, or one whose
 leave the menu and only a click picks again, and after a refusal or a declined payout every pick stays picked.
 
 These cannot be picked, and the player is told why: a lost book, dust, a scroll, a scrambler, a slot crystal, a
-bottle of experience or another CrazyEnchantments item such as a crystal; an item that holds data of a newer
-Glintwork; an item without an enchantment; and an item that pays nothing. White scroll and crystal protection do
-not stop a sale, and the protection goes with the item.
+protection crystal, a bottle of experience or another CrazyEnchantments item; an item that holds data of a newer
+Glintwork; an item without an enchantment; and an item that pays nothing. The protection of a white scroll or of a
+protection crystal does not stop a sale: the copy of a protected pick in the menu shows its protection line, and
+the protection goes with the item. A payout the economy declines puts the item back with its protection.
 
 A click on sell is one exchange. Every picked slot must still hold the stack it held when it was picked, and the
 bottle and the dust must fit once the picks are taken out; otherwise nothing is taken and the player is told why.
@@ -611,7 +614,7 @@ one of them back first.
 | A slot crystal on a book | A chat line, and the click swaps the two items as usual |
 | A slot crystal on a stack, in the creative inventory, or on an item of a newer Glintwork | A chat line. Nothing is taken |
 | A slot crystal on an item with an enchantment, a protection or an item value in a chest, another container or the crafting grid | A chat line asking to move the item, and the click swaps the two items as usual. Any other item there swaps without a line |
-| A slot crystal on a dust, a lost book, a scroll, a scrambler, another crystal, a bottle of experience or another CrazyEnchantments item | An ordinary click |
+| A slot crystal on a dust, a lost book, a scroll, a scrambler, another slot crystal, a protection crystal, a bottle of experience or another CrazyEnchantments item | An ordinary click |
 | A click while an exchange of the player is still running | A chat line asking to try again. Nothing is taken |
 
 `/glintwork limit` shows the numbers for the item in your main hand: the base, the item value, the maximum, the
@@ -628,6 +631,71 @@ from CrazyEnchantments keeps the slots it lost or gained there. Lost slots stay 
 form where Glintwork keeps that form; added slots are stored by Glintwork only, since CrazyEnchantments 2.8 and
 newer cannot hold them. While Glintwork stands by, it applies no slot crystal, and the game cannot use up
 Glintwork's own slot crystals either.
+
+## Protection crystals
+
+A protection crystal (an echo shard) keeps one item with its player through a death. A player picks it up
+in the inventory and clicks it on a single item in their own inventory: an item that some group of `groups.yml`
+holds, or that has a Glintwork enchantment, as for a white scroll. One crystal leaves the stack on the cursor and
+the item is protected in its slot. It shows the line `lore.protection-crystal` of `lang/en.yml` ("Kept on
+death"), which is a different line and a different protection from the white scroll line ("Protected from one
+destroy"). An item can hold both.
+
+When the player dies, every protected item that would drop stays in the inventory instead, and the player has it
+again after respawning. A protected item on the cursor, or in the crafting grid of the inventory or of an open
+crafting table, is kept too when the main inventory (the 36 slots without armor and off hand) has a free slot for it
+after the death. One that finds no free slot drops like an unprotected item and keeps its protection. The
+protection is stored on the item alone and the server saves the kept items with the player, so a server restart
+between the death and the respawn loses nothing.
+
+| What happens | What the player gets |
+| --- | --- |
+| A crystal on a single item in the inventory | A chat line. One crystal is used up and the item is protected |
+| A crystal whose success chance fails | A chat line saying it failed. One crystal is used up and the item stays as it was |
+| A crystal on an item a crystal protects already | A chat line saying so. Nothing is taken |
+| A crystal on a stack, or in the creative inventory | A chat line saying why. Nothing is taken |
+| A crystal on an item in a chest, another container or the crafting grid | The click swaps the two items as usual, with a chat line when the item has a Glintwork enchantment or is protected |
+| A crystal on an enchantment book, or on an item no group holds and without a Glintwork enchantment | A chat line, and the click swaps the two items as usual |
+| A crystal on a dust, a lost book, a scroll, a scrambler, another protection crystal, a slot crystal, a bottle of experience or another CrazyEnchantments item | An ordinary click |
+| A click while an exchange of the player is still running | A chat line asking to try again. Nothing is taken |
+
+Give crystals with `/glintwork protectioncrystal [amount] [player]`, up to 64 at a time. The shop does not sell
+them in this version. The name and the lore of the item and every message are in `lang/en.yml` under
+`protection-crystal`.
+
+The `protection-crystals` section of `config.yml` sets the rules, and `/glintwork reload` applies it:
+
+| Key | Default | Does |
+| --- | --- | --- |
+| `success` | `100` | The percent chance, 0 to 100, that a crystal protects the item. A crystal that fails is used up |
+| `lose-protection-on-death` | `true` | Whether a kept item loses its protection (and its line) once the death is final, so one crystal saves an item once. Off, the item stays protected for every death |
+
+For server owners:
+
+- **keepInventory and cancelled deaths.** When keepInventory is on (the game rule, or a plugin that turns it
+  on for that death at any priority), the whole inventory stays: no item is moved, nothing is duplicated, and no
+  protection is used up. A death another plugin cancels uses up no protection either. A protection is used up
+  at the `MONITOR` priority, once the death stands.
+- **Other plugins.** Glintwork moves the protected items out of the drops at the `HIGH` priority of the death
+  event. A graves or death chest plugin that collects drops at `HIGHEST` or `MONITOR` gets everything except
+  the protected items, which stay with the player. A plugin that takes the drops at a lower priority than
+  `HIGH` takes the protected items too. A graves or death chest plugin must collect from the drops of the
+  event: one that copies the whole inventory and clears it gets a second copy of each protected item, because
+  the server gives the kept items back as well.
+- **Containers are not looked into.** A shulker box or bundle with protected items inside drops as usual,
+  together with what it holds.
+- **What is not kept.** A protected item in the input slots of another menu, such as an anvil, a grindstone or
+  a smithing table, drops as usual. With keepInventory on, an item on the cursor or in a crafting grid drops as
+  the game drops it. An item in the inventory that the server leaves out of the drops, such as one with curse of
+  vanishing, is not kept.
+
+A protection crystal made by CrazyEnchantments works the same way, and an item that CrazyEnchantments protected
+is kept on death. Where Glintwork keeps the CrazyEnchantments form of items in step, a crystal sets the
+CrazyEnchantments protection too and a death that uses it up removes it, and the protection line
+CrazyEnchantments wrote is replaced by Glintwork's. Crystals cannot be placed, thrown, handed to an allay or used
+up in a crafting grid or any other station, and no book, dust or scroll is applied to one. While Glintwork stands
+by, it applies no protection crystal and keeps no item on death, and the game cannot use up Glintwork's own
+protection crystals either.
 
 ## Money, XP and the review list
 

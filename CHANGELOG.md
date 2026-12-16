@@ -210,6 +210,30 @@ All notable changes to Glintwork are documented here. The format follows
   extra slots with a negative limit reducer keeps them. Glintwork slot crystals cannot be placed, thrown or used up
   in any station, and no book, dust or scroll is applied to one. A `crazyenchants` value Glintwork cannot read is
   kept as it is when Glintwork writes the item.
+- Protection crystals (echo shards): a player picks one up and clicks it on a single item in their own
+  inventory that an item group holds or that has a Glintwork enchantment. In that click one crystal is used up
+  and the item is protected, and it shows the line `lore.protection-crystal` of `lang/en.yml`. A protected
+  item, a stack, an item of a newer schema, the creative inventory and a click while another exchange of the
+  player runs use up nothing and tell the player why.
+- When a player dies, every protected item that would drop stays in the inventory and is there again on
+  respawn, and so does a protected item on the cursor or in the crafting grid of the inventory or of an open
+  crafting table while the main inventory has a free slot for it after the death. One that finds no free slot
+  drops with its protection. The protection lives only on the item and the server saves the kept items with
+  the player, so a restart between death and respawn loses nothing. With keepInventory in effect nothing is moved.
+  Glintwork moves the items at the `HIGH` priority of the death event, so a graves plugin at `HIGHEST` does not
+  take them. A protection is used up only at the `MONITOR` priority once the death stands, so a death another
+  plugin cancels, or for which a plugin turns keepInventory on at any priority, uses up no protection. Items
+  inside a shulker box or another container, and in the input slots of other menus such as an anvil, are not
+  looked at.
+- `protection-crystals.success` (100) in `config.yml` is the percent chance that a crystal protects the item:
+  a crystal that fails is used up and leaves the item as it was. `protection-crystals.lose-protection-on-death`
+  (true) takes the protection and its line off an item when a death that stands keeps it.
+- `/glintwork protectioncrystal [amount] [player]` gives protection crystals. Its permission is
+  `glintwork.admin.protectioncrystal`, which `glintwork.admin.*` grants.
+- A CrazyEnchantments protection crystal works as a Glintwork one, and an item CrazyEnchantments protected is
+  kept on death. The CrazyEnchantments protection follows where Glintwork keeps that form in step, and its
+  protection line is replaced by Glintwork's. Glintwork crystals cannot be placed, thrown or used up in any
+  station, and no book, dust or scroll is applied to one.
 - The tinkerer buys enchantment books and enchanted items. `/glintwork tinkerer` and the tinkerer button of the
   shop open it. A click on a stack in the player's own inventory picks it or lets it go and never moves it; the
   menu shows a copy of each pick with its payout, the total in each reward, a sell button and a close button.
@@ -217,6 +241,8 @@ All notable changes to Glintwork are documented here. The format follows
   one whose stacks stay taken, the picks leave the menu and a click picks again; after a refusal or a declined
   payout every pick stays picked. Permission:
   `glintwork.player.tinkerer`.
+- A white scroll or protection crystal protection does not stop a sale: the copy in the menu shows its line, and
+  the protection goes with the item.
 - `tinkerer.yml` sets the payout: for books and for items, the reward (`xp-bottle`, `mystery-dust` for books only,
   or `currency`), a `base`, a `per-level` amount and an amount per level for single enchantments by Glintwork id
   or vanilla key such as `minecraft:mending`. `currency` and `mystery-dust-percent` set what the currency and the
@@ -232,18 +258,18 @@ All notable changes to Glintwork are documented here. The format follows
   named with its enchantments and levels, its book rates, its custom name and the points of a bottle.
 - One sale pays at most one bottle of 1,000,000,000 points, 2,304 mystery dust, 2,147,483,647 levels in
   `xp_levels` and 2,147,604,551 points in `xp_points`. A pick past one of these is refused and the player is told.
-- Lost books, dust, scrolls, scramblers, slot crystals, bottles of experience and other CrazyEnchantments items
-  such as crystals cannot be sold, nor can an item without an enchantment or one that pays nothing. The player is
-  told which.
+- Lost books, dust, scrolls, scramblers, slot crystals, protection crystals, bottles of experience and other
+  CrazyEnchantments items cannot be sold, nor can an item without an enchantment or one that pays nothing. The
+  player is told which.
 - A bottle of experience holds a number of experience points. A right click with it in a hand drinks one bottle
   of the stack and gives its points. Bottles of the same amount stack. A CrazyEnchantments tinkerer bottle is
   read and drunk the same way.
 - `/glintwork xpbottle <amount> [count] [player]` gives bottles of experience. Its permission is
   `glintwork.admin.xpbottle`, which `glintwork.admin.*` grants. `glintwork.player.tinkerer` opens the tinkerer;
   every player has it and `glintwork.player.*` grants it.
-- While Glintwork stands by, books, lost books, dust, scrolls, scramblers, slot crystals and bottles in
-  Glintwork's own format still cannot be placed, thrown, used or fired by a dispenser, so the game does not use
-  them up. Items in the CrazyEnchantments format are left to CrazyEnchantments.
+- While Glintwork stands by, books, lost books, dust, scrolls, scramblers, slot crystals, protection crystals and
+  bottles in Glintwork's own format still cannot be placed, thrown, used or fired by a dispenser, so the game does
+  not use them up. Items in the CrazyEnchantments format are left to CrazyEnchantments.
 - `/glintwork info` opens the enchantment info: the item groups, then the enabled enchantments of a group in
   pages, each with its description, levels, item groups, categories, conflicts and chance at each level from
   the files in effect. An enchantment is listed under the groups its file names and under every group those

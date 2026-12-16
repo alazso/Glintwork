@@ -105,6 +105,18 @@ scrambler:
   # How long the animation runs, in ticks (20 ticks are one second), 2 to 200.
   animation-ticks: 30
 
+# Protection crystals. Pick a crystal up and click it on a single item in your inventory: an item of a type an
+# item group in groups.yml holds, or one with a Glintwork enchantment. When the player dies, a protected item
+# stays in the inventory and comes back on respawn. Items inside a shulker box or another container are not
+# looked at. With keepInventory in effect the whole inventory stays and protections are left as they are. A
+# plugin that takes the drops at a priority below HIGH takes the protected items too.
+protection-crystals:
+  # The percent chance, 0 to 100, that a crystal protects the item. A crystal that fails is used up and the
+  # item stays as it was.
+  success: 100
+  # Whether a protected item loses its protection when a death keeps it, so one crystal saves an item once.
+  lose-protection-on-death: true
+
 # Money for prices. Read when the server starts.
 # A server crash in the middle of an exchange is not recovered, and an economy that reports
 # success without charging is not detected.

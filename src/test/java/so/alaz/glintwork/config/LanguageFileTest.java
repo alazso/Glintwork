@@ -29,6 +29,7 @@ import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.enchanter.DustNotice;
+import so.alaz.glintwork.enchanter.ProtectionCrystalNotice;
 import so.alaz.glintwork.enchanter.ScramblerNotice;
 import so.alaz.glintwork.enchanter.TinkererNotice;
 import so.alaz.glintwork.enchanter.TinkererPayout;
@@ -57,8 +58,9 @@ class LanguageFileTest {
 
     private static final Path LANG = Path.of("src/main/resources/lang");
     private static final Pattern KEY =
-        Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|scrambler|slot-crystal|command|enchant"
-            + "|exchange|gui|shop|tinkerer|xp-bottle|info|group)\\.[a-zA-Z0-9_.-]*)\"");
+        Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|scrambler|slot-crystal"
+            + "|protection-crystal|command|enchant|exchange|gui|shop|tinkerer|xp-bottle|info|group)"
+            + "\\.[a-zA-Z0-9_.-]*)\"");
     private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
     private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
         "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
@@ -185,6 +187,13 @@ class LanguageFileTest {
         wanted.add(SlotCrystalNotice.UNCHANGED);
         wanted.add(SlotCrystalNotice.BUSY);
         wanted.addAll(Menus.keys(List.of(ScramblerKind.kind())));
+        wanted.add("protection-crystal.name");
+        wanted.add("protection-crystal.lore");
+        wanted.add("lore.protection-crystal");
+        wanted.add(ProtectionCrystalNotice.APPLIED);
+        wanted.add(ProtectionCrystalNotice.FAILED);
+        wanted.add(ProtectionCrystalNotice.BUSY);
+        wanted.add(ProtectionCrystalNotice.UNCHANGED);
         wanted.addAll(Menus.keys(List.of(TinkererKind.kind())));
         wanted.addAll(List.of(TinkererPayout.TOKEN, TinkererPayout.NEWER, TinkererPayout.NOT_ENCHANTED,
             TinkererPayout.WORTHLESS, TinkererPayout.TOO_MUCH, TinkererNotice.SOLD, TinkererNotice.EMPTY,

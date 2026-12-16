@@ -37,8 +37,9 @@ import so.alaz.glintwork.item.Scroll;
  * {@code crazy_dust}, a string of JSON whose {@code name} is {@code SuccessDust}, {@code DestroyDust} or
  * {@code MysteryDust} and whose {@code chance} is the percent of the dust. Failed dust holds no data. Scrolls
  * hold {@code crazy_scroll}, the text {@code WhiteScroll}, {@code BlackScroll} or {@code TransmogScroll}.
- * Scramblers hold {@code isscrambler} and slot crystals {@code slot_crystal}, where presence is the test. Bottles
- * of experience hold {@code experience}, the points as text.
+ * Scramblers hold {@code isscrambler}, slot crystals {@code slot_crystal} and protection crystals
+ * {@code is_protections_crystal}, where presence is the test. Bottles of experience hold {@code experience}, the
+ * points as text.
  *
  * <p>An enchantment key the alias table does not hold is never read as state and never removed. A
  * {@code crazyenchants} value that cannot be read is kept as it is.
@@ -256,6 +257,11 @@ public final class CeItemFormat implements ForeignFormat {
     }
 
     @Override
+    public boolean protectionCrystal(PersistentDataContainerView data) {
+        return data.has(PROTECTION_CRYSTAL);
+    }
+
+    @Override
     public OptionalInt experience(PersistentDataContainerView data) {
         if (!data.has(EXPERIENCE, PersistentDataType.STRING)) {
             return OptionalInt.empty();
@@ -317,7 +323,7 @@ public final class CeItemFormat implements ForeignFormat {
     public List<Component> withoutLore(List<Component> existing, ItemState previous, ItemState next,
                                        @Nullable ItemState held) {
         boolean white = previous.whiteScroll() || next.whiteScroll();
-        boolean crystal = previous.crystal() && !next.crystal();
+        boolean crystal = previous.crystal() || next.crystal();
         List<Component> kept = new ArrayList<>(existing.size());
         for (Component line : existing) {
             String text = PlainTextComponentSerializer.plainText().serialize(line);
