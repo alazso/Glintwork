@@ -28,11 +28,14 @@ import org.junit.jupiter.api.io.TempDir;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
+import so.alaz.glintwork.enchanter.BlacksmithNotice;
+import so.alaz.glintwork.enchanter.BlacksmithPlan;
 import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.ScramblerNotice;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopNotices;
+import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.hook.ExchangeOutcome;
@@ -169,6 +172,16 @@ class LanguageFileTest {
         wanted.add(ScramblerNotice.APPLIED);
         wanted.add(ScramblerNotice.BUSY);
         wanted.addAll(Menus.keys(List.of(ScramblerKind.kind())));
+        wanted.addAll(Menus.keys(List.of(BlacksmithKind.kind())));
+        wanted.addAll(BlacksmithKind.TEXTS);
+        wanted.addAll(List.of(BlacksmithNotice.BOOK, BlacksmithNotice.ITEM,
+            BlacksmithNotice.BOOK + BlacksmithNotice.FREE, BlacksmithNotice.ITEM + BlacksmithNotice.FREE,
+            BlacksmithNotice.MOVED, BlacksmithNotice.CHANGED,
+            BlacksmithNotice.SELECT, BlacksmithNotice.BUSY, BlacksmithNotice.DENIED, BlacksmithPlan.NOT_UPGRADE,
+            BlacksmithPlan.STACKED, BlacksmithPlan.TOKEN,
+            BlacksmithPlan.NOT_A_PAIR, BlacksmithPlan.DIFFERENT_BOOKS, BlacksmithPlan.UNKNOWN, BlacksmithPlan.HIGHEST,
+            BlacksmithPlan.UNREADABLE, BlacksmithPlan.NOTHING, "gui.shop.blacksmith.name", "gui.shop.blacksmith.lore",
+            "command.describe.blacksmith"));
         YamlConfiguration categories = new YamlConfiguration();
         categories.loadFromString(String.join("\n", Files.readAllLines(Path.of("src/main/resources/categories.yml"))));
         categories.getConfigurationSection("categories").getKeys(false)

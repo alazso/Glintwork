@@ -183,6 +183,32 @@ All notable changes to Glintwork are documented here. The format follows
 - A CrazyEnchantments scrambler works as a Glintwork scrambler, also on a CrazyEnchantments book, whose
   CrazyEnchantments form follows the new rates where Glintwork keeps that form in step. Glintwork scramblers
   cannot be placed, thrown or used up in any station, and no book, dust or scroll is applied to one.
+- The blacksmith: `/glintwork blacksmith` and the blacksmith button of the shop open a menu in which a player
+  clicks two items in their own inventory. A click selects or unselects an item and never moves it. The menu
+  shows copies of both, the result, each change with its price, each enchantment left out with the reason, and
+  the total. Two equal books (one enchantment, one level) make one book of the next level with the lower success
+  and the higher destroy percent of the two. Two items of one kind give the first item each enchantment of the
+  second at the higher of the two levels, or at the next level when both hold the same level, as far as the
+  enchanting rules allow, and with `books.upgrade: false` without raising an enchantment the first item holds. A
+  level on the second item above the highest level of its enchantment counts as the highest level. The second
+  item is used up, and the first keeps everything else, its durability included. One line of the menu names what
+  the second item takes with it besides the enchantments that move: its vanilla enchantments, white scroll,
+  protection crystal, slot adjustment and name.
+- A click on a stack of two or more equal books while nothing is selected selects it as a pair, two books of
+  the stack. The confirm takes two books of it in one exchange: a stack of two becomes the new book in its slot,
+  and from a larger stack the new book goes to a free slot, refused before anything is taken when there is no
+  room. Any other stack is refused, and the message says to split it.
+- The confirm checks that both slots still hold the selected items and that the result is the one shown, then
+  charges the price, puts the result in the slot of the first item and takes the second in one exchange. A
+  moved item, two items that do not combine, a price the player cannot pay and a click while another exchange
+  runs take nothing and tell the player why. A result that cannot be put in place is undone and the price
+  refunded. Closing the menu or leaving the server before the confirm changes nothing. The end of an exchange
+  clears the selection of the menu only while it is still the one that was confirmed.
+- `blacksmith.currency` (`xp_levels`), `blacksmith.cost.level` (2, the price of each level raised) and
+  `blacksmith.cost.enchantment` (5, the price of each enchantment gained, plus `cost.level` for each of its levels
+  above I) in `config.yml` set the price. A combination that costs 0 is free. `/glintwork reload` applies them.
+  The permission is `glintwork.player.blacksmith`, which every player has and `glintwork.player.*` grants. The
+  shop shows the blacksmith button only to a player with it, and a confirm without it says so.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.

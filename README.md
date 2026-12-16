@@ -27,6 +27,8 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   one enchantment off an item as a book, and a transmog scroll puts the enchantments of an item in order.
 - **The scrambler.** It gives an enchantment book a new success and destroy percent from the ranges of its
   category, in the click. A short animation follows, which changes nothing.
+- **The blacksmith.** `/glintwork blacksmith` combines two equal books into one of the next level, or gives one
+  item the enchantments of another of its kind, for a price set in `config.yml`.
 - **Your own enchantments**, written as one small file each, with no code.
 - **One set of rules** for what may go on an item: item type, conflicts, highest level, a limit per item and an
   optional permission per enchantment.
@@ -131,6 +133,7 @@ The player comes last in a command and defaults to you.
 | --- | --- | --- |
 | `/glintwork` | Opens the shop. For the console, and for a player without the permission, it lists the commands | `glintwork.player.shop` (everyone) |
 | `/glintwork help` | Lists the commands you may use | `glintwork.player.help` (everyone) |
+| `/glintwork blacksmith` | Opens the blacksmith | `glintwork.player.blacksmith` (everyone) |
 | `/glintwork add <enchantment> [level] [player]` | Puts an enchantment on the held item | `glintwork.admin.add` |
 | `/glintwork remove <enchantment> [player]` | Takes an enchantment off the held item | `glintwork.admin.remove` |
 | `/glintwork book <enchantment> [level] [amount] [player] [success] [destroy]` | Gives enchantment books | `glintwork.admin.book` |
@@ -148,8 +151,8 @@ The player comes last in a command and defaults to you.
 | `/glintwork transactions` | Lists the transactions that need an admin | `glintwork.admin.transactions` |
 | `/glintwork transactions resolve <reference>` | Marks one of them resolved | `glintwork.admin.transactions` |
 
-The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The two player
-permissions default to everyone, and `glintwork.player.*` grants both.
+The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The three player
+permissions default to everyone, and `glintwork.player.*` grants all three.
 
 | Permission | Meaning |
 | --- | --- |
@@ -185,8 +188,9 @@ is not applied, the console names the key and a fix, and the shop keeps its last
 `categories.yml` gets its button after a restart; until then the console says so at each reload.
 
 `menus/shop.yml` also places buttons for lost books, dust, scrolls, crystals, the scrambler, the blacksmith, the
-tinkerer and the info menu. The shop does not sell these in this version, so their slots show the filler. Each button
-appears with the version that brings its feature, with no change to your file.
+tinkerer and the info menu. The blacksmith button opens the blacksmith and shows only for a player with
+`glintwork.player.blacksmith`, and its name and lore are under `gui.shop.blacksmith` in `lang/en.yml`. The shop
+does not offer the others in this version, so their slots show the filler. Each button appears with the version that brings its feature, with no change to your file.
 
 What a player sees after a click:
 
@@ -419,6 +423,73 @@ scroll is applied to one. A scrambler made by Glintwork is stored in Glintwork's
 CrazyEnchantments does not know it. While Glintwork stands by, it does nothing with scramblers and the menu
 does not open.
 
+## The blacksmith
+
+The blacksmith combines two books, or two items, into one. A player opens it with `/glintwork blacksmith` or the
+blacksmith button of the shop; both need `glintwork.player.blacksmith`, which every player has unless you take it
+away. A player without it does not see the button, and a confirm without it says so and takes nothing. While
+Glintwork stands by, it does not open.
+
+The menu sits above the player's own inventory. A click on an item there selects it, and a second click on it
+unselects it. A click never moves the item: everything stays in the inventory until the confirm. The first
+selected item is the one that changes, and the second is used up; a click on a third item takes the place of the
+second. A click on a stack of two or more equal books while nothing is selected selects it as a pair: two books of
+that stack are both items, and a second click on it unselects it. The menu shows copies of both, a copy of the
+result, each change with its price, each enchantment that is left out with the reason, what the second item takes
+with it, and the total price. Confirm combines, and cancel closes the menu.
+
+| What is selected | What the blacksmith makes |
+| --- | --- |
+| Two books of one enchantment at one level | One book of the next level, with the lower success and the higher destroy percent of the two |
+| A stack of two or more equal books, clicked while nothing is selected | One book of the next level made of two books of the stack. A stack of exactly two becomes the new book in its slot; from a larger stack two books are taken and the new book goes to a free slot, and without room nothing is taken |
+| Two items of one kind, such as two diamond swords | The first item gets each enchantment of the second: at the higher of the two levels, or at the next level when both hold it at the same level |
+| A book and an item, two items of different kinds, books of different enchantments or levels | Nothing. The menu says why |
+| Any other stack, a dust, a scroll, a lost book, a scrambler or a crystal | Nothing. The menu says why, and for a stack to split it |
+
+Every enchantment that would go on the first item is checked against the enchanting rules of `config.yml`, the
+same rules books follow: the item kinds of the enchantment, conflicts in both directions, the highest level, the
+limit of enchantments on the item and, when `enchanting.require-permission` is on, the permission of the player.
+An enchantment that a rule refuses is listed with the reason and left out; the rest still combine. A level on the
+second item above the highest level of its enchantment counts as the highest level. With `books.upgrade: false`,
+an enchantment the first item already holds does not rise and is listed with the reason, as for books. Two items of
+which nothing is left refuse as a whole, and so do two books at the highest level of their enchantment.
+There is no bypass at the blacksmith.
+
+The first item keeps everything else it has: its name, its vanilla enchantments, its durability, its slot count
+and its protections. The vanilla enchantments of the second item are not moved. The second item is gone after the
+confirm, with everything on it. Before the confirm, one line of the menu names what goes with it besides the
+enchantments that move: its vanilla enchantments, its white scroll, its protection crystal, its slot adjustment
+and its name.
+
+The `blacksmith` section of `config.yml` sets the price, and `/glintwork reload` applies it:
+
+| Key | Default | Does |
+| --- | --- | --- |
+| `currency` | `xp_levels` | The currency of the price: `xp_levels`, `xp_points` or `money` |
+| `cost.level` | `2` | The price of each level an enchantment rises, also for two books that make one of the next level |
+| `cost.enchantment` | `5` | The price of each enchantment the first item gains. `cost.level` is added for each level above I, so gaining an enchantment at level III costs `cost.enchantment` plus twice `cost.level` |
+
+The price of a combination is the sum of the prices of its changes, from 0 to 1000000 each. A combination that costs
+0 is free.
+
+What a player sees after the confirm:
+
+| What happened | What the player gets |
+| --- | --- |
+| The items combine | A chat line with the price, and the sound of an anvil. The result is in the slot of the first item (for two books of a larger stack, in a free slot) and the second is gone |
+| A selected item moved or changed after it was selected | A chat line saying so. Nothing is taken, and the selection is cleared unless the player selected other items since the confirm |
+| The rules or the prices changed after the menu showed the result | A chat line asking to look again. The menu shows the new result. Nothing is taken |
+| The balance is too low | The price that is needed. Nothing is taken |
+| A pair from a larger stack and no free slot for the new book | That the inventory has no room. Nothing is taken |
+| The result cannot be put in place after the payment | That the exchange could not be finished. The price is refunded and both items stay |
+| The economy plugin throws an error during the payment | A reference to give an admin, kept in `/glintwork transactions`. Nothing changes on the items |
+| A second click on confirm while the first is still running | A chat line asking to try again. One exchange runs at a time for each player, so a double click combines once |
+
+Closing the menu, leaving the server or a server stop before the confirm changes nothing: the menu holds no item
+of the player, only the slots and copies of what they held. Books and items made by CrazyEnchantments work too, and
+keep their CrazyEnchantments form in step where Glintwork keeps that form. The texts of the menu are in
+`lang/en.yml` under `gui.blacksmith`, and the chat lines under `blacksmith` and `exchange`.
+
 ## Money, XP and the review list
 
 A price is paid in a currency, and a file names a currency by its id, never by the text players see:
@@ -434,7 +505,7 @@ when the economy registers after Glintwork), `playerpoints`, `coinsengine` (the 
 with the currency id in `economy.currency`) or `none`. It is read when the server starts. Glintwork stores no
 balances. The names players see for the three currencies are under `exchange.currency` in `lang/en.yml`.
 
-The shop is the first thing that charges a price. Every exchange ends in one of six ways:
+The shop and the blacksmith charge a price. Every exchange ends in one of six ways:
 
 - **Success.** The price is taken and the player has the goods.
 - **Refused.** A check said no before anything was touched: too little balance, no room in the inventory, an

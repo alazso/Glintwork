@@ -69,7 +69,7 @@ import so.alaz.taffy.platform.Scheduler;
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
  * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code give}, {@code reload},
  * {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}
- * and {@code help}.
+ * and {@code help} and, for a player, {@code blacksmith}.
  * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -80,6 +80,8 @@ public final class GlintworkCommand {
     public static final String HELP = "glintwork.player.help";
     /** The permission to open the shop with the command alone. */
     public static final String SHOP = "glintwork.player.shop";
+    /** The permission for {@code blacksmith}. */
+    public static final String BLACKSMITH = "glintwork.player.blacksmith";
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
         List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "give", "reload", "validate",
@@ -142,10 +144,11 @@ public final class GlintworkCommand {
      *     first by inspect and explain
      * @param transactions the exchanges that need an admin
      * @param shop opens the shop for a player
+     * @param blacksmith opens the blacksmith for a player
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
-                        ReviewList transactions, Consumer<Player> shop) {
+                        ReviewList transactions, Consumer<Player> shop, Consumer<Player> blacksmith) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -173,6 +176,7 @@ public final class GlintworkCommand {
         };
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("glintwork")
             .requires(source -> source.getSender().hasPermission(HELP) || source.getSender().hasPermission(SHOP)
+                || source.getSender().hasPermission(BLACKSMITH)
                 || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name)))
             .executes(context -> {
                 if (context.getSource().getSender() instanceof Player player && player.hasPermission(SHOP)) {
@@ -185,6 +189,13 @@ public final class GlintworkCommand {
                 return help(context);
             });
         root.then(Commands.literal("help").requires(CommandHelpers.permission(HELP)).executes(this::help));
+        root.then(Commands.literal("blacksmith").requires(source -> source.getExecutor() instanceof Player
+            && source.getSender().hasPermission(BLACKSMITH)).executes(context -> {
+                if (context.getSource().getExecutor() instanceof Player player) {
+                    tools.blacksmith().accept(player);
+                }
+                return Command.SINGLE_SUCCESS;
+            }));
         root.then(admin("add").then(word("enchantment", ids).executes(this::add)
             .then(level().executes(this::add).then(player().executes(this::add)))));
         root.then(admin("remove").then(word("enchantment", held).executes(this::remove)

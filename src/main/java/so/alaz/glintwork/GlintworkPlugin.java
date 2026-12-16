@@ -43,6 +43,8 @@ import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
+import so.alaz.glintwork.enchanter.BlacksmithForge;
+import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.DustApply;
 import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.LostBookOpen;
@@ -75,6 +77,9 @@ import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.gui.BlacksmithKind;
+import so.alaz.glintwork.gui.BlacksmithListener;
+import so.alaz.glintwork.gui.BlacksmithMenu;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ScramblerMenu;
 import so.alaz.glintwork.gui.ShopFile;
@@ -92,6 +97,7 @@ import so.alaz.glintwork.hook.OwnedThreads;
 import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.hook.ServerXpBars;
 import so.alaz.glintwork.hook.TransactionLog;
+import so.alaz.glintwork.item.BlacksmithItems;
 import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
@@ -329,12 +335,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         EntityThread entity = EntityThread.on(scheduler, getServer());
         Menus shopMenus = menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity, entity, errors)
             .layouts(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()), ScramblerKind.MENU,
-                ScramblerMenu.layout())));
+                ScramblerMenu.layout(), BlacksmithKind.MENU, BlacksmithMenu.layout())));
         PurchaseGuard shopGuard = new PurchaseGuard();
         ShopMessenger messenger = new ShopMessenger(entity, messages);
-        shopMenus.register(new ShopMenu(ShopKind.kind(shopCategories), catalog::categories, catalog::enchantments,
-            shopFile, messages, new ShopPurchase<>(catalog::categories, catalog::enchantments, books::create,
-                exchanges::run, shopGuard, random, messenger::tell, errors::report)));
         ShopOpener shop = new ShopOpener(shopMenus, standby::active, messages);
         getServer().getPluginManager().registerEvents(
             new ShopTableListener(() -> settings.get().shop(), standby::active, shop, shopGuard), this);
@@ -418,6 +421,21 @@ public final class GlintworkPlugin extends JavaPlugin {
             standby::active, scramblerApply::plan, (player, slot, clicked, cursor, plan) ->
                 scramblerApply.apply(holder(player), slot, clicked, cursor, plan),
             player -> tellScrambler.apply(player.getUniqueId(), ScramblerNotice.busy())), this);
+        BiFunction<UUID, BlacksmithNotice, CompletableFuture<?>> tellBlacksmith = (player, notice) ->
+            messenger.tell(player, notice.key(), notice.tags(), notice.named(),
+                online -> BlacksmithMenu.after(shopMenus, online, notice));
+        BlacksmithItems smithItems = new BlacksmithItems(items, books, token);
+        BlacksmithMenu blacksmith = new BlacksmithMenu(shopMenus, standby::active, messages,
+            new BlacksmithForge<>(smithItems::piece, smithItems::result, eligibility, catalog::enchantments,
+                () -> settings.get().blacksmith(), () -> settings.get().books().upgrade(), exchanges::run, shopGuard,
+                tellBlacksmith, errors::report),
+            tellBlacksmith, errors::report);
+        shopMenus.register(blacksmith);
+        getServer().getPluginManager().registerEvents(new BlacksmithListener(shopMenus, blacksmith), this);
+        shopMenus.register(new ShopMenu(ShopKind.kind(shopCategories), catalog::categories, catalog::enchantments,
+            shopFile, messages, new ShopPurchase<>(catalog::categories, catalog::enchantments, books::create,
+                exchanges::run, shopGuard, random, messenger::tell, errors::report),
+            Map.of(BlacksmithKind.MENU, new ShopMenu.Feature(BlacksmithMenu.PERMISSION, blacksmith::open))));
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
         getServer().getPluginManager().registerEvents(
@@ -459,7 +477,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 if (shopLoaded) {
                     try {
                         shopMenus.reload(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()),
-                            ScramblerKind.MENU, ScramblerMenu.layout()));
+                            ScramblerKind.MENU, ScramblerMenu.layout(), BlacksmithKind.MENU, BlacksmithMenu.layout()));
                         shopFile.get().warnings()
                             .forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
                     } catch (IllegalArgumentException failure) {
@@ -477,7 +495,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 }
                 return settingsLoaded && catalogLoaded && shopLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
-                standby::active, reviews, shop::open));
+                standby::active, reviews, shop::open, blacksmith::open));
         command.register(this);
         worn = new WornState(equipment, types.passives());
         wornSweep = new WornSweep(worn, scheduler, getServer());

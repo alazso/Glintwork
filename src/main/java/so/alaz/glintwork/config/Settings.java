@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
+import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.IntRange;
 import so.alaz.glintwork.engine.OptionType;
 import so.alaz.glintwork.engine.OptionTypes;
@@ -26,11 +27,13 @@ import so.alaz.taffy.config.ConfigReader;
  * @param dust the settings of dust
  * @param scrolls the settings of scrolls
  * @param scrambler the settings of the scrambler
+ * @param blacksmith the prices of the blacksmith
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
                        LocaleSettings locale, EconomySettings economy, ShopSettings shop, LostBookSettings lostBooks,
-                       DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler, boolean metrics) {
+                       DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler,
+                       BlacksmithSettings blacksmith, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -56,6 +59,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         OptionTypes.choice("an economy", () -> EconomySettings.PROVIDERS);
 
     private static final OptionType<Integer> PERCENT = OptionTypes.integer(0, 100);
+
+    private static final OptionType<String> CURRENCY = OptionTypes.choice("a currency", () -> Categories.CURRENCIES);
 
     private static final OptionType<String> POSITION = OptionTypes.choice("a position", () -> List.of("top", "bottom"));
     private static final OptionType<String> SORT =
@@ -138,6 +143,20 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Integer animationTicks = or(reader, "scrambler.animation-ticks",
             OptionTypes.integer(ScramblerSettings.LEAST_TICKS, ScramblerSettings.MOST_TICKS),
             scrambler.animationTicks());
+        BlacksmithSettings smith = BlacksmithSettings.DEFAULTS;
+        if (reader.value("blacksmith") != null && !reader.isSection("blacksmith")) {
+            reader.error("blacksmith", "is " + ConfigReader.describe(reader.value("blacksmith"))
+                + ", which is not a section", "write currency and cost beneath it");
+        }
+        if (reader.value("blacksmith.cost") != null && !reader.isSection("blacksmith.cost")) {
+            reader.error("blacksmith.cost", "is " + ConfigReader.describe(reader.value("blacksmith.cost"))
+                + ", which is not a section", "write level and enchantment beneath it");
+        }
+        String smithCurrency = or(reader, "blacksmith.currency", CURRENCY, smith.currency());
+        Integer smithLevel = or(reader, "blacksmith.cost.level", OptionTypes.integer(0, BlacksmithSettings.MOST),
+            smith.level());
+        Integer smithEnchantment = or(reader, "blacksmith.cost.enchantment",
+            OptionTypes.integer(0, BlacksmithSettings.MOST), smith.enchantment());
         EconomySettings money = EconomySettings.DEFAULTS;
         String provider = or(reader, "economy.provider", ECONOMY, money.provider());
         // An empty text is a value here, which the text type reads as a missing one.
@@ -161,7 +180,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
             new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency), new ShopSettings(table),
             new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),
-            new ScrollSettings(blackSuccess, blackDestroy), new ScramblerSettings(animation, animationTicks), metrics);
+            new ScrollSettings(blackSuccess, blackDestroy), new ScramblerSettings(animation, animationTicks),
+            new BlacksmithSettings(smithCurrency, smithLevel, smithEnchantment), metrics);
     }
 
     /**
