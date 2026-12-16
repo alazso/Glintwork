@@ -25,7 +25,7 @@ class EligibilityTest {
     private static final Applicant ADMIN = Applicant.of("Sam", Eligibility.BYPASS::equals);
 
     private final List<String> log = new ArrayList<>();
-    private EnchantSettings settings = new EnchantSettings(2, false, false, false);
+    private EnchantSettings settings = new EnchantSettings(2, Integer.MAX_VALUE, false, false, false);
     private ItemGroups groups;
     private Eligibility eligibility;
 
@@ -108,7 +108,7 @@ class EligibilityTest {
     @Test
     void thePermissionIsAskedOnlyWhenTheSettingsSaySo() {
         assertThat(eligibility.check(request("viper", 1, null, "iron_sword", PLAYER)).allowed()).isTrue();
-        settings = new EnchantSettings(2, false, true, false);
+        settings = new EnchantSettings(2, Integer.MAX_VALUE, false, true, false);
 
         Verdict refused = eligibility.check(request("viper", 1, null, "iron_sword", PLAYER));
         assertThat(refused.reason()).isEqualTo(Reason.PERMISSION);
@@ -126,7 +126,7 @@ class EligibilityTest {
     })
     void anEnchantmentPermissionThatIsNotSetFollowsThePermissionForEveryEnchantment(Boolean own, boolean all,
                                                                                     boolean allowed) {
-        settings = new EnchantSettings(2, false, true, false);
+        settings = new EnchantSettings(2, Integer.MAX_VALUE, false, true, false);
         Map<String, Boolean> held = new java.util.HashMap<>();
         held.put(Eligibility.ENCHANT_ALL, all);
         if (own != null) {
@@ -155,7 +155,7 @@ class EligibilityTest {
         assertThat(eligibility.limit(ItemState.EMPTY.withSlots(Integer.MIN_VALUE))).isZero();
         assertThat(eligibility.check(new Eligibility.Request("viper", 1,
             holding("rekt blindness").withSlots(Integer.MAX_VALUE), "iron_sword", 0, PLAYER)).allowed()).isTrue();
-        settings = new EnchantSettings(2, true, false, false);
+        settings = new EnchantSettings(2, Integer.MAX_VALUE, true, false, false);
         assertThat(eligibility.used(holding("rekt"), Integer.MAX_VALUE)).isEqualTo(Integer.MAX_VALUE);
     }
 
@@ -173,10 +173,81 @@ class EligibilityTest {
         Eligibility.Request withVanilla = new Eligibility.Request("viper", 1, holding("rekt"), "iron_sword", 3, PLAYER);
         assertThat(eligibility.check(withVanilla).allowed()).isTrue();
         assertThat(eligibility.used(holding("rekt"), 3)).isEqualTo(1);
-        settings = new EnchantSettings(2, true, false, false);
+        settings = new EnchantSettings(2, Integer.MAX_VALUE, true, false, false);
         assertThat(eligibility.used(holding("rekt"), 3)).isEqualTo(4);
         assertThat(eligibility.used(holding("rekt"), -3)).isEqualTo(1);
         assertThat(eligibility.check(withVanilla).reason()).isEqualTo(Reason.LIMIT);
+    }
+
+    private static Applicant granted(String name, String... permissions) {
+        return Applicant.of(name, permission -> false, () -> List.of(permissions));
+    }
+
+    @Test
+    void aPlayerWithoutALimitPermissionGetsTheConfiguredDefault() {
+        settings = EnchantSettings.DEFAULTS;
+        Applicant plain = granted("Alex", "glintwork.player.shop", "glintwork.limit.check");
+
+        SlotLimit slots = eligibility.slots(ItemState.EMPTY, plain);
+        assertThat(slots).isEqualTo(new SlotLimit(8, SlotLimit.BASE_KEY, 0, 10, SlotLimit.MAXIMUM_KEY));
+        assertThat(slots.limit()).isEqualTo(8);
+        assertThat(eligibility.limit(ItemState.EMPTY)).isEqualTo(8);
+        assertThat(eligibility.slots(ItemState.EMPTY, PLAYER)).isEqualTo(slots);
+        assertThat(eligibility.slots(ItemState.EMPTY, Applicant.SYSTEM)).isEqualTo(slots);
+
+        Verdict full = eligibility.check(new Eligibility.Request("viper", 1, holding("a b c d e f g h"),
+            "iron_sword", 0, plain));
+        assertThat(full.reason()).isEqualTo(Reason.LIMIT);
+        assertThat(full.details()).containsEntry("limit", "8").containsEntry("base_limit", "8")
+            .containsEntry("item_slots", "0").containsEntry("max_limit", "10");
+        assertThat(eligibility.check(new Eligibility.Request("viper", 1, holding("a b c d e f g"), "iron_sword", 0,
+            plain)).allowed()).isTrue();
+    }
+
+    @Test
+    void theLimitPermissionRaisesTheMaximumThatSlotCrystalsReach() {
+        settings = EnchantSettings.DEFAULTS;
+        ItemState crystallized = holding("a b c d e f g h i j").withSlots(4);
+        Applicant twelve = granted("Kai", "glintwork.limit.12");
+
+        SlotLimit plain = eligibility.slots(crystallized, PLAYER);
+        assertThat(plain.limit()).isEqualTo(10);
+        assertThat(plain.room()).isFalse();
+        assertThat(eligibility.slots(crystallized.withSlots(2), PLAYER).room()).isFalse();
+        assertThat(eligibility.check(new Eligibility.Request("viper", 1, crystallized, "iron_sword", 0, PLAYER))
+            .reason()).isEqualTo(Reason.LIMIT);
+
+        SlotLimit raised = eligibility.slots(crystallized, twelve);
+        assertThat(raised.maximum()).isEqualTo(12);
+        assertThat(raised.maximumSource()).isEqualTo("glintwork.limit.12");
+        assertThat(raised.maximumFromPermission()).isTrue();
+        assertThat(raised.limit()).isEqualTo(12);
+        assertThat(raised.room()).isFalse();
+        assertThat(eligibility.slots(crystallized.withSlots(3), twelve).room()).isTrue();
+        assertThat(eligibility.slots(crystallized.withSlots(3), twelve).limit()).isEqualTo(11);
+        assertThat(eligibility.check(new Eligibility.Request("viper", 1, crystallized, "iron_sword", 0, twelve))
+            .allowed()).isTrue();
+        assertThat(eligibility.slots(crystallized, granted("Kai", "glintwork.limit.5")).limit()).isEqualTo(10);
+    }
+
+    @Test
+    void theBaseLimitPermissionRaisesTheBaseAndLiftsTheMaximumWhenAboveIt() {
+        settings = EnchantSettings.DEFAULTS;
+
+        assertThat(eligibility.slots(ItemState.EMPTY, granted("Kai", "glintwork.base-limit.9")))
+            .isEqualTo(new SlotLimit(9, "glintwork.base-limit.9", 0, 10, SlotLimit.MAXIMUM_KEY));
+        assertThat(eligibility.slots(ItemState.EMPTY, granted("Kai", "glintwork.base-limit.5")))
+            .isEqualTo(new SlotLimit(8, SlotLimit.BASE_KEY, 0, 10, SlotLimit.MAXIMUM_KEY));
+        assertThat(eligibility.slots(ItemState.EMPTY, granted("Kai", "glintwork.limit.5")).limit()).isEqualTo(8);
+        SlotLimit lifted = eligibility.slots(ItemState.EMPTY, granted("Kai", "glintwork.base-limit.12"));
+        assertThat(lifted).isEqualTo(new SlotLimit(12, "glintwork.base-limit.12", 0, 12, "glintwork.base-limit.12"));
+        assertThat(lifted.limit()).isEqualTo(12);
+        assertThat(lifted.room()).isFalse();
+        assertThat(eligibility.slots(ItemState.EMPTY,
+            granted("Kai", "glintwork.base-limit.20", "glintwork.limit.12")).limit()).isEqualTo(20);
+        assertThat(eligibility.check(new Eligibility.Request("viper", 1, holding("a b c d e f g h i"), "iron_sword",
+            0, granted("Kai", "glintwork.base-limit.9"))).details()).containsEntry("base_limit", "9")
+            .containsEntry("limit", "9").containsEntry("max_limit", "10");
     }
 
     @Test

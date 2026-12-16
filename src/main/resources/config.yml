@@ -33,7 +33,13 @@ engine:
 
 # The rules for putting an enchantment on an item. Books, commands and every other way follow them.
 enchanting:
-  # The most enchantments one item holds. Raising the level of an enchantment the item has needs no free place.
+  # The places for enchantments every item has, 0 to 1000. A slot crystal gives an item one more place, and a
+  # failed book takes one when books.fail-takes-slot is on. A player with the permission glintwork.base-limit.<n>
+  # has the highest such n when it is higher than this number. Without this key the base is enchanting.limit.
+  base-limit: 8
+  # The most enchantments one item holds, 0 to 1000, whatever slot crystals gave it. A player with the permission
+  # glintwork.limit.<n> has the highest such n when it is higher than this number, and a base above the maximum
+  # raises the maximum to the base. Raising the level of an enchantment the item has needs no free place.
   limit: 10
   # Whether vanilla enchantments take a place under the limit.
   count-vanilla: false

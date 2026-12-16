@@ -209,3 +209,30 @@ All notable changes to Glintwork are documented here. The format follows
 - CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in
   any of those places either. They also cannot be placed as a block, thrown, fed to an animal, handed to an
   allay, used on a sign or fired by a dispenser, so a tinkerer bottle or a scrambler is not lost by a right click.
+- Slot limits: the limit of an item is its base plus its item value, at most the maximum and never below 0.
+  `enchanting.base-limit` (8) is the base, and `enchanting.limit` (10) is now the maximum. A `config.yml` without
+  `enchanting.base-limit` takes `enchanting.limit` as the base, so every item keeps its places, and each load and
+  reload warns that the key is missing, which number is used, and that slot crystals add no place until it is set
+  below `enchanting.limit`. Places an imported item had above the maximum no longer count. A base above the
+  maximum is a warning, and the maximum becomes the base. The permissions `glintwork.base-limit.<n>` and
+  `glintwork.limit.<n>` only raise the two numbers for a player, a base above the maximum lifts the maximum to the
+  base, the highest number wins, and only a number from 0 to 1000 in digits held with the value true is read.
+  Books, commands and slot crystals ask the same rules. `/glintwork add` and `/glintwork give` use the numbers of
+  the player whose item it is. The refusal of a full item, `policy.limit`, names the limit, the base, the item value
+  and the maximum; a `lang/en.yml` already on the server keeps its old line until it is changed or removed.
+- Slot crystals: a player picks one up and clicks it on a single item in their own inventory, and one crystal
+  gives the item one more place, first giving back a place a failed book took, up to the maximum of the player.
+  When the item still has no place afterwards, the player is told how many more crystals give it one.
+  An item at the maximum, an item no item group holds, a book, a stack, the creative inventory and a click while
+  another exchange of the player runs use up nothing and tell the player why. Two clicks in one tick use one
+  crystal.
+- `/glintwork slotcrystal [amount] [player]` gives slot crystals. Its permission is `glintwork.admin.slotcrystal`,
+  which `glintwork.admin.*` grants.
+- `/glintwork limit [player]` shows the base, the item value, the maximum, the limit and the places used and free
+  of the held item, and the config key or permission behind each number, or that the base lifted the maximum.
+  `glintwork.player.limit` (everyone) covers the own item and `glintwork.admin.limit` (op) another player's, and
+  help shows `[player]` only with the latter. An item with data of a newer Glintwork is named as such.
+- A CrazyEnchantments slot crystal works as a Glintwork one, and an item that an older CrazyEnchantments gave
+  extra slots with a negative limit reducer keeps them. Glintwork slot crystals cannot be placed, thrown or used up
+  in any station, and no book, dust or scroll is applied to one. A `crazyenchants` value Glintwork cannot read is
+  kept as it is when Glintwork writes the item.

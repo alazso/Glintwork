@@ -23,8 +23,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.enchanter.ScramblerApply;
 import so.alaz.glintwork.enchanter.ShopFixtures;
+import so.alaz.glintwork.enchanter.SlotCrystalApply;
 import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.Dust;
@@ -37,6 +39,8 @@ import so.alaz.glintwork.item.MemoryData;
 import so.alaz.glintwork.item.ScramblerData;
 import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.ScrollData;
+import so.alaz.glintwork.item.SlotCrystalData;
+import so.alaz.glintwork.item.SlotLimit;
 
 class CeItemFormatTest {
 
@@ -388,6 +392,54 @@ class CeItemFormatTest {
     }
 
     @Test
+    void theSlotCrystalFixtureIsASlotCrystalAndNoOtherFixtureIs() throws IOException {
+        MemoryData item = fixture("items/slot-crystal");
+        Map<NamespacedKey, Object> before = item.snapshot();
+
+        assertThat(new SlotCrystalData(format).read(item)).isTrue();
+        assertThat(item.snapshot()).isEqualTo(before);
+        assertThat(format.slotCrystal(fixture("items/scrambler"))).isFalse();
+        assertThat(format.slotCrystal(fixture("items/protection-crystal"))).isFalse();
+        assertThat(format.slotCrystal(fixture("items/limit-reducer-item"))).isFalse();
+    }
+
+    @Test
+    void anItemImportedWithANegativeLimitReducerKeepsItsExtraSlots() throws IOException {
+        MemoryData item = fixture("built/negative-limit-reducer-item");
+        ItemState imported = data.read(item).state();
+        SlotLimit slots = SlotLimit.of(EnchantSettings.DEFAULTS, imported.slots(), List.of());
+
+        assertThat(imported.slots()).isEqualTo(1);
+        assertThat(slots.limit()).isEqualTo(EnchantSettings.DEFAULTS.baseLimit() + 1);
+
+        SlotCrystalApply.Plan crystal = SlotCrystalApply.plan(
+            new SlotCrystalApply.Target(false, false, 1, true, true, imported), false,
+            state -> SlotLimit.of(EnchantSettings.DEFAULTS, state.slots(), List.of()));
+        data.write(item, Objects.requireNonNull(crystal.next()));
+        data.write(item, data.read(item).state().with("viper", 4));
+
+        assertThat(data.read(item).state()).isEqualTo(SWORD.with("viper", 4).withSlots(2));
+        assertThat(SlotLimit.of(EnchantSettings.DEFAULTS, data.read(item).state().slots(), List.of()).limit())
+            .isEqualTo(EnchantSettings.DEFAULTS.baseLimit() + 2);
+        assertThat(item.has(CeItemFormat.SLOTS)).isFalse();
+    }
+
+    @Test
+    void aPositiveLimitReducerTakesSlotsAndASlotCrystalGivesThemBackInBothFormats() throws IOException {
+        MemoryData item = fixture("items/limit-reducer-item");
+        ItemState imported = data.read(item).state();
+
+        assertThat(SlotLimit.of(EnchantSettings.DEFAULTS, imported.slots(), List.of()).limit())
+            .isEqualTo(EnchantSettings.DEFAULTS.baseLimit() - 1);
+        agree(item, imported.withSlots(imported.slots() - 1));
+        assertThat(item.get(CeItemFormat.SLOTS, PersistentDataType.INTEGER)).isEqualTo(2);
+        agree(item, data.read(item).state().withSlots(-1));
+        assertThat(item.get(CeItemFormat.SLOTS, PersistentDataType.INTEGER)).isEqualTo(1);
+        agree(item, data.read(item).state().withSlots(0));
+        assertThat(item.has(CeItemFormat.SLOTS)).isFalse();
+    }
+
+    @Test
     void aCrazyEnchantmentsBookRerolledByAScramblerKeepsItsFormInStep() throws IOException {
         MemoryData item = fixture("items/book");
         Book held = books.read(item).orElseThrow();
@@ -458,7 +510,32 @@ class CeItemFormatTest {
         assertThat(data.read(item).state()).isEqualTo(SWORD.with("viper", 4));
         assertThat(data.read(item).notes()).singleElement().asString().contains("not in the form");
         assertThat(data.foreignLeads(item)).isFalse();
-        agree(item, SWORD.with("viper", 5));
+        assertThat(data.write(item, SWORD.with("viper", 5))).isTrue();
+        assertThat(data.read(item).state()).isEqualTo(SWORD.with("viper", 5));
+        assertThat(string(item, CeItemFormat.ENCHANTS)).isEqualTo("not json {");
+        assertThat(data.foreignLeads(item)).isFalse();
+    }
+
+    @ParameterizedTest(name = "mirrored {0}")
+    @CsvSource({"true", "false"})
+    void anUnreadableCrazyEnchantmentsValueSurvivesASlotCrystal(boolean mirror) {
+        mirrored.set(mirror);
+        MemoryData item = new MemoryData();
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.STRING, "{broken");
+        ItemState imported = data.read(item).state();
+
+        SlotCrystalApply.Plan crystal = SlotCrystalApply.plan(
+            new SlotCrystalApply.Target(false, false, 1, true, true, imported), false,
+            state -> SlotLimit.of(EnchantSettings.DEFAULTS, state.slots(), List.of()));
+        assertThat(crystal.next()).isEqualTo(ItemState.EMPTY.withSlots(1));
+        assertThat(data.write(item, Objects.requireNonNull(crystal.next()))).isTrue();
+
+        assertThat(string(item, CeItemFormat.ENCHANTS)).isEqualTo("{broken");
+        assertThat(data.read(item).state()).isEqualTo(ItemState.EMPTY.withSlots(1));
+        assertThat(data.foreignLeads(item)).isFalse();
+        assertThat(data.write(item, data.read(item).state().with("viper", 2))).isTrue();
+        assertThat(string(item, CeItemFormat.ENCHANTS)).isEqualTo("{broken");
+        assertThat(data.read(item).state()).isEqualTo(ItemState.EMPTY.withSlots(1).with("viper", 2));
     }
 
     @Test

@@ -52,6 +52,20 @@ class CommandHelpersTest {
     }
 
     @Test
+    void usageFollowsOnlyArgumentsTheSourceMayUse() {
+        CommandNode<String> root = literal("glintwork")
+            .then(literal("limit").executes(context -> 1)
+                .then(word("player").requires("admin"::equals).executes(context -> 1)))
+            .then(literal("pick").then(word("secret").requires("admin"::equals).executes(context -> 1))
+                .then(word("open").executes(context -> 1)))
+            .build();
+
+        assertThat(Usage.of(root, "player")).extracting(Usage.Line::text).containsExactly("limit", "pick <open>");
+        assertThat(Usage.of(root, "admin")).extracting(Usage.Line::text)
+            .containsExactly("limit [player]", "pick <secret>");
+    }
+
+    @Test
     void aRefusedWriteOfAnAllowedChangeIsBlamedOnTheItemAndNotOnThePolicy() {
         Map<String, String> details = Map.of("enchantment", "lifesteal", "level", "9", "max", "5");
 
