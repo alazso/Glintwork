@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -36,6 +38,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 import org.mockito.Answers;
+import so.alaz.glintwork.ce.CeAliases;
+import so.alaz.glintwork.ce.CeItemFormat;
+import so.alaz.glintwork.ce.CeLore;
 import so.alaz.glintwork.config.BlacksmithSettings;
 import so.alaz.glintwork.config.BookSettings;
 import so.alaz.glintwork.config.DustSettings;
@@ -99,6 +104,7 @@ import so.alaz.glintwork.item.DustListener;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.HandOpenListener;
 import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.ProtectionCrystalData;
 import so.alaz.glintwork.item.ProtectionCrystalDeathListener;
 import so.alaz.glintwork.item.ProtectionCrystalItems;
 import so.alaz.glintwork.item.ProtectionCrystalListener;
@@ -106,10 +112,12 @@ import so.alaz.glintwork.item.ScramblerItems;
 import so.alaz.glintwork.item.ScramblerListener;
 import so.alaz.glintwork.item.ScrollItems;
 import so.alaz.glintwork.item.ScrollListener;
+import so.alaz.glintwork.item.SlotCrystalData;
 import so.alaz.glintwork.item.SlotCrystalItems;
 import so.alaz.glintwork.item.SlotCrystalListener;
 import so.alaz.glintwork.item.TokenUseListener;
 import so.alaz.glintwork.item.Verdict;
+import so.alaz.glintwork.item.XpBottleData;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.StrictYaml;
 import so.alaz.taffy.gui.BedrockPlayers;
@@ -217,6 +225,13 @@ final class Rig {
                      Map<String, ShopMenu.Feature> features, BiConsumer<Player, Route> info) {
     }
 
+    /** The format of CrazyEnchantments the readers of crystals and bottles read besides the one of Glintwork. */
+    private static final CeItemFormat CE = new CeItemFormat(CeAliases.load(), () -> false,
+        CeLore.of(CeAliases.load()));
+    private static final SlotCrystalData SLOT_CRYSTALS = new SlotCrystalData(CE);
+    private static final ProtectionCrystalData PROTECTION_CRYSTALS = new ProtectionCrystalData(CE);
+    private static final XpBottleData BOTTLES = new XpBottleData(CE);
+
     /** The item groups of the rig: {@code sword}, which holds the gear material {@code sword}. */
     static final ItemGroups GROUPS = groups();
 
@@ -300,7 +315,7 @@ final class Rig {
                 dustApply.apply(holder(player), slot, clicked, cursor, dust, book, plan)));
         events.add(new HandOpenListener<>(item -> Stacks.dust(item).filter(dust -> dust.kind() == Dust.Kind.MYSTERY),
             () -> standby, (player, slot, held, dust) -> dustOpen.open(holder(player), slot, held, dust)));
-        events.add(new HandOpenListener<>(Stacks::bottle, () -> standby,
+        events.add(new HandOpenListener<>(Rig::bottle, () -> standby,
             (player, slot, held, points) -> redeem.open(holder(player), slot, held, points)));
         scrollListener = new ScrollListener(scrolls, books, dusts, token, enchantable, () -> standby,
             scrollApply::plan,
@@ -331,7 +346,9 @@ final class Rig {
     /**
      * Registers the tinkerer, the blacksmith and the info menu with {@code menus}, adds the listeners of the
      * tinkerer and the blacksmith at the places the plugin registers them, and has the notices of the tinkerer and
-     * the blacksmith reach their menus as the plugin does.
+     * the blacksmith reach their menus as the plugin does. The blacksmith plays a sound for a combination that went
+     * through before it updates its menu, and {@code org.bukkit.Sound} needs a running server: such a notice is
+     * written down in {@link Events#needsServer} as {@code BlacksmithMenu.after}, and its menu is not updated.
      *
      * @param messages the messages of the menus
      */
@@ -348,7 +365,13 @@ final class Rig {
             this::error);
         menus.register(blacksmith);
         events.addBefore(bookListener, new BlacksmithListener(menus, blacksmith));
-        blacksmithAfter = (online, notice) -> BlacksmithMenu.after(menus, online, notice);
+        blacksmithAfter = (online, notice) -> {
+            try {
+                BlacksmithMenu.after(menus, online, notice);
+            } catch (NoClassDefFoundError | ExceptionInInitializerError needsServer) {
+                events.needsServer.add("BlacksmithMenu.after");
+            }
+        };
         InfoMenu info = new InfoMenu(menus, new Prompts(menus, PromptMode.ANVIL, BedrockPlayers.NONE,
             (task, delay) -> nextTick.add(task)), () -> enchantments, () -> GROUPS, () -> categories, () -> infoFile,
             new InfoText(messages));
@@ -499,8 +522,23 @@ final class Rig {
         return Stacks.held(Stacks.gear(Stacks.material(first), state, Stacks.arranged(first)) + "*1");
     }
 
+    /** The persistent data of {@code stack}, as {@link Stacks#data} gives it for a stack of another type. */
+    private static PersistentDataContainerView data(ItemStack stack) {
+        return stack instanceof HeldStack held ? held.getPersistentDataContainer()
+            : Stacks.data(Ledger.name(Objects.requireNonNull(Stacks.text(stack))));
+    }
+
+    /** The points of the bottle of experience {@code stack} is, as the data of Glintwork or CrazyEnchantments say. */
+    static Optional<Integer> bottle(@Nullable ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return Optional.empty();
+        }
+        OptionalInt points = BOTTLES.read(data(stack));
+        return points.isPresent() ? Optional.of(points.getAsInt()) : Optional.empty();
+    }
+
     /** {@code stack} as the tinkerer reads it. */
-    private static TinkererPayout.Item payout(ItemStack stack) {
+    static TinkererPayout.Item payout(ItemStack stack) {
         Optional<Book> book = Stacks.book(stack);
         if (book.isPresent()) {
             return new TinkererPayout.Item(TinkererPayout.Kind.BOOK,
@@ -534,9 +572,13 @@ final class Rig {
     }
 
     private static TinkererFile tinkererFile() {
+        return tinkererFile(resource("/tinkerer.yml"));
+    }
+
+    /** The tinkerer file {@code yaml} holds. */
+    static TinkererFile tinkererFile(String yaml) {
         try {
-            return TinkererFile.read(StrictYaml.parse(resource("/tinkerer.yml"), TinkererFile.NAME),
-                TinkererFile.NAME);
+            return TinkererFile.read(StrictYaml.parse(yaml, TinkererFile.NAME), TinkererFile.NAME);
         } catch (ConfigLoadException failure) {
             throw new IllegalStateException(failure);
         }
@@ -551,7 +593,7 @@ final class Rig {
         }
     }
 
-    private static String resource(String name) {
+    static String resource(String name) {
         try (InputStream in = Objects.requireNonNull(Rig.class.getResourceAsStream(name), name)) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException failure) {
@@ -581,19 +623,25 @@ final class Rig {
             ItemState state = Stacks.state(call.getArgument(0));
             return !state.enchants().isEmpty() || state.whiteScroll() || state.crystal();
         });
-        when(crystals.is(any())).thenAnswer(call -> Stacks.slotCrystal(call.<ItemStack>getArgument(0)));
+        when(crystals.is(any())).thenAnswer(call -> {
+            ItemStack stack = call.getArgument(0);
+            return stack != null && !stack.isEmpty() && SLOT_CRYSTALS.read(data(stack));
+        });
         when(crystals.state(any())).thenAnswer(call -> Stacks.state(call.getArgument(0)));
-        when(protectionCrystals.is(any()))
-            .thenAnswer(call -> Stacks.protectionCrystal(call.<ItemStack>getArgument(0)));
+        when(protectionCrystals.is(any())).thenAnswer(call -> {
+            ItemStack stack = call.getArgument(0);
+            return stack != null && !stack.isEmpty() && PROTECTION_CRYSTALS.read(data(stack));
+        });
         when(protectionCrystals.state(any())).thenAnswer(call -> Stacks.state(call.getArgument(0)));
         when(protectionCrystals.kept(any())).thenAnswer(call -> {
             ItemStack stack = call.getArgument(0);
             return stack != null && !stack.isEmpty() && Stacks.state(stack).crystal();
         });
         when(protectionCrystals.clear(any())).thenAnswer(call -> {
-            ItemStack stack = call.getArgument(0);
-            return Stacks.held(Stacks.gear(Stacks.material(stack), Stacks.state(stack).withCrystal(false),
-                Stacks.arranged(stack)) + "*" + stack.getAmount());
+            HeldStack stack = call.getArgument(0);
+            stack.rename(Stacks.gear(Stacks.material(stack), Stacks.state(stack).withCrystal(false),
+                Stacks.arranged(stack)));
+            return stack;
         });
     }
 }

@@ -108,6 +108,24 @@ public final class Ledger {
             return this;
         }
 
+        /** The places of {@code snapshot} that hold an item the action takes some of. */
+        public Set<String> from(Snapshot snapshot) {
+            Set<String> places = new TreeSet<>();
+            snapshot.places().forEach((place, item) -> {
+                if (items.getOrDefault(name(item), 0) < 0) {
+                    places.add(place);
+                }
+            });
+            return places;
+        }
+
+        /** Adds {@code amount} of {@code currency} to what the player is paid. */
+        public Outcome earns(String currency, String amount) {
+            balances.merge(currency, new BigDecimal(amount), BigDecimal::add);
+            parts.add("earns " + amount + " " + currency);
+            return this;
+        }
+
         @Override
         public String toString() {
             return parts.isEmpty() ? "nothing" : String.join(", ", parts);

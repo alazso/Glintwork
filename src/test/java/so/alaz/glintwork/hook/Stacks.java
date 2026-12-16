@@ -4,11 +4,16 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.Dust;
+import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.MemoryData;
 import so.alaz.glintwork.item.Scroll;
 import so.alaz.taffy.test.FakeItems;
 
@@ -17,14 +22,20 @@ import so.alaz.taffy.test.FakeItems;
  * A book is {@code book_<enchantment>_<level>_<success>_<destroy>}, a dust {@code dust_<kind>_<percent>} or
  * {@code dust_failed}, a scroll {@code scroll_<id>}, a scrambler {@code scrambler}, a lost book
  * {@code lost_<category>}, a slot crystal {@code slot_crystal}, a protection crystal {@code protection_crystal} and a
- * bottle of experience {@code bottle_<points>}. Any other name is a plain item, such as {@code dirt}, or a gear item
- * whose state follows its material after a {@code +} each: an enchantment as {@code id:level}, {@code slots=<n>} for
- * a slot adjustment, {@code white} for a white scroll, {@code crystal} for a protection crystal and {@code arranged}
- * for an item a transmog scroll put in order, such as {@code sword+viper:3+white}.
+ * bottle of experience {@code bottle_<points>}. The same name with the prefix {@code ce_}, such as
+ * {@code ce_slot_crystal}, is the crystal or bottle CrazyEnchantments made, whose data is in its own format. Any other
+ * name is a plain item, such as {@code dirt}, or a gear item whose state follows its material after a {@code +}
+ * each: an enchantment as {@code id:level}, {@code slots=<n>} for a slot adjustment, {@code white} for a white
+ * scroll, {@code crystal} for a protection crystal and {@code arranged} for an item a transmog scroll put in order,
+ * such as {@code sword+viper:3+white}.
  */
 final class Stacks {
 
     private static final String AIR = "air";
+    private static final String CE = "ce_";
+    private static final String SLOT_CRYSTAL = "slot_crystal";
+    private static final String PROTECTION_CRYSTAL = "protection_crystal";
+    private static final String BOTTLE = "bottle_";
 
     private Stacks() {
     }
@@ -105,14 +116,14 @@ final class Stacks {
         return name(stack).filter(name -> name.startsWith("lost_")).map(name -> name.substring("lost_".length()));
     }
 
-    /** Whether {@code stack} is a slot crystal. */
+    /** Whether {@code stack} is a slot crystal of Glintwork or of CrazyEnchantments. */
     static boolean slotCrystal(@Nullable ItemStack stack) {
-        return name(stack).filter("slot_crystal"::equals).isPresent();
+        return name(stack).map(Stacks::own).filter(SLOT_CRYSTAL::equals).isPresent();
     }
 
-    /** Whether {@code stack} is a protection crystal. */
+    /** Whether {@code stack} is a protection crystal of Glintwork or of CrazyEnchantments. */
     static boolean protectionCrystal(@Nullable ItemStack stack) {
-        return name(stack).filter("protection_crystal"::equals).isPresent();
+        return name(stack).map(Stacks::own).filter(PROTECTION_CRYSTAL::equals).isPresent();
     }
 
     /** The name of a bottle of {@code points} points of experience. */
@@ -120,10 +131,49 @@ final class Stacks {
         return "bottle_" + points;
     }
 
-    /** The points of the bottle of experience {@code stack} is. */
+    /** The points of the bottle of experience of Glintwork or of CrazyEnchantments {@code stack} is. */
     static Optional<Integer> bottle(@Nullable ItemStack stack) {
-        return name(stack).filter(name -> name.startsWith("bottle_"))
-            .map(name -> Integer.parseInt(name.substring("bottle_".length())));
+        return name(stack).map(Stacks::own).flatMap(Stacks::points);
+    }
+
+    private static Optional<Integer> points(String name) {
+        return name.startsWith(BOTTLE) ? Optional.of(Integer.parseInt(name.substring(BOTTLE.length())))
+            : Optional.empty();
+    }
+
+    /** The name of the Glintwork item whose CrazyEnchantments form {@code name} is, or {@code name}. */
+    private static String own(String name) {
+        return name.startsWith(CE) ? name.substring(CE.length()) : name;
+    }
+
+    /**
+     * The persistent data of an item of the name {@code name}, or none for {@code null}: the key of Glintwork of a
+     * slot crystal, a protection crystal and a bottle of experience, or the key of CrazyEnchantments of one with
+     * the prefix {@code ce_}. Any other item holds no data. A new container each time.
+     */
+    static MemoryData data(@Nullable String name) {
+        MemoryData data = new MemoryData();
+        if (name == null) {
+            return data;
+        }
+        boolean ce = name.startsWith(CE);
+        String own = own(name);
+        String namespace = ce ? CeItemFormat.NAMESPACE : ItemData.NAMESPACE;
+        if (own.equals(SLOT_CRYSTAL)) {
+            data.set(new NamespacedKey(namespace, SLOT_CRYSTAL), PersistentDataType.BYTE, (byte) 1);
+        } else if (own.equals(PROTECTION_CRYSTAL)) {
+            data.set(new NamespacedKey(namespace, ce ? "is_protections_crystal" : PROTECTION_CRYSTAL),
+                PersistentDataType.BYTE, (byte) 1);
+        } else if (points(own).isPresent()) {
+            int amount = points(own).get();
+            NamespacedKey key = new NamespacedKey(namespace, "experience");
+            if (ce) {
+                data.set(key, PersistentDataType.STRING, String.valueOf(amount));
+            } else {
+                data.set(key, PersistentDataType.INTEGER, amount);
+            }
+        }
+        return data;
     }
 
     /**

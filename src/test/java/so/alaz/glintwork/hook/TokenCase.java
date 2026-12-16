@@ -81,10 +81,22 @@ record TokenCase(String name, String cursor, String target, @Nullable String res
             book("book-added", "book_viper_3_100_0*1", "sword*1", "sword+viper:3*1"),
             book("book-destroyed", "book_viper_3_0_100*1", "sword*1", null),
             book("book-protected", "book_viper_3_0_100*1", "sword+white*1", "sword*1"),
+            exchange("slot-crystal", "slot_crystal*2", "sword+viper:3*1", "sword+viper:3+slots=1*1", null),
+            exchange("ce-slot-crystal", "ce_slot_crystal*2", "sword+viper:3*1", "sword+viper:3+slots=1*1", null),
+            exchange("protection-crystal", "protection_crystal*2", "sword+viper:3*1", "sword+viper:3+crystal*1",
+                null),
+            exchange("ce-protection-crystal", "ce_protection_crystal*2", "sword+viper:3*1",
+                "sword+viper:3+crystal*1", null),
             refused("failed-dust-on-book", "dust_failed*1", "book_viper_3_40_25*1"),
             refused("mystery-dust-on-book", "dust_mystery_50*1", "book_viper_3_40_25*1"),
             refused("lost-book-on-gear", "lost_rare*1", "sword+viper:3*1"),
-            refused("mystery-dust-on-gear", "dust_mystery_50*1", "sword+viper:3*1"));
+            refused("mystery-dust-on-gear", "dust_mystery_50*1", "sword+viper:3*1"),
+            refused("slot-crystal-on-book", "slot_crystal*1", "book_viper_3_40_25*1"),
+            refused("ce-slot-crystal-on-book", "ce_slot_crystal*1", "book_viper_3_40_25*1"),
+            refused("protection-crystal-on-protected", "protection_crystal*1", "sword+viper:3+crystal*1"),
+            refused("ce-protection-crystal-on-protected", "ce_protection_crystal*1", "sword+viper:3+crystal*1"),
+            refused("bottle-on-gear", "bottle_100*1", "sword+viper:3*1"),
+            refused("ce-bottle-on-gear", "ce_bottle_100*1", "sword+viper:3*1"));
     }
 
     private static TokenCase exchange(String name, String cursor, String target, String result,

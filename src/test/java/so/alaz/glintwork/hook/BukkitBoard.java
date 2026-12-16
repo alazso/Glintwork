@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -190,6 +191,7 @@ final class BukkitBoard {
             case "isConnected", "isOnline" -> board.slots(area).connected;
             case "hasPermission" -> permitted;
             case "isPermissionSet" -> false;
+            case "getEffectivePermissions" -> Set.of();
             case "locale" -> Locale.ENGLISH;
             case "getGameMode" -> modes.get(area);
             case "isSneaking" -> false;
@@ -253,6 +255,13 @@ final class BukkitBoard {
             case "getHeldItemSlot" -> board.held;
             case "getContents" -> contents(area, Board.OFF_HAND + 1);
             case "getStorageContents" -> contents(area, Board.STORAGE);
+            case "getArmorContents" -> {
+                @Nullable ItemStack[] armor = new ItemStack[4];
+                for (int slot = 0; slot < armor.length; slot++) {
+                    armor[slot] = stackOrNull(board.slots(area).get(Board.STORAGE + slot));
+                }
+                yield armor;
+            }
             case "setContents" -> {
                 ItemStack[] stacks = (ItemStack[]) arguments[0];
                 for (int slot = 0; slot < stacks.length; slot++) {

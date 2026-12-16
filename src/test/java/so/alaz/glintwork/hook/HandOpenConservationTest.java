@@ -19,29 +19,43 @@ import so.alaz.glintwork.config.DustSettings;
 import so.alaz.glintwork.enchanter.ShopFixtures;
 
 /**
- * A lost book and a mystery dust opened by a right click with the main hand or the off hand, from a stack of one,
- * a larger stack and a larger stack in a full inventory, with the steps of the exchange run as the plugin runs
- * them: an opening has no price, so it runs on the thread of the player inside the click, and only the notice waits
- * for a later tick. Each is interrupted before and after the notice, and ends with either the item opened, one
- * item of the stack turned into what it holds, or nothing changed.
+ * A lost book and a mystery dust opened, and a bottle of experience of Glintwork and of CrazyEnchantments drunk, by
+ * a right click with the main hand or the off hand, from a stack of one, a larger stack and a larger stack in a
+ * full inventory, with the steps of the exchange run as the plugin runs them: an opening has no price, and the
+ * points of a bottle are paid on the thread of the player, so it runs there inside the click, and only the notice
+ * waits for a later tick. Each is interrupted before and after the notice, and ends with either the item opened, one
+ * item of the stack turned into what it holds or into the points of the bottle, or nothing changed. The board counts
+ * the experience of the player in points, so a bottle drunk is one bottle less and exactly its points more.
  */
 @ExtendWith(InlineMocks.class)
 class HandOpenConservationTest {
 
     private static final int MAIN = 0;
     private static final int ELSEWHERE = 20;
+    private static final String POINTS = Board.key(Currencies.XP_POINTS, Board.Area.STEVE);
 
     /** The item opened. */
     enum Opened {
         /** A lost book of the category {@code rare}. */
-        LOST_BOOK("lost_rare"),
+        LOST_BOOK("lost_rare", 0),
         /** A mystery dust of 50 percent. */
-        MYSTERY_DUST("dust_mystery_50");
+        MYSTERY_DUST("dust_mystery_50", 0),
+        /** A bottle of Glintwork that holds 100 experience points. */
+        BOTTLE("bottle_100", 100),
+        /** A tinkerer bottle of CrazyEnchantments that holds 100 experience points. */
+        CE_BOTTLE("ce_bottle_100", 100);
 
         private final String name;
+        private final int points;
 
-        Opened(String name) {
+        Opened(String name, int points) {
             this.name = name;
+            this.points = points;
+        }
+
+        /** Whether the item is drunk for its points, so that it makes no item and needs no room. */
+        boolean drunk() {
+            return points > 0;
         }
     }
 
@@ -165,18 +179,17 @@ class HandOpenConservationTest {
         rig.threads.drain();
 
         assertThat(event.useItemInHand()).isEqualTo(org.bukkit.event.Event.Result.DENY);
-        Ledger.Outcome outcome = Ledger.Outcome.none().takes(opened.name + "*1").gives(into);
         Ledger.Snapshot after = rig.board.snapshot();
         long done = rig.told.stream().filter(Rig.Told::done).count();
         if (interruption == Interruption.CLICK_AGAIN && done == 2) {
-            Ledger.assertConserved(before, after, Ledger.Outcome.none().takes(opened.name + "*2")
-                .gives(Ledger.name(into) + "*2"));
+            Ledger.assertConserved(before, after, outcome(opened, into, 2));
             return;
         }
-        boolean applied = Ledger.assertAllOrNothing(before, after, outcome);
+        boolean applied = Ledger.assertAllOrNothing(before, after, outcome(opened, into, 1));
+        boolean room = !stack.full || opened.drunk();
         if (interruption == Interruption.NONE) {
-            assertThat(applied).as("an opening nothing interrupts goes through").isEqualTo(!stack.full);
-            if (stack.full) {
+            assertThat(applied).as("an opening nothing interrupts goes through when it has room").isEqualTo(room);
+            if (!room) {
                 Ledger.assertUnchanged(before, after);
             }
         }
@@ -188,7 +201,20 @@ class HandOpenConservationTest {
         assertThat(rig.reviews.open()).isEmpty();
     }
 
-    /** What one item of the stack opens to, from a run nothing interrupts. */
+    /**
+     * What {@code times} items of the stack open to: each item opened makes one {@code into}, and each bottle drunk
+     * pays its points.
+     */
+    private static Ledger.Outcome outcome(Opened opened, String into, int times) {
+        Ledger.Outcome outcome = Ledger.Outcome.none().takes(opened.name + "*" + times);
+        return opened.drunk() ? outcome.earns(POINTS, String.valueOf(opened.points * times))
+            : outcome.gives(Ledger.name(into) + "*" + times);
+    }
+
+    /**
+     * What one item of the stack opens to, from a run nothing interrupts, or nothing for a bottle, which a run checks
+     * makes no item.
+     */
     private static String into(Opened opened, EquipmentSlot hand, Stack stack) {
         Rig rig = start(opened, hand, Stack.MANY);
         Map<String, Integer> before = rig.board.snapshot().totals();
@@ -196,6 +222,10 @@ class HandOpenConservationTest {
         rig.threads.drain();
         Map<String, Integer> after = rig.board.snapshot().totals();
         List<String> made = after.keySet().stream().filter(name -> !before.containsKey(name)).toList();
+        if (opened.drunk()) {
+            assertThat(made).as("a bottle drunk makes no item").isEmpty();
+            return "";
+        }
         assertThat(made).as("an opening makes one new item").hasSize(1);
         assertThat(after.get(made.getFirst())).isEqualTo(1);
         return made.getFirst() + "*1";
@@ -222,6 +252,8 @@ class HandOpenConservationTest {
         Rig rig = new Rig();
         rig.threads.paper();
         rig.bukkit.mode(Board.Area.STEVE, org.bukkit.GameMode.SURVIVAL);
+        rig.board.experience = Currencies.XP_POINTS;
+        rig.board.bars.bars.put(Board.STEVE, new XpBars.Bar(30, 0.5F));
         if (stack.full) {
             for (int slot = 0; slot < Board.STORAGE; slot++) {
                 rig.board.steve.set(slot, "dirt*" + Board.MAX);

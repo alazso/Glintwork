@@ -11,11 +11,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 import org.bukkit.Material;
@@ -28,22 +30,26 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import so.alaz.glintwork.config.BlacksmithSettings;
 import so.alaz.glintwork.enchanter.ScramblerReel;
 import so.alaz.glintwork.enchanter.ShopDraw;
 import so.alaz.glintwork.enchanter.ShopFixtures;
 import so.alaz.glintwork.enchanter.ShopNotice;
 import so.alaz.glintwork.enchanter.ShopPurchase;
+import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ScramblerMenu;
 import so.alaz.glintwork.gui.ShopFile;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.gui.ShopMenu;
+import so.alaz.glintwork.gui.TinkererKind;
 import so.alaz.glintwork.item.Book;
 import so.alaz.taffy.gui.ItemLayout;
 import so.alaz.taffy.gui.MenuLayout;
@@ -69,8 +75,15 @@ import so.alaz.taffy.platform.ThreadTag;
  * holds an item but marks the items pressed in the inventory below and acts on them with a confirm button, states
  * the slots it selects from and its confirm button as targets, the confirm button as a button to interrupt, and an
  * outcome function that answers what a press on a target moves.
+ *
+ * <p>The tinkerer is under test with its rewards in a bottle, in dust and in money, the blacksmith with a pair of
+ * books priced in levels and two items priced in money, and the info menu as a display menu. Every token that is
+ * no book is also pressed in the inventory below the tinkerer and the blacksmith, which refuse it, and their
+ * confirm then leaves it where it is. The blacksmith draws its copies through {@link DisplayCopies}; the tinkerer
+ * draws its picks with data components, which need a running server, so a drawing after a pick fails, after the
+ * pick is made.
  */
-@ExtendWith(InlineMocks.class)
+@ExtendWith({InlineMocks.class, DisplayCopies.class})
 class MenuConservationTest {
 
     private static final Duration SETTLED = MenuSettings.DEFAULTS.clickDebounce().plusMillis(1);
@@ -107,18 +120,23 @@ class MenuConservationTest {
     }
 
     /**
-     * One menu under test. A menu states its size and the price of each of its buttons.
+     * One menu under test. A menu states its size and, for each of its buttons, the part of its exchange in money
+     * a stop of the plugin leaves for review.
      *
      * @param name the name in the report of a test
-     * @param open opens the menu for Steve, in his own inventory screen, and lets its debounce pass
+     * @param open opens the menu for Steve, in his own inventory screen, makes the selection of a selection menu,
+     *     and lets its debounce pass
      * @param size the number of slots of the menu
      * @param targets where the presses land: its buttons, its filler and {@link #below}
      * @param buttons the targets whose press starts an exchange, each interrupted between its steps
-     * @param price what the player pays for a press on a button, and nothing else
+     * @param review what the board holds, against the board before the press of a button, once the step of its
+     *     exchange that moves money ran and the one that has to follow it has not: the price paid without the goods,
+     *     or the goods moved without the payout. A stop of the plugin there leaves the exchange for review. Empty
+     *     for a button whose exchange moves no money
      * @param moves what a press moves
      */
     record MenuCase(String name, Consumer<Shop> open, int size, List<Target> targets, List<Target> buttons,
-                    Function<Target, Ledger.Outcome> price, Moves moves) {
+                    Function<Target, Optional<Ledger.Outcome>> review, Moves moves) {
 
         /** The target in the inventory below a menu of {@code size} slots: the third slot of its first row. */
         static Target below(int size) {
@@ -149,10 +167,23 @@ class MenuConservationTest {
     private static final Target RARE_BUTTON = new Target("rare-button", RARE);
     private static final Target COMMON_BUTTON = new Target("common-button", COMMON);
     private static final Target FILLER_PANE = new Target("filler", FILLER);
+    private static final int PICKED = 20;
+    private static final int SECOND = 21;
+    private static final String BOOK = "book_viper_3_40_25*1";
+    private static final String TINKERER = "tinkerer";
+    /**
+     * The handlers that draw the picks of the tinkerer, as copies whose data components need a running server: a
+     * click on a stack below the tinkerer picks it or lets it go, and the drawing that follows fails. The board is
+     * the same either way.
+     */
+    private static final Set<String> DRAWS_PICKS = Set.of("TinkererMenu.onClick");
+    private static final String BLACKSMITH = "blacksmith";
+    private static final String PAIR = "book_viper_2_40_25*2";
 
     /** Every menu of Glintwork. */
     static List<MenuCase> menus() {
-        return List.of(shopMenu(), scramblerMenu());
+        return List.of(shopMenu(), scramblerMenu(), tinkererBottle(), tinkererDust(), tinkererMoney(),
+            blacksmithBooks(), blacksmithItems(), infoMenu());
     }
 
     /** The shop, whose rare button costs money and whose common button costs levels. */
@@ -161,7 +192,7 @@ class MenuConservationTest {
         List<Target> buttons = List.of(RARE_BUTTON, COMMON_BUTTON);
         return new MenuCase("shop", Shop::openShop, size,
             List.of(RARE_BUTTON, COMMON_BUTTON, FILLER_PANE, MenuCase.below(size)), buttons,
-            button -> Shop.price(button.raw()),
+            button -> button.equals(RARE_BUTTON) ? Optional.of(Shop.price(RARE)) : Optional.empty(),
             (shop, target, press) -> buttons.contains(target) && press.plain() ? shop.bought(target.raw())
                 : Ledger.Outcome.none());
     }
@@ -170,8 +201,113 @@ class MenuConservationTest {
     static MenuCase scramblerMenu() {
         int size = ScramblerKind.ROWS * 9;
         return new MenuCase("scrambler", Shop::openScrambler, size, List.of(new Target("book",
-            ScramblerKind.BOOK_SLOT), FILLER_PANE, MenuCase.below(size)), List.of(), button -> Ledger.Outcome.none(),
+            ScramblerKind.BOOK_SLOT), FILLER_PANE, MenuCase.below(size)), List.of(), button -> Optional.empty(),
             (shop, target, press) -> Ledger.Outcome.none());
+    }
+
+    /**
+     * The tinkerer of the shipped rates with a book of viper III picked, which pays 25 and 25 for each level, 100
+     * points, in one bottle.
+     */
+    static MenuCase tinkererBottle() {
+        return tinkerer("tinkerer-bottle", "xp-bottle", false,
+            () -> Ledger.Outcome.none().takes(BOOK).gives("bottle_100*1"));
+    }
+
+    /** The tinkerer with the same book picked and books paid in mystery dust of 30 percent: 100 dust. */
+    static MenuCase tinkererDust() {
+        return tinkerer("tinkerer-dust", "mystery-dust", false,
+            () -> Ledger.Outcome.none().takes(BOOK).gives("dust_mystery_30*100"));
+    }
+
+    /**
+     * The tinkerer with the same book picked and books paid in the currency {@code money}: 100 money, paid after the
+     * book is taken.
+     */
+    static MenuCase tinkererMoney() {
+        return tinkerer("tinkerer-money", "currency", true,
+            () -> Ledger.Outcome.none().takes(BOOK).earns(MONEY, "100"));
+    }
+
+    /**
+     * The tinkerer of the shipped rates with books paid in {@code reward}, which sells the picks with its confirm
+     * button. A pick shows as its copy in the first slot, and a press there lets it go. Only a press on confirm
+     * sells, and it sells the book picked.
+     *
+     * @param payout whether the sale pays money, after the book is taken
+     */
+    private static MenuCase tinkerer(String name, String reward, boolean payout, Supplier<Ledger.Outcome> sold) {
+        String rates = Rig.resource("/tinkerer.yml").replaceFirst("reward: xp-bottle", "reward: " + reward);
+        int size = TinkererKind.ROWS * 9;
+        Target confirm = new Target("confirm", TinkererKind.CONFIRM_SLOT);
+        return new MenuCase(name, shop -> {
+            shop.rig.tinkererFile = Rig.tinkererFile(rates);
+            shop.rig.board.steve.set(PICKED, BOOK);
+            shop.openTinkerer(PICKED);
+        }, size, List.of(confirm, new Target("cancel", TinkererKind.CANCEL_SLOT),
+            new Target("total", TinkererKind.TOTAL_SLOT), new Target("pick", 0), new Target("filler", 46),
+            MenuCase.below(size)), List.of(confirm),
+            button -> payout ? Optional.of(Ledger.Outcome.none().takes(BOOK)) : Optional.empty(),
+            (shop, target, press) -> target.equals(confirm) && press.plain() ? sold.get() : Ledger.Outcome.none());
+    }
+
+    /**
+     * The blacksmith with a stack of two books of viper II selected as a pair: confirm makes one book of viper III
+     * in its slot for 2 levels, the price of one level.
+     */
+    static MenuCase blacksmithBooks() {
+        return blacksmith("blacksmith-books", BlacksmithSettings.DEFAULTS, null, shop -> {
+            shop.rig.board.steve.set(PICKED, PAIR);
+            shop.openBlacksmith(PICKED);
+        }, () -> Ledger.Outcome.none().changes(PAIR, "book_viper_3_40_25*1").pays(LEVELS, "2"));
+    }
+
+    /**
+     * The blacksmith with a sword of glow I and a sword of viper III selected, priced in money: confirm gives the
+     * first viper III for 9 money, 5 for the enchantment and 2 for each level above I, and uses up the second.
+     */
+    static MenuCase blacksmithItems() {
+        return blacksmith("blacksmith-items", new BlacksmithSettings(Currencies.MONEY, 2, 5), "9", shop -> {
+            shop.rig.board.steve.set(PICKED, "sword+glow:1*1");
+            shop.rig.board.steve.set(SECOND, "sword+viper:3*1");
+            shop.openBlacksmith(PICKED, SECOND);
+        }, () -> Ledger.Outcome.none().changes("sword+glow:1*1", "sword+glow:1+viper:3*1").takes("sword+viper:3*1")
+            .pays(MONEY, "9"));
+    }
+
+    /**
+     * The blacksmith of {@code settings}, opened and its items selected by {@code select}, which combines them with
+     * its confirm button. The slots of the items and of the result show copies, which a press does nothing with.
+     *
+     * @param money the price in money, paid before the items change, or {@code null} for a price in another currency
+     */
+    private static MenuCase blacksmith(String name, BlacksmithSettings settings, @Nullable String money,
+                                       Consumer<Shop> select, Supplier<Ledger.Outcome> combined) {
+        int size = BlacksmithKind.ROWS * 9;
+        List<Target> actions = new ArrayList<>();
+        for (int index = 0; index < BlacksmithKind.ACTIONS.size(); index++) {
+            actions.add(new Target(BlacksmithKind.ACTIONS.get(index), BlacksmithKind.SLOTS.get(index)));
+        }
+        Target confirm = actions.get(BlacksmithKind.ACTIONS.indexOf(BlacksmithKind.CONFIRM));
+        actions.addAll(List.of(FILLER_PANE, MenuCase.below(size)));
+        return new MenuCase(name, shop -> {
+            shop.rig.blacksmithSettings = settings;
+            select.accept(shop);
+        }, size, actions, List.of(confirm),
+            button -> money == null ? Optional.empty() : Optional.of(Ledger.Outcome.none().pays(MONEY, money)),
+            (shop, target, press) -> target.equals(confirm) && press.plain() ? combined.get()
+                : Ledger.Outcome.none());
+    }
+
+    /**
+     * The enchantment info, which moves no item and no currency: a press on a group, the search button or the
+     * close button opens or closes a menu on a later tick, and changes nothing on the board.
+     */
+    static MenuCase infoMenu() {
+        int size = 6 * 9;
+        return new MenuCase("info", Shop::openInfo, size, List.of(new Target("group", 10),
+            new Target("search", 49), new Target("close", 53), FILLER_PANE, MenuCase.below(size)), List.of(),
+            button -> Optional.empty(), (shop, target, press) -> Ledger.Outcome.none());
     }
 
     /** The menus of Glintwork over a rig, none open. */
@@ -181,6 +317,7 @@ class MenuConservationTest {
         final MenuTesting testing;
         final Menus menus;
         final ScramblerMenu scrambler;
+        final Rig.MenuParts parts;
 
         Shop() {
             Plugin plugin = mock(Plugin.class);
@@ -203,7 +340,7 @@ class MenuConservationTest {
             testing = new MenuTesting(Menus.Parts.of(plugin, messages, (player, task) -> rig.nextTick.add(task),
                 entity, new ErrorReports()).layouts(layouts));
             menus = testing.menus();
-            Rig.MenuParts parts = rig.menus(menus, messages);
+            parts = rig.menus(menus, messages);
             ShopPurchase<ItemStack> purchase = new ShopPurchase<>(() -> rig.categories, () -> rig.enchantments,
                 book -> Stacks.held(Stacks.book(book) + "*1"), rig.coordinator::run, rig.guard, rig.random,
                 rig.tell(ShopNotice::key, ShopNotice::bought), (source, error) -> rig.errors.add(source));
@@ -238,6 +375,43 @@ class MenuConservationTest {
             tick();
             testing.advance(SETTLED);
             assertThat(rig.bukkit.screen(Board.Area.STEVE).top()).isEqualTo(Board.Top.MENU);
+        }
+
+        /** Opens the tinkerer for Steve, as its command does, and picks the stacks of {@code slots} in order. */
+        void openTinkerer(int... slots) {
+            parts.tinkerer().open(rig.bukkit.player(Board.Area.STEVE));
+            opened(slots);
+        }
+
+        /** Opens the blacksmith for Steve, as its command does, and selects the items of {@code slots} in order. */
+        void openBlacksmith(int... slots) {
+            parts.blacksmith().open(rig.bukkit.player(Board.Area.STEVE));
+            opened(slots);
+        }
+
+        /** Opens the enchantment info for Steve, as its command does. */
+        void openInfo() {
+            parts.info().accept(rig.bukkit.player(Board.Area.STEVE), null);
+            opened();
+        }
+
+        private void opened(int... slots) {
+            tick();
+            testing.advance(SETTLED);
+            assertThat(rig.bukkit.screen(Board.Area.STEVE).top()).isEqualTo(Board.Top.MENU);
+            for (int slot : slots) {
+                select(slot);
+            }
+        }
+
+        /**
+         * Has Steve left-click the slot {@code slot} of his inventory below the menu he has open, as a selection
+         * menu reads a pick, and lets the debounce pass.
+         */
+        void select(int slot) {
+            rig.act(Board.Area.STEVE, Press.LEFT, rig.board.raw(rig.bukkit.screen(Board.Area.STEVE),
+                new Board.Spot(Board.Area.STEVE, slot)));
+            testing.advance(SETTLED);
         }
 
         /** Runs the tasks handed to the next tick. */
@@ -322,7 +496,7 @@ class MenuConservationTest {
             Ledger.assertUnchanged(pressed.before(), pressed.after());
         } else {
             Ledger.assertOwned(pressed.before(), pressed.after(), Map.of("steve", outcome));
-            Ledger.assertKept(pressed.before(), pressed.after(), "steve", Set.of());
+            Ledger.assertKept(pressed.before(), pressed.after(), "steve", outcome.from(pressed.before()));
         }
         assertThat(rig.guard.held(Board.STEVE)).isFalse();
         assertThat(rig.reviews.open()).isEmpty();
@@ -386,8 +560,62 @@ class MenuConservationTest {
         assertThat(pressed.cancelled()).isTrue();
         Ledger.assertUnchanged(pressed.before(), pressed.after());
         assertThat(rig.told).isEmpty();
-        assertThat(rig.events.needsServer).isEmpty();
+        assertThat(rig.events.needsServer).isSubsetOf(DRAWS_PICKS);
         assertThat(rig.guard.held(Board.STEVE)).isFalse();
+    }
+
+    static Stream<Arguments> refusedTokens() {
+        List<String> tokens = TokenCase.all().stream().map(TokenCase::cursor)
+            .filter(cursor -> Stacks.book(Stacks.held(cursor)).isEmpty()).distinct().toList();
+        List<Arguments> all = new ArrayList<>();
+        for (String menu : List.of(TINKERER, BLACKSMITH)) {
+            for (String token : tokens) {
+                all.add(Arguments.of(menu, token));
+            }
+        }
+        return all.stream();
+    }
+
+    /**
+     * Every token that is no book, pressed in the inventory below the tinkerer and the blacksmith, which refuse it:
+     * the tinkerer does not pick it, tells Steve why, and its confirm sells only the book of viper II picked with
+     * it, for a bottle of 75 points, which no token is; the blacksmith, with the token as its first item and a
+     * sword as its second, shows that they do not combine, and its confirm combines nothing and tells Steve so. The
+     * token stays where it was.
+     */
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("refusedTokens")
+    void aSelectionMenuNeverTakesATokenItRefuses(String menu, String token) {
+        Shop shop = new Shop();
+        Rig rig = shop.rig;
+        rig.threads.paper();
+        boolean tinkerer = menu.equals(TINKERER);
+        rig.board.steve.set(PICKED, token);
+        rig.board.steve.set(SECOND, tinkerer ? "book_viper_2_40_25*1" : "sword+viper:3*1");
+        if (tinkerer) {
+            shop.openTinkerer(PICKED, SECOND);
+            assertThat(rig.bukkit.said.get(Board.Area.STEVE)).as("Steve is told why the token is not picked")
+                .hasSize(1);
+        } else {
+            shop.openBlacksmith(PICKED, SECOND);
+        }
+        Ledger.Snapshot before = rig.board.snapshot();
+
+        rig.press(Board.Area.STEVE, Press.LEFT, tinkerer ? TinkererKind.CONFIRM_SLOT
+            : BlacksmithKind.SLOTS.get(BlacksmithKind.ACTIONS.indexOf(BlacksmithKind.CONFIRM)), List.of());
+
+        Ledger.Snapshot after = rig.board.snapshot();
+        Ledger.Outcome outcome = tinkerer ? Ledger.Outcome.none().takes("book_viper_2_40_25*1").gives("bottle_75*1")
+            : Ledger.Outcome.none();
+        Ledger.assertConserved(before, after, outcome);
+        Ledger.assertKept(before, after, "steve", tinkerer ? Set.of("steve:" + SECOND) : Set.of());
+        assertThat(after.places().get("steve:" + PICKED)).isEqualTo(token);
+        assertThat(rig.told).hasSize(1);
+        assertThat(rig.told.getFirst().done()).as("the notice says whether the confirm went through")
+            .isEqualTo(tinkerer);
+        assertThat(rig.guard.held(Board.STEVE)).isFalse();
+        assertThat(rig.reviews.open()).isEmpty();
+        assertThat(rig.errors).isEmpty();
     }
 
     @Test
@@ -534,7 +762,16 @@ class MenuConservationTest {
         return shop;
     }
 
-    static Stream<Arguments> interruptions() {
+    static Stream<Arguments> interruptions() throws Exception {
+        AutoCloseable copies = DisplayCopies.open();
+        try {
+            return steps();
+        } finally {
+            copies.close();
+        }
+    }
+
+    private static Stream<Arguments> steps() {
         List<Arguments> all = new ArrayList<>();
         for (MenuCase menu : menus()) {
             for (Target button : menu.buttons()) {
@@ -555,8 +792,10 @@ class MenuConservationTest {
     }
 
     /**
-     * Every purchase ends with all of it or none of it, except a purchase in money the plugin stops between the
-     * withdrawal and the goods: the refund cannot run, so the money is gone and the purchase is listed for review.
+     * Every exchange of a button ends with all of it or none of it, except an exchange the plugin stops between the
+     * money and the goods: after the withdrawal of a price in money and before the goods, the refund cannot run, so
+     * the money is gone; after the goods of a payout in money and before the deposit, they cannot be taken back, so
+     * they are gone. Either is listed for review as needing it.
      */
     @ParameterizedTest(name = "{0} {1} {2} after step {3}")
     @MethodSource("interruptions")
@@ -570,13 +809,13 @@ class MenuConservationTest {
         }
         Ledger.Snapshot before = rig.board.snapshot();
         Ledger.Outcome bought = menu.moves().of(shop, button, Press.LEFT);
-        Ledger.Outcome price = menu.price().apply(button);
+        Optional<Ledger.Outcome> halfway = menu.review().apply(button);
 
         rig.act(Board.Area.STEVE, Press.LEFT, raw);
         for (int ran = 0; ran < step; ran++) {
             rig.threads.step();
         }
-        boolean paidNotGiven = price.charges(MONEY) && matches(before, rig.board.snapshot(), price);
+        boolean half = halfway.isPresent() && matches(before, rig.board.snapshot(), halfway.get());
         Ledger.Outcome elsewhere = Ledger.Outcome.none();
         switch (interruption) {
             case CLOSE -> rig.bukkit.close(Board.Area.STEVE, InventoryCloseEvent.Reason.PLAYER);
@@ -619,11 +858,12 @@ class MenuConservationTest {
 
         Ledger.Snapshot after = rig.board.snapshot();
         boolean done = rig.told.stream().anyMatch(Rig.Told::done);
-        boolean review = interruption == Interruption.STOP && paidNotGiven;
-        assertThat(rig.reviews.open()).as("only a stop after the withdrawal of money leaves a purchase to review")
+        boolean review = interruption == Interruption.STOP && half;
+        assertThat(rig.reviews.open()).as("only a stop between the money and the goods leaves an exchange to review")
             .hasSize(review ? 1 : 0);
         if (review) {
-            Ledger.assertConserved(before, after, Ledger.Outcome.both(elsewhere, price));
+            assertThat(rig.reviews.open().getFirst().outcome()).isEqualTo(ExchangeOutcome.NEEDS_REVIEW);
+            Ledger.assertConserved(before, after, Ledger.Outcome.both(elsewhere, halfway.get()));
         } else if (interruption == Interruption.QUIT || interruption == Interruption.STOP) {
             Ledger.assertAllOrNothing(before, after, bought);
         } else if (done) {
@@ -635,7 +875,7 @@ class MenuConservationTest {
     }
 
     @Test
-    void aStopAfterTheWithdrawalOfMoneyIsTheOneInterruptionLeftToReview() {
+    void aStopBetweenTheMoneyAndTheGoodsIsTheOneInterruptionLeftToReview() throws Exception {
         long reviewed = interruptions().map(Arguments::get)
             .filter(arguments -> arguments[2] == Interruption.STOP).filter(arguments -> {
                 MenuCase menu = (MenuCase) arguments[0];
@@ -651,7 +891,7 @@ class MenuConservationTest {
             }).count();
 
         long moneyButtons = menus().stream().mapToLong(menu -> menu.buttons().stream()
-            .filter(button -> menu.price().apply(button).charges(MONEY)).count()).sum();
+            .filter(button -> menu.review().apply(button).isPresent()).count()).sum();
         assertThat(reviewed).isEqualTo(moneyButtons);
     }
 

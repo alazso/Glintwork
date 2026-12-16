@@ -1,26 +1,30 @@
 package so.alaz.glintwork.hook;
 
 import io.papermc.paper.persistence.PersistentDataContainerView;
-import java.lang.reflect.Proxy;
 import java.util.Objects;
-import java.util.Set;
 import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A stand-in of a stack as an inventory of a {@link Board} holds it: a name and an amount, empty without a name or
  * with no item. It equals every stack of the same text, as two stacks of the same item and amount are equal on the
- * server, so that a stack read twice from the same place is the same stack. It holds no persistent data. Only the
- * methods below work; any other method of {@link ItemStack} needs a running server.
+ * server, so that a stack read twice from the same place is the same stack. Its persistent data is the data
+ * {@link Stacks#data} gives for its name. Only the methods below work; any other method of {@link ItemStack} needs
+ * a running server.
  */
 final class HeldStack extends ItemStack {
 
-    private final @Nullable String name;
+    private @Nullable String name;
     private int amount;
 
     HeldStack(@Nullable String name, int amount) {
         this.name = name;
         this.amount = amount;
+    }
+
+    /** Makes the stack one of the item {@code name}, as a change of an item in place does. */
+    void rename(String name) {
+        this.name = name;
     }
 
     /** The text of the stack, or {@code null} when it is empty. */
@@ -71,14 +75,7 @@ final class HeldStack extends ItemStack {
 
     @Override
     public PersistentDataContainerView getPersistentDataContainer() {
-        Class<PersistentDataContainerView> type = PersistentDataContainerView.class;
-        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type},
-            (proxy, method, arguments) -> switch (method.getName()) {
-                case "has" -> false;
-                case "isEmpty" -> true;
-                case "getKeys" -> Set.of();
-                default -> throw new UnsupportedOperationException("no persistent data: " + method.getName());
-            }));
+        return Stacks.data(name);
     }
 
     @Override

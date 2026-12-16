@@ -17,7 +17,8 @@ import org.jspecify.annotations.Nullable;
  * Everything the dupe and loss tests can see, as texts such as {@code diamond*3}: the inventories and cursors of
  * two players, Steve and Alex, the stack each keeps out of sight under a menu, a container either of them may have
  * open, the items on the ground, and the money and levels of each player. A stack holds up to 64 items, and two
- * stacks of the same name stack.
+ * stacks of the same name stack. The experience of a player counts in levels, or in points once {@link #experience}
+ * says so.
  *
  * <p>{@link #action} and {@link #perform} model what the server does with a click no listener cancelled, closely
  * enough that every click but a creative clone keeps the totals of the items. A worn armor slot of the own
@@ -107,6 +108,8 @@ final class Board {
     final ScriptedEconomy economy = new ScriptedEconomy();
     final MemoryBars bars = new MemoryBars();
     int held;
+    /** The currency a snapshot counts the experience of a player in: levels, or points as the game counts them. */
+    String experience = Currencies.XP_LEVELS;
 
     /** The inventory and cursor of {@code viewer}. */
     MemorySlots slots(Area viewer) {
@@ -155,7 +158,7 @@ final class Board {
 
     /**
      * Every item by place, the place {@code <player>:hidden-cursor} of a stack kept out of sight under a menu
-     * included, and the money and levels of each player.
+     * included, and the money and the experience of each player, in {@link #experience}.
      */
     Ledger.Snapshot snapshot() {
         Map<String, String> places = new LinkedHashMap<>();
@@ -171,7 +174,8 @@ final class Board {
             balances.put(key(Currencies.MONEY, area), economy.balances.getOrDefault(id(area), BigDecimal.ZERO));
             XpBars.Bar bar = bars.bars.get(id(area));
             if (bar != null) {
-                balances.put(key(Currencies.XP_LEVELS, area), BigDecimal.valueOf(bar.level()));
+                balances.put(key(experience, area), BigDecimal.valueOf(experience.equals(Currencies.XP_POINTS)
+                    ? XpMath.points(bar.level(), bar.progress()) : bar.level()));
             }
         }
         for (int slot = 0; slot < top.length; slot++) {
