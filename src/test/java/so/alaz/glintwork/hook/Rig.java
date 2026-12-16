@@ -339,7 +339,7 @@ final class Rig {
         events.add(bookListener);
         events.add(new BookInfoListener(Stacks::book, id -> enchantments.find(id),
             () -> infoSettings.bookRightClick(), () -> standby, InfoMenu.PERMISSION, new InfoText(messages),
-            new Cooldown(InstantSource.system(), Duration.ofSeconds(1))));
+            new Cooldown(InstantSource.fixed(Instant.EPOCH), Duration.ofSeconds(1))));
         events.add(new TokenUseListener(token, token::test, () -> standby, (location, task) -> nextTick.add(task)));
     }
 

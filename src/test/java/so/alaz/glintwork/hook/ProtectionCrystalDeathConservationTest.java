@@ -27,9 +27,11 @@ import so.alaz.glintwork.item.ProtectionCrystalDeathListener;
  * The death of a player who holds items a protection crystal protects, settled as Paper settles it: every item of
  * the inventory is a drop that mirrors its slot, so that a change of the drop in place changes the slot. The
  * handler of {@link ProtectionCrystalDeathListener} at {@code HIGH} moves the protected drops to the items to keep.
- * Its handler at {@code MONITOR} reads {@code Enchantment.VANISHING_CURSE}, which needs a running server, so the
- * death is settled with {@link ProtectionCrystalDeath#settle} over the room {@link ProtectionCrystalDeath#room}
- * gives, the item on the cursor as the one item that is no drop, as that handler settles it. The server then
+ * Its handler at {@code MONITOR} reads {@code Enchantment.VANISHING_CURSE} for each item of the inventory, which
+ * needs a running server, so a death with items in the inventory is settled with
+ * {@link ProtectionCrystalDeath#settle} over the room {@link ProtectionCrystalDeath#room} gives, the item on the
+ * cursor as the one item that is no drop, as that handler settles it. A death with only the item on the cursor
+ * reads no enchantment, and runs both handlers as the plugin registers them. The server then
  * empties each slot whose item is not kept, adds the kept items it found no slot for, and drops the drops and the
  * stack left on the cursor. Each death states which items stay with the player and which fall, and the items of
  * the inventory, the cursor and the ground together are those before the death, but for the protections a death
@@ -54,16 +56,26 @@ class ProtectionCrystalDeathConservationTest {
          */
         FULL(true, true, false),
         /** Glintwork stands by: every item falls with its protection. */
-        STANDBY(true, false, true);
+        STANDBY(true, false, true),
+        /** Only the cursor holds an item, and the protection is used up: it stays without it. */
+        CURSOR_LOSES_PROTECTION(true, false, false, true),
+        /** Only the cursor holds an item, and the protection is kept: it stays with it. */
+        CURSOR_KEEPS_PROTECTION(false, false, false, true);
 
         private final boolean loses;
         private final boolean full;
         private final boolean standby;
+        private final boolean cursorOnly;
 
         Death(boolean loses, boolean full, boolean standby) {
+            this(loses, full, standby, false);
+        }
+
+        Death(boolean loses, boolean full, boolean standby, boolean cursorOnly) {
             this.loses = loses;
             this.full = full;
             this.standby = standby;
+            this.cursorOnly = cursorOnly;
         }
     }
 
@@ -74,22 +86,26 @@ class ProtectionCrystalDeathConservationTest {
         rig.protectionSettings = new ProtectionCrystalSettings(100, death.loses);
         rig.standby = death.standby;
         int swords = death.full ? Board.STORAGE : 1;
-        for (int slot = 0; slot < swords; slot++) {
-            rig.board.steve.set(slot, protect(SWORD) + "*1");
+        if (!death.cursorOnly) {
+            for (int slot = 0; slot < swords; slot++) {
+                rig.board.steve.set(slot, protect(SWORD) + "*1");
+            }
+            if (!death.full) {
+                rig.board.steve.set(5, "dirt*64");
+                rig.board.steve.set(12, "sword+glow:1*1");
+            }
+            rig.board.steve.set(39, protect(HELMET) + "*1");
         }
-        if (!death.full) {
-            rig.board.steve.set(5, "dirt*64");
-            rig.board.steve.set(12, "sword+glow:1*1");
-        }
-        rig.board.steve.set(39, protect(HELMET) + "*1");
         rig.board.steve.set(Slots.CURSOR, protect(CURSOR) + "*1");
         Ledger.Snapshot before = rig.board.snapshot();
 
-        List<String> lost = die(rig);
+        List<String> lost = die(rig, death.cursorOnly);
 
         Ledger.Outcome stays = Ledger.Outcome.none();
         Ledger.Outcome falls = Ledger.Outcome.none();
-        if (death.standby) {
+        if (death.cursorOnly) {
+            stays.changes(protect(CURSOR) + "*1", CURSOR + (death.loses ? "" : "+crystal") + "*1");
+        } else if (death.standby) {
             for (String item : before.places().values()) {
                 stays.takes(item);
                 falls.gives(item);
@@ -111,6 +127,7 @@ class ProtectionCrystalDeathConservationTest {
         Ledger.assertConserved(before, after, Ledger.Outcome.both(stays, falls));
         Ledger.assertOwned(before, after, Map.of("steve", stays, "ground", falls));
         assertThat(rig.board.steve.get(Slots.CURSOR)).isNull();
+        assertThat(rig.events.needsServer).isEmpty();
         assertThat(rig.errors).isEmpty();
     }
 
@@ -139,8 +156,11 @@ class ProtectionCrystalDeathConservationTest {
     /**
      * Has Steve die and settles the death as Paper does, and gives the kept items the inventory had no room for,
      * which the server loses.
+     *
+     * @param posted whether the death goes to the listeners of the rig, or to the handler at {@code HIGH} and then
+     *     {@link #settle}
      */
-    private static List<String> die(Rig rig) {
+    private static List<String> die(Rig rig, boolean posted) {
         MemorySlots slots = rig.board.steve;
         List<ItemStack> drops = new ArrayList<>();
         Map<Integer, ItemStack> mirrors = new HashMap<>();
@@ -155,10 +175,14 @@ class ProtectionCrystalDeathConservationTest {
         Player player = rig.bukkit.player(Board.Area.STEVE);
         PlayerDeathEvent event = new PlayerDeathEvent(player, mock(DamageSource.class), drops, 0, (Component) null,
             false);
-        new ProtectionCrystalDeathListener(rig.protectionCrystals, () -> rig.protectionSettings, () -> rig.standby)
-            .onDeath(event);
-        if (!rig.standby) {
-            settle(rig, event);
+        if (posted) {
+            rig.events.post(event);
+        } else {
+            new ProtectionCrystalDeathListener(rig.protectionCrystals, () -> rig.protectionSettings,
+                () -> rig.standby).onDeath(event);
+            if (!rig.standby) {
+                settle(rig, event);
+            }
         }
         mirrors.forEach((slot, drop) -> slots.set(slot, Stacks.text(drop)));
         List<ItemStack> keep = new ArrayList<>(event.getItemsToKeep());

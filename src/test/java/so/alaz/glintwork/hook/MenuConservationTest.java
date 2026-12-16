@@ -560,7 +560,7 @@ class MenuConservationTest {
         assertThat(pressed.cancelled()).isTrue();
         Ledger.assertUnchanged(pressed.before(), pressed.after());
         assertThat(rig.told).isEmpty();
-        assertThat(rig.events.needsServer).isSubsetOf(DRAWS_PICKS);
+        assertThat(rig.events.needsServer).isSubsetOf(menu.name().startsWith(TINKERER) ? DRAWS_PICKS : Set.of());
         assertThat(rig.guard.held(Board.STEVE)).isFalse();
     }
 
