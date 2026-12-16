@@ -52,7 +52,7 @@ class MoneyCurrencyTest {
     @Test
     void theEconomyNamesTheThreadAndHoldsTheBalance() {
         economy.tag = ThreadTag.ASYNC;
-        economy.balance = new BigDecimal("12.50");
+        economy.balances.put(PLAYER, new BigDecimal("12.50"));
 
         assertThat(money.thread(PLAYER)).isEqualTo(ThreadTag.ASYNC);
         assertThat(money.balance(PLAYER)).isEqualByComparingTo("12.50");

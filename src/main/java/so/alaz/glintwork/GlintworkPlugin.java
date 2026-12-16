@@ -35,10 +35,8 @@ import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
 import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.EconomySettings;
-import so.alaz.glintwork.config.ScramblerSettings;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.Catalog;
-import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
@@ -50,7 +48,6 @@ import so.alaz.glintwork.enchanter.MysteryDustOpen;
 import so.alaz.glintwork.enchanter.PurchaseGuard;
 import so.alaz.glintwork.enchanter.ScramblerApply;
 import so.alaz.glintwork.enchanter.ScramblerNotice;
-import so.alaz.glintwork.enchanter.ScramblerReel;
 import so.alaz.glintwork.enchanter.ScrollApply;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopPurchase;
@@ -77,6 +74,7 @@ import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ScramblerMenu;
+import so.alaz.glintwork.gui.ScramblerShow;
 import so.alaz.glintwork.gui.ShopFile;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.gui.ShopLayouts;
@@ -92,7 +90,6 @@ import so.alaz.glintwork.hook.OwnedThreads;
 import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.hook.ServerXpBars;
 import so.alaz.glintwork.hook.TransactionLog;
-import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.ce.CeStandby;
@@ -392,26 +389,12 @@ public final class GlintworkPlugin extends JavaPlugin {
             player -> tellScroll.apply(player.getUniqueId(), ScrollNotice.busy())), this);
         ScramblerMenu scramblerMenu = new ScramblerMenu(shopMenus, books::create, standby::active);
         shopMenus.register(scramblerMenu);
+        ScramblerShow scramblerShow = new ScramblerShow(() -> settings.get().scrambler(), random,
+            online -> online.playSound(online.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1f, 1f),
+            online -> online.getOpenInventory().getType() == InventoryType.CRAFTING, scramblerMenu::open);
         BiFunction<UUID, ScramblerNotice, CompletableFuture<?>> tellScrambler = (player, notice) ->
-            messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
-                ScramblerApply.Plan plan = notice.plan();
-                Book next = plan == null ? null : plan.next();
-                Category category = plan == null ? null : plan.category();
-                if (!notice.done() || next == null || category == null) {
-                    return;
-                }
-                online.playSound(online.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1f, 1f);
-                ScramblerSettings scrambling = settings.get().scrambler();
-                if (!scrambling.animation() || online.getOpenInventory().getType() != InventoryType.CRAFTING) {
-                    return;
-                }
-                if (!online.getItemOnCursor().isEmpty()) {
-                    // Opening a menu over the player's own inventory keeps the cursor stack on that inventory
-                    // out of sight; closing it first puts the stack back in the inventory.
-                    online.closeInventory();
-                }
-                scramblerMenu.open(online, ScramblerReel.of(next, category, scrambling.animationTicks(), random));
-            });
+            messenger.tell(player, notice.key(), notice.tags(), notice.named(),
+                online -> scramblerShow.show(online, notice));
         ScramblerApply<ItemStack> scramblerApply = new ScramblerApply<>(catalog::categories, catalog::enchantments,
             random, books::rewrite, exchanges::run, shopGuard, tellScrambler, errors::report);
         getServer().getPluginManager().registerEvents(new ScramblerListener(scramblers, books, dusts, scrolls, token,
