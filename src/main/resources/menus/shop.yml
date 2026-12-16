@@ -13,7 +13,8 @@ rows: 6
 filler: GRAY_STAINED_GLASS_PANE
 
 # The item a category button shows while no enchantment of the category is enabled.
-# Such a category sells nothing and charges nothing.
+# Such a category sells nothing and charges nothing. The lost books page shows it too, for the lost book of such a
+# category.
 unavailable: BARRIER
 
 # One entry for each category of categories.yml that the shop sells. A click buys one random book of the category.
@@ -32,11 +33,15 @@ categories:
     slot: 25
     material: KNOWLEDGE_BOOK
 
-# The buttons of the other features. blacksmith opens the blacksmith for a player with
-# glintwork.player.blacksmith. tinkerer opens the tinkerer, which buys books and enchanted items, for a player with
-# glintwork.player.tinkerer. info opens the enchantment info for a player with glintwork.player.info. Each other
-# button appears with the version that brings its feature to the shop. Until then its slot shows the filler. The
-# name and lore of a button are under gui.shop.<button> in the lang files.
+# The buttons of the other features. lost-books, dust, scrolls and crystals each open a page with one button for
+# each item they sell: a lost book of each category, success, destroy and mystery dust, white, black and transmog
+# scrolls, and the slot crystal and the protection crystal. scrambler buys one scrambler at a click. Each of these
+# five shows for a player with glintwork.player.shop.<button>, such as glintwork.player.shop.dust, and shows the
+# filler while every item it sells is switched off. Their prices are under shop.items in config.yml, and those of
+# lost books in categories.yml. blacksmith opens the blacksmith for a player with glintwork.player.blacksmith.
+# tinkerer opens the tinkerer, which buys books and enchanted items, for a player with glintwork.player.tinkerer.
+# info opens the enchantment info for a player with glintwork.player.info. The name and lore of a button are under
+# gui.shop.<button> in the lang files, and the texts of the pages under gui.shop-items.
 buttons:
   lost-books:
     slot: 37

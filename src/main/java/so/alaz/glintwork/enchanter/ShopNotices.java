@@ -19,6 +19,14 @@ public final class ShopNotices {
     public static final String CHANGED = "shop.category-changed";
     /** The start of the key of the display name of a currency, followed by its id. */
     public static final String CURRENCY = "exchange.currency.";
+    /** The start of the key of the message for an item that was bought, followed by the id of the item. */
+    public static final String BOUGHT_ITEM = BOUGHT + "-item.";
+    /** The key of the message for an item whose price changed after its button was drawn. */
+    public static final String ITEM_CHANGED = "shop.item-changed";
+    /** The key of the message for an item the shop no longer sells. */
+    public static final String ITEM_UNAVAILABLE = "shop.item-unavailable";
+    /** The key of the message for a lost book of a category without an enabled enchantment. */
+    public static final String LOST_BOOK_EMPTY = "shop.lost-book-empty";
 
     private ShopNotices() {
     }
@@ -42,7 +50,32 @@ public final class ShopNotices {
             named.put("currency", CURRENCY + category.currency());
             return new ShopNotice(true, BOUGHT, tags, named);
         }
-        tags.putAll(result.tags());
+        return failure(result);
+    }
+
+    /**
+     * The notice for {@code result}, the end of the exchange that sold the item of {@code offer}. The currency is
+     * always a named value, and so is the category of a lost book.
+     */
+    public static ShopNotice item(ExchangeResult result, ShopOffer offer) {
+        if (!result.success()) {
+            return failure(result);
+        }
+        Map<String, String> tags = new LinkedHashMap<>();
+        Map<String, String> named = new LinkedHashMap<>();
+        tags.put("amount", Integer.toString(offer.price().cost()));
+        tags.put("percent", Integer.toString(offer.percent()));
+        tags.put("category", offer.category());
+        named.put("currency", CURRENCY + offer.price().currency());
+        if (!offer.category().isEmpty()) {
+            named.put("category", Category.nameKey(offer.category()));
+        }
+        return new ShopNotice(true, BOUGHT_ITEM + offer.item().id(), tags, named);
+    }
+
+    private static ShopNotice failure(ExchangeResult result) {
+        Map<String, String> tags = new LinkedHashMap<>(result.tags());
+        Map<String, String> named = new LinkedHashMap<>();
         String currency = tags.remove("currency");
         if (currency != null) {
             named.put("currency", CURRENCY + currency);
@@ -59,6 +92,21 @@ public final class ShopNotices {
     /** The notice for a category that is no longer what its button showed. Nothing was taken. */
     public static ShopNotice changed() {
         return new ShopNotice(false, CHANGED, Map.of(), Map.of());
+    }
+
+    /** The notice for an item whose price or percent is no longer what its button showed. Nothing was taken. */
+    public static ShopNotice itemChanged() {
+        return new ShopNotice(false, ITEM_CHANGED, Map.of(), Map.of());
+    }
+
+    /** The notice for an item the shop no longer sells. Nothing was taken. */
+    public static ShopNotice itemUnavailable() {
+        return new ShopNotice(false, ITEM_UNAVAILABLE, Map.of(), Map.of());
+    }
+
+    /** The notice for a lost book of a category that has no enabled enchantment now. Nothing was taken. */
+    public static ShopNotice lostBookEmpty() {
+        return new ShopNotice(false, LOST_BOOK_EMPTY, Map.of(), Map.of());
     }
 
     /** The notice for a purchase that failed before anything was taken. */

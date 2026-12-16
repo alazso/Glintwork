@@ -151,6 +151,22 @@ shop:
   # Whether a right click on an enchanting table opens the shop in place of the table.
   # A sneaking player still gets the table.
   enchanting-table: false
+  # The other items the shop sells, one at a time. The price of a lost book is in categories.yml.
+  #   enabled:  false keeps the item out of the shop
+  #   cost:     the price of one item, 0 to 1000000000; 0 gives it for free
+  #   currency: xp_levels, xp_points or money; money needs an economy in economy.provider
+  #   percent:  the percent of the dust, 1 to 100. Mystery dust becomes a dust of up to this percent
+  # A key you leave out has the value shown here.
+  items:
+    success-dust: {enabled: true, cost: 15, currency: xp_levels, percent: 10}
+    destroy-dust: {enabled: true, cost: 15, currency: xp_levels, percent: 10}
+    mystery-dust: {enabled: true, cost: 10, currency: xp_levels, percent: 25}
+    white-scroll: {enabled: true, cost: 30, currency: xp_levels}
+    black-scroll: {enabled: true, cost: 30, currency: xp_levels}
+    transmog-scroll: {enabled: true, cost: 5, currency: xp_levels}
+    slot-crystal: {enabled: true, cost: 50, currency: xp_levels}
+    protection-crystal: {enabled: true, cost: 40, currency: xp_levels}
+    scrambler: {enabled: true, cost: 25, currency: xp_levels}
 
 # The enchantment info that /glintwork info, /glintwork list and the info menu show. Its layout is in
 # menus/info.yml.

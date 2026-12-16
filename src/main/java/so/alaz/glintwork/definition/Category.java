@@ -26,6 +26,11 @@ public record Category(
 
     /** The lang key of the display name. */
     public String nameKey() {
+        return nameKey(id);
+    }
+
+    /** The lang key of the display name of the category {@code id}. */
+    public static String nameKey(String id) {
         return "category." + id + ".name";
     }
 }

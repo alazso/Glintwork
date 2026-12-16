@@ -1,9 +1,7 @@
 package so.alaz.glintwork.enchanter;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
@@ -11,7 +9,6 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
-import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
@@ -37,11 +34,8 @@ public final class ShopPurchase<I> {
     private final Supplier<Categories> categories;
     private final Supplier<EnchantmentRegistry> enchantments;
     private final Function<Book, I> items;
-    private final Function<Exchange, CompletableFuture<ExchangeResult>> exchanges;
-    private final PurchaseGuard guard;
     private final RandomGenerator random;
-    private final BiFunction<UUID, ShopNotice, CompletableFuture<?>> tell;
-    private final BiConsumer<String, Throwable> errors;
+    private final ShopCheckout checkout;
 
     /**
      * Who buys.
@@ -73,11 +67,8 @@ public final class ShopPurchase<I> {
         this.categories = categories;
         this.enchantments = enchantments;
         this.items = items;
-        this.exchanges = exchanges;
-        this.guard = guard;
         this.random = random;
-        this.tell = tell;
-        this.errors = errors;
+        this.checkout = new ShopCheckout("shop:", exchanges, guard, tell, errors);
     }
 
     /**
@@ -90,70 +81,20 @@ public final class ShopPurchase<I> {
      * @return {@code false} when the player has a purchase in flight, so that nothing was done
      */
     public boolean buy(Buyer<I> buyer, Category shown) {
-        OptionalLong entered = guard.enter(buyer.id());
-        if (entered.isEmpty()) {
-            return false;
-        }
-        long token = entered.getAsLong();
-        try {
+        return checkout.run(buyer.id(), buyer.name(), () -> {
             Optional<Category> found = categories.get().find(shown.id());
             List<EnchantmentDefinition> pool = ShopDraw.pool(enchantments.get(), shown.id());
             if (found.isEmpty() || pool.isEmpty()) {
-                finish(buyer.id(), token, ShopNotices.empty());
-                return true;
+                return new ShopCheckout.Refuse(ShopNotices.empty());
             }
             Category category = found.get();
             if (!category.equals(shown)) {
-                finish(buyer.id(), token, ShopNotices.changed());
-                return true;
+                return new ShopCheckout.Refuse(ShopNotices.changed());
             }
             Book book = ShopDraw.draw(category, pool, random);
             Goods goods = SlotGoods.of(buyer.slots()).give(items.apply(book)).build();
-            Exchange exchange = category.cost() == 0
-                ? Exchange.items(buyer.id(), buyer.name(), KIND, Optional::empty, goods)
-                : Exchange.charge(buyer.id(), buyer.name(), KIND, category.currency(),
-                    new BigDecimal(category.cost()), Optional::empty, goods);
-            exchanges.apply(exchange).whenComplete((result, failure) -> {
-                ShopNotice notice = ShopNotices.error();
-                try {
-                    notice = notice(result, failure, category, book);
-                } finally {
-                    finish(buyer.id(), token, notice);
-                }
-            });
-        } catch (Throwable failure) {
-            try {
-                errors.accept("shop:buy", failure);
-            } finally {
-                finish(buyer.id(), token, ShopNotices.error());
-            }
-        }
-        return true;
-    }
-
-    private ShopNotice notice(@Nullable ExchangeResult result, @Nullable Throwable failure, Category category,
-                              Book book) {
-        if (failure != null) {
-            errors.accept("shop:exchange", failure);
-            return ShopNotices.error();
-        }
-        try {
-            return ShopNotices.of(result, category, book);
-        } catch (Throwable thrown) {
-            errors.accept("shop:notice", thrown);
-            return ShopNotices.error();
-        }
-    }
-
-    private void finish(UUID player, long token, ShopNotice notice) {
-        try {
-            tell.apply(player, notice).whenComplete((done, failure) -> guard.leave(player, token));
-        } catch (Throwable failure) {
-            try {
-                errors.accept("shop:tell", failure);
-            } finally {
-                guard.leave(player, token);
-            }
-        }
+            return new ShopCheckout.Order(category.currency(), category.cost(), goods,
+                result -> ShopNotices.of(result, category, book));
+        });
     }
 }

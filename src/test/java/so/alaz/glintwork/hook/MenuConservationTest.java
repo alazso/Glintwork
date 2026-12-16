@@ -8,6 +8,8 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,12 +24,16 @@ import java.util.logging.Logger;
 import java.util.stream.Stream;
 import org.bukkit.Material;
 import org.bukkit.Server;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
@@ -38,21 +44,28 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import so.alaz.glintwork.config.BlacksmithSettings;
+import so.alaz.glintwork.config.ShopItem;
+import so.alaz.glintwork.config.ShopItemSettings;
+import so.alaz.glintwork.config.ShopSettings;
+import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.enchanter.ScramblerReel;
 import so.alaz.glintwork.enchanter.ShopDraw;
 import so.alaz.glintwork.enchanter.ShopFixtures;
 import so.alaz.glintwork.enchanter.ShopNotice;
+import so.alaz.glintwork.enchanter.ShopNotices;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ScramblerMenu;
 import so.alaz.glintwork.gui.ShopFile;
+import so.alaz.glintwork.gui.ShopItemsKind;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.gui.ShopMenu;
 import so.alaz.glintwork.gui.TinkererKind;
 import so.alaz.glintwork.item.Book;
 import so.alaz.taffy.gui.ItemLayout;
 import so.alaz.taffy.gui.MenuLayout;
+import so.alaz.taffy.gui.MenuSession;
 import so.alaz.taffy.gui.MenuSettings;
 import so.alaz.taffy.gui.MenuTesting;
 import so.alaz.taffy.gui.Menus;
@@ -76,8 +89,11 @@ import so.alaz.taffy.platform.ThreadTag;
  * the slots it selects from and its confirm button as targets, the confirm button as a button to interrupt, and an
  * outcome function that answers what a press on a target moves.
  *
- * <p>The tinkerer is under test with its rewards in a bottle, in dust and in money, the blacksmith with a pair of
- * books priced in levels and two items priced in money, and the info menu as a display menu. Every token that is
+ * <p>The shop is under test with a book priced in money, one priced in levels, the scrambler priced in levels and
+ * the button that opens the dust; the page of the dust with one dust priced in money and one in levels; the page of
+ * the lost books with one priced in money and one of a category without an enabled enchantment, which is no
+ * button. The tinkerer is under test with its rewards in a bottle, in dust and in money, the blacksmith with a pair
+ * of books priced in levels and two items priced in money, and the info menu as a display menu. Every token that is
  * no book is also pressed in the inventory below the tinkerer and the blacksmith, which refuse it, and their
  * confirm then leaves it where it is. The blacksmith draws its copies through {@link DisplayCopies}; the tinkerer
  * draws its picks with data components, which need a running server, so a drawing after a pick fails, after the
@@ -89,6 +105,11 @@ class MenuConservationTest {
     private static final Duration SETTLED = MenuSettings.DEFAULTS.clickDebounce().plusMillis(1);
     private static final int RARE = 11;
     private static final int COMMON = 15;
+    private static final int LOST_BOOKS = 19;
+    private static final int DUST = 20;
+    private static final int SCRAMBLER = 22;
+    private static final int FIRST_ITEM = 12;
+    private static final int SECOND_ITEM = 14;
     private static final int FILLER = 0;
     private static final int ROWS = 3;
     private static final String MONEY = Board.key(Currencies.MONEY, Board.Area.STEVE);
@@ -167,6 +188,14 @@ class MenuConservationTest {
     private static final Target RARE_BUTTON = new Target("rare-button", RARE);
     private static final Target COMMON_BUTTON = new Target("common-button", COMMON);
     private static final Target FILLER_PANE = new Target("filler", FILLER);
+    private static final Target SCRAMBLER_BUTTON = new Target("scrambler-button", SCRAMBLER);
+    private static final Target DUST_BUTTON = new Target("dust-button", DUST);
+    private static final Target BACK = new Target("back", ShopItemsKind.FOOTER_SLOTS.getFirst());
+    /** The dust of the page under test: success dust for 40 money, destroy dust for 20 levels, no mystery dust. */
+    private static final ShopSettings DUST_PRICES = prices(Map.of(
+        ShopItem.SUCCESS_DUST, new ShopItemSettings(new Price(true, 40, Currencies.MONEY), 10),
+        ShopItem.DESTROY_DUST, new ShopItemSettings(new Price(true, 20, Currencies.XP_LEVELS), 10),
+        ShopItem.MYSTERY_DUST, new ShopItemSettings(new Price(false, 10, Currencies.XP_LEVELS), 25)));
     private static final int PICKED = 20;
     private static final int SECOND = 21;
     private static final String BOOK = "book_viper_3_40_25*1";
@@ -182,19 +211,86 @@ class MenuConservationTest {
 
     /** Every menu of Glintwork. */
     static List<MenuCase> menus() {
-        return List.of(shopMenu(), scramblerMenu(), tinkererBottle(), tinkererDust(), tinkererMoney(),
-            blacksmithBooks(), blacksmithItems(), infoMenu());
+        return List.of(shopMenu(), shopDust(), shopLostBooks(), scramblerMenu(), tinkererBottle(), tinkererDust(),
+            tinkererMoney(), blacksmithBooks(), blacksmithItems(), infoMenu());
     }
 
-    /** The shop, whose rare button costs money and whose common button costs levels. */
+    /**
+     * The shop, whose rare button costs money, whose common button and scrambler button cost levels, and whose dust
+     * button opens the page of the dust on a later tick, which moves nothing.
+     */
     static MenuCase shopMenu() {
         int size = ROWS * 9;
-        List<Target> buttons = List.of(RARE_BUTTON, COMMON_BUTTON);
+        List<Target> buttons = List.of(RARE_BUTTON, COMMON_BUTTON, SCRAMBLER_BUTTON);
         return new MenuCase("shop", Shop::openShop, size,
-            List.of(RARE_BUTTON, COMMON_BUTTON, FILLER_PANE, MenuCase.below(size)), buttons,
-            button -> button.equals(RARE_BUTTON) ? Optional.of(Shop.price(RARE)) : Optional.empty(),
+            List.of(RARE_BUTTON, COMMON_BUTTON, SCRAMBLER_BUTTON, DUST_BUTTON, FILLER_PANE, MenuCase.below(size)),
+            buttons, button -> button.equals(RARE_BUTTON) ? Optional.of(Shop.price(RARE)) : Optional.empty(),
             (shop, target, press) -> buttons.contains(target) && press.plain() ? shop.bought(target.raw())
                 : Ledger.Outcome.none());
+    }
+
+    /**
+     * The page of the dust, opened from the shop: success dust of 10 percent for 40 money and destroy dust of 10
+     * percent for 20 levels, spread to the slots 12 and 14. Its back button opens the shop on a later tick.
+     */
+    static MenuCase shopDust() {
+        Target success = new Target("success-dust", FIRST_ITEM);
+        Target destroy = new Target("destroy-dust", SECOND_ITEM);
+        Map<Target, Ledger.Outcome> bought = Map.of(
+            success, Ledger.Outcome.none().pays(MONEY, "40").gives("dust_success_10*1"),
+            destroy, Ledger.Outcome.none().pays(LEVELS, "20").gives("dust_destroy_10*1"));
+        return shopItems("shop-items", shop -> {
+            shop.rig.shopSettings = DUST_PRICES;
+            shop.openShopItems(DUST);
+        }, List.of(success, destroy), bought, Map.of(success, Ledger.Outcome.none().pays(MONEY, "40")));
+    }
+
+    /**
+     * The page of the lost books, opened from the shop, with glow, the one enchantment of the category common,
+     * switched off: the lost book of rare for 40 money, the price of its book, and the one of common, which shows
+     * that it is not for sale and is no button.
+     */
+    static MenuCase shopLostBooks() {
+        Target rare = new Target("lost-rare", FIRST_ITEM);
+        Target common = new Target("lost-common-unavailable", SECOND_ITEM);
+        return shopItems("shop-items-lost-books", shop -> {
+            shop.rig.enchantments = ShopFixtures.registry(ShopFixtures.enchantment("viper", true, 3, "rare"),
+                ShopFixtures.enchantment("glow", false, 1, "common"));
+            shop.openShopItems(LOST_BOOKS);
+        }, List.of(rare, common), Map.of(rare, Ledger.Outcome.none().pays(MONEY, "40").gives("lost_rare*1")),
+            Map.of(rare, Ledger.Outcome.none().pays(MONEY, "40")));
+    }
+
+    /**
+     * A page of items for sale, opened by {@code open}, whose {@code bought} entries each buy what they map to with
+     * a plain press. Its other entries, its back button and its filler move nothing.
+     *
+     * @param review the part of the exchange of each entry priced in money that moves money
+     */
+    private static MenuCase shopItems(String name, Consumer<Shop> open, List<Target> entries,
+                                      Map<Target, Ledger.Outcome> bought, Map<Target, Ledger.Outcome> review) {
+        int size = ShopItemsKind.ROWS * 9;
+        List<Target> targets = new ArrayList<>(entries);
+        targets.addAll(List.of(BACK, FILLER_PANE, MenuCase.below(size)));
+        return new MenuCase(name, open, size, targets, entries.stream().filter(bought::containsKey).toList(),
+            button -> Optional.ofNullable(review.get(button)),
+            (shop, target, press) -> press.plain() && bought.containsKey(target) ? bought.get(target)
+                : Ledger.Outcome.none());
+    }
+
+    /** The shipped shop settings with the items of {@code changed} in place of their own. */
+    private static ShopSettings prices(Map<ShopItem, ShopItemSettings> changed) {
+        Map<ShopItem, ShopItemSettings> items = new EnumMap<>(ShopSettings.DEFAULTS.items());
+        items.putAll(changed);
+        return new ShopSettings(false, items);
+    }
+
+    /** {@code settings} with every price raised by 50, as a reload that raises the prices leaves them. */
+    private static ShopSettings raised(ShopSettings settings) {
+        Map<ShopItem, ShopItemSettings> items = new EnumMap<>(ShopItem.class);
+        settings.items().forEach((item, sold) -> items.put(item, new ShopItemSettings(new Price(
+            sold.price().enabled(), sold.price().cost() + 50, sold.price().currency()), sold.percent())));
+        return new ShopSettings(settings.enchantingTable(), items);
     }
 
     /** The animation of a scrambler, which has no button. */
@@ -333,7 +429,10 @@ class MenuConservationTest {
             };
             Messages messages = messages();
             MenuLayout layout = MenuLayout.of(ShopKind.MENU, ROWS).filler(Material.GRAY_STAINED_GLASS_PANE)
-                .items(List.of(button("rare", RARE), button("common", COMMON)));
+                .items(List.of(button("rare", RARE), button("common", COMMON),
+                    feature(ShopKind.LOST_BOOKS, LOST_BOOKS, Material.BOOKSHELF),
+                    feature(ShopKind.DUST, DUST, Material.GLOWSTONE_DUST),
+                    feature(ShopKind.SCRAMBLER, SCRAMBLER, Material.SUNFLOWER)));
             Map<String, MenuLayout> layouts = new HashMap<>(rig.layouts());
             layouts.put(ShopKind.MENU, layout);
             layouts.put(ScramblerKind.MENU, ScramblerMenu.layout());
@@ -346,7 +445,7 @@ class MenuConservationTest {
                 rig.tell(ShopNotice::key, ShopNotice::bought), (source, error) -> rig.errors.add(source));
             menus.register(new ShopMenu(ShopKind.kind(List.of("rare", "common")), () -> rig.categories,
                 () -> rig.enchantments, () -> new ShopFile(ROWS, "gray_stained_glass_pane", "barrier", List.of(),
-                    List.of()), messages, purchase, parts.features(), parts.info()));
+                    List.of()), messages, purchase, parts.features(), parts.info(), parts.items()));
             rig.bukkit.post = event -> {
                 if (event instanceof InventoryCloseEvent close) {
                     testing.deliver(close);
@@ -366,6 +465,17 @@ class MenuConservationTest {
         void openShop() {
             menus.open(rig.bukkit.player(Board.Area.STEVE), ShopKind.MENU, null);
             testing.advance(SETTLED);
+        }
+
+        /**
+         * Opens the shop for Steve and has him press the button on {@code slot}, which opens a page of items for
+         * sale on the next tick.
+         */
+        void openShopItems(int slot) {
+            openShop();
+            rig.act(Board.Area.STEVE, Press.LEFT, slot);
+            opened();
+            assertThat(menus.session(Board.STEVE).map(MenuSession::id)).contains(ShopItemsKind.MENU);
         }
 
         /** Opens the animation of a scrambler for Steve, as the notice of a scrambler does. */
@@ -431,11 +541,17 @@ class MenuConservationTest {
 
         /** What a purchase from the button on {@code raw} pays. */
         static Ledger.Outcome price(int raw) {
+            if (raw == SCRAMBLER) {
+                return Ledger.Outcome.none().pays(LEVELS, "25");
+            }
             return raw == RARE ? Ledger.Outcome.none().pays(MONEY, "40") : Ledger.Outcome.none().pays(LEVELS, "20");
         }
 
         /** What a purchase from the button on {@code raw} pays and gives. */
         Ledger.Outcome bought(int raw) {
+            if (raw == SCRAMBLER) {
+                return price(raw).gives("scrambler*1");
+            }
             String category = raw == RARE ? "rare" : "common";
             String book = Stacks.book(ShopDraw.draw(rig.categories.find(category).orElseThrow(),
                 ShopDraw.pool(rig.enchantments, category), ShopFixtures.highest()));
@@ -445,6 +561,10 @@ class MenuConservationTest {
         private static ItemLayout button(String category, int slot) {
             String action = ShopKind.action(category);
             return ItemLayout.of(action, List.of(slot), Material.ENCHANTED_BOOK).action(action);
+        }
+
+        private static ItemLayout feature(String action, int slot, Material material) {
+            return ItemLayout.of(action, List.of(slot), material).action(action);
         }
 
         private static Messages messages() {
@@ -648,6 +768,172 @@ class MenuConservationTest {
         Ledger.assertConserved(before, rig.board.snapshot(), shop.bought(RARE));
     }
 
+    static Stream<Arguments> stalePages() {
+        Consumer<Rig> switchedOff = rig -> rig.shopSettings = prices(Map.of(ShopItem.SUCCESS_DUST,
+            new ShopItemSettings(new Price(false, 15, Currencies.XP_LEVELS), 10)));
+        Consumer<Rig> repriced = rig -> rig.shopSettings = raised(rig.shopSettings);
+        Consumer<Rig> emptied = rig -> rig.enchantments = ShopFixtures.registry(
+            ShopFixtures.enchantment("viper", false, 3, "rare"), ShopFixtures.enchantment("glow", true, 1, "common"));
+        Consumer<Rig> moved = rig -> rig.categories = Rig.categories(90);
+        return Stream.of(Arguments.of("success dust switched off", DUST, switchedOff, ShopNotices.ITEM_UNAVAILABLE),
+            Arguments.of("success dust repriced", DUST, repriced, ShopNotices.ITEM_CHANGED),
+            Arguments.of("rare emptied", LOST_BOOKS, emptied, ShopNotices.LOST_BOOK_EMPTY),
+            Arguments.of("rare repriced", LOST_BOOKS, moved, ShopNotices.ITEM_CHANGED));
+    }
+
+    /**
+     * A page drawn before a reload that switched its first item off, changed its price, or left the category of its
+     * first lost book without an enabled enchantment: a press on that item takes nothing and tells Steve why. The
+     * shipped dust and the two lost books of the rig sit on the slots 11 and 12.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("stalePages")
+    void aPageDrawnBeforeAReloadSellsNothing(String name, int button, Consumer<Rig> reload, String key) {
+        Shop shop = new Shop();
+        Rig rig = shop.rig;
+        rig.threads.paper();
+        shop.openShopItems(button);
+        reload.accept(rig);
+        Ledger.Snapshot before = rig.board.snapshot();
+
+        Rig.Pressed pressed = rig.press(Board.Area.STEVE, Press.LEFT, button == DUST ? 11 : FIRST_ITEM, List.of());
+
+        assertThat(pressed.cancelled()).isTrue();
+        Ledger.assertUnchanged(before, rig.board.snapshot());
+        assertThat(rig.told).singleElement().isEqualTo(new Rig.Told(Board.STEVE, key, false));
+        assertThat(rig.guard.held(Board.STEVE)).isFalse();
+        assertThat(rig.errors).isEmpty();
+    }
+
+    static Stream<Arguments> redrawnPages() {
+        Consumer<Rig> unchanged = rig -> { };
+        Consumer<Rig> repriced = rig -> rig.shopSettings = raised(rig.shopSettings);
+        Consumer<Rig> moved = rig -> rig.categories = Rig.categories(90);
+        Consumer<Rig> emptied = rig -> rig.enchantments = ShopFixtures.registry(
+            ShopFixtures.enchantment("viper", false, 3, "rare"), ShopFixtures.enchantment("glow", true, 1, "common"));
+        Consumer<Rig> filled = rig -> rig.enchantments = ShopFixtures.registry(
+            ShopFixtures.enchantment("viper", true, 3, "rare"), ShopFixtures.enchantment("glow", true, 1, "common"));
+        return Stream.of(Arguments.of("success dust repriced", DUST, unchanged, repriced),
+            Arguments.of("rare repriced", LOST_BOOKS, unchanged, moved),
+            Arguments.of("rare for sale again", LOST_BOOKS, emptied, filled));
+    }
+
+    /**
+     * A page redrawn after a reload that changed the price of its first item, or put its first lost book back on
+     * sale: a press on that item that arrives within the click debounce of the redraw is dropped, so it takes nothing
+     * and tells Steve nothing.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("redrawnPages")
+    void aPressRightAfterARedrawAtANewPriceIsDropped(String name, int button, Consumer<Rig> start,
+                                                     Consumer<Rig> reload) {
+        Shop shop = new Shop();
+        Rig rig = shop.rig;
+        rig.threads.paper();
+        start.accept(rig);
+        shop.openShopItems(button);
+        reload.accept(rig);
+        shop.menus.session(Board.STEVE).ifPresent(shop.menus::rerenderLater);
+        shop.tick();
+        Ledger.Snapshot before = rig.board.snapshot();
+
+        rig.press(Board.Area.STEVE, Press.LEFT, button == DUST ? 11 : FIRST_ITEM, List.of());
+        rig.threads.drain();
+
+        Ledger.assertUnchanged(before, rig.board.snapshot());
+        assertThat(rig.told).isEmpty();
+        assertThat(rig.guard.held(Board.STEVE)).isFalse();
+        assertThat(rig.errors).isEmpty();
+    }
+
+    /** A lost book of rare bought from its page opens into a book of rare, the one enchantment of rare. */
+    @Test
+    void aLostBookBoughtFromThePageOpensIntoABookOfItsCategory() {
+        Shop shop = new Shop();
+        Rig rig = shop.rig;
+        rig.threads.paper();
+        rig.board.economy.balances.put(Board.STEVE, new BigDecimal("100"));
+        shop.openShopItems(LOST_BOOKS);
+        rig.press(Board.Area.STEVE, Press.LEFT, FIRST_ITEM, List.of());
+        rig.threads.drain();
+        int slot = Arrays.asList(rig.board.steve.slots).indexOf("lost_rare*1");
+        assertThat(slot).isNotNegative();
+        rig.board.steve.set(slot, null);
+        rig.board.steve.set(rig.board.held, "lost_rare*1");
+
+        rig.events.post(new PlayerInteractEvent(rig.bukkit.player(Board.Area.STEVE), Action.RIGHT_CLICK_AIR,
+            Stacks.held("lost_rare*1"), null, BlockFace.SELF, EquipmentSlot.HAND));
+        rig.threads.drain();
+
+        assertThat(rig.board.steve.slots).doesNotContain("lost_rare*1")
+            .anySatisfy(stack -> assertThat(stack).startsWith("book_viper_"));
+    }
+
+    @Test
+    void theBackButtonOfAPageOpensTheShop() {
+        Shop shop = new Shop();
+        shop.openShopItems(DUST);
+
+        shop.rig.act(Board.Area.STEVE, Press.LEFT, BACK.raw());
+        shop.tick();
+
+        assertThat(shop.menus.session(Board.STEVE).map(MenuSession::id)).contains(ShopKind.MENU);
+    }
+
+    /**
+     * A button whose permission Steve lacks shows the filler and does nothing, and one whose permission he loses
+     * after it was drawn buys and opens nothing.
+     */
+    @Test
+    void aButtonOfAnItemNeedsItsOwnPermission() {
+        Shop shop = new Shop();
+        Rig rig = shop.rig;
+        rig.threads.paper();
+        rig.bukkit.denied.add(ShopKind.permission(ShopKind.DUST));
+        shop.openShop();
+        rig.bukkit.denied.add(ShopKind.permission(ShopKind.SCRAMBLER));
+        Ledger.Snapshot before = rig.board.snapshot();
+
+        rig.press(Board.Area.STEVE, Press.LEFT, DUST, List.of());
+        shop.testing.advance(SETTLED);
+        rig.press(Board.Area.STEVE, Press.LEFT, SCRAMBLER, List.of());
+
+        Ledger.assertUnchanged(before, rig.board.snapshot());
+        assertThat(rig.nextTick).isEmpty();
+        assertThat(rig.told).isEmpty();
+        assertThat(ShopKind.permission(ShopKind.DUST)).isEqualTo("glintwork.player.shop.dust");
+    }
+
+    /** A dust button while every dust is switched off shows the filler, and a press on it opens nothing. */
+    @Test
+    void aButtonWhoseItemsAreAllSwitchedOffOpensNothing() {
+        Shop shop = new Shop();
+        Rig rig = shop.rig;
+        Price off = new Price(false, 10, Currencies.XP_LEVELS);
+        rig.shopSettings = prices(Map.of(ShopItem.SUCCESS_DUST, new ShopItemSettings(off, 10),
+            ShopItem.DESTROY_DUST, new ShopItemSettings(off, 10),
+            ShopItem.MYSTERY_DUST, new ShopItemSettings(off, 25)));
+        shop.openShop();
+
+        rig.act(Board.Area.STEVE, Press.LEFT, DUST);
+
+        assertThat(rig.nextTick).isEmpty();
+    }
+
+    /** While Glintwork stands by, the button of a page tells Steve so and opens nothing. */
+    @Test
+    void standbyKeepsThePagesClosed() {
+        Shop shop = new Shop();
+        Rig rig = shop.rig;
+        shop.openShop();
+        rig.standby = true;
+
+        rig.act(Board.Area.STEVE, Press.LEFT, DUST);
+
+        assertThat(rig.nextTick).isEmpty();
+        assertThat(rig.bukkit.said.get(Board.Area.STEVE)).singleElement().asString().contains("stands by");
+    }
+
     /**
      * A scrambler used from the own inventory screen with scramblers left on the cursor: the notice closes the
      * screen, which puts the stack on the cursor back in the inventory before the menu of the animation opens.
@@ -741,7 +1027,7 @@ class MenuConservationTest {
         QUIT,
         /** The plugin is disabled. */
         STOP,
-        /** The categories are reloaded with a higher price. */
+        /** The categories and the prices of the other items are reloaded higher. */
         RELOAD,
         /** The server goes on standby. */
         STANDBY,
@@ -829,7 +1115,10 @@ class MenuConservationTest {
                 rig.threads.stop();
                 shop.menus.shutdown();
             }
-            case RELOAD -> rig.categories = Rig.categories(90);
+            case RELOAD -> {
+                rig.categories = Rig.categories(90);
+                rig.shopSettings = raised(rig.shopSettings);
+            }
             case STANDBY -> rig.standby = true;
             case SPENT -> {
                 BigDecimal money = rig.board.economy.balances.get(Board.STEVE).subtract(BigDecimal.TEN);

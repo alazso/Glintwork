@@ -28,8 +28,17 @@ public final class Categories {
     /** The key that holds the layout version of {@code categories.yml}. */
     public static final String VERSION_KEY = "config-version";
 
+    /** The id of the experience levels of a player. */
+    public static final String XP_LEVELS = "xp_levels";
+
+    /** The id of the experience points of a player. */
+    public static final String XP_POINTS = "xp_points";
+
+    /** The id of the balance a player has with the economy plugin. */
+    public static final String MONEY = "money";
+
     /** The ids of the currencies a category can name. */
-    public static final List<String> CURRENCIES = List.of("xp_levels", "xp_points", "money");
+    public static final List<String> CURRENCIES = List.of(XP_LEVELS, XP_POINTS, MONEY);
 
     /**
      * Orders categories from the most common to the rarest. Of two with equal rarity, the one with the smaller id
@@ -38,15 +47,21 @@ public final class Categories {
     public static final Comparator<Category> RARITY = Comparator.comparingInt(Category::rarity)
         .thenComparing(Category::id, Comparator.reverseOrder());
 
+    /** The key beneath a category that holds the price of its lost book in the shop. */
+    public static final String LOST_BOOK = "lost-book";
+
     private static final List<String> KEYS = List.of(VERSION_KEY, "categories", "rarity", "cost", "currency",
-        "success", "destroy", "levels", "color", "min", "max");
+        "success", "destroy", "levels", "color", "min", "max", LOST_BOOK, "enabled");
     private static final Pattern HEX = Pattern.compile("#[0-9a-f]{6}");
     private static final OptionType<Integer> AMOUNT = OptionTypes.integer(0, 1_000_000_000);
+    private static final OptionType<String> CURRENCY = OptionTypes.choice("a currency", () -> CURRENCIES);
 
     private final Map<String, Category> categories;
+    private final Map<String, Price> lostBooks;
 
-    private Categories(Map<String, Category> categories) {
+    private Categories(Map<String, Category> categories, Map<String, Price> lostBooks) {
         this.categories = Collections.unmodifiableMap(categories);
+        this.lostBooks = Map.copyOf(lostBooks);
     }
 
     /**
@@ -63,6 +78,7 @@ public final class Categories {
             reader.error("categories", "holds no category", "add at least one category");
         }
         Map<String, Category> categories = new LinkedHashMap<>();
+        Map<String, Price> lostBooks = new LinkedHashMap<>();
         for (String name : names) {
             String path = "categories." + name;
             if (!Ids.valid(name)) {
@@ -76,19 +92,21 @@ public final class Categories {
             }
             Integer rarity = required(reader, path + ".rarity", AMOUNT);
             Integer cost = required(reader, path + ".cost", AMOUNT);
-            String currency = required(reader, path + ".currency", OptionTypes.choice("a currency", () -> CURRENCIES));
+            String currency = required(reader, path + ".currency", CURRENCY);
             IntRange success = range(reader, path + ".success", 0, 100);
             IntRange destroy = range(reader, path + ".destroy", 0, 100);
             IntRange levels = range(reader, path + ".levels", 1, 255);
             TextColor color = color(reader, path + ".color");
+            Price lostBook = lostBook(reader, path + "." + LOST_BOOK, cost, currency);
             if (rarity != null && cost != null && currency != null && success != null && destroy != null
-                && levels != null && color != null) {
+                && levels != null && color != null && lostBook != null) {
                 categories.put(name, new Category(name, rarity, cost, currency, success, destroy, levels, color));
+                lostBooks.put(name, lostBook);
             }
         }
         Strict.rejectUnreadKeys(reader, KEYS);
         Strict.requireClean(reader);
-        return new Categories(categories);
+        return new Categories(categories, lostBooks);
     }
 
     /** The ids of the categories, in file order. */
@@ -107,6 +125,15 @@ public final class Categories {
     }
 
     /**
+     * What the shop asks for one lost book of the category {@code id}: the {@code lost-book} section of the
+     * category, where each key it lacks has the value of the category itself and {@code enabled} is {@code true}.
+     * Empty when there is no such category.
+     */
+    public Optional<Price> lostBook(String id) {
+        return Optional.ofNullable(lostBooks.get(id));
+    }
+
+    /**
      * The rarest category of {@code ids}, the one with the smallest id among those of equal rarity, or empty when
      * none of them is a category. Ids that are no category are skipped.
      */
@@ -120,6 +147,26 @@ public final class Categories {
             return null;
         }
         return type.read(reader, path);
+    }
+
+    /**
+     * The price of the lost book at {@code path}, each key it lacks taken from {@code cost} and {@code currency}.
+     *
+     * @return the price, or {@code null} after an error or when the category has no cost or currency
+     */
+    private static @Nullable Price lostBook(ConfigReader reader, String path, @Nullable Integer cost,
+                                            @Nullable String currency) {
+        if (reader.value(path) != null && !reader.isSection(path)) {
+            reader.error(path, "is " + ConfigReader.describe(reader.value(path)) + ", which is not a group of keys",
+                "put enabled, cost and currency beneath it, or remove it");
+            return null;
+        }
+        Boolean enabled = reader.value(path + ".enabled") == null ? Boolean.TRUE
+            : OptionTypes.bool().read(reader, path + ".enabled");
+        Integer price = reader.value(path + ".cost") == null ? cost : AMOUNT.read(reader, path + ".cost");
+        String money = reader.value(path + ".currency") == null ? currency
+            : CURRENCY.read(reader, path + ".currency");
+        return enabled == null || price == null || money == null ? null : new Price(enabled, price, money);
     }
 
     /** A whole number, or {@code min} and {@code max} beneath the key, each from {@code lowest} to {@code highest}. */

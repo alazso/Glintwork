@@ -38,4 +38,22 @@ public record ShopButtonView(boolean available, Map<String, String> tags, Map<St
         return new ShopButtonView(enabled > 0, tags,
             Map.of("category", category.nameKey(), "currency", ShopNotices.CURRENCY + category.currency()));
     }
+
+    /**
+     * The view of the item of {@code offer}: its cost, its currency, its percent and the category of a lost book.
+     *
+     * @param available whether a click buys the item
+     */
+    public static ShopButtonView of(ShopOffer offer, boolean available) {
+        Map<String, String> tags = new LinkedHashMap<>();
+        tags.put("cost", Integer.toString(offer.price().cost()));
+        tags.put("percent", Integer.toString(offer.percent()));
+        tags.put("category", offer.category());
+        Map<String, String> named = new LinkedHashMap<>();
+        named.put("currency", ShopNotices.CURRENCY + offer.price().currency());
+        if (!offer.category().isEmpty()) {
+            named.put("category", Category.nameKey(offer.category()));
+        }
+        return new ShopButtonView(available, tags, named);
+    }
 }

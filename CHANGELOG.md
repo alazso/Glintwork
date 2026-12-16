@@ -340,3 +340,21 @@ All notable changes to Glintwork are documented here. The format follows
   any of those places either. They also cannot be placed as a block, thrown, fed to an animal, handed to an
   allay, used on a sign or fired by a dispenser, so a scrambler is not lost by a right click, and a tinkerer
   bottle is drunk instead of thrown.
+- The shop sells more than books. Its lost books, dust, scrolls and crystals buttons each open a page that lists
+  a lost book of each category, success, destroy and mystery dust, the white, black and transmog scrolls, or the
+  slot and protection crystals, each with its price. A click buys one. The scrambler button buys one scrambler at
+  once. A purchase is refused, refunded or kept for an admin exactly as a book is, and an item switched off or
+  repriced by a reload after the page drew it charges nothing.
+- `shop.items` in `config.yml` sets `enabled`, `cost` and `currency` for each item, and the `percent` of each
+  dust. An item that is switched off is left out of its page. An unknown item is left out with a warning that
+  names the closest one when there is one, a `lost-book` entry gets a warning that its price is in
+  `categories.yml`, and an item priced in `money` while `economy.provider` is `none` gets a warning.
+- `categories.yml` gives each category an optional `lost-book` key with `enabled`, `cost` and `currency`. A key
+  left out takes the value of the book of the category, and the shipped categories leave it out, so a lost book
+  costs what its book costs.
+- A shop purchase listed in `/glintwork transactions` names the book or item it gives with its enchantments and
+  levels, its book rates and its custom name, as a sale of the tinkerer does.
+- The permissions `glintwork.player.shop.lost-books`, `glintwork.player.shop.dust`,
+  `glintwork.player.shop.scrolls`, `glintwork.player.shop.crystals` and `glintwork.player.shop.scrambler` show
+  each button of the shop and let a player buy from it. Every player has them by default, and
+  `glintwork.player.*` grants them.

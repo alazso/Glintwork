@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.IntRange;
+import so.alaz.glintwork.definition.Price;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
 import so.alaz.taffy.config.StrictYaml;
@@ -286,7 +287,8 @@ class SettingsTest {
     @Test
     void theEnchantingTableSwitchOfTheShopIsRead() throws Exception {
         assertThat(read("config-version: 1\n").shop().enchantingTable()).isFalse();
-        assertThat(read("shop: {enchanting-table: true}\n").shop()).isEqualTo(new ShopSettings(true));
+        assertThat(read("shop: {enchanting-table: true}\n").shop())
+            .isEqualTo(new ShopSettings(true, ShopSettings.DEFAULTS.items()));
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("shop: {enchanting-table: sometimes}\n"))
             .problems()).extracting(ConfigProblem::path).containsExactly("shop.enchanting-table");
     }
@@ -317,5 +319,82 @@ class SettingsTest {
             .containsExactly("lore.position", "lore.sort", "lore.glint");
         assertThat(failure.problems().get(1).message())
             .isEqualTo("lore.sort is \"categroy\", which is not an order; use category.");
+    }
+
+    @Test
+    void thePricesOfTheShopAreRead() throws Exception {
+        ShopSettings shop = read("shop:\n  items:\n    mystery-dust: {cost: 3, currency: xp_points, percent: 60}\n"
+            + "    scrambler: {enabled: false}\n").shop();
+
+        assertThat(shop.items().get(ShopItem.MYSTERY_DUST))
+            .isEqualTo(new ShopItemSettings(new Price(true, 3, "xp_points"), 60));
+        assertThat(shop.items().get(ShopItem.SCRAMBLER))
+            .isEqualTo(new ShopItemSettings(new Price(false, 25, "xp_levels"), 0));
+        assertThat(shop.items().get(ShopItem.WHITE_SCROLL)).isEqualTo(ShopSettings.DEFAULTS.items()
+            .get(ShopItem.WHITE_SCROLL));
+        assertThat(shop.items()).hasSize(9).doesNotContainKey(ShopItem.LOST_BOOK);
+        assertThat(read("shop: {items: {}}\n").shop()).isEqualTo(ShopSettings.DEFAULTS);
+    }
+
+    @Test
+    void aWrongPriceOfTheShopIsAnErrorThatNamesItsPath() {
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("shop:\n  items:\n"
+            + "    white-scroll: {enabled: often, cost: -1, currency: gold}\n"
+            + "    success-dust: {percent: 0}\n    destroy-dust: {percent: 101}\n    slot-crystal: 5\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactlyInAnyOrder(
+                "shop.items.white-scroll.enabled", "shop.items.white-scroll.cost", "shop.items.white-scroll.currency",
+                "shop.items.success-dust.percent", "shop.items.destroy-dust.percent", "shop.items.slot-crystal");
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("shop: {items: cheap}\n"))
+            .problems()).singleElement().satisfies(problem -> {
+                assertThat(problem.path()).isEqualTo("shop.items");
+                assertThat(problem.message()).contains("cheap");
+            });
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("shop: {items: {black-scroll: {cost: 1000000001}}}\n")).problems())
+            .extracting(ConfigProblem::path).containsExactly("shop.items.black-scroll.cost");
+    }
+
+    @Test
+    void anUnknownItemOfTheShopIsLeftOutWithAWarning() throws Exception {
+        List<String> warnings = new ArrayList<>();
+
+        Settings settings = Settings.read(StrictYaml.parse(BASE + "shop: {items: {sucess-dust: {cost: 1}}}\n",
+            "config.yml"), "config.yml", warnings::add);
+
+        assertThat(settings.shop()).isEqualTo(ShopSettings.DEFAULTS);
+        assertThat(warnings).singleElement().asString()
+            .contains("shop.items.sucess-dust", "not an item the shop sells", "success-dust");
+    }
+
+    @Test
+    void aLostBookUnderTheItemsOfTheShopPointsToCategoriesYml() throws Exception {
+        List<String> warnings = new ArrayList<>();
+
+        Settings settings = Settings.read(StrictYaml.parse(BASE
+            + "shop: {items: {lost-book: {cost: 10}, lost-books: {cost: 10}}}\n", "config.yml"), "config.yml",
+            warnings::add);
+
+        assertThat(settings.shop()).isEqualTo(ShopSettings.DEFAULTS);
+        assertThat(warnings).hasSize(2).allSatisfy(warning -> assertThat(warning)
+            .contains("sets no price here", "lost-book of each category in categories.yml", "move it there")
+            .doesNotContain("not an item the shop sells"));
+    }
+
+    @Test
+    void anItemPricedInMoneyWithoutAnEconomyIsReadWithAWarning() throws Exception {
+        List<String> warnings = new ArrayList<>();
+        String items = "shop: {items: {slot-crystal: {currency: money}, scrambler: {currency: money, cost: 0},"
+            + " transmog-scroll: {currency: money, enabled: false}}}\n";
+
+        Settings none = Settings.read(StrictYaml.parse(BASE + "economy: {provider: none}\n" + items, "config.yml"),
+            "config.yml", warnings::add);
+
+        assertThat(none.shop().items().get(ShopItem.SLOT_CRYSTAL).price()).isEqualTo(new Price(true, 50, "money"));
+        assertThat(warnings).singleElement().asString()
+            .contains("shop.items.slot-crystal.currency", "economy.provider");
+        warnings.clear();
+        Settings.read(StrictYaml.parse(BASE + "economy: {provider: vault}\n" + items, "config.yml"), "config.yml",
+            warnings::add);
+        assertThat(warnings).isEmpty();
     }
 }

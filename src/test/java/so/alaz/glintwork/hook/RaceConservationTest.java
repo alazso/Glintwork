@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithPlan;
 import so.alaz.glintwork.enchanter.BlacksmithSelection;
+import so.alaz.glintwork.enchanter.ShopOffer;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.enchanter.TinkererSelection;
 import so.alaz.glintwork.item.Applicant;
@@ -28,9 +29,9 @@ import so.alaz.taffy.test.RaceRunner;
 /**
  * Many threads starting the same exchanges at once, released together by Taffy's {@link RaceRunner}: of the
  * purchases, openings and clicks of one player that start before any of them ends, the guard lets exactly one
- * through, and the board ends with exactly that one done. Two clicks in one tick, each a round of two threads run
- * {@link #ROUNDS} times, use one crystal of each kind, drink one bottle of each kind, sell the picks of the tinkerer
- * once and combine the selection of the blacksmith once.
+ * through, and the board ends with exactly that one done, whether it buys a book or another item of the shop. Two
+ * clicks in one tick, each a round of two threads run {@link #ROUNDS} times, use one crystal of each kind, drink one
+ * bottle of each kind, sell the picks of the tinkerer once and combine the selection of the blacksmith once.
  */
 @ExtendWith(InlineMocks.class)
 class RaceConservationTest {
@@ -79,6 +80,43 @@ class RaceConservationTest {
         Ledger.Outcome bought = Ledger.Outcome.none().pays(MONEY, "40").gives("book_viper_3_70_25*1");
         Ledger.Outcome opened = Ledger.Outcome.none().changes("lost_rare*1", "book_viper_3_70_25*1");
         Ledger.assertConserved(before, rig.board.snapshot(), started.indexOf(true) % 2 == 0 ? bought : opened);
+    }
+
+    /** A scrambler of the shipped shop settings, for 25 levels. */
+    @RepeatedTest(5)
+    void ofManyPurchasesOfAnItemAtOnceOneGoesThrough() throws Exception {
+        Rig rig = new Rig();
+        rig.board.bars.bars.put(Board.STEVE, new XpBars.Bar(30, 0.5F));
+        ShopOffer scrambler = rig.offers().group("scrambler").getFirst().offer();
+        Ledger.Snapshot before = rig.board.snapshot();
+
+        List<Boolean> started = RaceRunner.race(CONTENDERS, contender -> rig.itemPurchase.buy(buyer(rig), scrambler));
+        rig.threads.drain();
+
+        assertThat(started).containsOnlyOnce(true);
+        Ledger.assertConserved(before, rig.board.snapshot(),
+            Ledger.Outcome.none().pays(LEVELS, "25").gives("scrambler*1"));
+        assertThat(rig.guard.held(Board.STEVE)).isFalse();
+        assertThat(rig.reviews.open()).isEmpty();
+    }
+
+    /** A book of rare and a lost book of rare, each for 40 money: one of the two is bought. */
+    @RepeatedTest(5)
+    void ofABookAndALostBookBoughtAtOnceOneGoesThrough() throws Exception {
+        Rig rig = new Rig();
+        ShopOffer lostBook = rig.offers().group("lost-books").getFirst().offer();
+        Ledger.Snapshot before = rig.board.snapshot();
+
+        List<Boolean> started = RaceRunner.race(CONTENDERS, contender -> contender % 2 == 0
+            ? rig.purchase.buy(buyer(rig), rig.categories.find("rare").orElseThrow())
+            : rig.itemPurchase.buy(buyer(rig), lostBook));
+        rig.threads.drain();
+
+        assertThat(started).containsOnlyOnce(true);
+        Ledger.Outcome book = Ledger.Outcome.none().pays(MONEY, "40").gives("book_viper_3_70_25*1");
+        Ledger.Outcome lost = Ledger.Outcome.none().pays(MONEY, "40").gives("lost_rare*1");
+        Ledger.assertConserved(before, rig.board.snapshot(), started.indexOf(true) % 2 == 0 ? book : lost);
+        assertThat(rig.guard.held(Board.STEVE)).isFalse();
     }
 
     @RepeatedTest(5)

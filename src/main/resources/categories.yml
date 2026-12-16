@@ -6,6 +6,11 @@
 #   destroy:  the range a book's destroy rate is drawn from, in percent
 #   levels:   the range a book's level is drawn from
 #   color:   a color name such as gold, or "#RRGGBB" in quotes
+#   lost-book: the lost book of the category in the shop, such as lost-book: {cost: 10}. Without it, a lost book
+#     costs what a book of the category costs. Every key is optional:
+#     enabled:  false keeps the lost book of the category out of the shop
+#     cost:     the price of one lost book; without it, the cost of a book of the category
+#     currency: the currency of that price; without it, the currency of a book of the category
 config-version: 1
 
 categories:

@@ -14,6 +14,20 @@ public final class ShopKind {
     public static final String CATEGORY_TEXT = "gui." + MENU + ".category";
     /** The lang key base of the icon of a category that sells nothing. */
     public static final String UNAVAILABLE_TEXT = "gui." + MENU + ".unavailable";
+    /** The action of the button that opens the lost books for sale. */
+    public static final String LOST_BOOKS = "lost-books";
+    /** The action of the button that opens the dust for sale. */
+    public static final String DUST = "dust";
+    /** The action of the button that opens the scrolls for sale. */
+    public static final String SCROLLS = "scrolls";
+    /** The action of the button that opens the crystals for sale. */
+    public static final String CRYSTALS = "crystals";
+    /** The action of the button that buys one scrambler. */
+    public static final String SCRAMBLER = "scrambler";
+    /** The buttons that open a page of items for sale, in the order of the shop. */
+    public static final List<String> PAGES = List.of(LOST_BOOKS, DUST, SCROLLS, CRYSTALS);
+    /** The lang key base of the button that buys one scrambler. */
+    public static final String SCRAMBLER_TEXT = "gui." + MENU + "." + SCRAMBLER;
     /** The action of the button that opens the tinkerer. */
     public static final String TINKERER = "tinkerer";
     /** The lang key base the tinkerer button reads its name and lore from. */
@@ -24,9 +38,10 @@ public final class ShopKind {
     public static final String INFO_TEXT = "gui." + MENU + ".info";
     /** The buttons of features other than the categories. Each is an action with no text. */
     public static final List<String> FEATURES =
-        List.of("lost-books", "dust", "scrolls", "crystals", "scrambler", "blacksmith", TINKERER, INFO);
+        List.of(LOST_BOOKS, DUST, SCROLLS, CRYSTALS, SCRAMBLER, "blacksmith", TINKERER, INFO);
 
     private static final String CATEGORY = "category-";
+    private static final String GROUP_PERMISSION = ShopOpener.PERMISSION + ".";
 
     private ShopKind() {
     }
@@ -34,6 +49,14 @@ public final class ShopKind {
     /** The action of the button that sells the category {@code categoryId}. */
     public static String action(String categoryId) {
         return CATEGORY + categoryId;
+    }
+
+    /**
+     * The permission a player needs, besides {@link ShopOpener#PERMISSION}, to see the button {@code group} of
+     * {@link #PAGES} or {@link #SCRAMBLER} and to buy what it sells.
+     */
+    public static String permission(String group) {
+        return GROUP_PERMISSION + group;
     }
 
     /**
