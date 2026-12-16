@@ -95,6 +95,24 @@ class ItemGroupsTest {
         assertThat(groups.materials("outer")).containsExactly("bow");
     }
 
+    @Test
+    void aGroupIncludesTheGroupsItsIncludesIncludeEachOnce() throws Exception {
+        ItemGroups groups = read("""
+            groups:
+              gear: {include: [armor, feet]}
+              armor: {include: [head, feet]}
+              head: {materials: [iron_helmet]}
+              feet: {materials: [iron_boots]}
+            """);
+
+        assertThat(groups.included("gear")).containsExactly("armor", "head", "feet");
+        assertThat(groups.included("armor")).containsExactly("head", "feet");
+        assertThat(groups.included("head")).isEmpty();
+        assertThat(groups.included("nowhere")).isEmpty();
+        assertThat(read(shipped()).included("armor")).containsExactly("helmet", "chestplate", "leggings", "boots");
+        assertThat(ItemGroups.EMPTY.included("armor")).isEmpty();
+    }
+
     static Stream<Arguments> mistakes() {
         return Stream.of(
             Arguments.of("groups: {}\n", "groups holds no group; add at least one group with its materials."),

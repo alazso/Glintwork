@@ -34,8 +34,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Keeps a token from being used as the plain item of its material: placed as a block, thrown, eaten, fed to an
- * animal, handed to an allay, used on a sign or fired by a dispenser. Does nothing on standby, where the plugin
- * that owns the token handles its use.
+ * animal, handed to an allay, used on a sign or fired by a dispenser. On standby a token in Glintwork's own format
+ * stays kept, and a token in the format of another plugin is left to that plugin.
  */
 public final class TokenUseListener implements Listener {
 
@@ -50,17 +50,20 @@ public final class TokenUseListener implements Listener {
     private final Set<Location> ejecting = ConcurrentHashMap.newKeySet();
 
     private final Predicate<@Nullable ItemStack> token;
+    private final Predicate<ItemStack> own;
     private final BooleanSupplier standby;
     private final BiConsumer<Location, Runnable> nextTick;
 
     /**
      * @param token whether an item is a book or another token
+     * @param own whether an item holds the data of a token in Glintwork's own format
      * @param standby whether Glintwork stands by
      * @param nextTick runs a task one tick later on the thread that owns a location
      */
-    public TokenUseListener(Predicate<@Nullable ItemStack> token, BooleanSupplier standby,
+    public TokenUseListener(Predicate<@Nullable ItemStack> token, Predicate<ItemStack> own, BooleanSupplier standby,
                             BiConsumer<Location, Runnable> nextTick) {
         this.token = Objects.requireNonNull(token, "token");
+        this.own = Objects.requireNonNull(own, "own");
         this.standby = Objects.requireNonNull(standby, "standby");
         this.nextTick = Objects.requireNonNull(nextTick, "nextTick");
     }
@@ -101,8 +104,21 @@ public final class TokenUseListener implements Listener {
             || animal && (breeds || dye || ANIMAL_TAKES.contains(material));
     }
 
+    /**
+     * Whether the use of a token is refused: always for a token in Glintwork's own format, and for any other token
+     * while Glintwork does not stand by. An item that is no token is never refused.
+     *
+     * @param token whether the item is a token
+     * @param own whether the item holds the data of a token in Glintwork's own format
+     * @param standby whether Glintwork stands by
+     */
+    public static boolean kept(boolean token, boolean own, boolean standby) {
+        return token && (own || !standby);
+    }
+
     private boolean kept(@Nullable ItemStack item) {
-        return item != null && !item.isEmpty() && !standby.getAsBoolean() && token.test(item);
+        return item != null && !item.isEmpty() && token.test(item)
+            && kept(true, own.test(item), standby.getAsBoolean());
     }
 
     /** Refuses to place a token as a block. */

@@ -18,11 +18,11 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Opens the item a player right-clicks with, in the main hand or the off hand, when it is one that opens in
- * place: a lost book or a mystery dust. A click on a block that answers a click, such as a chest, is left to the
- * block and opens nothing, and so is a click on one of the few blocks the server counts among them that do
- * nothing, such as a fence or a pumpkin. Every other right click with such an item opens it and uses neither the
- * item nor the block. Does nothing on standby, for a spectator, and for a click whose item use another plugin
- * denied before {@link EventPriority#HIGH}.
+ * place: a lost book, a mystery dust or a bottle of experience. A click on a block that answers a click, such as
+ * a chest, is left to the block and opens nothing, and so is a click on one of the few blocks the server counts
+ * among them that do nothing, such as a fence or a pumpkin. Every other right click with such an item opens it
+ * and uses neither the item nor the block. Does nothing on standby, for a spectator, and for a click whose item
+ * use another plugin denied before {@link EventPriority#HIGH}.
  *
  * @param <T> what an item that opens holds
  */

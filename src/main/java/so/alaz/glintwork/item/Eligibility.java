@@ -18,8 +18,8 @@ import so.alaz.glintwork.item.Verdict.Reason;
  *
  * <p>The rules, in the order they are checked: the enchantment exists, the level is 1 or more, the enchantment is
  * switched on, the item is in one of its groups, no enchantment on the item conflicts with it in either
- * direction, the level is not above its highest, the item has a free place unless it already holds the
- * enchantment, and the applicant has the permission when the settings ask for one.
+ * direction, the level is not above its highest, the item has a free place under its limit (see {@link #slots})
+ * unless it already holds the enchantment, and the applicant has the permission when the settings ask for one.
  */
 public final class Eligibility {
 
@@ -77,9 +77,21 @@ public final class Eligibility {
             ? has.test(ENCHANT_ALL) : has.test(permission);
     }
 
-    /** The most enchantments the item of {@code state} holds, from 0 to {@link Integer#MAX_VALUE}. */
+    /**
+     * The most enchantments the item of {@code state} holds for an applicant without a limit permission, from 0 to
+     * the higher of the base limit and the limit of the settings.
+     */
     public int limit(ItemState state) {
-        return (int) Math.max(0, Math.min(Integer.MAX_VALUE, (long) settings.get().limit() + state.slots()));
+        return slots(state, Applicant.SYSTEM).limit();
+    }
+
+    /**
+     * The numbers that make the limit of the item of {@code state} for {@code applicant}: the base and the maximum
+     * of the settings, raised by the limit permissions the applicant lists, and the slot value of the item. Books,
+     * commands and slot crystals ask here for the limit.
+     */
+    public SlotLimit slots(ItemState state, Applicant applicant) {
+        return SlotLimit.of(settings.get(), state.slots(), applicant.granted());
     }
 
     /** The places of the limit that the item of {@code state} with {@code vanilla} vanilla enchantments uses. */
@@ -145,10 +157,15 @@ public final class Eligibility {
         if (request.level() > definition.maxLevel()) {
             return new Verdict(Reason.LEVEL, false, details);
         }
-        if (request.state().level(definition.id()) == 0
-            && used(request.state(), request.vanilla()) >= limit(request.state())) {
-            details.put("limit", Integer.toString(limit(request.state())));
-            return new Verdict(Reason.LIMIT, false, details);
+        if (request.state().level(definition.id()) == 0) {
+            SlotLimit slots = slots(request.state(), request.applicant());
+            if (used(request.state(), request.vanilla()) >= slots.limit()) {
+                details.put("limit", Integer.toString(slots.limit()));
+                details.put("base_limit", Integer.toString(slots.base()));
+                details.put("item_slots", Integer.toString(slots.value()));
+                details.put("max_limit", Integer.toString(slots.maximum()));
+                return new Verdict(Reason.LIMIT, false, details);
+            }
         }
         if (settings.get().requirePermission() && !request.applicant().has(ENCHANT + definition.id())) {
             details.put("permission", ENCHANT + definition.id());

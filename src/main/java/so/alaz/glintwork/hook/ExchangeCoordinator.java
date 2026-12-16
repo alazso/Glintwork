@@ -16,9 +16,12 @@ import so.alaz.taffy.platform.ThreadTag;
 
 /**
  * Runs every exchange of value, in this order: the checks, the withdrawal of the price, the checks of the goods
- * again, the goods, and a refund when the goods did not change hands. The checks and the goods run on the thread
- * of the player, the price on the thread its currency names. A withdrawal that throws is never followed by goods,
- * a refund or a second try. It keeps nothing between two exchanges and holds no item.
+ * again, the goods, and a refund when the goods did not change hands. An exchange with a payout runs the checks,
+ * the checks of the goods again, the goods, the deposit of the payout, and takes the goods back when the deposit
+ * declined or never ran. The checks and the goods run on the thread of the player, the price and the payout on
+ * the thread their currency names. A withdrawal that throws is never followed by goods, a refund or a second try,
+ * and a deposit of a payout that throws is never followed by a take back or a second try. It keeps nothing
+ * between two exchanges and holds no item.
  */
 public final class ExchangeCoordinator {
 
@@ -26,6 +29,7 @@ public final class ExchangeCoordinator {
     private static final String TAKE = "exchange:take";
     private static final String GIVE = "exchange:give";
     private static final String UNDO = "exchange:undo";
+    private static final String PAY = "exchange:pay";
     private static final String LOG = "exchange:log";
 
     private final Currencies currencies;
@@ -77,6 +81,16 @@ public final class ExchangeCoordinator {
     }
 
     /**
+     * What became of a payout.
+     *
+     * @param move the answer of the currency, or {@code null} when the deposit threw, so that whether it moved is
+     *     unknown
+     * @param error what the currency said or threw, for the log
+     */
+    private record Paid(Currency.@Nullable Move move, String error) {
+    }
+
+    /**
      * Runs {@code exchange}. Call it on the thread of the player. The future is never completed with a failure,
      * and is completed on the thread of the last step that ran, which is not always the thread of the player.
      */
@@ -90,6 +104,8 @@ public final class ExchangeCoordinator {
                 result.complete(checked.stop());
             } else if (currency == null || thread == null) {
                 give(exchange, player, given -> result.complete(withoutPrice(exchange, given)));
+            } else if (exchange.payment().payout()) {
+                payout(exchange, player, currency, thread, result::complete);
             } else {
                 step(thread, () -> take(exchange, currency), stop -> {
                     if (stop.isPresent()) {
@@ -112,6 +128,63 @@ public final class ExchangeCoordinator {
             }
         }, () -> result.complete(refused(exchange, Refusal.Reason.OFFLINE, "")));
         return result;
+    }
+
+    /**
+     * The rest of an exchange with a payout: the goods on the thread of the player, then the deposit on the thread
+     * of the currency. A deposit that declines or never runs is followed by the goods taken back on the thread of
+     * the player; a deposit that throws keeps the goods where the commit put them.
+     */
+    private void payout(Exchange exchange, ThreadTag player, Currency currency, ThreadTag thread,
+                        Consumer<ExchangeResult> end) {
+        give(exchange, player, given -> {
+            if (!given.done()) {
+                end.accept(withoutPrice(exchange, given));
+                return;
+            }
+            step(thread, () -> deposit(exchange, currency), paid -> {
+                Currency.Move move = paid.move();
+                if (move == null) {
+                    end.accept(listed(ExchangeOutcome.PAYMENT_UNKNOWN, exchange, null, paid.error()));
+                } else if (move.moved()) {
+                    end.accept(ExchangeResult.of(ExchangeOutcome.SUCCESS, exchange, null, "", null));
+                } else {
+                    takeBack(exchange, player, back -> end.accept(back
+                        ? ExchangeResult.of(ExchangeOutcome.PAYMENT_FAILED, exchange, null, move.detail(), null)
+                        : listed(ExchangeOutcome.NEEDS_REVIEW, exchange, null,
+                            "pay: " + paid.error() + "; undo: goods not taken back")));
+                }
+            }, () -> takeBack(exchange, player, back -> end.accept(back
+                ? ExchangeResult.of(ExchangeOutcome.REVERTED, exchange, null, "", null)
+                : listed(ExchangeOutcome.NEEDS_REVIEW, exchange, null,
+                    "pay: not run; undo: goods not taken back"))));
+        });
+    }
+
+    /** Pays the payout. */
+    private Paid deposit(Exchange exchange, Currency currency) {
+        try {
+            Currency.Move move = currency.deposit(exchange.player(), exchange.payment().amount());
+            return new Paid(move, move.kind() + ": " + move.detail());
+        } catch (Throwable failure) {
+            errors.accept(PAY, failure);
+            return new Paid(null, text(failure));
+        }
+    }
+
+    /** Takes back the goods on the thread of the player and gives whether all of them are back. */
+    private void takeBack(Exchange exchange, ThreadTag player, Consumer<Boolean> then) {
+        step(player, () -> {
+            try {
+                return exchange.goods().undo();
+            } catch (Throwable failure) {
+                errors.accept(UNDO, failure);
+                return false;
+            }
+        }, then, () -> {
+            errors.accept(UNDO, new IllegalStateException("the goods were not taken back"));
+            then.accept(false);
+        });
     }
 
     /**
