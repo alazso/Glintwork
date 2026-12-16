@@ -79,7 +79,9 @@ All notable changes to Glintwork are documented here. The format follows
   comment above it lists what is sent. `/glintwork diagnostics` shows whether each service is running.
 - Enchantment books cannot be used up by a villager trade, an anvil, a grindstone, an enchanting table, a
   crafting grid, a crafter, a smithing table, a cartography table, a loom, a stonecutter, a brewing stand, a
-  furnace, a campfire, a composter or a beacon. Plain books and vanilla enchanted books work as before.
+  furnace, a campfire, a composter or a beacon. In a villager trade, an anvil, a grindstone, a cartography table, a
+  loom or a stonecutter whose input holds a book or another Glintwork token, a double click that gathers items to
+  the cursor does nothing. Plain books and vanilla enchanted books work as before.
 - `enchanting.grindstone-removes` in `config.yml` decides whether a grindstone also removes the Glintwork
   enchantments of an item. It is off by default.
 - With CrazyEnchantments on the same server, Glintwork stands by: no enchantment runs, no item is changed, and

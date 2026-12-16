@@ -1,8 +1,16 @@
 package so.alaz.glintwork.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import org.bukkit.Material;
+import org.bukkit.entity.Camel;
+import org.bukkit.entity.Cat;
+import org.bukkit.entity.Cow;
+import org.bukkit.entity.Horse;
+import org.bukkit.entity.Pig;
+import org.bukkit.entity.Sheep;
+import org.bukkit.entity.Wolf;
 import org.junit.jupiter.api.Test;
 
 class TokenUseListenerTest {
@@ -52,5 +60,16 @@ class TokenUseListenerTest {
         assertThat(TokenUseListener.kept(false, true, false)).isFalse();
         assertThat(TokenUseListener.kept(false, false, false)).isFalse();
         assertThat(TokenUseListener.kept(false, true, true)).isFalse();
+    }
+
+    @Test
+    void onlyASheepAWolfOrACatTakesADye() {
+        assertThat(TokenUseListener.takesDye(mock(Sheep.class))).isTrue();
+        assertThat(TokenUseListener.takesDye(mock(Wolf.class))).isTrue();
+        assertThat(TokenUseListener.takesDye(mock(Cat.class))).isTrue();
+        assertThat(TokenUseListener.takesDye(mock(Cow.class))).isFalse();
+        assertThat(TokenUseListener.takesDye(mock(Horse.class))).isFalse();
+        assertThat(TokenUseListener.takesDye(mock(Pig.class))).isFalse();
+        assertThat(TokenUseListener.takesDye(mock(Camel.class))).isFalse();
     }
 }
