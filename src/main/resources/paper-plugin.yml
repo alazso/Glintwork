@@ -21,6 +21,12 @@ dependencies:
     nightcore:
       load: BEFORE
       required: false
+    floodgate:
+      load: BEFORE
+      required: false
+    Geyser-Spigot:
+      load: BEFORE
+      required: false
 permissions:
   glintwork.admin.*:
     description: Every admin subcommand of /glintwork.
@@ -100,12 +106,20 @@ permissions:
     children:
       glintwork.player.help: true
       glintwork.player.shop: true
+      glintwork.player.info: true
+      glintwork.player.list: true
       glintwork.player.limit: true
   glintwork.player.help:
     description: Lets /glintwork help list the subcommands the sender may use.
     default: true
   glintwork.player.shop:
     description: Lets a player open the shop with /glintwork or an enchanting table and buy from it.
+    default: true
+  glintwork.player.info:
+    description: Lets a player browse and search the enchantment info, read /glintwork info <id> and right-click a book for its description.
+    default: true
+  glintwork.player.list:
+    description: Lets /glintwork list show every enabled enchantment.
     default: true
   glintwork.player.limit:
     description: Lets /glintwork limit show the enchantment limit of the held item and where its numbers come from.

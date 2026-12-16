@@ -2,10 +2,12 @@ package so.alaz.glintwork.definition;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -28,6 +30,13 @@ public final class Categories {
 
     /** The ids of the currencies a category can name. */
     public static final List<String> CURRENCIES = List.of("xp_levels", "xp_points", "money");
+
+    /**
+     * Orders categories from the most common to the rarest. Of two with equal rarity, the one with the smaller id
+     * counts as the rarer, so {@code max} with this order gives the category {@link #rarest} gives.
+     */
+    public static final Comparator<Category> RARITY = Comparator.comparingInt(Category::rarity)
+        .thenComparing(Category::id, Comparator.reverseOrder());
 
     private static final List<String> KEYS = List.of(VERSION_KEY, "categories", "rarity", "cost", "currency",
         "success", "destroy", "levels", "color", "min", "max");
@@ -102,15 +111,7 @@ public final class Categories {
      * none of them is a category. Ids that are no category are skipped.
      */
     public Optional<Category> rarest(Collection<String> ids) {
-        Category rarest = null;
-        for (String id : ids) {
-            Category category = categories.get(id);
-            if (category != null && (rarest == null || category.rarity() > rarest.rarity()
-                || (category.rarity() == rarest.rarity() && category.id().compareTo(rarest.id()) < 0))) {
-                rarest = category;
-            }
-        }
-        return Optional.ofNullable(rarest);
+        return ids.stream().map(categories::get).filter(Objects::nonNull).max(RARITY);
     }
 
     private static <T> @Nullable T required(ConfigReader reader, String path, OptionType<T> type) {

@@ -135,6 +135,8 @@ The player comes last in a command and defaults to you.
 | --- | --- | --- |
 | `/glintwork` | Opens the shop. For the console, and for a player without the permission, it lists the commands | `glintwork.player.shop` (everyone) |
 | `/glintwork help` | Lists the commands you may use | `glintwork.player.help` (everyone) |
+| `/glintwork info [enchantment]` | Opens the enchantment info, or shows one enchantment in chat | `glintwork.player.info` (everyone) |
+| `/glintwork list [page]` | Lists every enabled enchantment, ten to a page | `glintwork.player.list` (everyone) |
 | `/glintwork add <enchantment> [level] [player]` | Puts an enchantment on the held item | `glintwork.admin.add` |
 | `/glintwork remove <enchantment> [player]` | Takes an enchantment off the held item | `glintwork.admin.remove` |
 | `/glintwork book <enchantment> [level] [amount] [player] [success] [destroy]` | Gives enchantment books | `glintwork.admin.book` |
@@ -154,8 +156,8 @@ The player comes last in a command and defaults to you.
 | `/glintwork transactions` | Lists the transactions that need an admin | `glintwork.admin.transactions` |
 | `/glintwork transactions resolve <reference>` | Marks one of them resolved | `glintwork.admin.transactions` |
 
-The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The player permissions
-default to everyone, and `glintwork.player.*` grants all of them.
+The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The five player
+permissions default to everyone, and `glintwork.player.*` grants all five.
 
 | Permission | Meaning |
 | --- | --- |
@@ -193,8 +195,9 @@ is not applied, the console names the key and a fix, and the shop keeps its last
 `categories.yml` gets its button after a restart; until then the console says so at each reload.
 
 `menus/shop.yml` also places buttons for lost books, dust, scrolls, crystals, the scrambler, the blacksmith, the
-tinkerer and the info menu. The shop does not sell these in this version, so their slots show the filler. Each button
-appears with the version that brings its feature, with no change to your file.
+tinkerer and the info menu. The info button opens the enchantment info for a player with `glintwork.player.info`,
+and its Back button returns to the shop. The shop does not sell the others in this version, so their slots show the
+filler. Each of them appears with the version that brings its feature, with no change to your file.
 
 What a player sees after a click:
 
@@ -426,6 +429,51 @@ scrambler cannot be placed, thrown or used up in a crafting grid or any other st
 scroll is applied to one. A scrambler made by Glintwork is stored in Glintwork's own data only, so
 CrazyEnchantments does not know it. While Glintwork stands by, it does nothing with scramblers and the menu
 does not open.
+
+## Enchantment info
+
+Players look up what the enchantments do in three ways:
+
+- **`/glintwork info`** opens a menu of the item groups, with the number of enabled enchantments of each. A click
+  on a group shows its enchantments, a page at a time. The item of an enchantment shows its name, what it does, its
+  levels, the item groups it goes on, the categories that offer it, the enchantments it cannot share an item with
+  and, for each trigger, its chance at every level. An enchantment with no trigger, or one that also gives
+  something for as long as its item is worn or held, says it always acts while its item is worn or held. A chance
+  shows at most two decimals. Long lines are cut to fit the item. The Search button asks for a part of a name, in
+  an anvil for Java players and in chat for Bedrock players through Floodgate or Geyser, and shows every enchantment whose name in the player's language or
+  whose id holds it, in any case. The question ends after 30 seconds, with `cancel`, or when the player leaves.
+  The shop has a button that opens the same menu.
+- **`/glintwork info <enchantment>`** prints the same details in chat. The id completes with Tab. An unknown id
+  or a switched off enchantment gets a line that says so.
+- **`/glintwork list [page]`** prints the enabled enchantments, ten to a page, sorted by name. Hovering a name
+  shows its details, a click on it runs `/glintwork info` for it, and a click on the last line opens the next page.
+  For a player without `glintwork.player.info`, a name shows its details but a click runs nothing.
+
+Every number comes from the enchantment files in effect, so `/glintwork reload` shows the new ones the next time a
+page is drawn. An enchantment with `enabled: false` is not shown. An enchantment appears once under each item group
+its file names and once under each group those include in `groups.yml`, since it goes on their items too: one for
+`armor` is also under Helmets, Chestplates, Leggings and Boots. A group with no enabled enchantment is left out.
+
+A right click with an enchantment book in the hand, a Glintwork book or a CrazyEnchantments one, tells the player
+in chat what the enchantment does, at most once a second. For a book whose enchantment no file defines or whose
+file has `enabled: false`, the line says so instead. The click changes nothing else: the book is not used,
+a block that answers a click (a chest, a door, a lectern) still gets it unless the player sneaks, and lost books,
+dust, scrolls and vanilla books are not affected. It needs `glintwork.player.info`, and while Glintwork stands by
+it says nothing. The menu, `/glintwork info` and `/glintwork list` only read, so they keep working while
+Glintwork stands by.
+
+| Key in `config.yml` | Default | Does |
+| --- | --- | --- |
+| `info.book-right-click` | `true` | Whether a right click with a book shows its description |
+
+`menus/info.yml` places the menu: the rows, the filler, the item of an enchantment and of a group without its own,
+the item of each group under `groups`, the slots of the list, the item and slot shown when nothing matches, and
+the Back, page, Search and Close buttons. It holds no text. The titles and every text are in `lang/en.yml` under
+`gui.info`, `gui.footer` and `gui.prompt` for the menu, `info` for the details and the list, and `group` for the
+names of the item groups. `/glintwork reload` applies both files, and `/glintwork validate` checks `menus/info.yml`.
+At a reload, a `menus/info.yml` with a mistake is not applied and the menu keeps its last layout. When the server
+starts, a mistake in it disables Glintwork until it is fixed, as one in `menus/shop.yml` does.
+A group under `groups` that `groups.yml` does not have is reported and not used.
 
 ## Slot limits and slot crystals
 

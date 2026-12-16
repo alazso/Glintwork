@@ -183,32 +183,6 @@ All notable changes to Glintwork are documented here. The format follows
 - A CrazyEnchantments scrambler works as a Glintwork scrambler, also on a CrazyEnchantments book, whose
   CrazyEnchantments form follows the new rates where Glintwork keeps that form in step. Glintwork scramblers
   cannot be placed, thrown or used up in any station, and no book, dust or scroll is applied to one.
-- `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
-  when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
-  `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.
-- A payment and what it buys change hands together. When the goods cannot be given after the payment, for
-  example because another plugin filled the inventory, the payment is refunded. A server without an economy
-  refuses a `money` price and touches nothing.
-- A payment whose result is unknown because the economy plugin threw an error, and a refund that failed, are
-  written to `transactions.log` with the player, time, currency, amount, items and error. Each warns in the
-  console and gives the player a reference.
-- `/glintwork transactions` lists those transactions until `/glintwork transactions resolve <reference>` marks
-  one resolved. The permission is `glintwork.admin.transactions`.
-- `/glintwork diagnostics` shows the state of the economy and how many transactions wait for an admin.
-- Not covered: a server crash in the middle of an exchange is not recovered, and an economy that reports
-  success without charging is not detected.
-- Items from CrazyEnchantments are read where they are: enchantments, white scroll and crystal protection, the
-  slot count and the rates of a book. No item is scanned or converted, and an item Glintwork only reads is not
-  changed. An enchantment Glintwork does not have stays on the item and `/glintwork inspect` names it.
-- From the first start that finds a `plugins/CrazyEnchantments` folder, every change Glintwork makes to an item
-  is also written in the CrazyEnchantments form, so putting CrazyEnchantments back shows the current state.
-  `/glintwork diagnostics` says whether this is on. An item CrazyEnchantments changed in between is read from
-  the CrazyEnchantments values.
-- The lore lines CrazyEnchantments wrote are replaced when Glintwork first changes an item. Their names come
-  from `Enchantments.yml` and `config.yml` in the CrazyEnchantments folder.
-- CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in
-  any of those places either. They also cannot be placed as a block, thrown, fed to an animal, handed to an
-  allay, used on a sign or fired by a dispenser, so a tinkerer bottle or a scrambler is not lost by a right click.
 - Slot limits: the limit of an item is its base plus its item value, at most the maximum and never below 0.
   `enchanting.base-limit` (8) is the base, and `enchanting.limit` (10) is now the maximum. A `config.yml` without
   `enchanting.base-limit` takes `enchanting.limit` as the base, so every item keeps its places, and each load and
@@ -236,3 +210,43 @@ All notable changes to Glintwork are documented here. The format follows
   extra slots with a negative limit reducer keeps them. Glintwork slot crystals cannot be placed, thrown or used up
   in any station, and no book, dust or scroll is applied to one. A `crazyenchants` value Glintwork cannot read is
   kept as it is when Glintwork writes the item.
+- `/glintwork info` opens the enchantment info: the item groups, then the enabled enchantments of a group in
+  pages, each with its description, levels, item groups, categories, conflicts and chance at each level from
+  the files in effect. An enchantment is listed under the groups its file names and under every group those
+  include in `groups.yml`. Its Search button finds enchantments by a part of their name in the player's language or
+  of their id, in an anvil, or in chat for Bedrock players. The shop's info button opens the same menu.
+- `/glintwork info <enchantment>` prints the details in chat, with Tab completion of the id.
+- `/glintwork list [page]` prints every enabled enchantment, ten to a page. A name shows its details when hovered
+  and, for a player with `glintwork.player.info`, runs `/glintwork info` when clicked.
+- A right click with a Glintwork or CrazyEnchantments book in the hand shows its description in chat and uses
+  nothing, or says that its enchantment is unknown or switched off. `info.book-right-click` in `config.yml` (on)
+  switches it.
+- `menus/info.yml` places the info menu, and `lang/en.yml` holds its texts under `gui.info`, `info` and `group`.
+- The permissions `glintwork.player.info` and `glintwork.player.list` default to everyone, and
+  `glintwork.player.*` grants them.
+- `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
+  when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
+  `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.
+- A payment and what it buys change hands together. When the goods cannot be given after the payment, for
+  example because another plugin filled the inventory, the payment is refunded. A server without an economy
+  refuses a `money` price and touches nothing.
+- A payment whose result is unknown because the economy plugin threw an error, and a refund that failed, are
+  written to `transactions.log` with the player, time, currency, amount, items and error. Each warns in the
+  console and gives the player a reference.
+- `/glintwork transactions` lists those transactions until `/glintwork transactions resolve <reference>` marks
+  one resolved. The permission is `glintwork.admin.transactions`.
+- `/glintwork diagnostics` shows the state of the economy and how many transactions wait for an admin.
+- Not covered: a server crash in the middle of an exchange is not recovered, and an economy that reports
+  success without charging is not detected.
+- Items from CrazyEnchantments are read where they are: enchantments, white scroll and crystal protection, the
+  slot count and the rates of a book. No item is scanned or converted, and an item Glintwork only reads is not
+  changed. An enchantment Glintwork does not have stays on the item and `/glintwork inspect` names it.
+- From the first start that finds a `plugins/CrazyEnchantments` folder, every change Glintwork makes to an item
+  is also written in the CrazyEnchantments form, so putting CrazyEnchantments back shows the current state.
+  `/glintwork diagnostics` says whether this is on. An item CrazyEnchantments changed in between is read from
+  the CrazyEnchantments values.
+- The lore lines CrazyEnchantments wrote are replaced when Glintwork first changes an item. Their names come
+  from `Enchantments.yml` and `config.yml` in the CrazyEnchantments folder.
+- CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in
+  any of those places either. They also cannot be placed as a block, thrown, fed to an animal, handed to an
+  allay, used on a sign or fired by a dispenser, so a tinkerer bottle or a scrambler is not lost by a right click.

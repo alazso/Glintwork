@@ -122,6 +122,13 @@ shop:
   # A sneaking player still gets the table.
   enchanting-table: false
 
+# The enchantment info that /glintwork info, /glintwork list and the info menu show. Its layout is in
+# menus/info.yml.
+info:
+  # Whether a right click with an enchantment book in the hand tells the player in chat what its enchantment
+  # does. The click changes nothing: the book is not used, and a block that answers a click still gets it.
+  book-right-click: true
+
 # Pseudonymous usage statistics and error reports, sent to FastStats under a random server id.
 # Read when the server starts.
 # Sent: the server and Java version, the player count, the number of enchantments and how many of them are
