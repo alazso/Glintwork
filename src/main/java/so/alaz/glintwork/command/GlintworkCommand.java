@@ -58,11 +58,14 @@ import so.alaz.glintwork.item.DustItems;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemEnchanter;
+import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.LostBookItems;
 import so.alaz.glintwork.item.ScramblerItems;
 import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.ScrollItems;
+import so.alaz.glintwork.item.SlotCrystalItems;
+import so.alaz.glintwork.item.SlotLimit;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.taffy.platform.CommandHelpers;
@@ -72,10 +75,10 @@ import so.alaz.taffy.platform.Scheduler;
 /**
  * The {@code /glintwork} command, alias {@code /gw}. Without a subcommand it opens the shop for a player who
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
- * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code give}, {@code reload},
- * {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics}, {@code status}, {@code transactions},
- * {@code info}, {@code list} and {@code help}. {@code info} and {@code list} only read, and work while Glintwork
- * stands by.
+ * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code slotcrystal},
+ * {@code give}, {@code reload}, {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics},
+ * {@code status}, {@code transactions}, {@code info}, {@code list}, {@code limit} and {@code help}. {@code info}
+ * and {@code list} only read, and work while Glintwork stands by.
  * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -90,12 +93,16 @@ public final class GlintworkCommand {
     public static final String INFO = "glintwork.player.info";
     /** The permission for {@code list}. */
     public static final String LIST = "glintwork.player.list";
+    /** The permission for {@code limit} on the item of the sender. */
+    public static final String LIMIT = "glintwork.player.limit";
+    /** The permission for {@code limit} on the item of another player. */
+    public static final String LIMIT_OTHERS = ADMIN + "limit";
     /** The subcommands every player may use, besides {@code help}. */
-    public static final List<String> PLAYER_COMMANDS = List.of("info", "list");
+    public static final List<String> PLAYER_COMMANDS = List.of("info", "limit", "list");
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
-        List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "give", "reload", "validate",
-            "inspect", "explain", "diagnostics", "status", "transactions");
+        List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "slotcrystal", "give", "reload",
+            "validate", "inspect", "explain", "diagnostics", "status", "transactions");
 
     /** The percent of a dust given without one. */
     public static final int DEFAULT_DUST_PERCENT = 10;
@@ -108,6 +115,8 @@ public final class GlintworkCommand {
     private final DustItems dusts;
     private final ScrollItems scrolls;
     private final ScramblerItems scramblers;
+    private final SlotCrystalItems crystals;
+    private final Eligibility eligibility;
     private final Messages messages;
     private final Scheduler scheduler;
     private final RandomGenerator random;
@@ -118,13 +127,15 @@ public final class GlintworkCommand {
     private @Nullable LiteralCommandNode<CommandSourceStack> tree;
 
     /**
+     * @param crystals makes slot crystals
+     * @param eligibility gives the limit of an item for a player
      * @param validate reads every file without putting it in effect and gives one line for each error
      * @param reload reads every file again and says whether all of them are in effect
      * @param tools what inspect, explain, diagnostics and transactions read
      */
     public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
                             LostBookItems lostBooks, DustItems dusts, ScrollItems scrolls, ScramblerItems scramblers,
-                            Messages messages,
+                            SlotCrystalItems crystals, Eligibility eligibility, Messages messages,
                             Scheduler scheduler,
                             RandomGenerator random,
                             Supplier<List<String>> validate, Supplier<Boolean> reload, Tools tools) {
@@ -136,6 +147,8 @@ public final class GlintworkCommand {
         this.dusts = dusts;
         this.scrolls = scrolls;
         this.scramblers = scramblers;
+        this.crystals = crystals;
+        this.eligibility = eligibility;
         this.messages = messages;
         this.scheduler = scheduler;
         this.random = random;
@@ -189,6 +202,7 @@ public final class GlintworkCommand {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("glintwork")
             .requires(source -> source.getSender().hasPermission(HELP) || source.getSender().hasPermission(SHOP)
                 || source.getSender().hasPermission(INFO) || source.getSender().hasPermission(LIST)
+                || source.getSender().hasPermission(LIMIT)
                 || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name)))
             .executes(context -> {
                 if (context.getSource().getSender() instanceof Player player && player.hasPermission(SHOP)) {
@@ -238,6 +252,12 @@ public final class GlintworkCommand {
         root.then(admin("scrambler").executes(this::scrambler)
             .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::scrambler)
                 .then(player().executes(this::scrambler))));
+        root.then(admin("slotcrystal").executes(this::slotCrystal)
+            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::slotCrystal)
+                .then(player().executes(this::slotCrystal))));
+        root.then(Commands.literal("limit").requires(source -> source.getSender().hasPermission(LIMIT)
+                || source.getSender().hasPermission(LIMIT_OTHERS)).executes(this::limit)
+            .then(player().requires(CommandHelpers.permission(LIMIT_OTHERS)).executes(this::limit)));
         root.then(admin("give").then(word("item", materials).then(word("enchantment", ids).executes(this::give)
             .then(level().executes(this::give).then(player().executes(this::give))))));
         root.then(admin("reload").executes(context -> {
@@ -363,7 +383,7 @@ public final class GlintworkCommand {
                 send(sender, "command.no-item", Map.of("player", target.getName()));
                 return;
             }
-            ItemEnchanter.Outcome outcome = enchanter.add(item, id, level, applicant(sender), true);
+            ItemEnchanter.Outcome outcome = enchanter.add(item, id, level, Applicant.of(sender, target), true);
             if (!outcome.written()) {
                 refuse(sender, outcome.verdict());
                 return;
@@ -525,6 +545,51 @@ public final class GlintworkCommand {
         return Command.SINGLE_SUCCESS;
     }
 
+    private int slotCrystal(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        int amount = optional(context, "amount", Integer.class, 1);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            hand(target, crystals.create(amount));
+            send(sender, "command.slotcrystal.done", Map.of("amount", Integer.toString(amount),
+                "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int limit(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            ItemStack item = target.getInventory().getItemInMainHand();
+            if (item.isEmpty()) {
+                send(sender, "command.no-item", Map.of("player", target.getName()));
+                return;
+            }
+            ItemView view = items.view(item);
+            if (!view.writable()) {
+                send(sender, "command.limit.newer", Map.of("player", target.getName(),
+                    "item", item.getType().getKey().getKey()));
+                return;
+            }
+            ItemState state = view.state();
+            SlotLimit slots = eligibility.slots(state, Applicant.of(target));
+            Reports.limit(target.getName(), item.getType().getKey().getKey(), slots,
+                eligibility.used(state, item.getEnchantments().size()))
+                .forEach(line -> send(sender, line.key(), line.tags()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
     private int give(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSender sender = context.getSource().getSender();
         if (standby(sender)) {
@@ -545,7 +610,7 @@ public final class GlintworkCommand {
         }
         scheduler.entity(target, () -> {
             ItemStack item = new ItemStack(material);
-            ItemEnchanter.Outcome outcome = enchanter.add(item, id, level, applicant(sender), true);
+            ItemEnchanter.Outcome outcome = enchanter.add(item, id, level, Applicant.of(sender, target), true);
             if (!outcome.written()) {
                 refuse(sender, outcome.verdict());
                 return;
@@ -682,11 +747,6 @@ public final class GlintworkCommand {
         } catch (IllegalArgumentException absent) {
             return fallback;
         }
-    }
-
-    private static Applicant applicant(CommandSender sender) {
-        return Applicant.of(sender.getName(),
-            so.alaz.glintwork.item.Eligibility.permissions(sender::isPermissionSet, sender::hasPermission));
     }
 
     /** Tells {@code sender} that Glintwork stands by when it does, and says whether it does. */

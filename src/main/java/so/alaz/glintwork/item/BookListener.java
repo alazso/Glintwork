@@ -82,8 +82,7 @@ public final class BookListener implements Listener {
         if (book.isEmpty() || target == null || target.isEmpty() || token.test(target)) {
             return;
         }
-        BookItems.Applied applied = books.apply(book.get(), cursor.getAmount(), target,
-            Applicant.of(player.getName(), Eligibility.permissions(player::isPermissionSet, player::hasPermission)),
+        BookItems.Applied applied = books.apply(book.get(), cursor.getAmount(), target, Applicant.of(player),
             player.getGameMode() == GameMode.CREATIVE);
         BookApply.Plan plan = applied.plan();
         if (plan.kind() == BookApply.Kind.PASS) {

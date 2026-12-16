@@ -39,6 +39,8 @@ permissions:
       glintwork.admin.dust: true
       glintwork.admin.scroll: true
       glintwork.admin.scrambler: true
+      glintwork.admin.slotcrystal: true
+      glintwork.admin.limit: true
       glintwork.admin.give: true
       glintwork.admin.reload: true
       glintwork.admin.validate: true
@@ -71,6 +73,12 @@ permissions:
   glintwork.admin.scrambler:
     description: Lets /glintwork scrambler give scramblers.
     default: op
+  glintwork.admin.slotcrystal:
+    description: Lets /glintwork slotcrystal give slot crystals.
+    default: op
+  glintwork.admin.limit:
+    description: Lets /glintwork limit show the enchantment limit of the item another player holds.
+    default: op
   glintwork.admin.give:
     description: Lets /glintwork give hand out an item with an enchantment.
     default: op
@@ -100,6 +108,7 @@ permissions:
       glintwork.player.shop: true
       glintwork.player.info: true
       glintwork.player.list: true
+      glintwork.player.limit: true
   glintwork.player.help:
     description: Lets /glintwork help list the subcommands the sender may use.
     default: true
@@ -111,6 +120,9 @@ permissions:
     default: true
   glintwork.player.list:
     description: Lets /glintwork list show every enabled enchantment.
+    default: true
+  glintwork.player.limit:
+    description: Lets /glintwork limit show the enchantment limit of the held item and where its numbers come from.
     default: true
   glintwork.bypass.policy:
     description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.

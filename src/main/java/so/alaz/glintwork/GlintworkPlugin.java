@@ -54,6 +54,8 @@ import so.alaz.glintwork.enchanter.ScramblerReel;
 import so.alaz.glintwork.enchanter.ScrollApply;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopPurchase;
+import so.alaz.glintwork.enchanter.SlotCrystalApply;
+import so.alaz.glintwork.enchanter.SlotCrystalNotice;
 import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.BuiltInConditions;
 import so.alaz.glintwork.engine.BuiltInEffects;
@@ -118,6 +120,9 @@ import so.alaz.glintwork.item.ScramblerListener;
 import so.alaz.glintwork.item.ScrollData;
 import so.alaz.glintwork.item.ScrollItems;
 import so.alaz.glintwork.item.ScrollListener;
+import so.alaz.glintwork.item.SlotCrystalData;
+import so.alaz.glintwork.item.SlotCrystalItems;
+import so.alaz.glintwork.item.SlotCrystalListener;
 import so.alaz.glintwork.item.StationListener;
 import so.alaz.glintwork.item.TokenFeedListener;
 import so.alaz.glintwork.item.TokenUseListener;
@@ -394,9 +399,10 @@ public final class GlintworkPlugin extends JavaPlugin {
             (player, slot, held, dust) -> dustOpen.open(holder(player), slot, held, dust)), this);
         ScrollItems scrolls = new ScrollItems(new ScrollData(ceFormat), items, messages);
         ScramblerItems scramblers = new ScramblerItems(new ScramblerData(ceFormat), items, messages);
+        SlotCrystalItems crystals = new SlotCrystalItems(new SlotCrystalData(ceFormat), items, messages);
         Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
             || lostBooks.read(item).isPresent() || dusts.read(item).isPresent() || scrolls.read(item).isPresent()
-            || scramblers.is(item) || items.foreignToken(item).isPresent();
+            || scramblers.is(item) || crystals.is(item) || items.foreignToken(item).isPresent();
         BiFunction<UUID, ScrollNotice, CompletableFuture<?>> tellScroll = (player, notice) ->
             messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
                 if (notice.done()) {
@@ -443,6 +449,19 @@ public final class GlintworkPlugin extends JavaPlugin {
             standby::active, scramblerApply::plan, (player, slot, clicked, cursor, plan) ->
                 scramblerApply.apply(holder(player), slot, clicked, cursor, plan),
             player -> tellScrambler.apply(player.getUniqueId(), ScramblerNotice.busy())), this);
+        BiFunction<UUID, SlotCrystalNotice, CompletableFuture<?>> tellCrystal = (player, notice) ->
+            messenger.tell(player, notice.key(), notice.tags(), Map.of(), online -> {
+                if (notice.done()) {
+                    online.playSound(online.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1f, 1f);
+                }
+            });
+        SlotCrystalApply<ItemStack> crystalApply = new SlotCrystalApply<>(eligibility::slots, crystals::change,
+            exchanges::run, shopGuard, tellCrystal, errors::report);
+        getServer().getPluginManager().registerEvents(new SlotCrystalListener(crystals,
+            item -> books.read(item).isPresent() || dusts.read(item).isPresent() || scrolls.read(item).isPresent()
+                || scramblers.is(item), books, token, enchantable, standby::active, crystalApply::plan,
+            (player, slot, clicked, cursor, plan) -> crystalApply.apply(holder(player), slot, clicked, cursor, plan),
+            player -> tellCrystal.apply(player.getUniqueId(), SlotCrystalNotice.busy())), this);
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
         getServer().getPluginManager().registerEvents(new BookInfoListener(books::read,
@@ -462,7 +481,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
             new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler), this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
-            messages,
+            crystals, eligibility, messages,
             scheduler, () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> problems = new ArrayList<>(catalog.validate());
                 try {
