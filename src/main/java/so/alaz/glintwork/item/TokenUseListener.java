@@ -17,8 +17,11 @@ import org.bukkit.entity.AbstractHorse;
 import org.bukkit.entity.Allay;
 import org.bukkit.entity.Animals;
 import org.bukkit.entity.Camel;
+import org.bukkit.entity.Cat;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Sheep;
+import org.bukkit.entity.Wolf;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -83,11 +86,21 @@ public final class TokenUseListener implements Listener {
      * @param animal whether the mob is an animal
      * @param horse whether the mob is a horse, a donkey, a mule or a llama
      * @param breeds whether the item is the animal's breeding food
-     * @param dye whether the item is a dye
+     * @param dye whether the item is a dye and the mob takes a dye
      */
     public static boolean mobTakes(boolean allay, Material material, boolean animal, boolean horse, boolean breeds,
                                    boolean dye) {
         return allay || mobTakes(material, animal, horse, breeds, dye);
+    }
+
+    /**
+     * Whether a right click with a dye on this mob uses the dye up: a sheep takes it on its wool, a wolf or a cat
+     * on its collar.
+     *
+     * @param mob the mob clicked
+     */
+    public static boolean takesDye(LivingEntity mob) {
+        return mob instanceof Sheep || mob instanceof Wolf || mob instanceof Cat;
     }
 
     /**
@@ -96,7 +109,7 @@ public final class TokenUseListener implements Listener {
      * @param animal whether the mob is an animal
      * @param horse whether the mob is a horse, a donkey, a mule or a llama
      * @param breeds whether the item is the animal's breeding food
-     * @param dye whether the item is a dye
+     * @param dye whether the item is a dye and the mob takes a dye
      */
     public static boolean mobTakes(Material material, boolean animal, boolean horse, boolean breeds, boolean dye) {
         return material == Material.NAME_TAG
@@ -159,7 +172,8 @@ public final class TokenUseListener implements Listener {
         ItemStack item = event.getPlayer().getInventory().getItem(event.getHand());
         if (kept(item) && mobTakes(mob instanceof Allay, item.getType(), mob instanceof Animals,
             mob instanceof AbstractHorse && !(mob instanceof Camel),
-            mob instanceof Animals animal && animal.isBreedItem(item), Tag.ITEMS_DYES.isTagged(item.getType()))) {
+            mob instanceof Animals animal && animal.isBreedItem(item),
+            Tag.ITEMS_DYES.isTagged(item.getType()) && takesDye(mob))) {
             event.setCancelled(true);
         }
     }

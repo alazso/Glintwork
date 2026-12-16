@@ -31,12 +31,6 @@ public final class ItemAccess {
         return item == null || item.isEmpty() ? ItemView.NONE : data.describe(item.getPersistentDataContainer());
     }
 
-    /** What the item is to another plugin when it is one of its tokens. */
-    public java.util.Optional<String> foreignToken(@Nullable ItemStack item) {
-        return item == null || item.isEmpty() ? java.util.Optional.empty()
-            : data.foreign().token(item.getPersistentDataContainer());
-    }
-
     /** What the item holds. An empty or absent item holds nothing. The item is not changed. */
     public ItemView view(@Nullable ItemStack item) {
         return item == null || item.isEmpty() ? ItemView.NONE : data.read(item.getPersistentDataContainer());
