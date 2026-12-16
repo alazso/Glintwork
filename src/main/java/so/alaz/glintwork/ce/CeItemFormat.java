@@ -36,9 +36,11 @@ import so.alaz.glintwork.item.Scroll;
  * {@code crazy_dust}, a string of JSON whose {@code name} is {@code SuccessDust}, {@code DestroyDust} or
  * {@code MysteryDust} and whose {@code chance} is the percent of the dust. Failed dust holds no data. Scrolls
  * hold {@code crazy_scroll}, the text {@code WhiteScroll}, {@code BlackScroll} or {@code TransmogScroll}.
- * Scramblers hold {@code isscrambler}, where presence is the test.
+ * Scramblers hold {@code isscrambler} and protection crystals {@code is_protections_crystal}, where presence is
+ * the test.
  *
- * <p>An enchantment key the alias table does not hold is never read as state and never removed.
+ * <p>An enchantment key the alias table does not hold is never read as state and never removed. A
+ * {@code crazyenchants} value that cannot be read is kept as it is.
  */
 public final class CeItemFormat implements ForeignFormat {
 
@@ -150,9 +152,10 @@ public final class CeItemFormat implements ForeignFormat {
                 }
             });
         }
-        if (enchants.size() == 0) {
+        boolean unreadable = stored == null && data.has(ENCHANTS);
+        if (!unreadable && enchants.size() == 0) {
             data.remove(ENCHANTS);
-        } else {
+        } else if (!unreadable) {
             JsonObject root = new JsonObject();
             root.add("enchants", enchants);
             data.set(ENCHANTS, PersistentDataType.STRING, root.toString());
@@ -246,6 +249,11 @@ public final class CeItemFormat implements ForeignFormat {
         return data.has(SCRAMBLER);
     }
 
+    @Override
+    public boolean protectionCrystal(PersistentDataContainerView data) {
+        return data.has(PROTECTION_CRYSTAL);
+    }
+
     /** The CrazyEnchantments token the item is. */
     public Optional<CeToken> ceToken(PersistentDataContainerView data) {
         JsonObject book = object(data, BOOK);
@@ -295,7 +303,7 @@ public final class CeItemFormat implements ForeignFormat {
     public List<Component> withoutLore(List<Component> existing, ItemState previous, ItemState next,
                                        @Nullable ItemState held) {
         boolean white = previous.whiteScroll() || next.whiteScroll();
-        boolean crystal = previous.crystal() && !next.crystal();
+        boolean crystal = previous.crystal() || next.crystal();
         List<Component> kept = new ArrayList<>(existing.size());
         for (Component line : existing) {
             String text = PlainTextComponentSerializer.plainText().serialize(line);

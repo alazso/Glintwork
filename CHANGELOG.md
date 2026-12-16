@@ -183,6 +183,30 @@ All notable changes to Glintwork are documented here. The format follows
 - A CrazyEnchantments scrambler works as a Glintwork scrambler, also on a CrazyEnchantments book, whose
   CrazyEnchantments form follows the new rates where Glintwork keeps that form in step. Glintwork scramblers
   cannot be placed, thrown or used up in any station, and no book, dust or scroll is applied to one.
+- Protection crystals (echo shards): a player picks one up and clicks it on a single item in their own
+  inventory that an item group holds or that has a Glintwork enchantment. In that click one crystal is used up
+  and the item is protected, and it shows the line `lore.protection-crystal` of `lang/en.yml`. A protected
+  item, a stack, an item of a newer schema, the creative inventory and a click while another exchange of the
+  player runs use up nothing and tell the player why.
+- When a player dies, every protected item that would drop stays in the inventory and is there again on
+  respawn, and so does a protected item on the cursor or in the crafting grid of the inventory or of an open
+  crafting table while the main inventory has a free slot for it after the death. One that finds no free slot
+  drops with its protection. The protection lives only on the item and the server saves the kept items with
+  the player, so a restart between death and respawn loses nothing. With keepInventory in effect nothing is moved.
+  Glintwork moves the items at the `HIGH` priority of the death event, so a graves plugin at `HIGHEST` does not
+  take them. A protection is used up only at the `MONITOR` priority once the death stands, so a death another
+  plugin cancels, or for which a plugin turns keepInventory on at any priority, uses up no protection. Items
+  inside a shulker box or another container, and in the input slots of other menus such as an anvil, are not
+  looked at.
+- `protection-crystals.success` (100) in `config.yml` is the percent chance that a crystal protects the item:
+  a crystal that fails is used up and leaves the item as it was. `protection-crystals.lose-protection-on-death`
+  (true) takes the protection and its line off an item when a death that stands keeps it.
+- `/glintwork protectioncrystal [amount] [player]` gives protection crystals. Its permission is
+  `glintwork.admin.protectioncrystal`, which `glintwork.admin.*` grants.
+- A CrazyEnchantments protection crystal works as a Glintwork one, and an item CrazyEnchantments protected is
+  kept on death. The CrazyEnchantments protection follows where Glintwork keeps that form in step, and its
+  protection line is replaced by Glintwork's. Glintwork crystals cannot be placed, thrown or used up in any
+  station, and no book, dust or scroll is applied to one.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.

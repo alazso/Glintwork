@@ -113,6 +113,11 @@ public interface ForeignFormat {
         return false;
     }
 
+    /** Whether the format says the item is a protection crystal. */
+    default boolean protectionCrystal(PersistentDataContainerView data) {
+        return false;
+    }
+
     /** What the item is to the other plugin when it is one of its tokens: a book, a dust, a scroll. */
     default Optional<String> token(PersistentDataContainerView data) {
         return Optional.empty();
@@ -120,8 +125,8 @@ public interface ForeignFormat {
 
     /**
      * {@code lore} without the lines of the other plugin that a write makes stale: the line of a protection the
-     * write used up, the line of a white scroll protection while Glintwork shows its own, and the enchantment
-     * lines of {@code held}.
+     * write used up, the lines of a white scroll protection and of a crystal protection while Glintwork shows its
+     * own, and the enchantment lines of {@code held}.
      *
      * @param previous the state before the write
      * @param next the state after it

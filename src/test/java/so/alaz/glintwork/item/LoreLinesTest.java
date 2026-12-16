@@ -33,6 +33,7 @@ class LoreLinesTest {
           enchant: "<!italic><tier><name> <level>"
           enchant-single: "<!italic><tier><name>"
           white-scroll: "<!italic><white>Protected"
+          protection-crystal: "<!italic><aqua>Kept on death"
           count: "<!italic><gray> [<count>]"
         enchant:
           viper:
@@ -157,7 +158,17 @@ class LoreLinesTest {
 
         assertThat(text(state.withWhiteScroll(true))).containsExactly("Glowing", "Viper I", "Protected");
         assertThat(text(ItemState.EMPTY.withWhiteScroll(true))).containsExactly("Protected");
-        assertThat(text(state.withCrystal(true))).containsExactly("Glowing", "Viper I");
+        assertThat(text(state)).containsExactly("Glowing", "Viper I");
+    }
+
+    @Test
+    void aProtectionCrystalAddsItsOwnLineAfterTheWhiteScrollLine() {
+        ItemState state = ItemState.EMPTY.with("viper", 1).with("glowing", 1);
+
+        assertThat(text(state.withCrystal(true))).containsExactly("Glowing", "Viper I", "Kept on death");
+        assertThat(text(state.withCrystal(true).withWhiteScroll(true)))
+            .containsExactly("Glowing", "Viper I", "Protected", "Kept on death");
+        assertThat(text(ItemState.EMPTY.withCrystal(true))).containsExactly("Kept on death");
     }
 
     @Test

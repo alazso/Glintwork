@@ -52,7 +52,8 @@ public final class LoreLines {
 
     /**
      * One line for each enchantment of {@code state}, inactive ones included, in the configured order, followed
-     * by the line {@code lore.white-scroll} when a white scroll protects the item.
+     * by the line {@code lore.white-scroll} when a white scroll protects the item and the line
+     * {@code lore.protection-crystal} when a protection crystal protects it.
      */
     public List<Component> render(ItemState state) {
         LoreSettings lore = settings.get();
@@ -77,6 +78,9 @@ public final class LoreLines {
         }
         if (state.whiteScroll()) {
             rendered.add(messages.render((Locale) null, "lore.white-scroll"));
+        }
+        if (state.crystal()) {
+            rendered.add(messages.render((Locale) null, "lore.protection-crystal"));
         }
         return rendered;
     }

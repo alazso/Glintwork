@@ -1,10 +1,12 @@
 # Item lore. <tier> colors the line, <name> is the enchantment and <level> its level. white-scroll is the line of
-# an item a white scroll protects. count follows the name of an item after a transmog scroll, and <count> is the
-# number of enchantments of the item.
+# an item a white scroll protects from one destroy, and protection-crystal the line of an item a protection crystal
+# keeps on death. count follows the name of an item after a transmog scroll, and <count> is the number of
+# enchantments of the item.
 lore:
   enchant: "<!italic><tier><name> <level>"
   enchant-single: "<!italic><tier><name>"
   white-scroll: "<!italic><white>Protected from one destroy"
+  protection-crystal: "<!italic><aqua>Kept on death"
   count: "<!italic><gray> [<count>]"
 
 category:
@@ -163,6 +165,26 @@ scrambler:
     unknown-enchantment: "<red>The enchantment of this book is unknown or switched off. Nothing was taken."
     no-category: "<red>No category offers the enchantment of this book. Nothing was taken."
 
+# Protection crystals.
+protection-crystal:
+  name: "<!italic><aqua>Protection crystal"
+  lore:
+    - "<!italic><gray>Keeps one item in your inventory"
+    - "<!italic><gray>when you die."
+    - "<!italic><dark_gray>Pick it up and click it on an item."
+  applied: "<green>The item is protected. It stays with you when you die."
+  failed: "<red>The crystal shattered and the item is not protected."
+  busy: "<red>Your last exchange is still running. Try again in a moment. Nothing was taken."
+  refused:
+    book: "<red>Protection crystals go on items, not on books."
+    not-enchantable: "<red>A protection crystal goes on an item that can hold enchantments."
+    creative: "<red>Protection crystals cannot be used from the creative inventory. Nothing was taken."
+    other-inventory: "<red>Protection crystals work on items in your inventory, not in a container or a crafting grid."
+    stacked-item: "<red>A protection crystal goes on a single item, not a stack. Nothing was taken."
+    newer: "<red>This item holds data of a newer Glintwork and cannot be changed. Nothing was taken."
+    protected: "<red>A protection crystal protects this item already. Nothing was taken."
+    unchanged: "<red>This item could not be changed. Nothing was taken."
+
 # The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price,
 # <reason> what the economy or an error said and <reference> the name of the entry in /glintwork transactions.
 exchange:
@@ -235,6 +257,7 @@ command:
     dust: "Gives success, destroy, mystery or failed dust."
     scroll: "Gives white, black or transmog scrolls."
     scrambler: "Gives scramblers."
+    protectioncrystal: "Gives protection crystals."
     give: "Gives an item with an enchantment."
     reload: "Reads the files again."
     validate: "Checks the files without putting them in effect."
@@ -268,6 +291,8 @@ command:
     unknown: "<red>There is no scroll <kind>. The kinds are white, black and transmog."
   scrambler:
     done: "<green>Gave <player> <amount> scramblers."
+  protectioncrystal:
+    done: "<green>Gave <player> <amount> protection crystals."
   give:
     done: "<green>Gave <player> a <item> with <enchantment> <level>."
     no-item: "<red><item> is not an item."

@@ -55,6 +55,7 @@ import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.LostBookItems;
+import so.alaz.glintwork.item.ProtectionCrystalItems;
 import so.alaz.glintwork.item.ScramblerItems;
 import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.ScrollItems;
@@ -67,9 +68,9 @@ import so.alaz.taffy.platform.Scheduler;
 /**
  * The {@code /glintwork} command, alias {@code /gw}. Without a subcommand it opens the shop for a player who
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
- * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code give}, {@code reload},
- * {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}
- * and {@code help}.
+ * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code protectioncrystal},
+ * {@code give}, {@code reload}, {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics},
+ * {@code status}, {@code transactions} and {@code help}.
  * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -82,8 +83,8 @@ public final class GlintworkCommand {
     public static final String SHOP = "glintwork.player.shop";
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
-        List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "give", "reload", "validate",
-            "inspect", "explain", "diagnostics", "status", "transactions");
+        List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "protectioncrystal", "give",
+            "reload", "validate", "inspect", "explain", "diagnostics", "status", "transactions");
 
     /** The percent of a dust given without one. */
     public static final int DEFAULT_DUST_PERCENT = 10;
@@ -96,6 +97,7 @@ public final class GlintworkCommand {
     private final DustItems dusts;
     private final ScrollItems scrolls;
     private final ScramblerItems scramblers;
+    private final ProtectionCrystalItems protectionCrystals;
     private final Messages messages;
     private final Scheduler scheduler;
     private final RandomGenerator random;
@@ -105,13 +107,14 @@ public final class GlintworkCommand {
     private @Nullable LiteralCommandNode<CommandSourceStack> tree;
 
     /**
+     * @param protectionCrystals makes protection crystals
      * @param validate reads every file without putting it in effect and gives one line for each error
      * @param reload reads every file again and says whether all of them are in effect
      * @param tools what inspect, explain, diagnostics and transactions read
      */
     public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
                             LostBookItems lostBooks, DustItems dusts, ScrollItems scrolls, ScramblerItems scramblers,
-                            Messages messages,
+                            ProtectionCrystalItems protectionCrystals, Messages messages,
                             Scheduler scheduler,
                             RandomGenerator random,
                             Supplier<List<String>> validate, Supplier<Boolean> reload, Tools tools) {
@@ -123,6 +126,7 @@ public final class GlintworkCommand {
         this.dusts = dusts;
         this.scrolls = scrolls;
         this.scramblers = scramblers;
+        this.protectionCrystals = protectionCrystals;
         this.messages = messages;
         this.scheduler = scheduler;
         this.random = random;
@@ -215,6 +219,9 @@ public final class GlintworkCommand {
         root.then(admin("scrambler").executes(this::scrambler)
             .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::scrambler)
                 .then(player().executes(this::scrambler))));
+        root.then(admin("protectioncrystal").executes(this::protectionCrystal)
+            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::protectionCrystal)
+                .then(player().executes(this::protectionCrystal))));
         root.then(admin("give").then(word("item", materials).then(word("enchantment", ids).executes(this::give)
             .then(level().executes(this::give).then(player().executes(this::give))))));
         root.then(admin("reload").executes(context -> {
@@ -457,6 +464,24 @@ public final class GlintworkCommand {
         scheduler.entity(target, () -> {
             hand(target, scramblers.create(amount));
             send(sender, "command.scrambler.done", Map.of("amount", Integer.toString(amount),
+                "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int protectionCrystal(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        int amount = optional(context, "amount", Integer.class, 1);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            hand(target, protectionCrystals.create(amount));
+            send(sender, "command.protectioncrystal.done", Map.of("amount", Integer.toString(amount),
                 "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;

@@ -47,6 +47,8 @@ import so.alaz.glintwork.enchanter.DustApply;
 import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.LostBookOpen;
 import so.alaz.glintwork.enchanter.MysteryDustOpen;
+import so.alaz.glintwork.enchanter.ProtectionCrystalApply;
+import so.alaz.glintwork.enchanter.ProtectionCrystalNotice;
 import so.alaz.glintwork.enchanter.PurchaseGuard;
 import so.alaz.glintwork.enchanter.ScramblerApply;
 import so.alaz.glintwork.enchanter.ScramblerNotice;
@@ -105,6 +107,10 @@ import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.DustData;
 import so.alaz.glintwork.item.DustItems;
 import so.alaz.glintwork.item.DustListener;
+import so.alaz.glintwork.item.ProtectionCrystalData;
+import so.alaz.glintwork.item.ProtectionCrystalDeathListener;
+import so.alaz.glintwork.item.ProtectionCrystalItems;
+import so.alaz.glintwork.item.ProtectionCrystalListener;
 import so.alaz.glintwork.item.ScramblerData;
 import so.alaz.glintwork.item.ScramblerItems;
 import so.alaz.glintwork.item.ScramblerListener;
@@ -369,9 +375,11 @@ public final class GlintworkPlugin extends JavaPlugin {
             (player, slot, held, dust) -> dustOpen.open(holder(player), slot, held, dust)), this);
         ScrollItems scrolls = new ScrollItems(new ScrollData(ceFormat), items, messages);
         ScramblerItems scramblers = new ScramblerItems(new ScramblerData(ceFormat), items, messages);
+        ProtectionCrystalItems protectionCrystals =
+            new ProtectionCrystalItems(new ProtectionCrystalData(ceFormat), items, messages);
         Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
             || lostBooks.read(item).isPresent() || dusts.read(item).isPresent() || scrolls.read(item).isPresent()
-            || scramblers.is(item) || items.foreignToken(item).isPresent();
+            || scramblers.is(item) || protectionCrystals.is(item) || items.foreignToken(item).isPresent();
         BiFunction<UUID, ScrollNotice, CompletableFuture<?>> tellScroll = (player, notice) ->
             messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
                 if (notice.done()) {
@@ -418,6 +426,25 @@ public final class GlintworkPlugin extends JavaPlugin {
             standby::active, scramblerApply::plan, (player, slot, clicked, cursor, plan) ->
                 scramblerApply.apply(holder(player), slot, clicked, cursor, plan),
             player -> tellScrambler.apply(player.getUniqueId(), ScramblerNotice.busy())), this);
+        BiFunction<UUID, ProtectionCrystalNotice, CompletableFuture<?>> tellCrystal = (player, notice) ->
+            messenger.tell(player, notice.key(), notice.tags(), Map.of(), online -> {
+                if (notice.kept()) {
+                    online.playSound(online.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1f, 1f);
+                } else if (notice.done()) {
+                    online.playSound(online.getLocation(), Sound.BLOCK_GLASS_BREAK, 1f, 1f);
+                }
+            });
+        ProtectionCrystalApply<ItemStack> crystalApply = new ProtectionCrystalApply<>(
+            () -> settings.get().protectionCrystals(), random, protectionCrystals::change, exchanges::run, shopGuard,
+            tellCrystal, errors::report);
+        getServer().getPluginManager().registerEvents(new ProtectionCrystalListener(protectionCrystals,
+            item -> books.read(item).isPresent(), item -> books.read(item).isPresent() || dusts.read(item).isPresent()
+                || scrolls.read(item).isPresent() || scramblers.is(item), token, enchantable, standby::active,
+            crystalApply::plan, (player, slot, clicked, cursor, plan) ->
+                crystalApply.apply(holder(player), slot, clicked, cursor, plan),
+            player -> tellCrystal.apply(player.getUniqueId(), ProtectionCrystalNotice.busy())), this);
+        getServer().getPluginManager().registerEvents(new ProtectionCrystalDeathListener(protectionCrystals,
+            () -> settings.get().protectionCrystals(), standby::active), this);
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
         getServer().getPluginManager().registerEvents(
@@ -434,7 +461,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
             new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler), this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
-            messages,
+            protectionCrystals, messages,
             scheduler, () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> problems = new ArrayList<>(catalog.validate());
                 try {
