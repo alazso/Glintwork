@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -36,7 +37,8 @@ import so.alaz.glintwork.item.Scroll;
  * {@code crazy_dust}, a string of JSON whose {@code name} is {@code SuccessDust}, {@code DestroyDust} or
  * {@code MysteryDust} and whose {@code chance} is the percent of the dust. Failed dust holds no data. Scrolls
  * hold {@code crazy_scroll}, the text {@code WhiteScroll}, {@code BlackScroll} or {@code TransmogScroll}.
- * Scramblers hold {@code isscrambler}, where presence is the test.
+ * Scramblers hold {@code isscrambler}, where presence is the test. Bottles of experience hold {@code experience},
+ * the points as text.
  *
  * <p>An enchantment key the alias table does not hold is never read as state and never removed.
  */
@@ -244,6 +246,19 @@ public final class CeItemFormat implements ForeignFormat {
     @Override
     public boolean scrambler(PersistentDataContainerView data) {
         return data.has(SCRAMBLER);
+    }
+
+    @Override
+    public OptionalInt experience(PersistentDataContainerView data) {
+        if (!data.has(EXPERIENCE, PersistentDataType.STRING)) {
+            return OptionalInt.empty();
+        }
+        try {
+            int points = Integer.parseInt(data.get(EXPERIENCE, PersistentDataType.STRING).strip());
+            return points > 0 ? OptionalInt.of(points) : OptionalInt.empty();
+        } catch (NumberFormatException notANumber) {
+            return OptionalInt.empty();
+        }
     }
 
     /** The CrazyEnchantments token the item is. */

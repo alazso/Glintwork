@@ -14,9 +14,13 @@ public final class ShopKind {
     public static final String CATEGORY_TEXT = "gui." + MENU + ".category";
     /** The lang key base of the icon of a category that sells nothing. */
     public static final String UNAVAILABLE_TEXT = "gui." + MENU + ".unavailable";
+    /** The action of the button that opens the tinkerer. */
+    public static final String TINKERER = "tinkerer";
+    /** The lang key base the tinkerer button reads its name and lore from. */
+    public static final String TINKERER_TEXT = "gui." + MENU + "." + TINKERER;
     /** The buttons of features other than the categories. Each is an action with no text. */
     public static final List<String> FEATURES =
-        List.of("lost-books", "dust", "scrolls", "crystals", "scrambler", "blacksmith", "tinkerer", "info");
+        List.of("lost-books", "dust", "scrolls", "crystals", "scrambler", "blacksmith", TINKERER, "info");
 
     private static final String CATEGORY = "category-";
 

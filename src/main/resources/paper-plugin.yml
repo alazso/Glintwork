@@ -33,6 +33,7 @@ permissions:
       glintwork.admin.dust: true
       glintwork.admin.scroll: true
       glintwork.admin.scrambler: true
+      glintwork.admin.xpbottle: true
       glintwork.admin.give: true
       glintwork.admin.reload: true
       glintwork.admin.validate: true
@@ -65,6 +66,9 @@ permissions:
   glintwork.admin.scrambler:
     description: Lets /glintwork scrambler give scramblers.
     default: op
+  glintwork.admin.xpbottle:
+    description: Lets /glintwork xpbottle give bottles of experience.
+    default: op
   glintwork.admin.give:
     description: Lets /glintwork give hand out an item with an enchantment.
     default: op
@@ -92,11 +96,15 @@ permissions:
     children:
       glintwork.player.help: true
       glintwork.player.shop: true
+      glintwork.player.tinkerer: true
   glintwork.player.help:
     description: Lets /glintwork help list the subcommands the sender may use.
     default: true
   glintwork.player.shop:
     description: Lets a player open the shop with /glintwork or an enchanting table and buy from it.
+    default: true
+  glintwork.player.tinkerer:
+    description: Lets a player open the tinkerer with /glintwork tinkerer or the shop and sell books and enchanted items to it.
     default: true
   glintwork.bypass.policy:
     description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.

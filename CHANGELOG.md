@@ -183,6 +183,39 @@ All notable changes to Glintwork are documented here. The format follows
 - A CrazyEnchantments scrambler works as a Glintwork scrambler, also on a CrazyEnchantments book, whose
   CrazyEnchantments form follows the new rates where Glintwork keeps that form in step. Glintwork scramblers
   cannot be placed, thrown or used up in any station, and no book, dust or scroll is applied to one.
+- The tinkerer buys enchantment books and enchanted items. `/glintwork tinkerer` and the tinkerer button of the
+  shop open it. A click on a stack in the player's own inventory picks it or lets it go and never moves it; the
+  menu shows a copy of each pick with its payout, the total in each reward, a sell button and a close button.
+  Closing the menu, leaving the server or stopping the server before the sale changes nothing. After a sale, or
+  one whose stacks stay taken, the picks leave the menu and a click picks again; after a refusal or a declined
+  payout every pick stays picked. Permission:
+  `glintwork.player.tinkerer`.
+- `tinkerer.yml` sets the payout: for books and for items, the reward (`xp-bottle`, `mystery-dust` for books only,
+  or `currency`), a `base`, a `per-level` amount and an amount per level for single enchantments by Glintwork id
+  or vanilla key such as `minecraft:mending`. `currency` and `mystery-dust-percent` set what the currency and the
+  dust are. `/glintwork reload` applies it, an open tinkerer shows the new payout, and `/glintwork validate`
+  checks it. A key under `enchantments` that is neither a Glintwork enchantment nor an enchantment of the server
+  is named in the console and by `/glintwork validate`, with the fix for a vanilla name without `minecraft:`.
+- A sale is one exchange: every picked slot is checked against the stack it held when it was picked and the room
+  for the bottle and the dust is checked, then the stacks are taken, the bottle and the dust are given and the
+  currency is paid last. A payout the economy declines puts every stack back in its own slot, or in a free slot
+  when that slot was filled in the meantime, and takes back exactly the bottle and the dust it gave; when they
+  cannot all be taken back, nothing is, and the sale is listed in `/glintwork transactions`. A payout
+  whose result is unknown keeps the stacks taken and is listed in `/glintwork transactions`, where each stack is
+  named with its enchantments and levels, its book rates, its custom name and the points of a bottle.
+- One sale pays at most one bottle of 1,000,000,000 points, 2,304 mystery dust, 2,147,483,647 levels in
+  `xp_levels` and 2,147,604,551 points in `xp_points`. A pick past one of these is refused and the player is told.
+- Lost books, dust, scrolls, scramblers, bottles of experience and other CrazyEnchantments items such as crystals
+  cannot be sold, nor can an item without an enchantment or one that pays nothing. The player is told which.
+- A bottle of experience holds a number of experience points. A right click with it in a hand drinks one bottle
+  of the stack and gives its points. Bottles of the same amount stack. A CrazyEnchantments tinkerer bottle is
+  read and drunk the same way.
+- `/glintwork xpbottle <amount> [count] [player]` gives bottles of experience. Its permission is
+  `glintwork.admin.xpbottle`, which `glintwork.admin.*` grants. `glintwork.player.tinkerer` opens the tinkerer;
+  every player has it and `glintwork.player.*` grants it.
+- While Glintwork stands by, books, lost books, dust, scrolls, scramblers and bottles in Glintwork's own format
+  still cannot be placed, thrown, used or fired by a dispenser, so the game does not use them up. Items in the
+  CrazyEnchantments format are left to CrazyEnchantments.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.
@@ -208,4 +241,5 @@ All notable changes to Glintwork are documented here. The format follows
   from `Enchantments.yml` and `config.yml` in the CrazyEnchantments folder.
 - CrazyEnchantments dust, scrolls, lost books, scramblers, crystals and tinkerer bottles cannot be used up in
   any of those places either. They also cannot be placed as a block, thrown, fed to an animal, handed to an
-  allay, used on a sign or fired by a dispenser, so a tinkerer bottle or a scrambler is not lost by a right click.
+  allay, used on a sign or fired by a dispenser, so a scrambler is not lost by a right click, and a tinkerer
+  bottle is drunk instead of thrown.

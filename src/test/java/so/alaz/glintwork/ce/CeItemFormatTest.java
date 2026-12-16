@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
 import org.bukkit.NamespacedKey;
@@ -37,6 +38,7 @@ import so.alaz.glintwork.item.MemoryData;
 import so.alaz.glintwork.item.ScramblerData;
 import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.ScrollData;
+import so.alaz.glintwork.item.XpBottleData;
 
 class CeItemFormatTest {
 
@@ -110,6 +112,19 @@ class CeItemFormatTest {
         assertThat(new LostBookData(format).read(item)).contains(category);
         assertThat(Files.readString(Path.of("src/main/resources/categories.yml"))).contains("\n  " + category + ":");
         assertThat(item.snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void theBottleFixtureHoldsItsPointsAndOtherExperienceTextIsNone() throws IOException {
+        assertThat(format.experience(fixture("items/xp-bottle"))).hasValue(100);
+        assertThat(new XpBottleData(format).read(fixture("items/xp-bottle"))).hasValue(100);
+        assertThat(format.experience(fixture("items/book"))).isEmpty();
+        for (String text : List.of("0", "-5", "lots", " 40 ")) {
+            MemoryData bottle = new MemoryData();
+            bottle.set(CeItemFormat.EXPERIENCE, PersistentDataType.STRING, text);
+            assertThat(format.experience(bottle)).as(text).isEqualTo(text.equals(" 40 ")
+                ? OptionalInt.of(40) : OptionalInt.empty());
+        }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package so.alaz.glintwork.enchanter;
 
+import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -17,8 +18,9 @@ import so.alaz.glintwork.hook.SlotGoods;
 import so.alaz.glintwork.hook.Slots;
 
 /**
- * Runs one exchange without a price for a player and tells the player how it ended. A player has one exchange in
- * flight at a time: the hold of the player ends when the notice is delivered, or when it cannot be handed over.
+ * Runs one exchange without a price, or with a payout, for a player and tells the player how it ended. A player
+ * has one exchange in flight at a time: the hold of the player ends when the notice is delivered, or when it
+ * cannot be handed over.
  *
  * @param <N> the type of a notice
  */
@@ -37,18 +39,32 @@ public final class InPlaceExchange<N> {
      * @param stop the notice of a try that starts no exchange, else {@code null}
      * @param goods the goods of the exchange, or {@code null} when there is none
      * @param ending gives the notice for the end of the exchange, or {@code null} when there is none
+     * @param payout what the player is paid once the goods changed hands, or {@code null} for an exchange without
+     *     a payout
      * @param <N> the type of a notice
      */
-    public record Step<N>(@Nullable N stop, @Nullable Goods goods, @Nullable Function<ExchangeResult, N> ending) {
+    public record Step<N>(@Nullable N stop, @Nullable Goods goods, @Nullable Function<ExchangeResult, N> ending,
+                          Exchange.@Nullable Payment payout) {
 
         /** A try that starts no exchange and tells {@code notice}. */
         public static <N> Step<N> stop(N notice) {
-            return new Step<>(Objects.requireNonNull(notice, "notice"), null, null);
+            return new Step<>(Objects.requireNonNull(notice, "notice"), null, null, null);
         }
 
         /** A try that exchanges {@code goods} and tells what {@code ending} makes of the result. */
         public static <N> Step<N> exchange(Goods goods, Function<ExchangeResult, N> ending) {
-            return new Step<>(null, Objects.requireNonNull(goods, "goods"), Objects.requireNonNull(ending, "ending"));
+            return new Step<>(null, Objects.requireNonNull(goods, "goods"), Objects.requireNonNull(ending, "ending"),
+                null);
+        }
+
+        /**
+         * A try that exchanges {@code goods}, then pays the player {@code amount} of {@code currency}, and tells
+         * what {@code ending} makes of the result.
+         */
+        public static <N> Step<N> payout(Goods goods, String currency, BigDecimal amount,
+                                         Function<ExchangeResult, N> ending) {
+            return new Step<>(null, Objects.requireNonNull(goods, "goods"), Objects.requireNonNull(ending, "ending"),
+                new Exchange.Payment(currency, amount, true));
         }
     }
 
@@ -94,7 +110,10 @@ public final class InPlaceExchange<N> {
                 finish(id, token, step.stop());
                 return true;
             }
-            exchanges.apply(Exchange.items(id, name, kind, Optional::empty, goods))
+            Exchange.Payment payout = step.payout();
+            Exchange exchange = payout == null ? Exchange.items(id, name, kind, Optional::empty, goods)
+                : Exchange.pay(id, name, kind, payout.currency(), payout.amount(), Optional::empty, goods);
+            exchanges.apply(exchange)
                 .whenComplete((result, failure) -> {
                     N notice = error.get();
                     try {

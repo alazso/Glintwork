@@ -1,0 +1,37 @@
+# What the tinkerer pays for enchantment books and enchanted items. Players open it with /glintwork tinkerer or
+# the tinkerer button of the shop, pick items in their own inventory and sell them all with one click.
+# /glintwork reload applies this file. A file with a mistake is not applied and the tinkerer keeps its last rates.
+#
+# One item pays base, plus per-level for every level of each enchantment it holds. An enchantment listed under
+# enchantments pays its own amount per level instead. Name a Glintwork enchantment by its id, such as viper, and a
+# vanilla one by its key, such as minecraft:sharpness. A stack pays the amount of one item for each item in it.
+# An item that would pay nothing cannot be sold. Every amount is a whole number from 0 to 1000000000.
+#
+# reward is what the item is paid in:
+#   xp-bottle:    a bottle of experience that holds the amount in experience points. A right click drinks it.
+#   mystery-dust: the amount in mystery dust, each of mystery-dust-percent below. Books only.
+#   currency:     the amount in the currency below.
+config-version: 1
+
+# The currency of the reward currency: xp_levels, xp_points or money. money needs an economy plugin.
+currency: money
+
+# The percent of each mystery dust the reward mystery-dust pays, 1 to 100.
+mystery-dust-percent: 30
+
+# Enchantment books of Glintwork, and those of CrazyEnchantments it reads. A book holds one enchantment.
+books:
+  reward: xp-bottle
+  base: 25
+  per-level: 25
+  enchantments: {}
+
+# Items with enchantments of Glintwork, vanilla enchantments, or both. A vanilla enchanted book counts as an item.
+items:
+  reward: xp-bottle
+  base: 0
+  per-level: 10
+  enchantments:
+    minecraft:mending: 40
+    minecraft:binding_curse: 0
+    minecraft:vanishing_curse: 0

@@ -30,11 +30,14 @@ import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.ScramblerNotice;
+import so.alaz.glintwork.enchanter.TinkererNotice;
+import so.alaz.glintwork.enchanter.TinkererPayout;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopNotices;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ShopKind;
+import so.alaz.glintwork.gui.TinkererKind;
 import so.alaz.glintwork.hook.ExchangeOutcome;
 import so.alaz.glintwork.hook.ExchangeResult;
 import so.alaz.glintwork.hook.Refusal;
@@ -50,7 +53,7 @@ class LanguageFileTest {
     private static final Path LANG = Path.of("src/main/resources/lang");
     private static final Pattern KEY =
         Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|scrambler|command|enchant|exchange|gui"
-            + "|shop)\\.[a-zA-Z0-9_.-]*)\"");
+            + "|shop|tinkerer|xp-bottle)\\.[a-zA-Z0-9_.-]*)\"");
     private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
     private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
         "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
@@ -169,6 +172,19 @@ class LanguageFileTest {
         wanted.add(ScramblerNotice.APPLIED);
         wanted.add(ScramblerNotice.BUSY);
         wanted.addAll(Menus.keys(List.of(ScramblerKind.kind())));
+        wanted.addAll(Menus.keys(List.of(TinkererKind.kind())));
+        wanted.addAll(List.of(TinkererPayout.TOKEN, TinkererPayout.NEWER, TinkererPayout.NOT_ENCHANTED,
+            TinkererPayout.WORTHLESS, TinkererPayout.TOO_MUCH, TinkererNotice.SOLD, TinkererNotice.EMPTY,
+            TinkererNotice.CHANGED, TinkererNotice.BUSY, TinkererNotice.REDEEMED, TinkererNotice.PAYOUT_FAILED,
+            TinkererNotice.PAYOUT_UNKNOWN, "xp-bottle.name", "xp-bottle.lore", "command.describe.tinkerer",
+            ShopKind.TINKERER_TEXT + ".name", ShopKind.TINKERER_TEXT + ".lore"));
+        for (TinkererFile.Reward reward : TinkererFile.Reward.values()) {
+            wanted.add(TinkererPayout.PAID + reward.id());
+        }
+        for (String text : List.of("pick.lore", "total.name", "total.empty", "total.lore", "confirm.name",
+            "confirm.lore", "confirm.empty", "cancel.name", "cancel.lore")) {
+            wanted.add(TinkererKind.TEXT + text);
+        }
         YamlConfiguration categories = new YamlConfiguration();
         categories.loadFromString(String.join("\n", Files.readAllLines(Path.of("src/main/resources/categories.yml"))));
         categories.getConfigurationSection("categories").getKeys(false)

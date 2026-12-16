@@ -21,6 +21,15 @@ public interface Goods {
      */
     boolean rollback();
 
+    /**
+     * Takes back a {@link #commit} that went through: gives back what it took and takes back what it gave, as far
+     * as the player still holds what it gave. Called at most once, in a later task than the commit, when the
+     * payout that was to follow the commit was not made. Changes nothing unless it can take back all of it.
+     *
+     * @return whether everything the commit took is back and everything it gave is taken back
+     */
+    boolean undo();
+
     /** The goods in one line, for the log. */
     String describe();
 }

@@ -60,6 +60,7 @@ import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.ScrollItems;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.item.Verdict;
+import so.alaz.glintwork.item.XpBottleItems;
 import so.alaz.taffy.platform.CommandHelpers;
 import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.Scheduler;
@@ -67,9 +68,9 @@ import so.alaz.taffy.platform.Scheduler;
 /**
  * The {@code /glintwork} command, alias {@code /gw}. Without a subcommand it opens the shop for a player who
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
- * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code give}, {@code reload},
- * {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}
- * and {@code help}.
+ * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code xpbottle}, {@code give},
+ * {@code reload}, {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics}, {@code status},
+ * {@code transactions}, {@code tinkerer} and {@code help}.
  * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -80,10 +81,12 @@ public final class GlintworkCommand {
     public static final String HELP = "glintwork.player.help";
     /** The permission to open the shop with the command alone. */
     public static final String SHOP = "glintwork.player.shop";
+    /** The permission for {@code tinkerer}. */
+    public static final String TINKERER = "glintwork.player.tinkerer";
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
-        List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "give", "reload", "validate",
-            "inspect", "explain", "diagnostics", "status", "transactions");
+        List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "xpbottle", "give", "reload",
+            "validate", "inspect", "explain", "diagnostics", "status", "transactions");
 
     /** The percent of a dust given without one. */
     public static final int DEFAULT_DUST_PERCENT = 10;
@@ -96,6 +99,7 @@ public final class GlintworkCommand {
     private final DustItems dusts;
     private final ScrollItems scrolls;
     private final ScramblerItems scramblers;
+    private final XpBottleItems bottles;
     private final Messages messages;
     private final Scheduler scheduler;
     private final RandomGenerator random;
@@ -111,7 +115,7 @@ public final class GlintworkCommand {
      */
     public GlintworkCommand(Catalog catalog, ItemAccess items, ItemEnchanter enchanter, BookItems books,
                             LostBookItems lostBooks, DustItems dusts, ScrollItems scrolls, ScramblerItems scramblers,
-                            Messages messages,
+                            XpBottleItems bottles, Messages messages,
                             Scheduler scheduler,
                             RandomGenerator random,
                             Supplier<List<String>> validate, Supplier<Boolean> reload, Tools tools) {
@@ -123,6 +127,7 @@ public final class GlintworkCommand {
         this.dusts = dusts;
         this.scrolls = scrolls;
         this.scramblers = scramblers;
+        this.bottles = bottles;
         this.messages = messages;
         this.scheduler = scheduler;
         this.random = random;
@@ -142,10 +147,11 @@ public final class GlintworkCommand {
      *     first by inspect and explain
      * @param transactions the exchanges that need an admin
      * @param shop opens the shop for a player
+     * @param tinkerer opens the tinkerer for a player
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
-                        ReviewList transactions, Consumer<Player> shop) {
+                        ReviewList transactions, Consumer<Player> shop, Consumer<Player> tinkerer) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -173,6 +179,7 @@ public final class GlintworkCommand {
         };
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("glintwork")
             .requires(source -> source.getSender().hasPermission(HELP) || source.getSender().hasPermission(SHOP)
+                || source.getSender().hasPermission(TINKERER)
                 || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name)))
             .executes(context -> {
                 if (context.getSource().getSender() instanceof Player player && player.hasPermission(SHOP)) {
@@ -215,6 +222,20 @@ public final class GlintworkCommand {
         root.then(admin("scrambler").executes(this::scrambler)
             .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64)).executes(this::scrambler)
                 .then(player().executes(this::scrambler))));
+        SuggestionProvider<CommandSourceStack> points = (context, builder) ->
+            CommandHelpers.suggest(builder, List.of("100", "1000", "10000"));
+        root.then(admin("xpbottle").then(Commands.argument("amount", IntegerArgumentType.integer(1))
+            .suggests(points).executes(this::xpBottle)
+            .then(Commands.argument("count", IntegerArgumentType.integer(1, 64)).executes(this::xpBottle)
+                .then(player().executes(this::xpBottle)))));
+        root.then(Commands.literal("tinkerer").requires(CommandHelpers.permission(TINKERER)).executes(context -> {
+            if (context.getSource().getExecutor() instanceof Player player) {
+                tools.tinkerer().accept(player);
+                return Command.SINGLE_SUCCESS;
+            }
+            send(context.getSource().getSender(), "command.tinkerer.players-only", Map.of());
+            return 0;
+        }));
         root.then(admin("give").then(word("item", materials).then(word("enchantment", ids).executes(this::give)
             .then(level().executes(this::give).then(player().executes(this::give))))));
         root.then(admin("reload").executes(context -> {
@@ -458,6 +479,25 @@ public final class GlintworkCommand {
             hand(target, scramblers.create(amount));
             send(sender, "command.scrambler.done", Map.of("amount", Integer.toString(amount),
                 "player", target.getName()));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int xpBottle(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        int amount = IntegerArgumentType.getInteger(context, "amount");
+        int count = optional(context, "count", Integer.class, 1);
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        scheduler.entity(target, () -> {
+            hand(target, bottles.create(amount, count));
+            send(sender, "command.xpbottle.done", Map.of("amount", Integer.toString(amount),
+                "count", Integer.toString(count), "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
     }

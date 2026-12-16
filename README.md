@@ -75,7 +75,10 @@ After an edit, `/glintwork validate` lists the mistakes in the files without cha
 
 **Remove CrazyEnchantments before you run Glintwork.** Both plugins would act on the same items. If Glintwork
 finds CrazyEnchantments on the server it stands by: no enchantment runs, no item is changed, and the console and
-`/glintwork status` say why. It runs again once CrazyEnchantments is removed and the server restarted.
+`/glintwork status` say why. It runs again once CrazyEnchantments is removed and the server restarted. While it
+stands by, books, lost books, dust, scrolls, scramblers and bottles of experience in Glintwork's own format still
+cannot be placed, thrown, used or fired by a dispenser, so the game does not use them up; items in the
+CrazyEnchantments format are left to CrazyEnchantments.
 
 What this build does with items that CrazyEnchantments enchanted:
 
@@ -102,10 +105,12 @@ What this build does with items that CrazyEnchantments enchanted:
   See [Dust](#dust).
 - **CrazyEnchantments scrolls work like Glintwork scrolls.** See [Scrolls](#scrolls).
 - **A CrazyEnchantments scrambler works like a Glintwork one.** See [The scrambler](#the-scrambler).
-- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Crystals and tinkerer bottles
-  cannot be used up in an anvil, a grindstone, an enchanting table, a crafting grid, a brewing
-  stand, a smithing table or a trade, and cannot be placed, thrown, fed to an animal or handed to an allay. Using
-  them for what they are for comes in later releases.
+- **A CrazyEnchantments tinkerer bottle works like a Glintwork bottle of experience.** A right click drinks it.
+  See [The tinkerer](#the-tinkerer).
+- **Other CrazyEnchantments items are recognised and protected, not usable yet.** Crystals cannot be used up in
+  an anvil, a grindstone, an enchanting table, a crafting grid, a brewing stand, a smithing table or a trade, and
+  cannot be placed, thrown, fed to an animal or handed to an allay. Using them for what they are for comes in
+  later releases.
 
 Lost slots that CrazyEnchantments stored on an item are counted, also where its `Enable-SlotCrystal` setting was
 off.
@@ -137,7 +142,9 @@ The player comes last in a command and defaults to you.
 | `/glintwork lostbook <category> [amount] [player]` | Gives lost books of a category | `glintwork.admin.lostbook` |
 | `/glintwork dust <kind> [percent] [amount] [player]` | Gives success, destroy, mystery or failed dust | `glintwork.admin.dust` |
 | `/glintwork scroll <kind> [amount] [player]` | Gives white, black or transmog scrolls | `glintwork.admin.scroll` |
+| `/glintwork tinkerer` | Opens the tinkerer | `glintwork.player.tinkerer` (everyone) |
 | `/glintwork scrambler [amount] [player]` | Gives scramblers | `glintwork.admin.scrambler` |
+| `/glintwork xpbottle <amount> [count] [player]` | Gives bottles of experience that hold that many points | `glintwork.admin.xpbottle` |
 | `/glintwork give <item> <enchantment> [level] [player]` | Gives an item with an enchantment | `glintwork.admin.give` |
 | `/glintwork reload` | Reads every file again | `glintwork.admin.reload` |
 | `/glintwork validate` | Lists the mistakes in the files | `glintwork.admin.validate` |
@@ -148,8 +155,9 @@ The player comes last in a command and defaults to you.
 | `/glintwork transactions` | Lists the transactions that need an admin | `glintwork.admin.transactions` |
 | `/glintwork transactions resolve <reference>` | Marks one of them resolved | `glintwork.admin.transactions` |
 
-The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The two player
-permissions default to everyone, and `glintwork.player.*` grants both.
+The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The player permissions
+(`glintwork.player.help`, `glintwork.player.shop` and `glintwork.player.tinkerer`) default to everyone, and
+`glintwork.player.*` grants all three.
 
 | Permission | Meaning |
 | --- | --- |
@@ -185,8 +193,9 @@ is not applied, the console names the key and a fix, and the shop keeps its last
 `categories.yml` gets its button after a restart; until then the console says so at each reload.
 
 `menus/shop.yml` also places buttons for lost books, dust, scrolls, crystals, the scrambler, the blacksmith, the
-tinkerer and the info menu. The shop does not sell these in this version, so their slots show the filler. Each button
-appears with the version that brings its feature, with no change to your file.
+tinkerer and the info menu. The tinkerer button opens the tinkerer for a player with `glintwork.player.tinkerer`. The
+others show the filler in this version. Each button appears with the version that brings its feature, with no
+change to your file.
 
 What a player sees after a click:
 
@@ -299,7 +308,8 @@ Dust cannot be placed, thrown, brewed or used up in a crafting grid or any other
 mystery dust made by CrazyEnchantments work the same way with the percent they hold, and a CrazyEnchantments
 mystery dust becomes a Glintwork dust. Dust made by Glintwork is stored in Glintwork's own data only, so
 CrazyEnchantments does not know it. A book changed by dust keeps its CrazyEnchantments form in step where
-Glintwork keeps that form for books. While Glintwork stands by, it does nothing with dust.
+Glintwork keeps that form for books. While Glintwork stands by, it applies no dust, and the game
+cannot use up Glintwork's own dust either.
 
 ## Scrolls
 
@@ -368,7 +378,7 @@ Scrolls cannot be placed, thrown, handed to an allay or used up in a crafting gr
 book or dust is applied to one. White, black and transmog scrolls made by CrazyEnchantments work the same way. A white scroll
 sets the CrazyEnchantments protection too where Glintwork keeps the CrazyEnchantments form of items in step,
 and a transmog scroll on an item CrazyEnchantments enchanted writes it as a Glintwork item. While Glintwork
-stands by, it does nothing with scrolls.
+stands by, it applies no scroll, and the game cannot use up Glintwork's own scrolls either.
 
 ## The scrambler
 
@@ -416,8 +426,88 @@ A scrambler made by CrazyEnchantments works the same way, also on a book made by
 keeps its CrazyEnchantments form in step with the new rates where Glintwork keeps that form for books. A
 scrambler cannot be placed, thrown or used up in a crafting grid or any other station, and no book, dust or
 scroll is applied to one. A scrambler made by Glintwork is stored in Glintwork's own data only, so
-CrazyEnchantments does not know it. While Glintwork stands by, it does nothing with scramblers and the menu
-does not open.
+CrazyEnchantments does not know it. While Glintwork stands by, it applies no scrambler and the menu
+does not open; the game cannot use up Glintwork's own scramblers either.
+
+## The tinkerer
+
+The tinkerer buys enchantment books and enchanted items. A player opens it with `/glintwork tinkerer` or the
+tinkerer button of the shop; both need `glintwork.player.tinkerer`, which every player has. While Glintwork stands
+by, it does not open.
+
+The menu sits above the player's own inventory. A click on a stack there picks it, and a second click lets it go;
+the stack never moves. The menu shows a copy of each pick with what it pays, the total in each reward, a sell
+button and a close button. A click on a copy in the menu lets that pick go. Nothing is taken until the player
+clicks sell, so closing the menu, leaving the server or stopping the server before then changes nothing. A whole
+stack is sold: a stack of three books pays three times. The menu shows only picks whose slot still holds the
+stack that was picked, priced by the rates in effect: after a sale, or one whose stacks stay taken, the picks
+leave the menu and only a click picks again, and after a refusal or a declined payout every pick stays picked.
+
+These cannot be picked, and the player is told why: a lost book, dust, a scroll, a scrambler, a bottle of
+experience or another CrazyEnchantments item such as a crystal; an item that holds data of a newer Glintwork; an
+item without an enchantment; and an item that pays nothing. White scroll and crystal protection do not stop a
+sale, and the protection goes with the item.
+
+A click on sell is one exchange. Every picked slot must still hold the stack it held when it was picked, and the
+bottle and the dust must fit once the picks are taken out; otherwise nothing is taken and the player is told why.
+Then the picks are taken, the bottle and the dust are given and the currency is paid last.
+
+| What happens | What the player gets |
+| --- | --- |
+| The sale goes through | A chat line for each reward. The picks are gone and leave the menu |
+| A picked slot changed after it was picked | That an item moved. Nothing is taken |
+| The bottle and the dust do not fit | That the inventory has no room. Nothing is taken and the picks stay |
+| The economy declines the payout | That the payout did not go through, with the reason. Every stack is back in its own slot, or in a free slot when that slot was filled in the meantime, and exactly the bottle and the dust that were given are taken back |
+| The economy declines the payout and the goods cannot all be taken back (the bottle or the dust moved, or no free slot for a stack whose slot was filled) | A reference to give an admin. Nothing is taken back, and the sale is listed in `/glintwork transactions` |
+| The economy plugin throws an error during the payout | A reference to give an admin. The picks stay taken, and the sale is listed in `/glintwork transactions` with each stack's enchantments and levels, book rates, custom name and bottle points |
+| `tinkerer.yml` was reloaded after the picks were priced | That the rates changed. The menu already shows the new payout, and nothing is taken until the next click on sell |
+| A click on sell while another exchange of the player is running | A chat line asking to try again. Nothing is taken |
+
+`tinkerer.yml` sets the payout, and `/glintwork reload` applies it:
+
+```yaml
+currency: money
+mystery-dust-percent: 30
+books:
+  reward: xp-bottle
+  base: 25
+  per-level: 25
+  enchantments: {}
+items:
+  reward: xp-bottle
+  base: 0
+  per-level: 10
+  enchantments:
+    minecraft:mending: 40
+    minecraft:binding_curse: 0
+    minecraft:vanishing_curse: 0
+```
+
+A stack pays `base` plus, for each enchantment, its level times its amount, all times the size of the stack. The
+amount of an enchantment is its entry under `enchantments`, by Glintwork id such as `viper` or vanilla key such as
+`minecraft:sharpness`, and `per-level` for any enchantment not listed there. A book pays by `books`, any other item
+by `items`; a vanilla enchanted book counts as an item. A key under `enchantments` that is neither a Glintwork
+enchantment nor an enchantment of the server matches nothing; the console names it on start and reload, and so
+does `/glintwork validate`. A vanilla name without its namespace, such as `sharpness`, is named with the fix
+`minecraft:sharpness`. `reward` is one of:
+
+| Reward | What the player gets |
+| --- | --- |
+| `xp-bottle` | One bottle of experience that holds the total in experience points |
+| `mystery-dust` | That many mystery dust of `mystery-dust-percent`, in stacks of 64. Books only |
+| `currency` | The total in the currency named by `currency`: `money`, `xp_levels` or `xp_points` |
+
+Every amount is a whole number from 0 to 1,000,000,000. A negative amount, an unknown reward or a number where a
+group belongs is a mistake that the console names with its key and a fix, and `/glintwork validate` lists. One
+sale pays at most one bottle of 1,000,000,000 points, 2,304 dust (a full inventory), 2,147,483,647 levels in
+`xp_levels` and 2,147,604,551 points in `xp_points`. A pick that would take a total past one of these is not
+picked, and the player is told why.
+
+A bottle of experience holds a number of experience points. A right click with it in the main hand or the off hand
+drinks one bottle of the stack and gives its points. Bottles of the same amount stack. Give them with
+`/glintwork xpbottle <amount> [count] [player]`. A tinkerer bottle made by CrazyEnchantments is read and drunk the
+same way. While Glintwork stands by, a bottle is not drunk, and one in Glintwork's own format is not thrown
+either. Every text is in `lang/en.yml` under `tinkerer`, `xp-bottle` and `gui.tinkerer`.
 
 ## Money, XP and the review list
 
@@ -445,6 +535,12 @@ The shop is the first thing that charges a price. Every exchange ends in one of 
 - **Payment unknown.** The economy plugin threw an error during the payment, so nobody knows whether it charged.
   Nothing is given, nothing is refunded and nothing is tried again. The player gets a reference.
 - **Needs review.** The goods could not be given and the refund failed too. The player gets a reference.
+
+A payout, such as the money of a tinkerer sale or the points of a bottle of experience, runs the other way: the
+goods change hands first and the currency is paid last. A payout the currency declines takes the goods back, and
+is listed for an admin when it cannot; one
+whose result is unknown keeps them where they are and is listed like a payment whose result is unknown. Its
+amount shows as `payout <amount>` in the list.
 
 The last two need you. Each one warns in the console, adds a line to `plugins/Glintwork/transactions.log`
 (player, time, currency, amount, items and the error) and stays in `/glintwork transactions` until you run
