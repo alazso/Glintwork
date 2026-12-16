@@ -269,8 +269,31 @@ class BlacksmithPlanTest {
     }
 
     @Test
+    void theLimitIsThatOfTheApplicantAndTheItemValueOfTheFirstItem() {
+        Eligibility capped = BlacksmithFixtures.eligibility(() -> new EnchantSettings(1, 2, false, false, false));
+        BlacksmithPlan.Piece second = sword(state("rekt", 1, "blindness", 1));
+        BlacksmithPlan.Rules plain = new BlacksmithPlan.Rules(capped, BlacksmithFixtures.ENCHANTMENTS,
+            BlacksmithFixtures.PRICES, BlacksmithFixtures.STEVE, true);
+        BlacksmithPlan.Rules raised = new BlacksmithPlan.Rules(capped, BlacksmithFixtures.ENCHANTMENTS,
+            BlacksmithFixtures.PRICES, Applicant.of("Alex", permission -> false,
+                () -> List.of("glintwork.base-limit.2", "glintwork.limit.3")), true);
+        ItemState crystal = new ItemState(Map.of("viper", 1), 1, false, false);
+
+        assertThat(BlacksmithPlan.of(sword(state("viper", 1)), second, plain).message())
+            .isEqualTo(BlacksmithPlan.NOTHING);
+        BlacksmithPlan valued = BlacksmithPlan.of(sword(crystal), second, plain);
+        assertThat(valued.changes()).extracting(BlacksmithPlan.Change::enchantment).containsExactly("rekt");
+        assertThat(valued.refused()).extracting(BlacksmithPlan.Refused::enchantment, BlacksmithPlan.Refused::message)
+            .containsExactly(tuple("blindness", "policy.limit"));
+        assertThat(BlacksmithPlan.of(sword(state("viper", 1)), second, raised).changes())
+            .extracting(BlacksmithPlan.Change::enchantment).containsExactly("rekt");
+        assertThat(BlacksmithPlan.of(sword(crystal), second, raised).changes())
+            .extracting(BlacksmithPlan.Change::enchantment).containsExactly("rekt", "blindness");
+    }
+
+    @Test
     void thePermissionOfThePolicyIsAskedOfTheApplicant() {
-        Eligibility strict = BlacksmithFixtures.eligibility(() -> new EnchantSettings(10, false, true, false));
+        Eligibility strict = BlacksmithFixtures.eligibility(() -> new EnchantSettings(10, 10, false, true, false));
         BlacksmithPlan.Rules denied = new BlacksmithPlan.Rules(strict, BlacksmithFixtures.ENCHANTMENTS,
             BlacksmithFixtures.PRICES, BlacksmithFixtures.STEVE, true);
         BlacksmithPlan.Rules allowed = new BlacksmithPlan.Rules(strict, BlacksmithFixtures.ENCHANTMENTS,

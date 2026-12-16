@@ -31,13 +31,21 @@ import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.BlacksmithPlan;
 import so.alaz.glintwork.enchanter.DustNotice;
+import so.alaz.glintwork.enchanter.ProtectionCrystalNotice;
 import so.alaz.glintwork.enchanter.ScramblerNotice;
+import so.alaz.glintwork.enchanter.TinkererNotice;
+import so.alaz.glintwork.enchanter.TinkererPayout;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopNotices;
+import so.alaz.glintwork.enchanter.SlotCrystalNotice;
+import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.gui.BlacksmithKind;
+import so.alaz.glintwork.gui.InfoKind;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ShopKind;
+import so.alaz.glintwork.gui.TinkererKind;
 import so.alaz.glintwork.hook.ExchangeOutcome;
 import so.alaz.glintwork.hook.ExchangeResult;
 import so.alaz.glintwork.hook.Refusal;
@@ -46,14 +54,16 @@ import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.taffy.config.StrictYaml;
 import so.alaz.taffy.gui.Menus;
+import so.alaz.taffy.gui.Prompts;
 import so.alaz.taffy.platform.Messages;
 
 class LanguageFileTest {
 
     private static final Path LANG = Path.of("src/main/resources/lang");
     private static final Pattern KEY =
-        Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|scrambler|command|enchant|exchange|gui"
-            + "|shop)\\.[a-zA-Z0-9_.-]*)\"");
+        Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|scrambler|slot-crystal"
+            + "|protection-crystal|command|enchant|exchange|gui|shop|tinkerer|xp-bottle|info|group)"
+            + "\\.[a-zA-Z0-9_.-]*)\"");
     private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
     private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
         "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
@@ -142,6 +152,7 @@ class LanguageFileTest {
         }
         Categories.CURRENCIES.forEach(id -> wanted.add("exchange.currency." + id));
         GlintworkCommand.ADMIN_COMMANDS.forEach(name -> wanted.add("command.describe." + name));
+        GlintworkCommand.PLAYER_COMMANDS.forEach(name -> wanted.add("command.describe." + name));
         wanted.add("command.describe.help");
         for (String file : lines("/enchantments/index.txt")) {
             String id = file.substring(0, file.length() - ".yml".length());
@@ -171,7 +182,45 @@ class LanguageFileTest {
         wanted.add("scrambler.lore");
         wanted.add(ScramblerNotice.APPLIED);
         wanted.add(ScramblerNotice.BUSY);
+        wanted.add("slot-crystal.name");
+        wanted.add("slot-crystal.lore");
+        wanted.add(SlotCrystalNotice.ADDED);
+        wanted.add(SlotCrystalNotice.RESTORED);
+        wanted.add(SlotCrystalNotice.STILL_NONE);
+        wanted.add(SlotCrystalNotice.UNCHANGED);
+        wanted.add(SlotCrystalNotice.BUSY);
         wanted.addAll(Menus.keys(List.of(ScramblerKind.kind())));
+        wanted.add("protection-crystal.name");
+        wanted.add("protection-crystal.lore");
+        wanted.add("lore.protection-crystal");
+        wanted.add(ProtectionCrystalNotice.APPLIED);
+        wanted.add(ProtectionCrystalNotice.FAILED);
+        wanted.add(ProtectionCrystalNotice.BUSY);
+        wanted.add(ProtectionCrystalNotice.UNCHANGED);
+        wanted.addAll(Menus.keys(List.of(TinkererKind.kind())));
+        wanted.addAll(List.of(TinkererPayout.TOKEN, TinkererPayout.NEWER, TinkererPayout.NOT_ENCHANTED,
+            TinkererPayout.WORTHLESS, TinkererPayout.TOO_MUCH, TinkererNotice.SOLD, TinkererNotice.EMPTY,
+            TinkererNotice.CHANGED, TinkererNotice.BUSY, TinkererNotice.REDEEMED, TinkererNotice.PAYOUT_FAILED,
+            TinkererNotice.PAYOUT_UNKNOWN, "xp-bottle.name", "xp-bottle.lore", "command.describe.tinkerer",
+            ShopKind.TINKERER_TEXT + ".name", ShopKind.TINKERER_TEXT + ".lore"));
+        for (TinkererFile.Reward reward : TinkererFile.Reward.values()) {
+            wanted.add(TinkererPayout.PAID + reward.id());
+        }
+        for (String text : List.of("pick.lore", "total.name", "total.empty", "total.lore", "confirm.name",
+            "confirm.lore", "confirm.empty", "cancel.name", "cancel.lore")) {
+            wanted.add(TinkererKind.TEXT + text);
+        }
+        wanted.addAll(Menus.keys(List.of(InfoKind.kind())));
+        wanted.addAll(Prompts.KEYS);
+        wanted.addAll(List.of(InfoKind.GROUP_TEXT + ".name", InfoKind.GROUP_TEXT + ".lore", InfoKind.GROUP_TITLE,
+            InfoKind.SEARCH_TITLE, InfoKind.QUESTION, InfoKind.BLANK, "gui.info.search.lore", "gui.info.empty.name",
+            "gui.info.empty.lore", ShopKind.INFO_TEXT + ".name", ShopKind.INFO_TEXT + ".lore"));
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        types.triggers().ids().forEach(id -> wanted.add("info.trigger." + id));
+        YamlConfiguration groups = new YamlConfiguration();
+        groups.loadFromString(String.join("\n", Files.readAllLines(Path.of("src/main/resources/groups.yml"))));
+        groups.getConfigurationSection("groups").getKeys(false).forEach(id -> wanted.add("group." + id + ".name"));
         wanted.addAll(Menus.keys(List.of(BlacksmithKind.kind())));
         wanted.addAll(BlacksmithKind.TEXTS);
         wanted.addAll(List.of(BlacksmithNotice.BOOK, BlacksmithNotice.ITEM,
@@ -232,6 +281,17 @@ class LanguageFileTest {
         }
         assertThat(placeholders("<red><!italic><enchantment> <level></red> <#ff0000><bold>"))
             .containsExactly("enchantment", "level");
+    }
+
+    @Test
+    void theLimitMessagesNameTheNumbersTheirCodeGives() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+
+        assertThat(placeholders(english.get("policy.limit")))
+            .containsExactlyInAnyOrder("limit", "base_limit", "item_slots", "max_limit");
+        assertThat(placeholders(english.get(SlotCrystalNotice.STILL_NONE))).containsExactlyInAnyOrder("needed");
+        assertThat(placeholders(english.get("command.limit.max.base"))).containsExactlyInAnyOrder("max");
+        assertThat(placeholders(english.get("command.limit.newer"))).containsExactlyInAnyOrder("item", "player");
     }
 
     private Messages messages(String fallback, boolean perPlayer) {

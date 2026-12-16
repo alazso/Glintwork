@@ -74,7 +74,7 @@ public final class BlacksmithFixtures {
 
     /** The rules of a player without any permission, with a limit of {@code limit} enchantments. */
     public static BlacksmithPlan.Rules rules(int limit) {
-        return new BlacksmithPlan.Rules(eligibility(() -> new EnchantSettings(limit, false, false, false)),
+        return new BlacksmithPlan.Rules(eligibility(() -> new EnchantSettings(limit, limit, false, false, false)),
             ENCHANTMENTS, PRICES, STEVE, true);
     }
 

@@ -33,7 +33,13 @@ engine:
 
 # The rules for putting an enchantment on an item. Books, commands and every other way follow them.
 enchanting:
-  # The most enchantments one item holds. Raising the level of an enchantment the item has needs no free place.
+  # The places for enchantments every item has, 0 to 1000. A slot crystal gives an item one more place, and a
+  # failed book takes one when books.fail-takes-slot is on. A player with the permission glintwork.base-limit.<n>
+  # has the highest such n when it is higher than this number. Without this key the base is enchanting.limit.
+  base-limit: 8
+  # The most enchantments one item holds, 0 to 1000, whatever slot crystals gave it. A player with the permission
+  # glintwork.limit.<n> has the highest such n when it is higher than this number, and a base above the maximum
+  # raises the maximum to the base. Raising the level of an enchantment the item has needs no free place.
   limit: 10
   # Whether vanilla enchantments take a place under the limit.
   count-vanilla: false
@@ -100,6 +106,18 @@ scrambler:
   # How long the animation runs, in ticks (20 ticks are one second), 2 to 200.
   animation-ticks: 30
 
+# Protection crystals. Pick a crystal up and click it on a single item in your inventory: an item of a type an
+# item group in groups.yml holds, or one with a Glintwork enchantment. When the player dies, a protected item
+# stays in the inventory and comes back on respawn. Items inside a shulker box or another container are not
+# looked at. With keepInventory in effect the whole inventory stays and protections are left as they are. A
+# plugin that takes the drops at a priority below HIGH takes the protected items too.
+protection-crystals:
+  # The percent chance, 0 to 100, that a crystal protects the item. A crystal that fails is used up and the
+  # item stays as it was.
+  success: 100
+  # Whether a protected item loses its protection when a death keeps it, so one crystal saves an item once.
+  lose-protection-on-death: true
+
 # The blacksmith, which /glintwork blacksmith and the shop open. A player clicks two items in their own
 # inventory, or one stack of equal books: two equal books make one book of the next level, and two items of
 # one kind give the first item the enchantments of the second. The second item is used up. With
@@ -133,6 +151,13 @@ shop:
   # Whether a right click on an enchanting table opens the shop in place of the table.
   # A sneaking player still gets the table.
   enchanting-table: false
+
+# The enchantment info that /glintwork info, /glintwork list and the info menu show. Its layout is in
+# menus/info.yml.
+info:
+  # Whether a right click with an enchantment book in the hand tells the player in chat what its enchantment
+  # does. The click changes nothing: the book is not used, and a block that answers a click still gets it.
+  book-right-click: true
 
 # Pseudonymous usage statistics and error reports, sent to FastStats under a random server id.
 # Read when the server starts.

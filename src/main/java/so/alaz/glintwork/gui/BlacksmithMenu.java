@@ -25,7 +25,6 @@ import so.alaz.glintwork.hook.BukkitSlots;
 import so.alaz.glintwork.hook.Refusal;
 import so.alaz.glintwork.item.Applicant;
 import so.alaz.glintwork.item.BlacksmithItems;
-import so.alaz.glintwork.item.Eligibility;
 import so.alaz.taffy.gui.Frame;
 import so.alaz.taffy.gui.Icon;
 import so.alaz.taffy.gui.ItemLayout;
@@ -167,7 +166,7 @@ public final class BlacksmithMenu implements Menu<BlacksmithSelection<ItemStack>
         frame.action(BlacksmithKind.SECOND, Frame.Spec.display().icon(second == null
             ? button(frame, Material.LIGHT_GRAY_STAINED_GLASS_PANE, BlacksmithKind.SECOND_TEXT, List.of())
             : shown(second.snapshot())));
-        BlacksmithPlan plan = selection.full() ? plan(selection, applicant(frame.viewer())) : null;
+        BlacksmithPlan plan = selection.full() ? plan(selection, Applicant.of(frame.viewer())) : null;
         List<Component> summary = plan == null ? List.of() : lines(frame.locale(), BlacksmithLines.of(plan));
         frame.action(BlacksmithKind.RESULT, Frame.Spec.display().icon(result(frame, first, plan, summary)));
         frame.action(BlacksmithKind.SUMMARY, Frame.Spec.display().icon(plan == null
@@ -221,15 +220,12 @@ public final class BlacksmithMenu implements Menu<BlacksmithSelection<ItemStack>
             return;
         }
         BlacksmithForge.Smith<ItemStack> smith = new BlacksmithForge.Smith<>(player.getUniqueId(), player.getName(),
-            applicant(player), new BukkitSlots(player));
+            Applicant.of(player), new BukkitSlots(player));
         if (!forge.confirm(smith, selection, shown)) {
             tell.apply(player.getUniqueId(), BlacksmithNotice.busy());
         }
     }
 
-    private static Applicant applicant(Player player) {
-        return Applicant.of(player.getName(), Eligibility.permissions(player::isPermissionSet, player::hasPermission));
-    }
 
     private static Icon shown(ItemStack item) {
         return new Icon.Real(BlacksmithItems.display(item), 1, List.of());

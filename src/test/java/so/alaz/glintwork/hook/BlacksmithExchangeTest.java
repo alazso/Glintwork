@@ -66,7 +66,7 @@ class BlacksmithExchangeTest {
     private @Nullable RuntimeException makeFailure;
     private @Nullable CompletableFuture<?> delivery;
     private final BlacksmithForge<String> forge = new BlacksmithForge<>(pieces::get, this::make,
-        BlacksmithFixtures.eligibility(() -> new EnchantSettings(10, false, false, false)),
+        BlacksmithFixtures.eligibility(() -> new EnchantSettings(10, 10, false, false, false)),
         () -> BlacksmithFixtures.ENCHANTMENTS, () -> prices, () -> true, exchange -> {
             exchanges.add(exchange);
             return coordinator.run(exchange);

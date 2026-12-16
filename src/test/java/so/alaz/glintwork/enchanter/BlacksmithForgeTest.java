@@ -31,7 +31,7 @@ class BlacksmithForgeTest {
     private final Map<String, BlacksmithPlan.Piece> pieces = Map.of(
         FIRST, BlacksmithFixtures.sword(state("viper", 1)), SECOND, BlacksmithFixtures.sword(state("rekt", 1)));
     private final BlacksmithForge<String> forge = new BlacksmithForge<>(pieces::get, (first, plan) -> "made*1",
-        BlacksmithFixtures.eligibility(() -> new EnchantSettings(10, false, false, false)),
+        BlacksmithFixtures.eligibility(() -> new EnchantSettings(10, 10, false, false, false)),
         () -> BlacksmithFixtures.ENCHANTMENTS, () -> BlacksmithFixtures.PRICES, () -> true, exchange -> ending, guard,
         (player, notice) -> {
             notices.add(notice);

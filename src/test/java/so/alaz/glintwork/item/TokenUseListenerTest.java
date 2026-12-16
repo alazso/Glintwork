@@ -38,4 +38,19 @@ class TokenUseListenerTest {
         assertThat(TokenUseListener.mobTakes(false, Material.AMETHYST_SHARD, false, false, false, false)).isFalse();
         assertThat(TokenUseListener.mobTakes(false, Material.NAME_TAG, false, false, false, false)).isTrue();
     }
+
+    @Test
+    void anOwnTokenStaysKeptOnStandbyAndAForeignOneIsLeftToItsPlugin() {
+        assertThat(TokenUseListener.kept(true, true, false)).isTrue();
+        assertThat(TokenUseListener.kept(true, false, false)).isTrue();
+        assertThat(TokenUseListener.kept(true, true, true)).isTrue();
+        assertThat(TokenUseListener.kept(true, false, true)).isFalse();
+    }
+
+    @Test
+    void anItemThatIsNoTokenIsNeverKept() {
+        assertThat(TokenUseListener.kept(false, true, false)).isFalse();
+        assertThat(TokenUseListener.kept(false, false, false)).isFalse();
+        assertThat(TokenUseListener.kept(false, true, true)).isFalse();
+    }
 }

@@ -22,6 +22,8 @@ final class ScriptedGoods implements Goods {
     @Nullable RuntimeException rollbackFailure;
     @Nullable RuntimeException describeFailure;
     boolean rollbackAnswer = true;
+    @Nullable RuntimeException undoFailure;
+    boolean undoAnswer = true;
 
     ScriptedGoods() {
         this(new ArrayList<>());
@@ -56,6 +58,15 @@ final class ScriptedGoods implements Goods {
             throw rollbackFailure;
         }
         return rollbackAnswer;
+    }
+
+    @Override
+    public boolean undo() {
+        calls.add("undo");
+        if (undoFailure != null) {
+            throw undoFailure;
+        }
+        return undoAnswer;
     }
 
     @Override

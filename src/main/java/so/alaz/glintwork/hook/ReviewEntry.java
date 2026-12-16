@@ -13,7 +13,8 @@ import java.util.UUID;
  * @param playerName the name of the player
  * @param kind what asked for the exchange, such as {@code shop}
  * @param currency the id of the currency of the price, or {@code -} without a price
- * @param amount the price, or {@code -} without a price
+ * @param amount the price, {@code payout } followed by the amount for a payout to the player, or {@code -}
+ *     without a price
  * @param items the goods in one line
  * @param error what went wrong
  */

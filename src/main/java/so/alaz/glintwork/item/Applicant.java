@@ -1,5 +1,12 @@
 package so.alaz.glintwork.item;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import org.bukkit.command.CommandSender;
+import org.bukkit.permissions.PermissionAttachmentInfo;
+
 /** Who asks for an enchantment to be put on an item. */
 public interface Applicant {
 
@@ -12,8 +19,25 @@ public interface Applicant {
     /** Whether the applicant holds {@code permission}. */
     boolean has(String permission);
 
-    /** An applicant with {@code name} whose permissions {@code permissions} answers. */
-    static Applicant of(String name, java.util.function.Predicate<String> permissions) {
+    /**
+     * The permissions the applicant holds with the value true, as far as they can be listed. Read for the limit
+     * permissions, whose numbers cannot be asked one by one. Empty unless the applicant lists them.
+     */
+    default Collection<String> granted() {
+        return List.of();
+    }
+
+    /** An applicant with {@code name} whose permissions {@code permissions} answers, and who lists none. */
+    static Applicant of(String name, Predicate<String> permissions) {
+        return of(name, permissions, List::of);
+    }
+
+    /**
+     * An applicant with {@code name} whose permissions {@code permissions} answers and {@code granted} lists.
+     *
+     * @param granted gives the permissions held with the value true, asked at each {@link #granted()}
+     */
+    static Applicant of(String name, Predicate<String> permissions, Supplier<? extends Collection<String>> granted) {
         return new Applicant() {
             @Override
             public String name() {
@@ -24,6 +48,33 @@ public interface Applicant {
             public boolean has(String permission) {
                 return permissions.test(permission);
             }
+
+            @Override
+            public Collection<String> granted() {
+                return List.copyOf(granted.get());
+            }
         };
+    }
+
+    /**
+     * {@code sender} as an applicant: its name, its permissions as {@link Eligibility#permissions} reads them, and
+     * its effective permissions with the value true. Call it on a thread that may read the permissions of the
+     * sender.
+     */
+    static Applicant of(CommandSender sender) {
+        return of(sender.getName(), Eligibility.permissions(sender::isPermissionSet, sender::hasPermission),
+            () -> sender.getEffectivePermissions().stream().filter(PermissionAttachmentInfo::getValue)
+                .map(PermissionAttachmentInfo::getPermission).toList());
+    }
+
+    /**
+     * {@code sender} as an applicant on an item {@code holder} holds: the name and the permissions of
+     * {@code sender}, and the permissions with the value true of {@code holder}, so that the limit numbers are
+     * those of the holder. Call it on a thread that may read the permissions of both.
+     */
+    static Applicant of(CommandSender sender, CommandSender holder) {
+        Applicant own = of(sender);
+        Applicant held = of(holder);
+        return of(own.name(), own::has, held::granted);
     }
 }

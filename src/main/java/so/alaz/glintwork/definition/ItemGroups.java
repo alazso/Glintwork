@@ -32,14 +32,16 @@ public final class ItemGroups {
     /** The key that holds the layout version of {@code groups.yml}. */
     public static final String VERSION_KEY = "config-version";
     /** No group at all. */
-    public static final ItemGroups EMPTY = new ItemGroups(Map.of());
+    public static final ItemGroups EMPTY = new ItemGroups(Map.of(), Map.of());
 
     private static final List<String> KEYS = List.of("materials", "tags", "include", "exclude");
 
     private final Map<String, Set<String>> groups;
+    private final Map<String, Set<String>> included;
 
-    private ItemGroups(Map<String, Set<String>> groups) {
+    private ItemGroups(Map<String, Set<String>> groups, Map<String, Set<String>> included) {
         this.groups = Collections.unmodifiableMap(groups);
+        this.included = Collections.unmodifiableMap(included);
     }
 
     /**
@@ -96,7 +98,13 @@ public final class ItemGroups {
             }
         });
         Strict.requireClean(reader);
-        return new ItemGroups(resolved);
+        Map<String, Set<String>> included = new LinkedHashMap<>();
+        for (String name : resolved.keySet()) {
+            Set<String> reached = new LinkedHashSet<>();
+            reach(name, entries, reached);
+            included.put(name, Collections.unmodifiableSet(reached));
+        }
+        return new ItemGroups(resolved, included);
     }
 
     /** The ids of the groups, in file order. */
@@ -112,6 +120,15 @@ public final class ItemGroups {
     /** Whether the group {@code group} holds the item type {@code material}, given as {@link MaterialSource} writes it. */
     public boolean contains(String group, String material) {
         return materials(group).contains(material);
+    }
+
+    /**
+     * The groups {@code group} includes, directly or through the groups it includes, each once, depth first in the
+     * order the {@code include} lists name them. Empty for a group that includes none and for an id that is not a
+     * group.
+     */
+    public Set<String> included(String group) {
+        return included.getOrDefault(group, Set.of());
     }
 
     /** Whether any of {@code groups} holds the item type {@code material}. */
@@ -175,6 +192,19 @@ public final class ItemGroups {
         }
         trail.removeLast();
         return failed ? null : materials;
+    }
+
+    /** Adds to {@code reached} every group {@code name} includes, directly or through others. */
+    private static void reach(String name, Map<String, Entry> entries, Set<String> reached) {
+        Entry entry = entries.get(name);
+        if (entry == null || entry.includes() == null) {
+            return;
+        }
+        for (String inner : entry.includes()) {
+            if (reached.add(inner)) {
+                reach(inner, entries, reached);
+            }
+        }
     }
 
     private static @Nullable Set<String> items(ConfigReader reader, String path, MaterialSource source) {

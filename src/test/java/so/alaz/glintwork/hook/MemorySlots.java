@@ -1,6 +1,7 @@
 package so.alaz.glintwork.hook;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -9,7 +10,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * An inventory held in an array. A stack is a text such as {@code diamond*3}: the item and the amount. The first
- * slots are the storage slots, and a stack holds up to 64 items.
+ * slots are the storage slots, and a stack holds up to 64 items. An add places items as the server does: in the
+ * first stack of the same item with room, then in the lowest empty slot.
  */
 public final class MemorySlots implements Slots<String> {
 
@@ -77,7 +79,7 @@ public final class MemorySlots implements Slots<String> {
     }
 
     @Override
-    public void add(List<String> gives) {
+    public Map<Integer, String> add(List<String> gives) {
         if (addFailure != null) {
             throw addFailure;
         }
@@ -87,7 +89,17 @@ public final class MemorySlots implements Slots<String> {
                 throw new IllegalStateException("full");
             }
         }
+        Map<Integer, String> placed = new LinkedHashMap<>();
+        for (int slot = 0; slot < storage; slot++) {
+            String now = copy[slot];
+            String was = slots[slot];
+            int had = was == null ? 0 : amount(was);
+            if (now != null && amount(now) > had) {
+                placed.put(slot, name(now) + "*" + (amount(now) - had));
+            }
+        }
         System.arraycopy(copy, 0, slots, 0, storage);
+        return placed;
     }
 
     @Override

@@ -525,4 +525,70 @@ class ExchangeCoordinatorTest {
             assertThat(errors).contains("exchange:log");
         }
     }
+    private ExchangeResult pay(String amount) {
+        return run(Exchange.pay(PLAYER, "Steve", "tinkerer", Currencies.MONEY, new BigDecimal(amount),
+            () -> policy.get(), goods));
+    }
+
+    @Test
+    void aPayoutGivesTheGoodsAndThenDepositsWithoutReadingTheBalance() {
+        ExchangeResult result = pay("40");
+
+        assertThat(result.outcome()).isEqualTo(ExchangeOutcome.SUCCESS);
+        assertThat(calls).containsExactly("check", "check", "commit", "deposit 40");
+        assertThat(economy.balance).isEqualByComparingTo("40");
+        assertThat(reviews.open()).isEmpty();
+    }
+
+    @Test
+    void aDeclinedPayoutTakesTheGoodsBack() {
+        economy.deposits.add(EconomyResult.failed("closed"));
+
+        ExchangeResult result = pay("40");
+
+        assertThat(result.outcome()).isEqualTo(ExchangeOutcome.PAYMENT_FAILED);
+        assertThat(result.messageKey()).isEqualTo("exchange.payment-failed");
+        assertThat(calls).containsExactly("check", "check", "commit", "deposit 40", "undo");
+        assertThat(reviews.open()).isEmpty();
+    }
+
+    @Test
+    void aPayoutWhoseGoodsCannotBeTakenBackIsListed() {
+        economy.deposits.add(EconomyResult.failed("closed"));
+        goods.undoFailure = new IllegalStateException("gone");
+
+        ExchangeResult result = pay("40");
+
+        assertThat(result.outcome()).isEqualTo(ExchangeOutcome.NEEDS_REVIEW);
+        assertThat(errors).containsExactly("exchange:undo");
+        assertThat(reviews.open()).singleElement().satisfies(entry -> {
+            assertThat(entry.amount()).isEqualTo(ReviewList.PAYOUT + "40");
+            assertThat(entry.error()).startsWith("pay: ").endsWith(": closed; undo: goods not taken back");
+        });
+    }
+
+    @Test
+    void aPayoutWhoseGoodsAreRefusedAtTheGiveStepPaysNothing() {
+        goods.checks.add(ScriptedGoods.ALLOW);
+        goods.checks.add(Refusal.of(Reason.SLOTS));
+
+        ExchangeResult result = pay("40");
+
+        assertThat(result.outcome()).isEqualTo(ExchangeOutcome.REFUSED);
+        assertThat(result.refusal().reason()).isEqualTo(Reason.SLOTS);
+        assertThat(calls).containsExactly("check", "check");
+    }
+
+    @Test
+    void aPayoutWhoseTakeBackNeverRunsIsListed() {
+        threads.refuse(ThreadTag.GLOBAL, 1);
+        threads.refuse(ENTITY, 3);
+
+        ExchangeResult result = pay("40");
+
+        assertThat(result.outcome()).isEqualTo(ExchangeOutcome.NEEDS_REVIEW);
+        assertThat(errors).containsExactly("exchange:undo");
+        assertThat(reviews.open()).singleElement().satisfies(entry ->
+            assertThat(entry.error()).isEqualTo("pay: not run; undo: goods not taken back"));
+    }
 }

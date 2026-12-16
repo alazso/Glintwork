@@ -20,7 +20,7 @@ public final class BlacksmithItems {
     /**
      * @param items reads and writes the stored enchantments
      * @param books reads and rewrites enchantment books
-     * @param token whether an item is a book, dust, lost book, scroll, scrambler or other token
+     * @param token whether an item is a book, dust, lost book, scroll, scrambler, crystal, bottle or other token
      */
     public BlacksmithItems(ItemAccess items, BookItems books, Predicate<@Nullable ItemStack> token) {
         this.items = Objects.requireNonNull(items, "items");

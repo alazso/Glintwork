@@ -27,12 +27,15 @@ import so.alaz.taffy.config.ConfigReader;
  * @param dust the settings of dust
  * @param scrolls the settings of scrolls
  * @param scrambler the settings of the scrambler
+ * @param protectionCrystals the settings of protection crystals
+ * @param info the settings of the enchantment info
  * @param blacksmith the prices of the blacksmith
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
                        LocaleSettings locale, EconomySettings economy, ShopSettings shop, LostBookSettings lostBooks,
                        DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler,
+                       ProtectionCrystalSettings protectionCrystals, InfoSettings info,
                        BlacksmithSettings blacksmith, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
@@ -67,7 +70,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         OptionTypes.choice("an order", () -> List.of("category", "name", "id"));
 
     /**
-     * Reads a parsed {@code config.yml}. A key the file lacks has its shipped value.
+     * Reads a parsed {@code config.yml}. A key the file lacks has its shipped value, except
+     * {@code enchanting.base-limit}, which then has the value of {@code enchanting.limit}.
      *
      * @param fileName the name of the file, for the problems
      * @throws ConfigLoadException when a value is not one the key accepts, with every error as a problem
@@ -77,7 +81,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
     }
 
     /**
-     * Reads a parsed {@code config.yml}. A key the file lacks has its shipped value.
+     * Reads a parsed {@code config.yml}. A key the file lacks has its shipped value, except
+     * {@code enchanting.base-limit}, which then has the value of {@code enchanting.limit}.
      *
      * @param fileName the name of the file, for the problems
      * @param warnings takes each problem that leaves the file readable, as one line
@@ -98,6 +103,23 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Boolean mobs = or(reader, "engine.mobs", OptionTypes.bool(), limits.mobs());
         EnchantSettings rules = EnchantSettings.DEFAULTS;
         Integer limit = or(reader, "enchanting.limit", OptionTypes.integer(0, 1000), rules.limit());
+        Integer baseLimit;
+        if (reader.value("enchanting.base-limit") == null) {
+            baseLimit = limit;
+            if (limit != null) {
+                reader.warn("enchanting.base-limit", "is missing, so the base is enchanting.limit of " + limit
+                    + " and a slot crystal adds no place", "set it below enchanting.limit for slot crystals to add"
+                    + " places");
+            }
+        } else {
+            baseLimit = or(reader, "enchanting.base-limit", OptionTypes.integer(0, 1000), rules.baseLimit());
+            if (baseLimit != null && limit != null && baseLimit > limit) {
+                reader.warn("enchanting.base-limit", "is " + baseLimit + ", above enchanting.limit of " + limit
+                    + ", so the maximum is " + baseLimit + ", an item without lost places has " + baseLimit
+                    + " and a slot crystal only gives back places failed books took", "set it to " + limit
+                    + " or less");
+            }
+        }
         Boolean vanilla = or(reader, "enchanting.count-vanilla", OptionTypes.bool(), rules.countVanilla());
         Boolean permission =
             or(reader, "enchanting.require-permission", OptionTypes.bool(), rules.requirePermission());
@@ -143,6 +165,20 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Integer animationTicks = or(reader, "scrambler.animation-ticks",
             OptionTypes.integer(ScramblerSettings.LEAST_TICKS, ScramblerSettings.MOST_TICKS),
             scrambler.animationTicks());
+        ProtectionCrystalSettings crystals = ProtectionCrystalSettings.DEFAULTS;
+        if (reader.value("protection-crystals") != null && !reader.isSection("protection-crystals")) {
+            reader.error("protection-crystals", "is " + ConfigReader.describe(reader.value("protection-crystals"))
+                + ", which is not a section", "write success and lose-protection-on-death beneath it");
+        }
+        Integer crystalSuccess = or(reader, "protection-crystals.success", PERCENT, crystals.success());
+        Boolean loseOnDeath = or(reader, "protection-crystals.lose-protection-on-death", OptionTypes.bool(),
+            crystals.loseOnDeath());
+        if (reader.value("info") != null && !reader.isSection("info")) {
+            reader.error("info", "is " + ConfigReader.describe(reader.value("info"))
+                + ", which is not a section", "write book-right-click beneath it");
+        }
+        Boolean bookRightClick =
+            or(reader, "info.book-right-click", OptionTypes.bool(), InfoSettings.DEFAULTS.bookRightClick());
         BlacksmithSettings smith = BlacksmithSettings.DEFAULTS;
         if (reader.value("blacksmith") != null && !reader.isSection("blacksmith")) {
             reader.error("blacksmith", "is " + ConfigReader.describe(reader.value("blacksmith"))
@@ -176,11 +212,12 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             .map(ConfigProblem::message).forEach(warnings);
         return new Settings(new LoreSettings("top".equals(position), hide, color,
             LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs),
-            new EnchantSettings(limit, vanilla, permission, grindstone),
+            new EnchantSettings(baseLimit, limit, vanilla, permission, grindstone),
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
             new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency), new ShopSettings(table),
             new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),
             new ScrollSettings(blackSuccess, blackDestroy), new ScramblerSettings(animation, animationTicks),
+            new ProtectionCrystalSettings(crystalSuccess, loseOnDeath), new InfoSettings(bookRightClick),
             new BlacksmithSettings(smithCurrency, smithLevel, smithEnchantment), metrics);
     }
 
