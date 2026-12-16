@@ -30,6 +30,7 @@ import so.alaz.glintwork.enchanter.TinkererPayout;
 import so.alaz.glintwork.enchanter.TinkererSale;
 import so.alaz.glintwork.enchanter.TinkererSelection;
 import so.alaz.glintwork.hook.Refusal;
+import so.alaz.glintwork.item.BlacksmithItems;
 import so.alaz.taffy.gui.Cue;
 import so.alaz.taffy.gui.Frame;
 import so.alaz.taffy.gui.Icon;
@@ -276,19 +277,14 @@ public final class TinkererMenu implements Menu<TinkererSelection<ItemStack>>, L
     }
 
     /**
-     * A copy of the stack for display: without the plugin data, so that it is no book or token, and without its
-     * enchantments and stored enchantments, so that it is no enchanted item or book, and without the items it
-     * holds (a container, a bundle, the projectiles of a loaded crossbow), with the glint kept.
+     * A copy of the stack for display: the copy {@link BlacksmithItems#display} makes, without the plugin data and
+     * the items it holds, also without its enchantments and stored enchantments, so that it is no enchanted item or
+     * book, with the glint kept.
      */
     private static ItemStack display(ItemStack item) {
-        ItemStack copy = item.clone();
-        copy.editPersistentDataContainer(data -> List.copyOf(data.getKeys()).forEach(data::remove));
+        ItemStack copy = BlacksmithItems.display(item);
         copy.unsetData(DataComponentTypes.ENCHANTMENTS);
         copy.unsetData(DataComponentTypes.STORED_ENCHANTMENTS);
-        copy.unsetData(DataComponentTypes.CONTAINER);
-        copy.unsetData(DataComponentTypes.CONTAINER_LOOT);
-        copy.unsetData(DataComponentTypes.BUNDLE_CONTENTS);
-        copy.unsetData(DataComponentTypes.CHARGED_PROJECTILES);
         copy.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
         return copy;
     }

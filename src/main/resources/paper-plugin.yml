@@ -118,6 +118,7 @@ permissions:
       glintwork.player.info: true
       glintwork.player.list: true
       glintwork.player.limit: true
+      glintwork.player.blacksmith: true
   glintwork.player.help:
     description: Lets /glintwork help list the subcommands the sender may use.
     default: true
@@ -135,6 +136,9 @@ permissions:
     default: true
   glintwork.player.limit:
     description: Lets /glintwork limit show the enchantment limit of the held item and where its numbers come from.
+    default: true
+  glintwork.player.blacksmith:
+    description: Lets a player open the blacksmith with /glintwork blacksmith or the shop and combine items in it.
     default: true
   glintwork.bypass.policy:
     description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.

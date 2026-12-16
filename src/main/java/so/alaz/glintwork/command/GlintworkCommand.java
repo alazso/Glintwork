@@ -80,8 +80,8 @@ import so.alaz.taffy.platform.Scheduler;
  * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code slotcrystal},
  * {@code protectioncrystal}, {@code xpbottle}, {@code give}, {@code reload}, {@code validate}, {@code inspect},
  * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}, {@code tinkerer}, {@code info},
- * {@code list}, {@code limit} and {@code help}. {@code info} and {@code list} only read, and work while Glintwork
- * stands by.
+ * {@code list}, {@code limit} and {@code help} and, for a player, {@code blacksmith}. {@code info} and {@code list}
+ * only read, and work while Glintwork stands by.
  * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -92,6 +92,8 @@ public final class GlintworkCommand {
     public static final String HELP = "glintwork.player.help";
     /** The permission to open the shop with the command alone. */
     public static final String SHOP = "glintwork.player.shop";
+    /** The permission for {@code blacksmith}. */
+    public static final String BLACKSMITH = "glintwork.player.blacksmith";
     /** The permission for {@code tinkerer}. */
     public static final String TINKERER = "glintwork.player.tinkerer";
     /** The permission for {@code info}. */
@@ -103,7 +105,7 @@ public final class GlintworkCommand {
     /** The permission for {@code limit} on the item of another player. */
     public static final String LIMIT_OTHERS = ADMIN + "limit";
     /** The subcommands every player may use, besides {@code help}. */
-    public static final List<String> PLAYER_COMMANDS = List.of("info", "limit", "list", "tinkerer");
+    public static final List<String> PLAYER_COMMANDS = List.of("blacksmith", "info", "limit", "list", "tinkerer");
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
         List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "slotcrystal", "protectioncrystal",
@@ -183,11 +185,12 @@ public final class GlintworkCommand {
      * @param shop opens the shop for a player
      * @param tinkerer opens the tinkerer for a player
      * @param info opens the enchantment info for a player
+     * @param blacksmith opens the blacksmith for a player
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
                         ReviewList transactions, Consumer<Player> shop, Consumer<Player> tinkerer,
-                        Consumer<Player> info) {
+                        Consumer<Player> info, Consumer<Player> blacksmith) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -215,6 +218,7 @@ public final class GlintworkCommand {
         };
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("glintwork")
             .requires(source -> source.getSender().hasPermission(HELP) || source.getSender().hasPermission(SHOP)
+                || source.getSender().hasPermission(BLACKSMITH)
                 || source.getSender().hasPermission(TINKERER)
                 || source.getSender().hasPermission(INFO) || source.getSender().hasPermission(LIST)
                 || source.getSender().hasPermission(LIMIT)
@@ -230,6 +234,13 @@ public final class GlintworkCommand {
                 return help(context);
             });
         root.then(Commands.literal("help").requires(CommandHelpers.permission(HELP)).executes(this::help));
+        root.then(Commands.literal("blacksmith").requires(source -> source.getExecutor() instanceof Player
+            && source.getSender().hasPermission(BLACKSMITH)).executes(context -> {
+                if (context.getSource().getExecutor() instanceof Player player) {
+                    tools.blacksmith().accept(player);
+                }
+                return Command.SINGLE_SUCCESS;
+            }));
         SuggestionProvider<CommandSourceStack> enabled = (context, builder) -> CommandHelpers.suggest(builder,
             new TreeSet<>(catalog.enchantments().all().stream().filter(EnchantmentDefinition::enabled)
                 .map(EnchantmentDefinition::id).toList()));

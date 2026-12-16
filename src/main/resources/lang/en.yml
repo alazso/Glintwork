@@ -323,6 +323,31 @@ xp-bottle:
     - "<!italic><dark_gray>Right click with it in your hand to drink it."
   redeemed: "<green>You drank <points> experience points."
 
+# The blacksmith. <enchantment> is the name of an enchantment, <level> a level, <success> and <destroy> the
+# percents of a book, <amount> the price, <currency> the name of the currency and <changes> how many changes
+# the first item got. A refusal of the policy uses the messages under policy, and an enchantment that may not
+# rise while books.upgrade is off uses book.not-upgrade.
+blacksmith:
+  done:
+    book: "<green>The blacksmith made <enchantment> <level> for <amount> <currency>. <gray>Success <success>%, destroy <destroy>%."
+    book-free: "<green>The blacksmith made <enchantment> <level>. <gray>Success <success>%, destroy <destroy>%."
+    item: "<green>The blacksmith made <changes> changes to your item for <amount> <currency>. The second item is used up."
+    item-free: "<green>The blacksmith made <changes> changes to your item. The second item is used up."
+  moved: "<red>A selected item moved or changed, so nothing was combined. Nothing was taken. Select the items again."
+  changed: "<red>The result changed since the menu showed it. Nothing was taken. Look at it and confirm again."
+  select: "<red>Click two items in your inventory first."
+  busy: "<red>Your last exchange is still running. Try again in a moment. Nothing was taken."
+  denied: "<red>You may not use the blacksmith. Nothing was taken."
+  refused:
+    stacked: "<red>The blacksmith takes single items, or one stack of equal books on its own. Split the stack and select two slots. Nothing was taken."
+    token: "<red>Lost books, dust, scrolls, scramblers, crystals and bottles of experience cannot be combined. Nothing was taken."
+    not-a-pair: "<red>The blacksmith combines two equal books, or two items of one kind. Nothing was taken."
+    different-books: "<red>Two books combine only with the same enchantment at the same level. Nothing was taken."
+    unknown-enchantment: "<red>The enchantment of these books is unknown or switched off. Nothing was taken."
+    highest-level: "<red><enchantment> is at its highest level, <max>, already. Nothing was taken."
+    unreadable: "<red>One of the items holds data of a newer Glintwork and cannot be changed. Nothing was taken."
+    nothing: "<red>The first item can take nothing from the second. Nothing was taken."
+
 # The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price or
 # the payout, <reason> what the economy or an error said and <reference> the name of the entry in
 # /glintwork transactions.
@@ -380,6 +405,14 @@ gui:
       lore:
         - "<red>Not for sale."
         - "No enchantment of this category is enabled."
+    # The button that opens the blacksmith.
+    blacksmith:
+      name: "<yellow>Blacksmith"
+      lore:
+        - "<gray>Combine two equal books, or two"
+        - "<gray>items of one kind."
+        - ""
+        - "<yellow>Click to open."
     # The button that opens the tinkerer.
     tinkerer:
       name: "<yellow>Tinkerer"
@@ -452,6 +485,60 @@ gui:
       name: "<gray>Nothing to show"
       lore:
         - "No enabled enchantment matches."
+  # The blacksmith. The selected items and the result show their own name and lore. In the lines,
+  # <enchantment> is the name of an enchantment, <level>, <from> and <to> levels, <cost> and <amount> prices,
+  # <currency> the name of the currency, <success> and <destroy> the percents of a book, and <reason> why an
+  # enchantment is left out. In line.lost, <parts> lists the texts under lost, with commas between: <count> is
+  # the number of vanilla enchantments and <slots> the item value of the second item.
+  blacksmith:
+    title: "Blacksmith"
+    first:
+      name: "<gray>First item"
+      lore:
+        - "<gray>Click an item in your inventory."
+        - "<gray>It gets the result."
+    second:
+      name: "<gray>Second item"
+      lore:
+        - "<gray>Click another item in your inventory."
+        - "<gray>It is used up."
+    result:
+      name: "<gray>Result"
+      lore:
+        - "<gray>Select two equal books, or"
+        - "<gray>two items of one kind."
+    refused:
+      name: "<red>These items do not combine"
+    summary:
+      name: "<yellow>Changes"
+      lore:
+        - "<gray>Click an item again to unselect it."
+        - "<gray>Click a stack of equal books first"
+        - "<gray>to combine two of them."
+        - "<gray>Nothing leaves your inventory"
+        - "<gray>until you confirm."
+    confirm:
+      name: "<green>Confirm"
+      lore:
+        - "<gray>Combine the two items."
+    cancel:
+      name: "<red>Cancel"
+      lore:
+        - "<gray>Close without changing anything."
+    line:
+      add: "<gray>+ <white><enchantment> <level></white>: <cost> <currency>"
+      raise: "<gray>+ <white><enchantment> <from> to <to></white>: <cost> <currency>"
+      rates: "<gray>Success <white><success>%</white>, destroy <white><destroy>%"
+      refused: "<gray>- <enchantment> <level>: <reason>"
+      total: "<yellow>Price: <white><amount> <currency>"
+      free: "<yellow>Price: <white>free"
+      lost: "<red>Lost with the second item: <parts>"
+    lost:
+      vanilla: "vanilla enchantments: <count>"
+      white-scroll: "its white scroll"
+      protection: "its protection crystal"
+      slots: "its item value of <slots>"
+      name: "its name"
   # The buttons that every menu with pages shares. <page> is the page the button turns to and <pages> the number of
   # pages.
   footer:
@@ -488,6 +575,7 @@ command:
     line: "<yellow>/glintwork <usage> <gray><description>"
   describe:
     help: "Lists these commands."
+    blacksmith: "Opens the blacksmith, which combines two books or two items."
     add: "Puts an enchantment on the held item."
     remove: "Takes an enchantment off the held item."
     book: "Gives enchantment books."

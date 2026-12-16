@@ -53,7 +53,8 @@ enchanting:
 # One roll from 0 to 100 decides: under the success percent of the book the enchantment goes on the item,
 # from there up to success plus destroy the item is destroyed, and any other roll only uses up the book.
 books:
-  # Whether a book of a higher level raises an enchantment the item already holds.
+  # Whether a book of a higher level raises an enchantment the item already holds. The blacksmith follows it
+  # when it merges two items.
   upgrade: true
   # What a raise loses when it destroys: enchantment (the item stays, without that enchantment) or item.
   upgrade-destroy: enchantment
@@ -116,6 +117,23 @@ protection-crystals:
   success: 100
   # Whether a protected item loses its protection when a death keeps it, so one crystal saves an item once.
   lose-protection-on-death: true
+
+# The blacksmith, which /glintwork blacksmith and the shop open. A player clicks two items in their own
+# inventory, or one stack of equal books: two equal books make one book of the next level, and two items of
+# one kind give the first item the enchantments of the second. The second item is used up. With
+# books.upgrade false, an enchantment the first item holds does not rise. The price is the sum of the prices
+# below, and a combination that costs 0 is free.
+blacksmith:
+  # The currency of the price: xp_levels, xp_points or money.
+  currency: xp_levels
+  cost:
+    # The price of each level an enchantment rises, from 0 to 1000000. Two books of level II that make one
+    # of level III raise one level.
+    level: 2
+    # The price of each enchantment the first item gains from the second, from 0 to 1000000. The price of
+    # cost.level is added for each level above I, so gaining an enchantment at level III costs
+    # enchantment + 2 * level.
+    enchantment: 5
 
 # Money for prices. Read when the server starts.
 # A server crash in the middle of an exchange is not recovered, and an economy that reports
