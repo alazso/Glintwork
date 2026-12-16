@@ -75,6 +75,10 @@ import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.gui.InfoFile;
+import so.alaz.glintwork.gui.InfoKind;
+import so.alaz.glintwork.gui.InfoLayouts;
+import so.alaz.glintwork.gui.InfoMenu;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ScramblerMenu;
 import so.alaz.glintwork.gui.ShopFile;
@@ -92,7 +96,10 @@ import so.alaz.glintwork.hook.OwnedThreads;
 import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.hook.ServerXpBars;
 import so.alaz.glintwork.hook.TransactionLog;
+import so.alaz.glintwork.info.Cooldown;
+import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.item.Book;
+import so.alaz.glintwork.item.BookInfoListener;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.ce.CeStandby;
@@ -123,7 +130,12 @@ import so.alaz.glintwork.item.LoreLines;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigLoader;
+import so.alaz.taffy.gui.BedrockPlayers;
+import so.alaz.taffy.gui.MenuLayout;
 import so.alaz.taffy.gui.Menus;
+import so.alaz.taffy.gui.PromptMode;
+import so.alaz.taffy.gui.Prompts;
+import so.alaz.taffy.hooks.BedrockProvider;
 import so.alaz.taffy.metrics.MetricChart;
 import so.alaz.taffy.metrics.Metrics;
 import so.alaz.taffy.metrics.MetricsBuilder;
@@ -172,6 +184,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private Currencies currencies;
     private ExchangeCoordinator exchanges;
     private ConfigHolder<ShopFile> shopFile;
+    private ConfigHolder<InfoFile> infoFile;
     private Menus menus;
 
     /** The {@code /glintwork} command. Set once the plugin is enabled. */
@@ -224,7 +237,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         return currencies;
     }
 
-    /** The menus, which hold the shop. Set once the plugin is enabled. */
+    /** The menus, which hold the shop and the enchantment info. Set once the plugin is enabled. */
     public Menus menus() {
         return menus;
     }
@@ -265,6 +278,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         BuiltInState.register(types, marks, host);
         ShippedYaml shopYaml = new ShippedYaml(getDataFolder().toPath(), ShopFile.NAME,
             () -> getResource(ShopFile.NAME), ShopFile.VERSION_KEY, ShopFile.VERSION, getLogger());
+        ShippedYaml infoYaml = new ShippedYaml(getDataFolder().toPath(), InfoFile.NAME,
+            () -> getResource(InfoFile.NAME), InfoFile.VERSION_KEY, InfoFile.VERSION, getLogger());
         // The menu has one action for each category of the first load. A category of a later reload has none.
         Set<String> shopCategories = new LinkedHashSet<>();
         try {
@@ -280,6 +295,9 @@ public final class GlintworkPlugin extends JavaPlugin {
             shopFile = ConfigHolder.load(
                 () -> ShopFile.read(shopYaml.load(), ShopFile.NAME, shopCategories, catalog.categories().ids(),
                     ShopLayouts.ITEM),
+                getLogger()::warning);
+            infoFile = ConfigHolder.load(
+                () -> InfoFile.read(infoYaml.load(), InfoFile.NAME, catalog.groups().ids(), ShopLayouts.ITEM),
                 getLogger()::warning);
         } catch (ConfigLoadException failure) {
             getLogger().severe("The settings could not be read, so the plugin is disabled: " + failure.getMessage());
@@ -326,15 +344,22 @@ public final class GlintworkPlugin extends JavaPlugin {
         books = new BookItems(items, new BookData(ceFormat), eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
         shopFile.get().warnings().forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
+        infoFile.get().warnings().forEach(warning -> getLogger().warning(InfoFile.NAME + ": " + warning));
         EntityThread entity = EntityThread.on(scheduler, getServer());
         Menus shopMenus = menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity, entity, errors)
-            .layouts(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()), ScramblerKind.MENU,
-                ScramblerMenu.layout())));
+            .layouts(layouts()));
+        BedrockProvider bedrock = BedrockProvider.detect(this, errors, true).provider();
+        Prompts prompts = new Prompts(shopMenus, PromptMode.ANVIL,
+            bedrock == null ? BedrockPlayers.NONE : bedrock::bedrock, scheduler::delayedAsync);
+        InfoText infoText = new InfoText(messages);
+        InfoMenu infoMenu = new InfoMenu(shopMenus, prompts, catalog::enchantments, catalog::groups,
+            catalog::categories, infoFile, infoText);
+        shopMenus.register(infoMenu);
         PurchaseGuard shopGuard = new PurchaseGuard();
         ShopMessenger messenger = new ShopMessenger(entity, messages);
         shopMenus.register(new ShopMenu(ShopKind.kind(shopCategories), catalog::categories, catalog::enchantments,
             shopFile, messages, new ShopPurchase<>(catalog::categories, catalog::enchantments, books::create,
-                exchanges::run, shopGuard, random, messenger::tell, errors::report)));
+                exchanges::run, shopGuard, random, messenger::tell, errors::report), infoMenu::open));
         ShopOpener shop = new ShopOpener(shopMenus, standby::active, messages);
         getServer().getPluginManager().registerEvents(
             new ShopTableListener(() -> settings.get().shop(), standby::active, shop, shopGuard), this);
@@ -420,6 +445,9 @@ public final class GlintworkPlugin extends JavaPlugin {
             player -> tellScrambler.apply(player.getUniqueId(), ScramblerNotice.busy())), this);
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
+        getServer().getPluginManager().registerEvents(new BookInfoListener(books::read,
+            id -> catalog.enchantments().find(id), () -> settings.get().info().bookRightClick(), standby::active,
+            InfoMenu.PERMISSION, infoText, new Cooldown(InstantSource.system(), Duration.ofSeconds(1))), this);
         getServer().getPluginManager().registerEvents(
             new StationListener(token, items, () -> settings.get().enchant()), this);
         getServer().getPluginManager().registerEvents(new TokenUseListener(token, standby::active, this::nextTick), this);
@@ -450,22 +478,32 @@ public final class GlintworkPlugin extends JavaPlugin {
                     String message = String.valueOf(failure.getMessage());
                     problems.add(message.startsWith(ShopFile.NAME) ? message : ShopFile.NAME + ": " + message);
                 }
+                try {
+                    InfoFile.read(infoYaml.load(), InfoFile.NAME, catalog.groups().ids(), ShopLayouts.ITEM)
+                        .warnings().forEach(warning -> problems.add(InfoFile.NAME + ": " + warning));
+                } catch (ConfigLoadException failure) {
+                    String message = String.valueOf(failure.getMessage());
+                    problems.add(message.startsWith(InfoFile.NAME) ? message : InfoFile.NAME + ": " + message);
+                }
                 return problems;
             }, () -> {
                 boolean settingsLoaded = settings.reload();
                 boolean catalogLoaded = catalog.reload();
                 messages.reload();
                 boolean shopLoaded = shopFile.reload();
-                if (shopLoaded) {
+                boolean infoLoaded = infoFile.reload();
+                if (shopLoaded || infoLoaded) {
                     try {
-                        shopMenus.reload(Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()),
-                            ScramblerKind.MENU, ScramblerMenu.layout()));
+                        shopMenus.reload(layouts());
                         shopFile.get().warnings()
                             .forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
+                        infoFile.get().warnings()
+                            .forEach(warning -> getLogger().warning(InfoFile.NAME + ": " + warning));
                     } catch (IllegalArgumentException failure) {
-                        getLogger().warning(ShopFile.NAME + " is not applied, and the shop keeps its last layout: "
-                            + failure.getMessage());
+                        getLogger().warning(ShopFile.NAME + " and " + InfoFile.NAME + " are not applied, and the"
+                            + " menus keep their last layouts: " + failure.getMessage());
                         shopLoaded = false;
+                        infoLoaded = false;
                     }
                 }
                 getServer().getOnlinePlayers().forEach(player ->
@@ -475,9 +513,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                     getLogger().warning("The economy settings are read when the server starts. Restart the server to"
                         + " put the new ones in effect.");
                 }
-                return settingsLoaded && catalogLoaded && shopLoaded;
+                return settingsLoaded && catalogLoaded && shopLoaded && infoLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
-                standby::active, reviews, shop::open));
+                standby::active, reviews, shop::open, player -> infoMenu.open(player, null)));
         command.register(this);
         worn = new WornState(equipment, types.passives());
         wornSweep = new WornSweep(worn, scheduler, getServer());
@@ -527,6 +565,12 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getServicesManager().register(Glintwork.class, () -> version, this, ServicePriority.Normal);
     }
 
+    /** The layout of each menu, from the menu files in effect. Taffy replaces every layout at a reload. */
+    private Map<String, MenuLayout> layouts() {
+        return Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()), ScramblerKind.MENU, ScramblerMenu.layout(),
+            InfoKind.MENU, InfoLayouts.layout(infoFile.get()));
+    }
+
     private static LostBookOpen.Holder<ItemStack> holder(Player player) {
         return new LostBookOpen.Holder<>(player.getUniqueId(), player.getName(), new BukkitSlots(player));
     }
@@ -570,7 +614,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             .build();
         return DiagnosticFile.builder(this, report)
             .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml"),
-                folder.resolve(ShopFile.NAME), folder.resolve(TransactionLog.FILE_NAME)))
+                folder.resolve(ShopFile.NAME), folder.resolve(InfoFile.NAME),
+                folder.resolve(TransactionLog.FILE_NAME)))
             .log(recentLog).write(scheduler);
     }
 

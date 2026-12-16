@@ -34,6 +34,7 @@ class SettingsTest {
             assertThat(shipped.lostBooks()).isEqualTo(LostBookSettings.DEFAULTS);
             assertThat(shipped.dust()).isEqualTo(DustSettings.DEFAULTS);
             assertThat(shipped.scrolls()).isEqualTo(ScrollSettings.DEFAULTS);
+            assertThat(shipped.info()).isEqualTo(InfoSettings.DEFAULTS);
         }
     }
 
@@ -148,6 +149,20 @@ class SettingsTest {
             .isEqualTo(new EnchantSettings(4, true, true, true));
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("enchanting: {limit: -1}\n"))
             .problems()).extracting(ConfigProblem::path).containsExactly("enchanting.limit");
+    }
+
+    @Test
+    void theInfoSettingsAreRead() throws Exception {
+        assertThat(read("config-version: 1\n").info()).isEqualTo(new InfoSettings(true));
+        assertThat(read("info: {book-right-click: false}\n").info()).isEqualTo(new InfoSettings(false));
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("info: {book-right-click: often}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("info.book-right-click");
+    }
+
+    @Test
+    void anInfoThatIsNoSectionIsAnError() {
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("info: false\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("info");
     }
 
     @Test

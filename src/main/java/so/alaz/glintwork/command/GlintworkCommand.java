@@ -40,10 +40,15 @@ import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
+import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.hook.ReviewEntry;
+import so.alaz.glintwork.info.InfoDetail;
+import so.alaz.glintwork.info.InfoPage;
+import so.alaz.glintwork.info.InfoSearch;
+import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.item.Applicant;
 import so.alaz.glintwork.item.Book;
@@ -68,8 +73,9 @@ import so.alaz.taffy.platform.Scheduler;
  * The {@code /glintwork} command, alias {@code /gw}. Without a subcommand it opens the shop for a player who
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
  * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code give}, {@code reload},
- * {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}
- * and {@code help}.
+ * {@code validate}, {@code inspect}, {@code explain}, {@code diagnostics}, {@code status}, {@code transactions},
+ * {@code info}, {@code list} and {@code help}. {@code info} and {@code list} only read, and work while Glintwork
+ * stands by.
  * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -80,6 +86,12 @@ public final class GlintworkCommand {
     public static final String HELP = "glintwork.player.help";
     /** The permission to open the shop with the command alone. */
     public static final String SHOP = "glintwork.player.shop";
+    /** The permission for {@code info}. */
+    public static final String INFO = "glintwork.player.info";
+    /** The permission for {@code list}. */
+    public static final String LIST = "glintwork.player.list";
+    /** The subcommands every player may use, besides {@code help}. */
+    public static final List<String> PLAYER_COMMANDS = List.of("info", "list");
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
         List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "give", "reload", "validate",
@@ -102,6 +114,7 @@ public final class GlintworkCommand {
     private final Supplier<List<String>> validate;
     private final Supplier<Boolean> reload;
     private final Tools tools;
+    private final InfoText infoText;
     private @Nullable LiteralCommandNode<CommandSourceStack> tree;
 
     /**
@@ -129,6 +142,7 @@ public final class GlintworkCommand {
         this.validate = validate;
         this.reload = reload;
         this.tools = tools;
+        this.infoText = new InfoText(messages);
     }
 
     /**
@@ -142,10 +156,11 @@ public final class GlintworkCommand {
      *     first by inspect and explain
      * @param transactions the exchanges that need an admin
      * @param shop opens the shop for a player
+     * @param info opens the enchantment info for a player
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
-                        ReviewList transactions, Consumer<Player> shop) {
+                        ReviewList transactions, Consumer<Player> shop, Consumer<Player> info) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -173,6 +188,7 @@ public final class GlintworkCommand {
         };
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("glintwork")
             .requires(source -> source.getSender().hasPermission(HELP) || source.getSender().hasPermission(SHOP)
+                || source.getSender().hasPermission(INFO) || source.getSender().hasPermission(LIST)
                 || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name)))
             .executes(context -> {
                 if (context.getSource().getSender() instanceof Player player && player.hasPermission(SHOP)) {
@@ -185,6 +201,13 @@ public final class GlintworkCommand {
                 return help(context);
             });
         root.then(Commands.literal("help").requires(CommandHelpers.permission(HELP)).executes(this::help));
+        SuggestionProvider<CommandSourceStack> enabled = (context, builder) -> CommandHelpers.suggest(builder,
+            new TreeSet<>(catalog.enchantments().all().stream().filter(EnchantmentDefinition::enabled)
+                .map(EnchantmentDefinition::id).toList()));
+        root.then(Commands.literal("info").requires(CommandHelpers.permission(INFO)).executes(this::infoMenu)
+            .then(word("enchantment", enabled).executes(this::info)));
+        root.then(Commands.literal("list").requires(CommandHelpers.permission(LIST)).executes(this::list)
+            .then(Commands.argument("page", IntegerArgumentType.integer(1)).executes(this::list)));
         root.then(admin("add").then(word("enchantment", ids).executes(this::add)
             .then(level().executes(this::add).then(player().executes(this::add)))));
         root.then(admin("remove").then(word("enchantment", held).executes(this::remove)
@@ -280,6 +303,46 @@ public final class GlintworkCommand {
                 Placeholder.component("description",
                     messages.render(locale(sender), "command.describe." + line.name()))));
         }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int infoMenu(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        if (sender instanceof Player player) {
+            tools.info().accept(player);
+            return Command.SINGLE_SUCCESS;
+        }
+        send(sender, "command.name-an-enchantment", Map.of());
+        return 0;
+    }
+
+    private int info(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        String id = id(context);
+        EnchantmentRegistry registry = catalog.enchantments();
+        Optional<EnchantmentDefinition> found = registry.find(id);
+        if (found.isEmpty() || !found.get().enabled()) {
+            send(sender, found.isEmpty() ? "policy.unknown" : "policy.disabled", Map.of("enchantment", id));
+            return 0;
+        }
+        infoText.chat(locale(sender), InfoDetail.of(found.get(), registry, catalog.groups(), catalog.categories()))
+            .forEach(sender::sendMessage);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int list(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        Locale locale = locale(sender);
+        EnchantmentRegistry registry = catalog.enchantments();
+        List<EnchantmentDefinition> enabled = InfoSearch.sorted(
+            registry.all().stream().filter(EnchantmentDefinition::enabled).toList(),
+            id -> infoText.plainName(locale, id));
+        InfoPage<EnchantmentDefinition> page = InfoPage.of(enabled, InfoText.PAGE,
+            optional(context, "page", Integer.class, 1));
+        InfoPage<InfoDetail> details = new InfoPage<>(page.entries().stream()
+            .map(definition -> InfoDetail.of(definition, registry, catalog.groups(), catalog.categories())).toList(),
+            page.page(), page.pages(), page.total());
+        infoText.list(locale, details, sender.hasPermission(INFO)).forEach(sender::sendMessage);
         return Command.SINGLE_SUCCESS;
     }
 

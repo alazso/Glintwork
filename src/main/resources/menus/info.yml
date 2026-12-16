@@ -1,0 +1,70 @@
+# The layout of the enchantment info that /glintwork info opens. This file places the list and the buttons and
+# names the item each one shows. Names and lore are not written here. They are in the lang files under gui.info,
+# and the details of an enchantment under info.
+# The menu lists the item groups of groups.yml first. A click on a group lists its enabled enchantments, and the
+# search button lists those whose name holds what the player types.
+# Slots count from 0 at the top left, 9 to a row. /glintwork reload applies this file.
+# At a reload, a file with a mistake is not applied and the menu keeps its last layout. When the server starts,
+# a mistake in this file disables Glintwork until it is fixed, as one in shop.yml does. The log names the mistake.
+config-version: 1
+
+# The number of rows, 1 to 6.
+rows: 6
+
+# The item in every slot that holds nothing else.
+filler: GRAY_STAINED_GLASS_PANE
+
+# The item of an enchantment.
+enchantment: ENCHANTED_BOOK
+
+# The item of an item group that the groups below do not name and that holds no item of its own.
+group: BOOK
+
+# The item of each item group. A group with no entry here shows the first item it holds.
+groups:
+  helmet: DIAMOND_HELMET
+  chestplate: DIAMOND_CHESTPLATE
+  leggings: DIAMOND_LEGGINGS
+  boots: DIAMOND_BOOTS
+  armor: NETHERITE_CHESTPLATE
+  sword: DIAMOND_SWORD
+  axe: DIAMOND_AXE
+  pickaxe: DIAMOND_PICKAXE
+  shovel: DIAMOND_SHOVEL
+  hoe: DIAMOND_HOE
+  tool: NETHERITE_PICKAXE
+  bow: BOW
+  crossbow: CROSSBOW
+  trident: TRIDENT
+  mace: MACE
+  spear: DIAMOND_SPEAR
+  shield: SHIELD
+  elytra: ELYTRA
+  fishing_rod: FISHING_ROD
+  damaged_items: ANVIL
+
+# The slots the list fills, in order, and the slot and the item that say the list is empty.
+list:
+  slots: [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41,
+          42, 43]
+  empty-slot: 22
+  empty-item: PAPER
+
+# The buttons. back returns to the list the menu was opened from, previous-page and next-page turn the pages,
+# search asks for a part of a name, and close closes the menu. A button with no entry is not shown.
+buttons:
+  back:
+    slot: 45
+    material: ARROW
+  previous-page:
+    slot: 48
+    material: ARROW
+  search:
+    slot: 49
+    material: SPYGLASS
+  next-page:
+    slot: 50
+    material: ARROW
+  close:
+    slot: 53
+    material: BARRIER

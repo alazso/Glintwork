@@ -107,7 +107,8 @@ public final class LoreLines {
         return messages.has(null, key) ? messages.render((Locale) null, key) : Component.text(title(id));
     }
 
-    static String title(String id) {
+    /** The id {@code id} in title case: each word between underscores capitalized and the words joined by spaces. */
+    public static String title(String id) {
         StringBuilder title = new StringBuilder();
         for (String word : id.split("_")) {
             if (word.isEmpty()) {

@@ -183,6 +183,20 @@ All notable changes to Glintwork are documented here. The format follows
 - A CrazyEnchantments scrambler works as a Glintwork scrambler, also on a CrazyEnchantments book, whose
   CrazyEnchantments form follows the new rates where Glintwork keeps that form in step. Glintwork scramblers
   cannot be placed, thrown or used up in any station, and no book, dust or scroll is applied to one.
+- `/glintwork info` opens the enchantment info: the item groups, then the enabled enchantments of a group in
+  pages, each with its description, levels, item groups, categories, conflicts and chance at each level from
+  the files in effect. An enchantment is listed under the groups its file names and under every group those
+  include in `groups.yml`. Its Search button finds enchantments by a part of their name in the player's language or
+  of their id, in an anvil, or in chat for Bedrock players. The shop's info button opens the same menu.
+- `/glintwork info <enchantment>` prints the details in chat, with Tab completion of the id.
+- `/glintwork list [page]` prints every enabled enchantment, ten to a page. A name shows its details when hovered
+  and, for a player with `glintwork.player.info`, runs `/glintwork info` when clicked.
+- A right click with a Glintwork or CrazyEnchantments book in the hand shows its description in chat and uses
+  nothing, or says that its enchantment is unknown or switched off. `info.book-right-click` in `config.yml` (on)
+  switches it.
+- `menus/info.yml` places the info menu, and `lang/en.yml` holds its texts under `gui.info`, `info` and `group`.
+- The permissions `glintwork.player.info` and `glintwork.player.list` default to everyone, and
+  `glintwork.player.*` grants them.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.
