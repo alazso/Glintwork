@@ -6,13 +6,13 @@ import org.bukkit.NamespacedKey;
 
 /**
  * Whether an item holds the data of a token in Glintwork's own format: a book, a lost book, a dust, a scroll, a
- * scrambler or a bottle of experience. A token that only another plugin's data makes one is not.
+ * scrambler, a slot crystal or a bottle of experience. A token that only another plugin's data makes one is not.
  */
 public final class OwnTokens {
 
     /** The keys that make an item a token in Glintwork's own format. */
     static final Set<NamespacedKey> KEYS = Set.of(BookData.BOOK, LostBookData.LOST_BOOK, DustData.DUST,
-        ScrollData.SCROLL, ScramblerData.SCRAMBLER, XpBottleData.EXPERIENCE);
+        ScrollData.SCROLL, ScramblerData.SCRAMBLER, SlotCrystalData.SLOT_CRYSTAL, XpBottleData.EXPERIENCE);
 
     private OwnTokens() {
     }

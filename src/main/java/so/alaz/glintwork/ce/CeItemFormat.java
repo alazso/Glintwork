@@ -37,10 +37,11 @@ import so.alaz.glintwork.item.Scroll;
  * {@code crazy_dust}, a string of JSON whose {@code name} is {@code SuccessDust}, {@code DestroyDust} or
  * {@code MysteryDust} and whose {@code chance} is the percent of the dust. Failed dust holds no data. Scrolls
  * hold {@code crazy_scroll}, the text {@code WhiteScroll}, {@code BlackScroll} or {@code TransmogScroll}.
- * Scramblers hold {@code isscrambler}, where presence is the test. Bottles of experience hold {@code experience},
- * the points as text.
+ * Scramblers hold {@code isscrambler} and slot crystals {@code slot_crystal}, where presence is the test. Bottles
+ * of experience hold {@code experience}, the points as text.
  *
- * <p>An enchantment key the alias table does not hold is never read as state and never removed.
+ * <p>An enchantment key the alias table does not hold is never read as state and never removed. A
+ * {@code crazyenchants} value that cannot be read is kept as it is.
  */
 public final class CeItemFormat implements ForeignFormat {
 
@@ -152,9 +153,10 @@ public final class CeItemFormat implements ForeignFormat {
                 }
             });
         }
-        if (enchants.size() == 0) {
+        boolean unreadable = stored == null && data.has(ENCHANTS);
+        if (!unreadable && enchants.size() == 0) {
             data.remove(ENCHANTS);
-        } else {
+        } else if (!unreadable) {
             JsonObject root = new JsonObject();
             root.add("enchants", enchants);
             data.set(ENCHANTS, PersistentDataType.STRING, root.toString());
@@ -246,6 +248,11 @@ public final class CeItemFormat implements ForeignFormat {
     @Override
     public boolean scrambler(PersistentDataContainerView data) {
         return data.has(SCRAMBLER);
+    }
+
+    @Override
+    public boolean slotCrystal(PersistentDataContainerView data) {
+        return data.has(SLOT_CRYSTAL);
     }
 
     @Override

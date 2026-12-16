@@ -32,8 +32,9 @@ categories:
     slot: 25
     material: KNOWLEDGE_BOOK
 
-# The buttons of the other features. tinkerer opens the tinkerer, which buys books and enchanted items. Each other
-# button appears with the version that brings its feature. Until then its slot shows the filler.
+# The buttons of the other features. tinkerer opens the tinkerer, which buys books and enchanted items. info opens
+# the enchantment info for a player with glintwork.player.info. Each other button appears with the version that
+# brings its feature to the shop. Until then its slot shows the filler.
 buttons:
   lost-books:
     slot: 37

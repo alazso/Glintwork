@@ -114,6 +114,11 @@ public interface ForeignFormat {
         return false;
     }
 
+    /** Whether the format says the item is a slot crystal. */
+    default boolean slotCrystal(PersistentDataContainerView data) {
+        return false;
+    }
+
     /**
      * The experience points the format says the item is a bottle of. A bottle the format holds with no whole
      * number of points above zero is none.

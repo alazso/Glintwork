@@ -17,14 +17,102 @@ category:
   mythical:
     name: "Mythical"
 
-# Why an enchantment cannot go on an item. <enchantment> is its id, <level> the level asked for and <item> the item.
+# The item groups of groups.yml, as the enchantment info names them. A group without a name here shows its id.
+group:
+  helmet:
+    name: "Helmets"
+  chestplate:
+    name: "Chestplates"
+  leggings:
+    name: "Leggings"
+  boots:
+    name: "Boots"
+  armor:
+    name: "Armor"
+  sword:
+    name: "Swords"
+  axe:
+    name: "Axes"
+  pickaxe:
+    name: "Pickaxes"
+  shovel:
+    name: "Shovels"
+  hoe:
+    name: "Hoes"
+  tool:
+    name: "Tools"
+  bow:
+    name: "Bows"
+  crossbow:
+    name: "Crossbows"
+  trident:
+    name: "Tridents"
+  mace:
+    name: "Maces"
+  spear:
+    name: "Spears"
+  shield:
+    name: "Shields"
+  elytra:
+    name: "Elytra"
+  fishing_rod:
+    name: "Fishing rods"
+  damaged_items:
+    name: "Everything with durability"
+
+# What /glintwork info, /glintwork list and the info menu tell of an enchantment. <name> is its name, <id> its id,
+# <description> what it does and <max> its highest level. <groups>, <categories> and <conflicts> are lists of
+# names. In chance, <trigger> is what activates it, named under trigger, and <chances> its chance at each level
+# from level 1 up. book is the line a right click with a book shows, with <level> the level of the book.
+info:
+  header: "<yellow><name> <dark_gray>(<id>)"
+  description: "<gray><description>"
+  no-description: "No description."
+  levels: "<gray>Levels: <white>1 to <max>"
+  level: "<gray>Level: <white>1 only"
+  groups: "<gray>Goes on: <white><groups>"
+  categories: "<gray>Found in: <categories>"
+  no-categories: "<gray>Found in: <white>no category"
+  conflicts: "<gray>Cannot share an item with: <white><conflicts>"
+  no-conflicts: "<gray>Cannot share an item with: <white>none"
+  chance: "<gray>Chance on <trigger>: <white><chances>"
+  always: "<gray>Chance: <white>always, while the item is worn or held"
+  trigger:
+    melee_hit: "a hit"
+    damage_taken: "being hit"
+    projectile_launch: "a shot"
+    projectile_hit: "a shot that lands"
+    block_break: "breaking a block"
+    block_drop: "a block drop"
+    interact: "a use"
+    kill: "a kill"
+    death: "death"
+    equip_change: "putting the item on or off"
+    sneak: "sneaking"
+    move_block: "moving"
+    fish: "reeling in"
+  book: "<yellow><name> <level><gray>: <description>"
+  # /glintwork list. <count> is the number of enabled enchantments, <page> the page and <pages> the number of pages.
+  # A name shows the details when hovered and, for a reader with glintwork.player.info, runs /glintwork info when
+  # clicked. <command> runs the next page.
+  list:
+    header: "<yellow>Enchantments <gray>(<count>), page <page> of <pages>"
+    line: "<gray>- <white><name> <dark_gray>up to level <max>"
+    hover: "<yellow>Click for these details in chat."
+    next: "<gray>Next page: <yellow><command>"
+    empty: "<gray>No enchantment is enabled."
+
+# Why an enchantment cannot go on an item. <enchantment> is its id (its name for the right click on a book), <level>
+# the level asked for and <item> the item. In limit, <limit> is the number of enchantments the item may hold,
+# <base_limit> the places every item has, <item_slots> what slot crystals added and failed books took on this item,
+# and <max_limit> the most it may hold.
 policy:
   unknown: "<red>There is no enchantment <enchantment>."
   disabled: "<red><enchantment> is switched off."
   item: "<red><enchantment> does not fit this item. It fits: <groups>."
   conflict: "<red><enchantment> cannot share an item with <other>."
   level: "<red><enchantment> goes from level 1 to <max>."
-  limit: "<red>This item holds its <limit> enchantments already."
+  limit: "<red>This item has no free place: its limit is <limit> (base <base_limit>, item <item_slots>, at most <max_limit>)."
   permission: "<red>You may not use <enchantment>."
 
 # An enchantment book. <name> is the enchantment, <level> its level, <success> and <destroy> the percents,
@@ -163,6 +251,29 @@ scrambler:
     unknown-enchantment: "<red>The enchantment of this book is unknown or switched off. Nothing was taken."
     no-category: "<red>No category offers the enchantment of this book. Nothing was taken."
 
+# The slot crystal. In the messages, <limit> is the number of enchantments the item may hold, <max> the most
+# it may hold, and <needed> how many more slot crystals give the item its first place.
+slot-crystal:
+  name: "<!italic><aqua>Slot crystal"
+  lore:
+    - "<!italic><gray>Gives one item one more place"
+    - "<!italic><gray>for an enchantment, up to the maximum."
+    - "<!italic><dark_gray>Pick it up and click it on an item."
+  applied:
+    added: "<green>The item has one more place for an enchantment: <limit> of at most <max>."
+    restored: "<green>The place a failed book took is back: the item holds <limit> enchantments, at most <max>."
+    still-none: "<yellow>A place a failed book took is back, but the item still has none. Slot crystals needed for its first place: <needed>."
+  busy: "<red>Your last exchange is still running. Try again in a moment. Nothing was taken."
+  refused:
+    book: "<red>Slot crystals go on items, not on books."
+    not-enchantable: "<red>A slot crystal goes on an item that can hold enchantments."
+    other-inventory: "<red>Move the item to your own inventory to use the slot crystal on it."
+    creative: "<red>Slot crystals cannot be used from the creative inventory. Nothing was taken."
+    stacked-item: "<red>A slot crystal goes on a single item, not a stack. Nothing was taken."
+    newer: "<red>This item holds data of a newer Glintwork and cannot be changed. Nothing was taken."
+    maximum: "<red>This item has the most places it can have: <limit> of at most <max>. Nothing was taken."
+    unchanged: "<red>This item could not be changed. Nothing was taken."
+
 # The tinkerer. <count> is the number of stacks sold. In the lines of a payout, <points> is the experience points
 # of the bottle, <amount> the number of mystery dust or the amount of the currency, <percent> the percent of each
 # mystery dust and <currency> the name of the currency. The lines follow sold in chat and show on the menu.
@@ -255,6 +366,14 @@ gui:
         - "enchanted items for a reward."
         - ""
         - "<yellow>Click to open."
+    # The button that opens the enchantment info.
+    info:
+      name: "<yellow>Enchantment info"
+      lore:
+        - "Every enchantment, what it does,"
+        - "its levels and its chances."
+        - ""
+        - "<yellow>Click to look."
   # The menu that shows the animation of a scrambler. The book shows its own name and lore.
   scrambler:
     title: "Scrambler"
@@ -285,6 +404,60 @@ gui:
       name: "<red>Close"
       lore:
         - "Nothing is sold."
+  # The enchantment info. Where each button sits and which item it shows is in menus/info.yml. The item of an
+  # enchantment shows its name and the details under info.
+  info:
+    title: "Enchantment info"
+    # The title over the enchantments of an item group, with <group> its name.
+    group-title: "Enchantments: <group>"
+    # The title over what a search found, with <query> the text searched for.
+    search-title: "Search: <query>"
+    # The button of an item group. <group> is its name and <count> the number of its enabled enchantments.
+    group:
+      name: "<yellow><group>"
+      lore:
+        - "Enchantments: <count>"
+        - ""
+        - "<yellow>Click to see them."
+    search:
+      name: "<yellow>Search"
+      lore:
+        - "Find an enchantment by a part"
+        - "of its name."
+      question: "Part of an enchantment name"
+      blank: "<red>Type at least one letter."
+    empty:
+      name: "<gray>Nothing to show"
+      lore:
+        - "No enabled enchantment matches."
+  # The buttons that every menu with pages shares. <page> is the page the button turns to and <pages> the number of
+  # pages.
+  footer:
+    back:
+      name: "<yellow>Back"
+    previous-page:
+      name: "<yellow>Previous page"
+      lore:
+        - "Page <page> of <pages>"
+    next-page:
+      name: "<yellow>Next page"
+      lore:
+        - "Page <page> of <pages>"
+    close:
+      name: "<red>Close"
+  common:
+    loading:
+      name: "<gray>Loading"
+  # A question asked in place of a menu. <question> is the question, <word> the word that cancels it, and in
+  # refused, <reason> is why an answer was refused and <answer> the answer.
+  prompt:
+    question: "<yellow><question>"
+    hint: "<gray>Type your answer in chat, or <word> to stop."
+    cancel-button: "<red>[Cancel]"
+    cancel-word: "cancel"
+    cancelled: "<gray>Cancelled."
+    timed-out: "<gray>No answer came in time."
+    refused: "<red><reason>"
 
 # The /glintwork command.
 command:
@@ -300,8 +473,10 @@ command:
     dust: "Gives success, destroy, mystery or failed dust."
     scroll: "Gives white, black or transmog scrolls."
     scrambler: "Gives scramblers."
+    slotcrystal: "Gives slot crystals."
     xpbottle: "Gives bottles of experience."
     tinkerer: "Opens the tinkerer, which buys books and enchanted items."
+    limit: "Shows how many enchantments the held item may hold, and why."
     give: "Gives an item with an enchantment."
     reload: "Reads the files again."
     validate: "Checks the files without putting them in effect."
@@ -310,10 +485,13 @@ command:
     diagnostics: "Writes a diagnostics file."
     status: "Says whether Glintwork runs or stands by."
     transactions: "Lists the transactions that need an admin, or marks one resolved."
+    info: "Opens the enchantment info, or shows one enchantment in chat."
+    list: "Lists every enabled enchantment."
   status:
     running: "<green>Glintwork runs, with <count> enchantments."
     standby: "<red>Glintwork stands by because CrazyEnchantments is on this server: no enchantment runs and no item is changed. Remove CrazyEnchantments and restart the server to run Glintwork."
   name-a-player: "<red>Name a player at the end of the command."
+  name-an-enchantment: "<red>Name an enchantment at the end of the command."
   no-item: "<red><player> holds no item."
   newer-item: "<red>The item holds data of a newer Glintwork and was not changed."
   add:
@@ -335,10 +513,27 @@ command:
     unknown: "<red>There is no scroll <kind>. The kinds are white, black and transmog."
   scrambler:
     done: "<green>Gave <player> <amount> scramblers."
+  slotcrystal:
+    done: "<green>Gave <player> <amount> slot crystals."
   xpbottle:
     done: "<green>Gave <player> <count> bottles of <amount> experience points."
   tinkerer:
     players-only: "<red>Only a player can open the tinkerer."
+  # The numbers of /glintwork limit. <base> is the places every item has, <slots> what slot crystals added and
+  # failed books took on this item, <max> the most it may hold, <limit> what it may hold, and <used> and <free>
+  # its places in use and free. <key> is a key of config.yml and <permission> the permission that set a number.
+  limit:
+    header: "<yellow>Enchantment limit of the <item> <player> holds"
+    base:
+      config: "<gray>Base: <white><base> <gray>from <key> in config.yml"
+      permission: "<gray>Base: <white><base> <gray>from the permission <permission>"
+    item: "<gray>Item: <white><slots> <gray>from slot crystals and failed books"
+    max:
+      config: "<gray>Maximum: <white><max> <gray>from <key> in config.yml"
+      permission: "<gray>Maximum: <white><max> <gray>from the permission <permission>"
+      base: "<gray>Maximum: <white><max> <gray>lifted to the base, which is above the configured maximum"
+    result: "<green>Limit: <white><limit><green>, used <white><used><green>, free <white><free>"
+    newer: "<red>The <item> <player> holds has data of a newer Glintwork, so its limit cannot be read."
   give:
     done: "<green>Gave <player> a <item> with <enchantment> <level>."
     no-item: "<red><item> is not an item."

@@ -17,7 +17,7 @@ class OwnTokensTest {
             assertThat(OwnTokens.carries(data)).as(key.asString()).isTrue();
         }
         assertThat(OwnTokens.KEYS).containsExactlyInAnyOrder(BookData.BOOK, LostBookData.LOST_BOOK, DustData.DUST,
-            ScrollData.SCROLL, ScramblerData.SCRAMBLER, XpBottleData.EXPERIENCE);
+            ScrollData.SCROLL, ScramblerData.SCRAMBLER, SlotCrystalData.SLOT_CRYSTAL, XpBottleData.EXPERIENCE);
     }
 
     @Test

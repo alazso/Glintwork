@@ -33,7 +33,13 @@ engine:
 
 # The rules for putting an enchantment on an item. Books, commands and every other way follow them.
 enchanting:
-  # The most enchantments one item holds. Raising the level of an enchantment the item has needs no free place.
+  # The places for enchantments every item has, 0 to 1000. A slot crystal gives an item one more place, and a
+  # failed book takes one when books.fail-takes-slot is on. A player with the permission glintwork.base-limit.<n>
+  # has the highest such n when it is higher than this number. Without this key the base is enchanting.limit.
+  base-limit: 8
+  # The most enchantments one item holds, 0 to 1000, whatever slot crystals gave it. A player with the permission
+  # glintwork.limit.<n> has the highest such n when it is higher than this number, and a base above the maximum
+  # raises the maximum to the base. Raising the level of an enchantment the item has needs no free place.
   limit: 10
   # Whether vanilla enchantments take a place under the limit.
   count-vanilla: false
@@ -115,6 +121,13 @@ shop:
   # Whether a right click on an enchanting table opens the shop in place of the table.
   # A sneaking player still gets the table.
   enchanting-table: false
+
+# The enchantment info that /glintwork info, /glintwork list and the info menu show. Its layout is in
+# menus/info.yml.
+info:
+  # Whether a right click with an enchantment book in the hand tells the player in chat what its enchantment
+  # does. The click changes nothing: the book is not used, and a block that answers a click still gets it.
+  book-right-click: true
 
 # Pseudonymous usage statistics and error reports, sent to FastStats under a random server id.
 # Read when the server starts.

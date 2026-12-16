@@ -1,6 +1,7 @@
 package so.alaz.glintwork.gui;
 
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -19,12 +20,14 @@ import so.alaz.taffy.gui.Frame;
 import so.alaz.taffy.gui.Icon;
 import so.alaz.taffy.gui.Menu;
 import so.alaz.taffy.gui.MenuKind;
+import so.alaz.taffy.gui.Route;
 import so.alaz.taffy.platform.Messages;
 
 /**
  * The shop menu: one button for each category, which buys one random book of it, and the button that opens the
- * tinkerer. The menu holds no item of a player, and a bought book goes to the inventory of the buyer, never through
- * the menu.
+ * The shop menu: one button for each category, which buys one random book of it, and the buttons that open the
+ * tinkerer and the enchantment info. The menu holds no item of a player, and a bought book goes to the inventory of
+ * the buyer, never through the menu.
  */
 public final class ShopMenu implements Menu<ShopMenu.State> {
 
@@ -41,6 +44,7 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
     private final Messages messages;
     private final ShopPurchase<ItemStack> purchase;
     private final Consumer<Player> tinkerer;
+    private final BiConsumer<Player, Route> info;
 
     /**
      * @param kind the kind {@link ShopKind#kind} gave
@@ -50,10 +54,11 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
      * @param messages the language files
      * @param purchase buys a book of a category
      * @param tinkerer opens the tinkerer for a player
+     * @param info opens the enchantment info for a player, with the route its back button opens
      */
     public ShopMenu(MenuKind kind, Supplier<Categories> categories, Supplier<EnchantmentRegistry> enchantments,
                     Supplier<ShopFile> file, Messages messages, ShopPurchase<ItemStack> purchase,
-                    Consumer<Player> tinkerer) {
+                    Consumer<Player> tinkerer, BiConsumer<Player, Route> info) {
         this.kind = kind;
         this.categories = categories;
         this.enchantments = enchantments;
@@ -61,6 +66,7 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
         this.messages = messages;
         this.purchase = purchase;
         this.tinkerer = tinkerer;
+        this.info = info;
     }
 
     @Override
@@ -76,7 +82,8 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
     /**
      * Draws the button of each category the menu has an action for. A category with an enabled enchantment is a
      * button that buys; one with none is an icon that does nothing. The tinkerer button opens the tinkerer for a
-     * player who may use it. No other action is drawn.
+     * player who may use it. The info button is drawn for a viewer with {@link InfoMenu#PERMISSION}. No other action
+     * is drawn.
      */
     @Override
     public void render(Frame<State> frame) {
@@ -113,5 +120,16 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
             }
         }).icon(new Icon.Button(material, 1, frame.text().label(frame.locale(), ShopKind.TINKERER_TEXT + ".name"),
             frame.text().lines(frame.locale(), ShopKind.TINKERER_TEXT + ".lore"), false)));
+        if (!kind.has(ShopKind.INFO) || !frame.viewer().hasPermission(InfoMenu.PERMISSION)) {
+            return;
+        }
+        file.get().buttons().stream().filter(button -> button.action().equals(ShopKind.INFO)).findFirst()
+            .ifPresent(button -> frame.action(ShopKind.INFO, Frame.Spec.click(click -> {
+                if (click.player().hasPermission(InfoMenu.PERMISSION)) {
+                    info.accept(click.player(), frame.session().route());
+                }
+            }).icon(new Icon.Button(ShopLayouts.material(button.material()), 1,
+                frame.text().label(frame.locale(), ShopKind.INFO_TEXT + ".name"),
+                frame.text().lines(frame.locale(), ShopKind.INFO_TEXT + ".lore"), false))));
     }
 }

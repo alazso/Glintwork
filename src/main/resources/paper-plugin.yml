@@ -21,6 +21,12 @@ dependencies:
     nightcore:
       load: BEFORE
       required: false
+    floodgate:
+      load: BEFORE
+      required: false
+    Geyser-Spigot:
+      load: BEFORE
+      required: false
 permissions:
   glintwork.admin.*:
     description: Every admin subcommand of /glintwork.
@@ -33,7 +39,9 @@ permissions:
       glintwork.admin.dust: true
       glintwork.admin.scroll: true
       glintwork.admin.scrambler: true
+      glintwork.admin.slotcrystal: true
       glintwork.admin.xpbottle: true
+      glintwork.admin.limit: true
       glintwork.admin.give: true
       glintwork.admin.reload: true
       glintwork.admin.validate: true
@@ -66,8 +74,14 @@ permissions:
   glintwork.admin.scrambler:
     description: Lets /glintwork scrambler give scramblers.
     default: op
+  glintwork.admin.slotcrystal:
+    description: Lets /glintwork slotcrystal give slot crystals.
+    default: op
   glintwork.admin.xpbottle:
     description: Lets /glintwork xpbottle give bottles of experience.
+    default: op
+  glintwork.admin.limit:
+    description: Lets /glintwork limit show the enchantment limit of the item another player holds.
     default: op
   glintwork.admin.give:
     description: Lets /glintwork give hand out an item with an enchantment.
@@ -97,6 +111,9 @@ permissions:
       glintwork.player.help: true
       glintwork.player.shop: true
       glintwork.player.tinkerer: true
+      glintwork.player.info: true
+      glintwork.player.list: true
+      glintwork.player.limit: true
   glintwork.player.help:
     description: Lets /glintwork help list the subcommands the sender may use.
     default: true
@@ -105,6 +122,15 @@ permissions:
     default: true
   glintwork.player.tinkerer:
     description: Lets a player open the tinkerer with /glintwork tinkerer or the shop and sell books and enchanted items to it.
+    default: true
+  glintwork.player.info:
+    description: Lets a player browse and search the enchantment info, read /glintwork info <id> and right-click a book for its description.
+    default: true
+  glintwork.player.list:
+    description: Lets /glintwork list show every enabled enchantment.
+    default: true
+  glintwork.player.limit:
+    description: Lets /glintwork limit show the enchantment limit of the held item and where its numbers come from.
     default: true
   glintwork.bypass.policy:
     description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.

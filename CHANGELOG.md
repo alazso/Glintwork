@@ -183,6 +183,33 @@ All notable changes to Glintwork are documented here. The format follows
 - A CrazyEnchantments scrambler works as a Glintwork scrambler, also on a CrazyEnchantments book, whose
   CrazyEnchantments form follows the new rates where Glintwork keeps that form in step. Glintwork scramblers
   cannot be placed, thrown or used up in any station, and no book, dust or scroll is applied to one.
+- Slot limits: the limit of an item is its base plus its item value, at most the maximum and never below 0.
+  `enchanting.base-limit` (8) is the base, and `enchanting.limit` (10) is now the maximum. A `config.yml` without
+  `enchanting.base-limit` takes `enchanting.limit` as the base, so every item keeps its places, and each load and
+  reload warns that the key is missing, which number is used, and that slot crystals add no place until it is set
+  below `enchanting.limit`. Places an imported item had above the maximum no longer count. A base above the
+  maximum is a warning, and the maximum becomes the base. The permissions `glintwork.base-limit.<n>` and
+  `glintwork.limit.<n>` only raise the two numbers for a player, a base above the maximum lifts the maximum to the
+  base, the highest number wins, and only a number from 0 to 1000 in digits held with the value true is read.
+  Books, commands and slot crystals ask the same rules. `/glintwork add` and `/glintwork give` use the numbers of
+  the player whose item it is. The refusal of a full item, `policy.limit`, names the limit, the base, the item value
+  and the maximum; a `lang/en.yml` already on the server keeps its old line until it is changed or removed.
+- Slot crystals: a player picks one up and clicks it on a single item in their own inventory, and one crystal
+  gives the item one more place, first giving back a place a failed book took, up to the maximum of the player.
+  When the item still has no place afterwards, the player is told how many more crystals give it one.
+  An item at the maximum, an item no item group holds, a book, a stack, the creative inventory and a click while
+  another exchange of the player runs use up nothing and tell the player why. Two clicks in one tick use one
+  crystal.
+- `/glintwork slotcrystal [amount] [player]` gives slot crystals. Its permission is `glintwork.admin.slotcrystal`,
+  which `glintwork.admin.*` grants.
+- `/glintwork limit [player]` shows the base, the item value, the maximum, the limit and the places used and free
+  of the held item, and the config key or permission behind each number, or that the base lifted the maximum.
+  `glintwork.player.limit` (everyone) covers the own item and `glintwork.admin.limit` (op) another player's, and
+  help shows `[player]` only with the latter. An item with data of a newer Glintwork is named as such.
+- A CrazyEnchantments slot crystal works as a Glintwork one, and an item that an older CrazyEnchantments gave
+  extra slots with a negative limit reducer keeps them. Glintwork slot crystals cannot be placed, thrown or used up
+  in any station, and no book, dust or scroll is applied to one. A `crazyenchants` value Glintwork cannot read is
+  kept as it is when Glintwork writes the item.
 - The tinkerer buys enchantment books and enchanted items. `/glintwork tinkerer` and the tinkerer button of the
   shop open it. A click on a stack in the player's own inventory picks it or lets it go and never moves it; the
   menu shows a copy of each pick with its payout, the total in each reward, a sell button and a close button.
@@ -205,17 +232,32 @@ All notable changes to Glintwork are documented here. The format follows
   named with its enchantments and levels, its book rates, its custom name and the points of a bottle.
 - One sale pays at most one bottle of 1,000,000,000 points, 2,304 mystery dust, 2,147,483,647 levels in
   `xp_levels` and 2,147,604,551 points in `xp_points`. A pick past one of these is refused and the player is told.
-- Lost books, dust, scrolls, scramblers, bottles of experience and other CrazyEnchantments items such as crystals
-  cannot be sold, nor can an item without an enchantment or one that pays nothing. The player is told which.
+- Lost books, dust, scrolls, scramblers, slot crystals, bottles of experience and other CrazyEnchantments items
+  such as crystals cannot be sold, nor can an item without an enchantment or one that pays nothing. The player is
+  told which.
 - A bottle of experience holds a number of experience points. A right click with it in a hand drinks one bottle
   of the stack and gives its points. Bottles of the same amount stack. A CrazyEnchantments tinkerer bottle is
   read and drunk the same way.
 - `/glintwork xpbottle <amount> [count] [player]` gives bottles of experience. Its permission is
   `glintwork.admin.xpbottle`, which `glintwork.admin.*` grants. `glintwork.player.tinkerer` opens the tinkerer;
   every player has it and `glintwork.player.*` grants it.
-- While Glintwork stands by, books, lost books, dust, scrolls, scramblers and bottles in Glintwork's own format
-  still cannot be placed, thrown, used or fired by a dispenser, so the game does not use them up. Items in the
-  CrazyEnchantments format are left to CrazyEnchantments.
+- While Glintwork stands by, books, lost books, dust, scrolls, scramblers, slot crystals and bottles in
+  Glintwork's own format still cannot be placed, thrown, used or fired by a dispenser, so the game does not use
+  them up. Items in the CrazyEnchantments format are left to CrazyEnchantments.
+- `/glintwork info` opens the enchantment info: the item groups, then the enabled enchantments of a group in
+  pages, each with its description, levels, item groups, categories, conflicts and chance at each level from
+  the files in effect. An enchantment is listed under the groups its file names and under every group those
+  include in `groups.yml`. Its Search button finds enchantments by a part of their name in the player's language or
+  of their id, in an anvil, or in chat for Bedrock players. The shop's info button opens the same menu.
+- `/glintwork info <enchantment>` prints the details in chat, with Tab completion of the id.
+- `/glintwork list [page]` prints every enabled enchantment, ten to a page. A name shows its details when hovered
+  and, for a player with `glintwork.player.info`, runs `/glintwork info` when clicked.
+- A right click with a Glintwork or CrazyEnchantments book in the hand shows its description in chat and uses
+  nothing, or says that its enchantment is unknown or switched off. `info.book-right-click` in `config.yml` (on)
+  switches it.
+- `menus/info.yml` places the info menu, and `lang/en.yml` holds its texts under `gui.info`, `info` and `group`.
+- The permissions `glintwork.player.info` and `glintwork.player.list` default to everyone, and
+  `glintwork.player.*` grants them.
 - `economy.provider` in `config.yml` picks the economy behind `money`: `vault` (Vault or VaultUnlocked, also
   when the economy registers late), `playerpoints`, `coinsengine` (ExcellentEconomy, with the currency id in
   `economy.currency`) or `none`. Both keys are read when the server starts. Glintwork stores no balances.
