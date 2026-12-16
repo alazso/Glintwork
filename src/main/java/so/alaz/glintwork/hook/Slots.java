@@ -42,11 +42,13 @@ public interface Slots<I> {
     boolean fits(Map<Integer, Optional<I>> writes, List<I> gives);
 
     /**
-     * Adds {@code gives} to the storage slots.
+     * Adds {@code gives} to the storage slots: each to the first stack of the same item that has room, then to the
+     * first empty slot, until all of it is placed.
      *
+     * @return what the add put in each storage slot it changed, by slot: a stack of the item in the amount added
      * @throws IllegalStateException when not all of them fit
      */
-    void add(List<I> gives);
+    Map<Integer, I> add(List<I> gives);
 
     /** A copy of every slot and of the cursor, for {@link #restore}. */
     Object mark();

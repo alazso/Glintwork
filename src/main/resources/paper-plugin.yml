@@ -40,6 +40,7 @@ permissions:
       glintwork.admin.scroll: true
       glintwork.admin.scrambler: true
       glintwork.admin.slotcrystal: true
+      glintwork.admin.xpbottle: true
       glintwork.admin.limit: true
       glintwork.admin.give: true
       glintwork.admin.reload: true
@@ -76,6 +77,9 @@ permissions:
   glintwork.admin.slotcrystal:
     description: Lets /glintwork slotcrystal give slot crystals.
     default: op
+  glintwork.admin.xpbottle:
+    description: Lets /glintwork xpbottle give bottles of experience.
+    default: op
   glintwork.admin.limit:
     description: Lets /glintwork limit show the enchantment limit of the item another player holds.
     default: op
@@ -106,6 +110,7 @@ permissions:
     children:
       glintwork.player.help: true
       glintwork.player.shop: true
+      glintwork.player.tinkerer: true
       glintwork.player.info: true
       glintwork.player.list: true
       glintwork.player.limit: true
@@ -114,6 +119,9 @@ permissions:
     default: true
   glintwork.player.shop:
     description: Lets a player open the shop with /glintwork or an enchanting table and buy from it.
+    default: true
+  glintwork.player.tinkerer:
+    description: Lets a player open the tinkerer with /glintwork tinkerer or the shop and sell books and enchanted items to it.
     default: true
   glintwork.player.info:
     description: Lets a player browse and search the enchantment info, read /glintwork info <id> and right-click a book for its description.

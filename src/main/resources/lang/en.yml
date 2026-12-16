@@ -274,8 +274,36 @@ slot-crystal:
     maximum: "<red>This item has the most places it can have: <limit> of at most <max>. Nothing was taken."
     unchanged: "<red>This item could not be changed. Nothing was taken."
 
-# The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price,
-# <reason> what the economy or an error said and <reference> the name of the entry in /glintwork transactions.
+# The tinkerer. <count> is the number of stacks sold. In the lines of a payout, <points> is the experience points
+# of the bottle, <amount> the number of mystery dust or the amount of the currency, <percent> the percent of each
+# mystery dust and <currency> the name of the currency. The lines follow sold in chat and show on the menu.
+tinkerer:
+  sold: "<green>Sold <count> stacks to the tinkerer. You got:"
+  paid:
+    xp-bottle: "<gray>- <gold>a bottle of <points> experience points"
+    mystery-dust: "<gray>- <light_purple><amount> mystery dust of <percent>%"
+    currency: "<gray>- <green><amount> <currency>"
+  empty: "<red>Pick enchantment books or enchanted items in your inventory first. Nothing was taken."
+  changed: "<red>The rates of the tinkerer changed. Look at the new payout and confirm again. Nothing was taken."
+  busy: "<red>Your last exchange is still running. Try again in a moment. Nothing was taken."
+  refused:
+    token: "<red>The tinkerer buys enchantment books and enchanted items only. Lost books, dust, scrolls, scramblers, crystals and bottles of experience cannot be sold."
+    newer: "<red>This item holds data of a newer Glintwork and cannot be sold."
+    not-enchanted: "<red>This item has no enchantment, so the tinkerer does not buy it."
+    worthless: "<red>The tinkerer pays nothing for this item."
+    too-much: "<red>One sale cannot pay that much. Sell what you picked first."
+
+# A bottle of experience from the tinkerer. <points> is the experience points it holds.
+xp-bottle:
+  name: "<!italic><green>Bottle of experience"
+  lore:
+    - "<!italic><gold><points> experience points"
+    - "<!italic><dark_gray>Right click with it in your hand to drink it."
+  redeemed: "<green>You drank <points> experience points."
+
+# The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price or
+# the payout, <reason> what the economy or an error said and <reference> the name of the entry in
+# /glintwork transactions.
 exchange:
   refused:
     standby: "<red>Glintwork stands by, so nothing can be bought or exchanged."
@@ -291,6 +319,8 @@ exchange:
   reverted: "<yellow>The exchange could not be finished. What was taken is back."
   payment-unknown: "<red>The payment may or may not have gone through, and you got nothing. Give an admin the reference <reference>."
   needs-review: "<red>The exchange failed and not everything could be given back. Give an admin the reference <reference>."
+  payout-failed: "<red>The payout of <amount> <currency> did not go through: <reason>. What was taken is back."
+  payout-unknown: "<red>The payout of <amount> <currency> may or may not have gone through, and what was taken stays taken. Give an admin the reference <reference>."
   currency:
     xp_levels: "levels"
     xp_points: "experience points"
@@ -328,6 +358,14 @@ gui:
       lore:
         - "<red>Not for sale."
         - "No enchantment of this category is enabled."
+    # The button that opens the tinkerer.
+    tinkerer:
+      name: "<yellow>Tinkerer"
+      lore:
+        - "Sells enchantment books and"
+        - "enchanted items for a reward."
+        - ""
+        - "<yellow>Click to open."
     # The button that opens the enchantment info.
     info:
       name: "<yellow>Enchantment info"
@@ -339,6 +377,33 @@ gui:
   # The menu that shows the animation of a scrambler. The book shows its own name and lore.
   scrambler:
     title: "Scrambler"
+  # The tinkerer. A picked item shows its own name and lore, then the line of its payout and pick.lore. <count> is
+  # the number of picked stacks.
+  tinkerer:
+    title: "Tinkerer"
+    pick:
+      lore:
+        - ""
+        - "<yellow>Click to put it back."
+    total:
+      name: "<yellow>Payout"
+      empty:
+        - "Click enchantment books and enchanted"
+        - "items in your inventory to pick them."
+      lore:
+        - ""
+        - "<count> stacks picked."
+    confirm:
+      name: "<green>Sell"
+      lore:
+        - "Sells every picked stack"
+        - "for the payout shown."
+      empty:
+        - "Pick items first."
+    cancel:
+      name: "<red>Close"
+      lore:
+        - "Nothing is sold."
   # The enchantment info. Where each button sits and which item it shows is in menus/info.yml. The item of an
   # enchantment shows its name and the details under info.
   info:
@@ -409,6 +474,8 @@ command:
     scroll: "Gives white, black or transmog scrolls."
     scrambler: "Gives scramblers."
     slotcrystal: "Gives slot crystals."
+    xpbottle: "Gives bottles of experience."
+    tinkerer: "Opens the tinkerer, which buys books and enchanted items."
     limit: "Shows how many enchantments the held item may hold, and why."
     give: "Gives an item with an enchantment."
     reload: "Reads the files again."
@@ -448,6 +515,10 @@ command:
     done: "<green>Gave <player> <amount> scramblers."
   slotcrystal:
     done: "<green>Gave <player> <amount> slot crystals."
+  xpbottle:
+    done: "<green>Gave <player> <count> bottles of <amount> experience points."
+  tinkerer:
+    players-only: "<red>Only a player can open the tinkerer."
   # The numbers of /glintwork limit. <base> is the places every item has, <slots> what slot crystals added and
   # failed books took on this item, <max> the most it may hold, <limit> what it may hold, and <used> and <free>
   # its places in use and free. <key> is a key of config.yml and <permission> the permission that set a number.

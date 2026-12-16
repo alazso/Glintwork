@@ -138,7 +138,7 @@ class BookInfoListenerTest {
 
     @Test
     void aRightClickWithABookTellsItThoughGlintworkDeniesTheUseOfEveryBook() throws Exception {
-        TokenUseListener tokens = new TokenUseListener(item -> true, () -> false, (at, task) -> { });
+        TokenUseListener tokens = new TokenUseListener(item -> true, item -> true, () -> false, (at, task) -> { });
         PlayerInteractEvent click = click();
 
         fire(click, books(viper(true)), tokens);

@@ -22,6 +22,8 @@ public final class SlotGoods<I> implements Goods {
     private final List<Replace<I>> replaces;
     private final List<I> gives;
     private @Nullable Object mark;
+    private boolean committed;
+    private Map<Integer, I> placed = Map.of();
 
     private record Take<I>(int slot, I expected, int amount) {
     }
@@ -139,8 +141,9 @@ public final class SlotGoods<I> implements Goods {
         for (Replace<I> replace : replaces) {
             slots.set(replace.slot(), replace.result());
         }
-        slots.add(gives);
+        placed = Map.copyOf(slots.add(gives));
         mark = null;
+        committed = true;
     }
 
     @Override
@@ -156,6 +159,80 @@ public final class SlotGoods<I> implements Goods {
         } catch (RuntimeException failure) {
             return false;
         }
+    }
+
+    /**
+     * Takes back the last commit. The given stacks are taken out of the slots the commit put them in first, while
+     * each of those slots holds at least what the commit added to it. Then each stack taken from a slot goes back
+     * to that slot while the slot holds what the commit left there, and to the storage slots otherwise, and each
+     * replaced stack goes back while its slot holds the stack that replaced it. Nothing is written unless all of
+     * that can be done. A commit that did not go through has nothing to take back.
+     */
+    @Override
+    public boolean undo() {
+        if (!committed) {
+            return true;
+        }
+        Map<Integer, Optional<I>> writes = new LinkedHashMap<>();
+        for (Map.Entry<Integer, I> put : placed.entrySet()) {
+            I now = slots.get(put.getKey());
+            int added = slots.amount(put.getValue());
+            if (now == null || slots.amount(now) < added) {
+                return false;
+            }
+            int kept = slots.amount(now) - added;
+            if (!slots.same(kept == 0 ? now : slots.less(now, kept), put.getValue())) {
+                return false;
+            }
+            writes.put(put.getKey(), Optional.ofNullable(slots.less(now, added)));
+        }
+        for (Replace<I> replace : replaces) {
+            if (!slots.same(held(writes, replace.slot()), replace.result())) {
+                return false;
+            }
+            writes.put(replace.slot(), Optional.of(replace.expected()));
+        }
+        List<I> strays = new ArrayList<>();
+        for (Take<I> take : takes) {
+            I left = slots.less(take.expected(), take.amount());
+            I now = held(writes, take.slot());
+            if (left == null ? now == null : slots.same(now, left)) {
+                writes.put(take.slot(), Optional.of(take.expected()));
+            } else {
+                strays.add(taken(take));
+            }
+        }
+        if (!strays.isEmpty() && !slots.fits(writes, strays)) {
+            return false;
+        }
+        Object before = slots.mark();
+        try {
+            writes.forEach((slot, item) -> slots.set(slot, item.orElse(null)));
+            if (!strays.isEmpty()) {
+                slots.add(strays);
+            }
+            committed = false;
+            return true;
+        } catch (RuntimeException failure) {
+            try {
+                slots.restore(before);
+            } catch (RuntimeException restoring) {
+                failure.addSuppressed(restoring);
+            }
+            return false;
+        }
+    }
+
+    private @Nullable I held(Map<Integer, Optional<I>> writes, int slot) {
+        Optional<I> written = writes.get(slot);
+        return written != null ? written.orElse(null) : slots.get(slot);
+    }
+
+    /** The items {@code take} took, as one stack. */
+    private I taken(Take<I> take) {
+        int all = slots.amount(take.expected());
+        I part = take.amount() >= all ? null : slots.less(take.expected(), all - take.amount());
+        return part == null ? take.expected() : part;
     }
 
     @Override

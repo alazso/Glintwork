@@ -46,10 +46,21 @@ public final class ShopMessenger {
     public CompletableFuture<?> tell(UUID player, String key, Map<String, String> tags, Map<String, String> named,
                                      Consumer<Player> then) {
         return entity.call(player, online -> {
-            online.sendMessage(messages.render(online.locale(), key, ShopText.resolvers(
-                ShopText.values(messages, online.locale(), tags, named))));
+            send(online, key, tags, named);
             then.accept(online);
             return true;
         });
+    }
+
+    /**
+     * Sends the message {@code key} to {@code online} in the language of the player. Call it on the thread of the
+     * player.
+     *
+     * @param tags the plain values the message names, by placeholder
+     * @param named the keys of the language file whose text the message names, by placeholder
+     */
+    public void send(Player online, String key, Map<String, String> tags, Map<String, String> named) {
+        online.sendMessage(messages.render(online.locale(), key, ShopText.resolvers(
+            ShopText.values(messages, online.locale(), tags, named))));
     }
 }
