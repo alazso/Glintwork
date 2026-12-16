@@ -489,7 +489,7 @@ gui:
   # <enchantment> is the name of an enchantment, <level>, <from> and <to> levels, <cost> and <amount> prices,
   # <currency> the name of the currency, <success> and <destroy> the percents of a book, and <reason> why an
   # enchantment is left out. In line.lost, <parts> lists the texts under lost, with commas between: <count> is
-  # the number of vanilla enchantments and <slots> the slot adjustment of the second item.
+  # the number of vanilla enchantments and <slots> the item value of the second item.
   blacksmith:
     title: "Blacksmith"
     first:
@@ -537,7 +537,7 @@ gui:
       vanilla: "vanilla enchantments: <count>"
       white-scroll: "its white scroll"
       protection: "its protection crystal"
-      slots: "its slot adjustment of <slots>"
+      slots: "its item value of <slots>"
       name: "its name"
   # The buttons that every menu with pages shares. <page> is the page the button turns to and <pages> the number of
   # pages.

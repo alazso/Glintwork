@@ -226,7 +226,6 @@ public final class BlacksmithMenu implements Menu<BlacksmithSelection<ItemStack>
         }
     }
 
-
     private static Icon shown(ItemStack item) {
         return new Icon.Real(BlacksmithItems.display(item), 1, List.of());
     }
