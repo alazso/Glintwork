@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,6 +29,7 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -68,6 +70,7 @@ import so.alaz.taffy.platform.ThreadTag;
  * the slots it selects from and its confirm button as targets, the confirm button as a button to interrupt, and an
  * outcome function that answers what a press on a target moves.
  */
+@ExtendWith(InlineMocks.class)
 class MenuConservationTest {
 
     private static final Duration SETTLED = MenuSettings.DEFAULTS.clickDebounce().plusMillis(1);
@@ -194,16 +197,19 @@ class MenuConservationTest {
             Messages messages = messages();
             MenuLayout layout = MenuLayout.of(ShopKind.MENU, ROWS).filler(Material.GRAY_STAINED_GLASS_PANE)
                 .items(List.of(button("rare", RARE), button("common", COMMON)));
+            Map<String, MenuLayout> layouts = new HashMap<>(rig.layouts());
+            layouts.put(ShopKind.MENU, layout);
+            layouts.put(ScramblerKind.MENU, ScramblerMenu.layout());
             testing = new MenuTesting(Menus.Parts.of(plugin, messages, (player, task) -> rig.nextTick.add(task),
-                entity, new ErrorReports()).layouts(Map.of(ShopKind.MENU, layout, ScramblerKind.MENU,
-                ScramblerMenu.layout())));
+                entity, new ErrorReports()).layouts(layouts));
             menus = testing.menus();
+            Rig.MenuParts parts = rig.menus(menus, messages);
             ShopPurchase<ItemStack> purchase = new ShopPurchase<>(() -> rig.categories, () -> rig.enchantments,
                 book -> Stacks.held(Stacks.book(book) + "*1"), rig.coordinator::run, rig.guard, rig.random,
                 rig.tell(ShopNotice::key, ShopNotice::bought), (source, error) -> rig.errors.add(source));
             menus.register(new ShopMenu(ShopKind.kind(List.of("rare", "common")), () -> rig.categories,
                 () -> rig.enchantments, () -> new ShopFile(ROWS, "gray_stained_glass_pane", "barrier", List.of(),
-                    List.of()), messages, purchase));
+                    List.of()), messages, purchase, parts.features(), parts.info()));
             rig.bukkit.post = event -> {
                 if (event instanceof InventoryCloseEvent close) {
                     testing.deliver(close);

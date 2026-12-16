@@ -15,10 +15,12 @@ import so.alaz.taffy.test.FakeItems;
 /**
  * The names of the items on a {@link Board}, what each name stands for, and the stand-in {@link ItemStack} of each.
  * A book is {@code book_<enchantment>_<level>_<success>_<destroy>}, a dust {@code dust_<kind>_<percent>} or
- * {@code dust_failed}, a scroll {@code scroll_<id>}, a scrambler {@code scrambler} and a lost book
- * {@code lost_<category>}. Any other name is a plain item, such as {@code dirt}, or a gear item whose state follows
- * its material after a {@code +} each: an enchantment as {@code id:level}, {@code white} for a white scroll and
- * {@code arranged} for an item a transmog scroll put in order, such as {@code sword+viper:3+white}.
+ * {@code dust_failed}, a scroll {@code scroll_<id>}, a scrambler {@code scrambler}, a lost book
+ * {@code lost_<category>}, a slot crystal {@code slot_crystal}, a protection crystal {@code protection_crystal} and a
+ * bottle of experience {@code bottle_<points>}. Any other name is a plain item, such as {@code dirt}, or a gear item
+ * whose state follows its material after a {@code +} each: an enchantment as {@code id:level}, {@code slots=<n>} for
+ * a slot adjustment, {@code white} for a white scroll, {@code crystal} for a protection crystal and {@code arranged}
+ * for an item a transmog scroll put in order, such as {@code sword+viper:3+white}.
  */
 final class Stacks {
 
@@ -103,10 +105,35 @@ final class Stacks {
         return name(stack).filter(name -> name.startsWith("lost_")).map(name -> name.substring("lost_".length()));
     }
 
-    /** Whether {@code stack} is a book, a dust, a scroll, a scrambler or a lost book. */
+    /** Whether {@code stack} is a slot crystal. */
+    static boolean slotCrystal(@Nullable ItemStack stack) {
+        return name(stack).filter("slot_crystal"::equals).isPresent();
+    }
+
+    /** Whether {@code stack} is a protection crystal. */
+    static boolean protectionCrystal(@Nullable ItemStack stack) {
+        return name(stack).filter("protection_crystal"::equals).isPresent();
+    }
+
+    /** The name of a bottle of {@code points} points of experience. */
+    static String bottle(int points) {
+        return "bottle_" + points;
+    }
+
+    /** The points of the bottle of experience {@code stack} is. */
+    static Optional<Integer> bottle(@Nullable ItemStack stack) {
+        return name(stack).filter(name -> name.startsWith("bottle_"))
+            .map(name -> Integer.parseInt(name.substring("bottle_".length())));
+    }
+
+    /**
+     * Whether {@code stack} is a book, a dust, a scroll, a scrambler, a lost book, a slot crystal, a protection
+     * crystal or a bottle of experience.
+     */
     static boolean token(@Nullable ItemStack stack) {
         return book(stack).isPresent() || dust(stack).isPresent() || scroll(stack).isPresent() || scrambler(stack)
-            || lostBook(stack).isPresent();
+            || lostBook(stack).isPresent() || slotCrystal(stack) || protectionCrystal(stack)
+            || bottle(stack).isPresent();
     }
 
     /** The state of the gear item {@code stack}, empty for a plain item. */
@@ -116,6 +143,10 @@ final class Stacks {
         for (String part : Arrays.asList(parts).subList(1, parts.length)) {
             if (part.equals("white")) {
                 state = state.withWhiteScroll(true);
+            } else if (part.equals("crystal")) {
+                state = state.withCrystal(true);
+            } else if (part.startsWith("slots=")) {
+                state = state.withSlots(Integer.parseInt(part.substring("slots=".length())));
             } else if (part.contains(":")) {
                 String[] level = part.split(":");
                 state = state.with(level[0], Integer.parseInt(level[1]));
@@ -134,8 +165,14 @@ final class Stacks {
         StringBuilder name = new StringBuilder(material);
         Map<String, Integer> enchants = new TreeMap<>(state.enchants());
         enchants.forEach((id, level) -> name.append('+').append(id).append(':').append(level));
+        if (state.slots() != 0) {
+            name.append("+slots=").append(state.slots());
+        }
         if (state.whiteScroll()) {
             name.append("+white");
+        }
+        if (state.crystal()) {
+            name.append("+crystal");
         }
         if (arranged) {
             name.append("+arranged");

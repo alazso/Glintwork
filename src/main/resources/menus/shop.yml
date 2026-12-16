@@ -32,8 +32,11 @@ categories:
     slot: 25
     material: KNOWLEDGE_BOOK
 
-# The buttons of features that are not in this version yet. Each one appears with the version that brings its
-# feature. Until then its slot shows the filler.
+# The buttons of the other features. blacksmith opens the blacksmith for a player with
+# glintwork.player.blacksmith. tinkerer opens the tinkerer, which buys books and enchanted items, for a player with
+# glintwork.player.tinkerer. info opens the enchantment info for a player with glintwork.player.info. Each other
+# button appears with the version that brings its feature to the shop. Until then its slot shows the filler. The
+# name and lore of a button are under gui.shop.<button> in the lang files.
 buttons:
   lost-books:
     slot: 37

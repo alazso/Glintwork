@@ -104,7 +104,8 @@ class ShopPurchaseTest {
         }
 
         @Override
-        public void add(List<String> gives) {
+        public Map<Integer, String> add(List<String> gives) {
+            return Map.of();
         }
 
         @Override

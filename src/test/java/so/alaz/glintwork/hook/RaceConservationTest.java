@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import org.junit.jupiter.api.RepeatedTest;
+import org.junit.jupiter.api.extension.ExtendWith;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.taffy.test.RaceRunner;
 
@@ -12,6 +13,7 @@ import so.alaz.taffy.test.RaceRunner;
  * purchases, openings and clicks of one player that start before any of them ends, the guard lets exactly one
  * through, and the board ends with exactly that one done.
  */
+@ExtendWith(InlineMocks.class)
 class RaceConservationTest {
 
     private static final int CONTENDERS = 16;

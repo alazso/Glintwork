@@ -7,34 +7,58 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
 import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 import org.mockito.Answers;
+import so.alaz.glintwork.config.BlacksmithSettings;
 import so.alaz.glintwork.config.BookSettings;
 import so.alaz.glintwork.config.DustSettings;
+import so.alaz.glintwork.config.EnchantSettings;
+import so.alaz.glintwork.config.InfoSettings;
+import so.alaz.glintwork.config.ProtectionCrystalSettings;
 import so.alaz.glintwork.config.ScramblerSettings;
 import so.alaz.glintwork.config.ScrollSettings;
+import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.definition.MaterialSource;
+import so.alaz.glintwork.enchanter.BlacksmithForge;
+import so.alaz.glintwork.enchanter.BlacksmithNotice;
+import so.alaz.glintwork.enchanter.BlacksmithPlan;
 import so.alaz.glintwork.enchanter.DustApply;
 import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.LostBookNotice;
 import so.alaz.glintwork.enchanter.LostBookOpen;
 import so.alaz.glintwork.enchanter.MysteryDustOpen;
+import so.alaz.glintwork.enchanter.ProtectionCrystalApply;
+import so.alaz.glintwork.enchanter.ProtectionCrystalNotice;
 import so.alaz.glintwork.enchanter.PurchaseGuard;
 import so.alaz.glintwork.enchanter.ScramblerApply;
 import so.alaz.glintwork.enchanter.ScramblerNotice;
@@ -44,22 +68,56 @@ import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopFixtures;
 import so.alaz.glintwork.enchanter.ShopNotice;
 import so.alaz.glintwork.enchanter.ShopPurchase;
+import so.alaz.glintwork.enchanter.SlotCrystalApply;
+import so.alaz.glintwork.enchanter.SlotCrystalNotice;
+import so.alaz.glintwork.enchanter.TinkererNotice;
+import so.alaz.glintwork.enchanter.TinkererPayout;
+import so.alaz.glintwork.enchanter.TinkererSale;
+import so.alaz.glintwork.enchanter.XpBottleRedeem;
+import so.alaz.glintwork.gui.BlacksmithKind;
+import so.alaz.glintwork.gui.BlacksmithListener;
+import so.alaz.glintwork.gui.BlacksmithMenu;
+import so.alaz.glintwork.gui.InfoFile;
+import so.alaz.glintwork.gui.InfoKind;
+import so.alaz.glintwork.gui.InfoLayouts;
+import so.alaz.glintwork.gui.InfoMenu;
 import so.alaz.glintwork.gui.ScramblerShow;
+import so.alaz.glintwork.gui.ShopKind;
+import so.alaz.glintwork.gui.ShopMenu;
+import so.alaz.glintwork.gui.TinkererKind;
+import so.alaz.glintwork.gui.TinkererMenu;
+import so.alaz.glintwork.info.Cooldown;
+import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.item.Book;
+import so.alaz.glintwork.item.BookInfoListener;
 import so.alaz.glintwork.item.BookApply;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.item.BookListener;
 import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.DustItems;
 import so.alaz.glintwork.item.DustListener;
+import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.HandOpenListener;
 import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.ProtectionCrystalDeathListener;
+import so.alaz.glintwork.item.ProtectionCrystalItems;
+import so.alaz.glintwork.item.ProtectionCrystalListener;
 import so.alaz.glintwork.item.ScramblerItems;
 import so.alaz.glintwork.item.ScramblerListener;
 import so.alaz.glintwork.item.ScrollItems;
 import so.alaz.glintwork.item.ScrollListener;
+import so.alaz.glintwork.item.SlotCrystalItems;
+import so.alaz.glintwork.item.SlotCrystalListener;
 import so.alaz.glintwork.item.TokenUseListener;
 import so.alaz.glintwork.item.Verdict;
+import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.StrictYaml;
+import so.alaz.taffy.gui.BedrockPlayers;
+import so.alaz.taffy.gui.MenuLayout;
+import so.alaz.taffy.gui.Menus;
+import so.alaz.taffy.gui.PromptMode;
+import so.alaz.taffy.gui.Prompts;
+import so.alaz.taffy.gui.Route;
 import so.alaz.taffy.hooks.Detected;
 import so.alaz.taffy.hooks.EconomyProvider;
 import so.alaz.taffy.hooks.HookState;
@@ -70,11 +128,13 @@ import so.alaz.taffy.platform.ThreadTag;
 /**
  * Glintwork wired over a {@link Board} as the plugin wires it: the exchanges over {@link BukkitSlots} of the
  * stand-in players of {@link BukkitBoard}, the guard of the exchange in flight, the planning code, the real
- * listeners in the order the plugin registers them, and {@link ScramblerShow} after the notice of a scrambler. The
- * readers of the tokens answer from the names of the items, as {@link Stacks} reads them, and the items an exchange
- * makes are {@link HeldStack}s. Every exchange runs on {@link SteppedThreads}: in its stepped mode nothing in an
- * exchange happens until the test steps it, and in an inline mode a step on a thread the caller owns runs at once.
- * A notice is always held, as the plugin hands it to the next tick.
+ * listeners in the order the plugin registers them over one token predicate, and {@link ScramblerShow} after the
+ * notice of a scrambler. The tinkerer, the blacksmith and the info menu join once {@link #menus} is given the menus,
+ * their listeners at the places the plugin registers them. The readers of the tokens answer from the names of the
+ * items, as {@link Stacks} reads them, and the items an exchange makes are {@link HeldStack}s. Every exchange runs
+ * on {@link SteppedThreads}: in its stepped mode nothing in an exchange happens until the test steps it, and in an
+ * inline mode a step on a thread the caller owns runs at once. A notice is always held, as the plugin hands it to
+ * the next tick.
  */
 final class Rig {
 
@@ -107,6 +167,14 @@ final class Rig {
     volatile double roll;
     volatile ScramblerSettings scramblerSettings = ScramblerSettings.DEFAULTS;
     volatile BiConsumer<Player, ScramblerReel> scramblerMenu = (player, reel) -> { };
+    volatile EnchantSettings enchantSettings = EnchantSettings.DEFAULTS;
+    volatile ProtectionCrystalSettings protectionSettings = ProtectionCrystalSettings.DEFAULTS;
+    volatile BlacksmithSettings blacksmithSettings = BlacksmithSettings.DEFAULTS;
+    volatile InfoSettings infoSettings = InfoSettings.DEFAULTS;
+    volatile TinkererFile tinkererFile = tinkererFile();
+    volatile InfoFile infoFile = infoFile(GROUPS.ids());
+    volatile BiConsumer<Player, TinkererNotice> tinkererAfter = (player, notice) -> { };
+    volatile BiConsumer<Player, BlacksmithNotice> blacksmithAfter = (player, notice) -> { };
     final ReviewList reviews = new ReviewList(List.of(), line -> { }, line -> { },
         () -> Instant.parse("2026-03-04T05:06:07Z"), () -> "REF" + System.nanoTime());
     final ExchangeCoordinator coordinator;
@@ -115,6 +183,8 @@ final class Rig {
     final DustItems dusts = mock(DustItems.class);
     final ScrollItems scrolls = mock(ScrollItems.class);
     final ScramblerItems scramblers = mock(ScramblerItems.class);
+    final SlotCrystalItems crystals = mock(SlotCrystalItems.class);
+    final ProtectionCrystalItems protectionCrystals = mock(ProtectionCrystalItems.class);
     final Messages messages = mock(Messages.class, call -> call.getMethod().getReturnType() == Component.class
         ? Component.text(String.valueOf(call.getArguments().length > 1 ? call.getArgument(1) : ""))
         : Answers.RETURNS_DEFAULTS.answer(call));
@@ -126,6 +196,29 @@ final class Rig {
     final ScramblerApply<ItemStack> scramblerApply;
     final ShopPurchase<ItemStack> purchase;
     final ScramblerShow scramblerShow;
+    final Eligibility eligibility;
+    final XpBottleRedeem<ItemStack> redeem;
+    final TinkererSale<ItemStack> sale;
+    final SlotCrystalApply<ItemStack> crystalApply;
+    final ProtectionCrystalApply<ItemStack> protectionApply;
+    final BlacksmithForge<ItemStack> forge;
+    private final BiFunction<UUID, TinkererNotice, CompletableFuture<?>> tellTinkerer;
+    private final BiFunction<UUID, BlacksmithNotice, CompletableFuture<?>> tellBlacksmith;
+    private final Listener scrollListener;
+    private final Listener bookListener;
+
+    /**
+     * The tinkerer, the blacksmith and the info menu as {@link #menus} registers them, and what the shop opens.
+     *
+     * @param features the menus the shop opens from its buttons
+     * @param info opens the info menu
+     */
+    record MenuParts(TinkererMenu tinkerer, BlacksmithMenu blacksmith, InfoMenu infoMenu,
+                     Map<String, ShopMenu.Feature> features, BiConsumer<Player, Route> info) {
+    }
+
+    /** The item groups of the rig: {@code sword}, which holds the gear material {@code sword}. */
+    static final ItemGroups GROUPS = groups();
 
     Rig() {
         board.economy.balances.put(Board.STEVE, new BigDecimal("100"));
@@ -170,6 +263,36 @@ final class Rig {
             tellScrambler, this::error);
         purchase = new ShopPurchase<>(() -> categories, () -> enchantments, Rig::book, coordinator::run, guard, draws,
             tell(ShopNotice::key, ShopNotice::bought), this::error);
+        eligibility = new Eligibility(() -> enchantments, () -> GROUPS, () -> enchantSettings, line -> { });
+        Predicate<@Nullable ItemStack> token = Stacks::token;
+        Predicate<ItemStack> enchantable = item -> !token.test(item) && !Stacks.material(item).equals("dirt");
+        Predicate<@Nullable ItemStack> other = item -> Stacks.book(item).isPresent() || Stacks.dust(item).isPresent()
+            || Stacks.scroll(item).isPresent() || Stacks.scrambler(item);
+        tellTinkerer = (player, notice) -> threads.later(ThreadTag.entity(player), () -> {
+            told.add(new Told(player, notice.key(), notice.done()));
+            tinkererAfter.accept(bukkit.player(area(player)), notice);
+            return true;
+        });
+        tellBlacksmith = (player, notice) -> threads.later(ThreadTag.entity(player), () -> {
+            told.add(new Told(player, notice.key(), notice.done()));
+            blacksmithAfter.accept(bukkit.player(area(player)), notice);
+            return true;
+        });
+        redeem = new XpBottleRedeem<>(coordinator::run, guard, tellTinkerer, this::error);
+        sale = new TinkererSale<>(() -> tinkererFile, points -> Stacks.held(Stacks.bottle(points) + "*1"),
+            (dust, count) -> Stacks.held(Stacks.dust(dust) + "*" + count), coordinator::run, guard, tellTinkerer,
+            this::error);
+        BiFunction<UUID, SlotCrystalNotice, CompletableFuture<?>> tellCrystal =
+            tell(SlotCrystalNotice::key, SlotCrystalNotice::done);
+        crystalApply = new SlotCrystalApply<>(eligibility::slots, Rig::changed, coordinator::run, guard, tellCrystal,
+            this::error);
+        BiFunction<UUID, ProtectionCrystalNotice, CompletableFuture<?>> tellProtection =
+            tell(ProtectionCrystalNotice::key, ProtectionCrystalNotice::done);
+        protectionApply = new ProtectionCrystalApply<>(() -> protectionSettings, draws, Rig::changed,
+            coordinator::run, guard, tellProtection, this::error);
+        forge = new BlacksmithForge<>(Rig::piece, Rig::result, eligibility, () -> enchantments,
+            () -> blacksmithSettings, () -> bookSettings.upgrade(), coordinator::run, guard, tellBlacksmith,
+            this::error);
         events.add(new HandOpenListener<>(Stacks::lostBook, () -> standby,
             (player, slot, held, category) -> lostBookOpen.open(holder(player), slot, held, category)));
         events.add(new DustListener(dusts, books, () -> standby,
@@ -177,16 +300,68 @@ final class Rig {
                 dustApply.apply(holder(player), slot, clicked, cursor, dust, book, plan)));
         events.add(new HandOpenListener<>(item -> Stacks.dust(item).filter(dust -> dust.kind() == Dust.Kind.MYSTERY),
             () -> standby, (player, slot, held, dust) -> dustOpen.open(holder(player), slot, held, dust)));
-        events.add(new ScrollListener(scrolls, books, dusts, Stacks::token, item -> !Stacks.token(item)
-            && !Stacks.material(item).equals("dirt"), () -> standby, scrollApply::plan,
+        events.add(new HandOpenListener<>(Stacks::bottle, () -> standby,
+            (player, slot, held, points) -> redeem.open(holder(player), slot, held, points)));
+        scrollListener = new ScrollListener(scrolls, books, dusts, token, enchantable, () -> standby,
+            scrollApply::plan,
             (player, slot, clicked, cursor, plan) -> scrollApply.apply(holder(player), slot, clicked, cursor, plan),
-            player -> tellScroll.apply(player.getUniqueId(), ScrollNotice.busy())));
-        events.add(new ScramblerListener(scramblers, books, dusts, scrolls, Stacks::token, () -> standby,
+            player -> tellScroll.apply(player.getUniqueId(), ScrollNotice.busy()));
+        events.add(scrollListener);
+        events.add(new ScramblerListener(scramblers, books, dusts, scrolls, token, () -> standby,
             scramblerApply::plan, (player, slot, clicked, cursor, plan) -> scramblerApply.apply(holder(player), slot,
                 clicked, cursor, plan),
             player -> tellScrambler.apply(player.getUniqueId(), ScramblerNotice.busy())));
-        events.add(new BookListener(books, messages, () -> standby, Stacks::token));
-        events.add(new TokenUseListener(Stacks::token, () -> standby, (location, task) -> nextTick.add(task)));
+        events.add(new SlotCrystalListener(crystals, other, books, token, enchantable, () -> standby,
+            crystalApply::plan,
+            (player, slot, clicked, cursor, plan) -> crystalApply.apply(holder(player), slot, clicked, cursor, plan),
+            player -> tellCrystal.apply(player.getUniqueId(), SlotCrystalNotice.busy())));
+        events.add(new ProtectionCrystalListener(protectionCrystals, item -> Stacks.book(item).isPresent(), other,
+            token, enchantable, () -> standby, protectionApply::plan, (player, slot, clicked, cursor, plan) ->
+                protectionApply.apply(holder(player), slot, clicked, cursor, plan),
+            player -> tellProtection.apply(player.getUniqueId(), ProtectionCrystalNotice.busy())));
+        events.add(new ProtectionCrystalDeathListener(protectionCrystals, () -> protectionSettings, () -> standby));
+        bookListener = new BookListener(books, messages, () -> standby, token);
+        events.add(bookListener);
+        events.add(new BookInfoListener(Stacks::book, id -> enchantments.find(id),
+            () -> infoSettings.bookRightClick(), () -> standby, InfoMenu.PERMISSION, new InfoText(messages),
+            new Cooldown(InstantSource.system(), Duration.ofSeconds(1))));
+        events.add(new TokenUseListener(token, token::test, () -> standby, (location, task) -> nextTick.add(task)));
+    }
+
+    /**
+     * Registers the tinkerer, the blacksmith and the info menu with {@code menus}, adds the listeners of the
+     * tinkerer and the blacksmith at the places the plugin registers them, and has the notices of the tinkerer and
+     * the blacksmith reach their menus as the plugin does.
+     *
+     * @param messages the messages of the menus
+     */
+    MenuParts menus(Menus menus, Messages messages) {
+        TinkererMenu tinkerer = new TinkererMenu(menus, () -> tinkererFile, Rig::payout, sale, Rig::holder, messages,
+            tellTinkerer, () -> standby);
+        menus.register(tinkerer);
+        events.addBefore(scrollListener, tinkerer);
+        tinkererAfter = (online, notice) -> {
+            tinkerer.told(online, notice);
+            menus.session(online.getUniqueId()).ifPresent(menus::rerenderLater);
+        };
+        BlacksmithMenu blacksmith = new BlacksmithMenu(menus, () -> standby, messages, forge, tellBlacksmith,
+            this::error);
+        menus.register(blacksmith);
+        events.addBefore(bookListener, new BlacksmithListener(menus, blacksmith));
+        blacksmithAfter = (online, notice) -> BlacksmithMenu.after(menus, online, notice);
+        InfoMenu info = new InfoMenu(menus, new Prompts(menus, PromptMode.ANVIL, BedrockPlayers.NONE,
+            (task, delay) -> nextTick.add(task)), () -> enchantments, () -> GROUPS, () -> categories, () -> infoFile,
+            new InfoText(messages));
+        menus.register(info);
+        return new MenuParts(tinkerer, blacksmith, info, Map.of(
+            BlacksmithKind.MENU, new ShopMenu.Feature(BlacksmithMenu.PERMISSION, blacksmith::open),
+            ShopKind.TINKERER, new ShopMenu.Feature(TinkererMenu.PERMISSION, tinkerer::open)), info::open);
+    }
+
+    /** The layouts of the tinkerer, the blacksmith and the info menu, by kind. */
+    Map<String, MenuLayout> layouts() {
+        return Map.of(TinkererKind.MENU, TinkererMenu.layout(), InfoKind.MENU, InfoLayouts.layout(infoFile),
+            BlacksmithKind.MENU, BlacksmithMenu.layout());
     }
 
     /**
@@ -299,6 +474,91 @@ final class Rig {
         return Stacks.held(Stacks.gear(material, next, arranged) + "*" + stack.getAmount());
     }
 
+    /** {@code stack} with the state {@code next}, as a crystal changes it. */
+    private static ItemStack changed(ItemStack stack, ItemState next) {
+        return Stacks.held(Stacks.gear(Stacks.material(stack), next, Stacks.arranged(stack)) + "*"
+            + stack.getAmount());
+    }
+
+    /** {@code stack} as the blacksmith reads it. */
+    private static BlacksmithPlan.Piece piece(ItemStack stack) {
+        Optional<Book> book = Stacks.book(stack);
+        boolean token = book.isEmpty() && Stacks.token(stack);
+        ItemState state = book.isPresent() || token ? ItemState.EMPTY : Stacks.state(stack);
+        return new BlacksmithPlan.Piece(book.orElse(null), token, !token, state, Stacks.material(stack), 0,
+            stack.getAmount(), false);
+    }
+
+    /** A new stack of one item that is {@code first} with the result of {@code plan}. */
+    private static ItemStack result(ItemStack first, BlacksmithPlan plan) {
+        Book book = plan.book();
+        if (book != null) {
+            return book(book);
+        }
+        ItemState state = Objects.requireNonNull(plan.state(), "the plan does not combine");
+        return Stacks.held(Stacks.gear(Stacks.material(first), state, Stacks.arranged(first)) + "*1");
+    }
+
+    /** {@code stack} as the tinkerer reads it. */
+    private static TinkererPayout.Item payout(ItemStack stack) {
+        Optional<Book> book = Stacks.book(stack);
+        if (book.isPresent()) {
+            return new TinkererPayout.Item(TinkererPayout.Kind.BOOK,
+                Map.of(book.get().enchantment(), book.get().level()), stack.getAmount());
+        }
+        if (Stacks.token(stack)) {
+            return new TinkererPayout.Item(TinkererPayout.Kind.TOKEN, Map.of(), stack.getAmount());
+        }
+        return new TinkererPayout.Item(TinkererPayout.Kind.ITEM, Stacks.state(stack).enchants(), stack.getAmount());
+    }
+
+    private static ItemGroups groups() {
+        try {
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.loadFromString("groups:\n  sword: {materials: [sword]}\n");
+            Set<String> items = Set.of("sword", "dirt");
+            return ItemGroups.read(yaml, "groups.yml", new MaterialSource() {
+                @Override
+                public Set<String> items() {
+                    return items;
+                }
+
+                @Override
+                public Optional<Set<String>> tag(String name) {
+                    return Optional.empty();
+                }
+            });
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static TinkererFile tinkererFile() {
+        try {
+            return TinkererFile.read(StrictYaml.parse(resource("/tinkerer.yml"), TinkererFile.NAME),
+                TinkererFile.NAME);
+        } catch (ConfigLoadException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static InfoFile infoFile(Set<String> groups) {
+        try {
+            return InfoFile.read(StrictYaml.parse(resource("/menus/info.yml"), InfoFile.NAME), InfoFile.NAME, groups,
+                name -> Material.matchMaterial(name) != null);
+        } catch (ConfigLoadException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static String resource(String name) {
+        try (InputStream in = Objects.requireNonNull(Rig.class.getResourceAsStream(name), name)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
     private void readers() {
         when(books.read(any())).thenAnswer(call -> Stacks.book(call.<ItemStack>getArgument(0)));
         when(books.name(anyString())).thenAnswer(call -> Component.text(call.<String>getArgument(0)));
@@ -319,7 +579,21 @@ final class Rig {
         when(scramblers.is(any())).thenAnswer(call -> Stacks.scrambler(call.<ItemStack>getArgument(0)));
         when(scramblers.marked(any())).thenAnswer(call -> {
             ItemState state = Stacks.state(call.getArgument(0));
-            return !state.enchants().isEmpty() || state.whiteScroll();
+            return !state.enchants().isEmpty() || state.whiteScroll() || state.crystal();
+        });
+        when(crystals.is(any())).thenAnswer(call -> Stacks.slotCrystal(call.<ItemStack>getArgument(0)));
+        when(crystals.state(any())).thenAnswer(call -> Stacks.state(call.getArgument(0)));
+        when(protectionCrystals.is(any()))
+            .thenAnswer(call -> Stacks.protectionCrystal(call.<ItemStack>getArgument(0)));
+        when(protectionCrystals.state(any())).thenAnswer(call -> Stacks.state(call.getArgument(0)));
+        when(protectionCrystals.kept(any())).thenAnswer(call -> {
+            ItemStack stack = call.getArgument(0);
+            return stack != null && !stack.isEmpty() && Stacks.state(stack).crystal();
+        });
+        when(protectionCrystals.clear(any())).thenAnswer(call -> {
+            ItemStack stack = call.getArgument(0);
+            return Stacks.held(Stacks.gear(Stacks.material(stack), Stacks.state(stack).withCrystal(false),
+                Stacks.arranged(stack)) + "*" + stack.getAmount());
         });
     }
 }

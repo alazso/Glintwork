@@ -3,6 +3,7 @@ package so.alaz.glintwork.item;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import net.kyori.adventure.text.Component;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.jetbrains.annotations.Nullable;
@@ -113,6 +114,24 @@ public interface ForeignFormat {
         return false;
     }
 
+    /** Whether the format says the item is a slot crystal. */
+    default boolean slotCrystal(PersistentDataContainerView data) {
+        return false;
+    }
+
+    /** Whether the format says the item is a protection crystal. */
+    default boolean protectionCrystal(PersistentDataContainerView data) {
+        return false;
+    }
+
+    /**
+     * The experience points the format says the item is a bottle of. A bottle the format holds with no whole
+     * number of points above zero is none.
+     */
+    default OptionalInt experience(PersistentDataContainerView data) {
+        return OptionalInt.empty();
+    }
+
     /** What the item is to the other plugin when it is one of its tokens: a book, a dust, a scroll. */
     default Optional<String> token(PersistentDataContainerView data) {
         return Optional.empty();
@@ -120,8 +139,8 @@ public interface ForeignFormat {
 
     /**
      * {@code lore} without the lines of the other plugin that a write makes stale: the line of a protection the
-     * write used up, the line of a white scroll protection while Glintwork shows its own, and the enchantment
-     * lines of {@code held}.
+     * write used up, the lines of a white scroll protection and of a crystal protection while Glintwork shows its
+     * own, and the enchantment lines of {@code held}.
      *
      * @param previous the state before the write
      * @param next the state after it

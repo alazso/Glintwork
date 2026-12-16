@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -24,6 +25,7 @@ import so.alaz.glintwork.enchanter.ShopFixtures;
  * server goes on standby, or the player clicks again in the same tick. Every interruption ends with either all of
  * the click or none of it, and the guard of the exchange in flight released.
  */
+@ExtendWith(InlineMocks.class)
 class TokenMidActionTest {
 
     private static final int TARGET = 11;

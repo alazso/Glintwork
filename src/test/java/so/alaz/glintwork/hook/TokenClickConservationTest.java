@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * on the cursor is pressed on an item in a storage slot, a hotbar slot, the helmet slot and the off hand, wherever
  * the screen shows them; the helmet slot refuses a token, so the server reads no action into the click.
  */
+@ExtendWith(InlineMocks.class)
 class TokenClickConservationTest {
 
     private static final int NEIGHBOUR = 12;

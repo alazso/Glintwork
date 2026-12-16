@@ -36,6 +36,15 @@ final class Events {
         listeners.add(listener);
     }
 
+    /** Adds {@code listener} just before {@code next}, which was added before. */
+    void addBefore(Listener next, Listener listener) {
+        int at = listeners.indexOf(next);
+        if (at < 0) {
+            throw new IllegalArgumentException("not added: " + next);
+        }
+        listeners.add(at, listener);
+    }
+
     /** Passes {@code event} to {@link #first} and then to the listeners. */
     <E extends Event> E post(E event) {
         first.accept(event);

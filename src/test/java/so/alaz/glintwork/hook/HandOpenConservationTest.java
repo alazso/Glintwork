@@ -11,6 +11,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -24,6 +25,7 @@ import so.alaz.glintwork.enchanter.ShopFixtures;
  * for a later tick. Each is interrupted before and after the notice, and ends with either the item opened, one
  * item of the stack turned into what it holds, or nothing changed.
  */
+@ExtendWith(InlineMocks.class)
 class HandOpenConservationTest {
 
     private static final int MAIN = 0;

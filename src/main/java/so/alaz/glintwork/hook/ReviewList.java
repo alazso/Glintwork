@@ -21,6 +21,8 @@ public final class ReviewList {
     public static final String ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     /** The length of a reference. */
     public static final int REFERENCE_LENGTH = 6;
+    /** The start of the amount of an entry whose amount was to be paid to the player rather than charged. */
+    public static final String PAYOUT = "payout ";
 
     private final Map<String, ReviewEntry> open = new LinkedHashMap<>();
     private final Set<String> used = new HashSet<>();
@@ -75,7 +77,9 @@ public final class ReviewList {
         Exchange.Payment payment = exchange.payment();
         ReviewEntry entry = new ReviewEntry(reference, clock.instant(), outcome, exchange.player(),
             exchange.playerName(), exchange.kind(), payment == null ? ReviewEntry.NONE : payment.currency(),
-            payment == null ? ReviewEntry.NONE : payment.amount().toPlainString(), describe(exchange.goods()), error);
+            payment == null ? ReviewEntry.NONE
+                : (payment.payout() ? PAYOUT : "") + payment.amount().toPlainString(), describe(exchange.goods()),
+            error);
         open.put(entry.reference(), entry);
         warn.accept("Transaction " + entry.reference() + " needs an admin: " + entry.outcome() + ", "
             + entry.playerName() + " (" + entry.player() + "), " + entry.kind() + ", " + entry.amount() + " "

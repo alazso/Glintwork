@@ -1,6 +1,9 @@
 package so.alaz.glintwork.gui;
 
+import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -15,13 +18,16 @@ import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.hook.BukkitSlots;
 import so.alaz.taffy.gui.Frame;
 import so.alaz.taffy.gui.Icon;
+import so.alaz.taffy.gui.ItemLayout;
 import so.alaz.taffy.gui.Menu;
 import so.alaz.taffy.gui.MenuKind;
+import so.alaz.taffy.gui.Route;
 import so.alaz.taffy.platform.Messages;
 
 /**
- * The shop menu: one button for each category, which buys one random book of it. The menu holds no item of a
- * player, and a bought book goes to the inventory of the buyer, never through the menu.
+ * The shop menu: one button for each category, which buys one random book of it, the buttons of the features that
+ * open a menu of their own, and the button that opens the enchantment info. The menu holds no item of a player,
+ * and a bought book goes to the inventory of the buyer, never through the menu.
  */
 public final class ShopMenu implements Menu<ShopMenu.State> {
 
@@ -37,6 +43,17 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
     private final Supplier<ShopFile> file;
     private final Messages messages;
     private final ShopPurchase<ItemStack> purchase;
+    private final Map<String, Feature> features;
+    private final BiConsumer<Player, Route> info;
+
+    /**
+     * A feature button that opens a menu of its own.
+     *
+     * @param permission the permission a player needs to see the button and for it to do anything
+     * @param open opens the menu of the feature for a player
+     */
+    public record Feature(String permission, Consumer<Player> open) {
+    }
 
     /**
      * @param kind the kind {@link ShopKind#kind} gave
@@ -45,15 +62,21 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
      * @param file the layout file in effect
      * @param messages the language files
      * @param purchase buys a book of a category
+     * @param features the feature buttons that open a menu, by action. Each reads its name and lore from
+     *     {@code gui.shop.<action>} of the language file
+     * @param info opens the enchantment info for a player, with the route its back button opens
      */
     public ShopMenu(MenuKind kind, Supplier<Categories> categories, Supplier<EnchantmentRegistry> enchantments,
-                    Supplier<ShopFile> file, Messages messages, ShopPurchase<ItemStack> purchase) {
+                    Supplier<ShopFile> file, Messages messages, ShopPurchase<ItemStack> purchase,
+                    Map<String, Feature> features, BiConsumer<Player, Route> info) {
         this.kind = kind;
         this.categories = categories;
         this.enchantments = enchantments;
         this.file = file;
         this.messages = messages;
         this.purchase = purchase;
+        this.features = Map.copyOf(features);
+        this.info = info;
     }
 
     @Override
@@ -68,7 +91,9 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
 
     /**
      * Draws the button of each category the menu has an action for. A category with an enabled enchantment is a
-     * button that buys; one with none is an icon that does nothing. No other action is drawn.
+     * button that buys; one with none is an icon that does nothing. Each feature button that the layout places, that
+     * opens a menu and whose permission the viewer has is drawn with the item of the layout. The info button is
+     * drawn for a viewer with {@link InfoMenu#PERMISSION}. No other action is drawn.
      */
     @Override
     public void render(Frame<State> frame) {
@@ -96,5 +121,30 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
                     frame.text().lines(frame.locale(), ShopKind.UNAVAILABLE_TEXT + ".lore", resolvers), false)));
             }
         }
+        features.forEach((action, feature) -> {
+            List<ItemLayout> placed = frame.layout().items(action);
+            if (!kind.has(action) || placed.isEmpty() || !frame.viewer().hasPermission(feature.permission())) {
+                return;
+            }
+            String text = "gui." + ShopKind.MENU + "." + action;
+            frame.action(action, Frame.Spec.click(click -> {
+                if (click.player().hasPermission(feature.permission())) {
+                    feature.open().accept(click.player());
+                }
+            }).icon(new Icon.Button(placed.getFirst().material(), 1,
+                frame.text().label(frame.locale(), text + ".name"), frame.text().lines(frame.locale(), text + ".lore"),
+                false)));
+        });
+        if (!kind.has(ShopKind.INFO) || !frame.viewer().hasPermission(InfoMenu.PERMISSION)) {
+            return;
+        }
+        file.get().buttons().stream().filter(button -> button.action().equals(ShopKind.INFO)).findFirst()
+            .ifPresent(button -> frame.action(ShopKind.INFO, Frame.Spec.click(click -> {
+                if (click.player().hasPermission(InfoMenu.PERMISSION)) {
+                    info.accept(click.player(), frame.session().route());
+                }
+            }).icon(new Icon.Button(ShopLayouts.material(button.material()), 1,
+                frame.text().label(frame.locale(), ShopKind.INFO_TEXT + ".name"),
+                frame.text().lines(frame.locale(), ShopKind.INFO_TEXT + ".lore"), false))));
     }
 }
