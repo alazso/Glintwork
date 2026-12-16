@@ -33,6 +33,7 @@ import so.alaz.glintwork.enchanter.ScramblerNotice;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopNotices;
+import so.alaz.glintwork.enchanter.SlotCrystalNotice;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.hook.ExchangeOutcome;
@@ -49,8 +50,8 @@ class LanguageFileTest {
 
     private static final Path LANG = Path.of("src/main/resources/lang");
     private static final Pattern KEY =
-        Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|scrambler|command|enchant|exchange|gui"
-            + "|shop)\\.[a-zA-Z0-9_.-]*)\"");
+        Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|scrambler|slot-crystal|command|enchant"
+            + "|exchange|gui|shop)\\.[a-zA-Z0-9_.-]*)\"");
     private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
     private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
         "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
@@ -168,6 +169,14 @@ class LanguageFileTest {
         wanted.add("scrambler.lore");
         wanted.add(ScramblerNotice.APPLIED);
         wanted.add(ScramblerNotice.BUSY);
+        wanted.add("slot-crystal.name");
+        wanted.add("slot-crystal.lore");
+        wanted.add(SlotCrystalNotice.ADDED);
+        wanted.add(SlotCrystalNotice.RESTORED);
+        wanted.add(SlotCrystalNotice.STILL_NONE);
+        wanted.add(SlotCrystalNotice.UNCHANGED);
+        wanted.add(SlotCrystalNotice.BUSY);
+        wanted.add("command.describe.limit");
         wanted.addAll(Menus.keys(List.of(ScramblerKind.kind())));
         YamlConfiguration categories = new YamlConfiguration();
         categories.loadFromString(String.join("\n", Files.readAllLines(Path.of("src/main/resources/categories.yml"))));
@@ -219,6 +228,17 @@ class LanguageFileTest {
         }
         assertThat(placeholders("<red><!italic><enchantment> <level></red> <#ff0000><bold>"))
             .containsExactly("enchantment", "level");
+    }
+
+    @Test
+    void theLimitMessagesNameTheNumbersTheirCodeGives() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+
+        assertThat(placeholders(english.get("policy.limit")))
+            .containsExactlyInAnyOrder("limit", "base_limit", "item_slots", "max_limit");
+        assertThat(placeholders(english.get(SlotCrystalNotice.STILL_NONE))).containsExactlyInAnyOrder("needed");
+        assertThat(placeholders(english.get("command.limit.max.base"))).containsExactlyInAnyOrder("max");
+        assertThat(placeholders(english.get("command.limit.newer"))).containsExactlyInAnyOrder("item", "player");
     }
 
     private Messages messages(String fallback, boolean perPlayer) {

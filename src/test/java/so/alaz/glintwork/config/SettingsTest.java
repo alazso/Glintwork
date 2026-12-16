@@ -16,6 +16,9 @@ import so.alaz.taffy.config.StrictYaml;
 
 class SettingsTest {
 
+    /** A line that sets the base limit, so a read of the rest of a file warns of nothing else. */
+    private static final String BASE = "enchanting: {base-limit: 8}\n";
+
     private static Settings read(String text) throws ConfigLoadException {
         return Settings.read(StrictYaml.parse(text, "config.yml"), "config.yml");
     }
@@ -142,11 +145,60 @@ class SettingsTest {
 
     @Test
     void theEnchantingRulesAreRead() throws Exception {
-        assertThat(read("config-version: 1\n").enchant()).isEqualTo(EnchantSettings.DEFAULTS);
+        int limit = EnchantSettings.DEFAULTS.limit();
+        assertThat(read("config-version: 1\n").enchant()).isEqualTo(new EnchantSettings(limit, limit, false, false,
+            false));
         assertThat(read("enchanting: {limit: 4, count-vanilla: true, require-permission: true, grindstone-removes: true}\n")
             .enchant())
-            .isEqualTo(new EnchantSettings(4, true, true, true));
+            .isEqualTo(new EnchantSettings(4, 4, true, true, true));
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("enchanting: {limit: -1}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("enchanting.limit");
+    }
+
+    @Test
+    void theBaseLimitIsReadAndABaseAboveTheMaximumIsAWarning() throws Exception {
+        assertThat(EnchantSettings.DEFAULTS.baseLimit()).isPositive().isLessThan(EnchantSettings.DEFAULTS.limit());
+        assertThat(read("enchanting: {base-limit: 0, limit: 0}\n").enchant())
+            .isEqualTo(new EnchantSettings(0, 0, false, false, false));
+        List<String> warnings = new ArrayList<>();
+        assertThat(Settings.read(StrictYaml.parse("enchanting: {base-limit: 12, limit: 1000}\n", "config.yml"),
+            "config.yml", warnings::add).enchant()).isEqualTo(new EnchantSettings(12, 1000, false, false, false));
+        assertThat(warnings).isEmpty();
+
+        assertThat(Settings.read(StrictYaml.parse("enchanting: {base-limit: 6, limit: 5}\n", "config.yml"),
+            "config.yml", warnings::add).enchant().baseLimit()).isEqualTo(6);
+        assertThat(warnings).singleElement().asString().contains("enchanting.base-limit", "5",
+            "an item without lost places has 6", "only gives back places failed books took");
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("enchanting: {base-limit: -1, limit: 1001}\n")).problems()).extracting(ConfigProblem::path)
+            .containsExactlyInAnyOrder("enchanting.base-limit", "enchanting.limit");
+        assertThatIllegalArgumentException().isThrownBy(() -> new EnchantSettings(-1, 0, false, false, false));
+        assertThatIllegalArgumentException().isThrownBy(() -> new EnchantSettings(0, -1, false, false, false));
+    }
+
+    @Test
+    void aMissingBaseLimitIsTheLimitWithOneWarningNamingTheNumberUsed() throws Exception {
+        List<String> warnings = new ArrayList<>();
+        assertThat(Settings.read(StrictYaml.parse("enchanting: {limit: 20}\n", "config.yml"), "config.yml",
+            warnings::add).enchant()).isEqualTo(new EnchantSettings(20, 20, false, false, false));
+        assertThat(warnings).singleElement().asString().contains("enchanting.base-limit", "missing", "20",
+            "a slot crystal adds no place", "below enchanting.limit");
+        warnings.clear();
+
+        assertThat(Settings.read(StrictYaml.parse("enchanting: {limit: 5}\n", "config.yml"), "config.yml",
+            warnings::add).enchant().baseLimit()).isEqualTo(5);
+        assertThat(warnings).singleElement().asString().contains("missing", "5").doesNotContain("above");
+        warnings.clear();
+
+        assertThat(Settings.read(StrictYaml.parse("config-version: 1\n", "config.yml"), "config.yml",
+            warnings::add).enchant().baseLimit()).isEqualTo(EnchantSettings.DEFAULTS.limit());
+        assertThat(warnings).singleElement().asString().contains("missing");
+        warnings.clear();
+
+        assertThat(Settings.read(StrictYaml.parse("enchanting: {base-limit: 8, limit: 10}\n", "config.yml"),
+            "config.yml", warnings::add).enchant()).isEqualTo(EnchantSettings.DEFAULTS);
+        assertThat(warnings).isEmpty();
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("enchanting: {limit: ten}\n"))
             .problems()).extracting(ConfigProblem::path).containsExactly("enchanting.limit");
     }
 
@@ -188,21 +240,21 @@ class SettingsTest {
         List<String> warnings = new ArrayList<>();
 
         Settings blank = Settings.read(
-            StrictYaml.parse("economy: {provider: coinsengine, currency: \"  \"}\n", "config.yml"), "config.yml",
-            warnings::add);
+            StrictYaml.parse(BASE + "economy: {provider: coinsengine, currency: \"  \"}\n", "config.yml"),
+            "config.yml", warnings::add);
 
         assertThat(blank.economy()).isEqualTo(new EconomySettings("coinsengine", ""));
         assertThat(blank.economy().unnamedCurrency()).isTrue();
         assertThat(warnings).singleElement().asString().contains("economy.currency", "coinsengine");
         warnings.clear();
-        assertThat(Settings.read(StrictYaml.parse("economy: {provider: coinsengine}\n", "config.yml"), "config.yml",
-            warnings::add).economy().unnamedCurrency()).isTrue();
+        assertThat(Settings.read(StrictYaml.parse(BASE + "economy: {provider: coinsengine}\n", "config.yml"),
+            "config.yml", warnings::add).economy().unnamedCurrency()).isTrue();
         assertThat(warnings).hasSize(1);
         warnings.clear();
-        Settings.read(StrictYaml.parse("economy: {provider: coinsengine, currency: gems}\n", "config.yml"),
+        Settings.read(StrictYaml.parse(BASE + "economy: {provider: coinsengine, currency: gems}\n", "config.yml"),
             "config.yml", warnings::add);
-        Settings.read(StrictYaml.parse("economy: {provider: vault, currency: \"\"}\n", "config.yml"), "config.yml",
-            warnings::add);
+        Settings.read(StrictYaml.parse(BASE + "economy: {provider: vault, currency: \"\"}\n", "config.yml"),
+            "config.yml", warnings::add);
         assertThat(warnings).isEmpty();
         assertThat(read("economy: {provider: coinsengine}\n").economy().provider()).isEqualTo("coinsengine");
     }

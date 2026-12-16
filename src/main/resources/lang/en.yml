@@ -18,13 +18,15 @@ category:
     name: "Mythical"
 
 # Why an enchantment cannot go on an item. <enchantment> is its id, <level> the level asked for and <item> the item.
+# In limit, <limit> is the number of enchantments the item may hold, <base_limit> the places every item has,
+# <item_slots> what slot crystals added and failed books took on this item, and <max_limit> the most it may hold.
 policy:
   unknown: "<red>There is no enchantment <enchantment>."
   disabled: "<red><enchantment> is switched off."
   item: "<red><enchantment> does not fit this item. It fits: <groups>."
   conflict: "<red><enchantment> cannot share an item with <other>."
   level: "<red><enchantment> goes from level 1 to <max>."
-  limit: "<red>This item holds its <limit> enchantments already."
+  limit: "<red>This item has no free place: its limit is <limit> (base <base_limit>, item <item_slots>, at most <max_limit>)."
   permission: "<red>You may not use <enchantment>."
 
 # An enchantment book. <name> is the enchantment, <level> its level, <success> and <destroy> the percents,
@@ -163,6 +165,29 @@ scrambler:
     unknown-enchantment: "<red>The enchantment of this book is unknown or switched off. Nothing was taken."
     no-category: "<red>No category offers the enchantment of this book. Nothing was taken."
 
+# The slot crystal. In the messages, <limit> is the number of enchantments the item may hold, <max> the most
+# it may hold, and <needed> how many more slot crystals give the item its first place.
+slot-crystal:
+  name: "<!italic><aqua>Slot crystal"
+  lore:
+    - "<!italic><gray>Gives one item one more place"
+    - "<!italic><gray>for an enchantment, up to the maximum."
+    - "<!italic><dark_gray>Pick it up and click it on an item."
+  applied:
+    added: "<green>The item has one more place for an enchantment: <limit> of at most <max>."
+    restored: "<green>The place a failed book took is back: the item holds <limit> enchantments, at most <max>."
+    still-none: "<yellow>A place a failed book took is back, but the item still has none. Slot crystals needed for its first place: <needed>."
+  busy: "<red>Your last exchange is still running. Try again in a moment. Nothing was taken."
+  refused:
+    book: "<red>Slot crystals go on items, not on books."
+    not-enchantable: "<red>A slot crystal goes on an item that can hold enchantments."
+    other-inventory: "<red>Move the item to your own inventory to use the slot crystal on it."
+    creative: "<red>Slot crystals cannot be used from the creative inventory. Nothing was taken."
+    stacked-item: "<red>A slot crystal goes on a single item, not a stack. Nothing was taken."
+    newer: "<red>This item holds data of a newer Glintwork and cannot be changed. Nothing was taken."
+    maximum: "<red>This item has the most places it can have: <limit> of at most <max>. Nothing was taken."
+    unchanged: "<red>This item could not be changed. Nothing was taken."
+
 # The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price,
 # <reason> what the economy or an error said and <reference> the name of the entry in /glintwork transactions.
 exchange:
@@ -235,6 +260,8 @@ command:
     dust: "Gives success, destroy, mystery or failed dust."
     scroll: "Gives white, black or transmog scrolls."
     scrambler: "Gives scramblers."
+    slotcrystal: "Gives slot crystals."
+    limit: "Shows how many enchantments the held item may hold, and why."
     give: "Gives an item with an enchantment."
     reload: "Reads the files again."
     validate: "Checks the files without putting them in effect."
@@ -268,6 +295,23 @@ command:
     unknown: "<red>There is no scroll <kind>. The kinds are white, black and transmog."
   scrambler:
     done: "<green>Gave <player> <amount> scramblers."
+  slotcrystal:
+    done: "<green>Gave <player> <amount> slot crystals."
+  # The numbers of /glintwork limit. <base> is the places every item has, <slots> what slot crystals added and
+  # failed books took on this item, <max> the most it may hold, <limit> what it may hold, and <used> and <free>
+  # its places in use and free. <key> is a key of config.yml and <permission> the permission that set a number.
+  limit:
+    header: "<yellow>Enchantment limit of the <item> <player> holds"
+    base:
+      config: "<gray>Base: <white><base> <gray>from <key> in config.yml"
+      permission: "<gray>Base: <white><base> <gray>from the permission <permission>"
+    item: "<gray>Item: <white><slots> <gray>from slot crystals and failed books"
+    max:
+      config: "<gray>Maximum: <white><max> <gray>from <key> in config.yml"
+      permission: "<gray>Maximum: <white><max> <gray>from the permission <permission>"
+      base: "<gray>Maximum: <white><max> <gray>lifted to the base, which is above the configured maximum"
+    result: "<green>Limit: <white><limit><green>, used <white><used><green>, free <white><free>"
+    newer: "<red>The <item> <player> holds has data of a newer Glintwork, so its limit cannot be read."
   give:
     done: "<green>Gave <player> a <item> with <enchantment> <level>."
     no-item: "<red><item> is not an item."

@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.command.Reports.Standing;
+import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.definition.TriggerBinding;
@@ -19,6 +20,7 @@ import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.hook.ExchangeOutcome;
 import so.alaz.glintwork.hook.ReviewEntry;
+import so.alaz.glintwork.item.SlotLimit;
 import so.alaz.glintwork.item.StoredEnchant;
 
 class ReportsTest {
@@ -124,5 +126,44 @@ class ReportsTest {
         assertThat(shown).hasSize(Reports.SHOWN);
         assertThat(shown.getFirst().ago()).isEqualTo("30s");
         assertThat(shown.getLast().ago()).isEqualTo("39s");
+    }
+
+    @Test
+    void theLimitShowsEachNumberWithWhereItCameFrom() {
+        List<Reports.Message> config = Reports.limit("Steve", "diamond_sword",
+            new SlotLimit(8, SlotLimit.BASE_KEY, 1, 10, SlotLimit.MAXIMUM_KEY), 7);
+
+        assertThat(config).containsExactly(
+            new Reports.Message("command.limit.header", Map.of("player", "Steve", "item", "diamond_sword")),
+            new Reports.Message("command.limit.base.config", Map.of("base", "8", "key", "enchanting.base-limit")),
+            new Reports.Message("command.limit.item", Map.of("slots", "+1")),
+            new Reports.Message("command.limit.max.config", Map.of("max", "10", "key", "enchanting.limit")),
+            new Reports.Message("command.limit.result", Map.of("limit", "9", "used", "7", "free", "2")));
+
+        List<Reports.Message> permissions = Reports.limit("Alex", "bow",
+            new SlotLimit(5, "glintwork.base-limit.5", -2, 4, "glintwork.limit.4"), 6);
+
+        assertThat(permissions).extracting(Reports.Message::key).containsExactly("command.limit.header",
+            "command.limit.base.permission", "command.limit.item", "command.limit.max.permission",
+            "command.limit.result");
+        assertThat(permissions.get(1).tags()).containsEntry("permission", "glintwork.base-limit.5");
+        assertThat(permissions.get(2).tags()).containsEntry("slots", "-2");
+        assertThat(permissions.get(3).tags()).containsEntry("permission", "glintwork.limit.4");
+        assertThat(permissions.get(4).tags()).containsEntry("limit", "3").containsEntry("free", "0");
+        assertThat(Reports.limit("Kai", "bow", new SlotLimit(0, "a", 0, 0, "b"), 0).get(2).tags())
+            .containsEntry("slots", "0");
+    }
+
+    @Test
+    void theLimitSaysWhenTheBaseLiftedTheMaximum() {
+        List<Reports.Message> lifted = Reports.limit("Kai", "bow",
+            SlotLimit.of(EnchantSettings.DEFAULTS, 0, List.of("glintwork.base-limit.12")), 3);
+
+        assertThat(lifted).extracting(Reports.Message::key).containsExactly("command.limit.header",
+            "command.limit.base.permission", "command.limit.item", "command.limit.max.base", "command.limit.result");
+        assertThat(lifted.get(3).tags()).isEqualTo(Map.of("max", "12"));
+        assertThat(lifted.get(4).tags()).containsEntry("limit", "12").containsEntry("free", "9");
+        assertThat(Reports.limit("Kai", "bow", SlotLimit.of(new EnchantSettings(12, 10, false, false, false), 0,
+            List.of()), 0).get(3).key()).isEqualTo("command.limit.max.base");
     }
 }
