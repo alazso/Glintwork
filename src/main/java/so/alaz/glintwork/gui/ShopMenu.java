@@ -24,7 +24,6 @@ import so.alaz.taffy.gui.Route;
 import so.alaz.taffy.platform.Messages;
 
 /**
- * The shop menu: one button for each category, which buys one random book of it, and the button that opens the
  * The shop menu: one button for each category, which buys one random book of it, and the buttons that open the
  * tinkerer and the enchantment info. The menu holds no item of a player, and a bought book goes to the inventory of
  * the buyer, never through the menu.
