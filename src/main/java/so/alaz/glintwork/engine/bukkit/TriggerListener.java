@@ -87,7 +87,7 @@ public final class TriggerListener implements Listener {
     /** The damage triggers: melee_hit and projectile_hit for the attacker, then damage_taken for the victim. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
-        if (!(event.getEntity() instanceof LivingEntity victim)) {
+        if (event instanceof ProtectionProbe || !(event.getEntity() instanceof LivingEntity victim)) {
             return;
         }
         DamageBox damage = new DamageBox(event.getDamage());

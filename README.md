@@ -72,7 +72,7 @@ Glintwork writes its files to `plugins/Glintwork`:
 
 | File | Content |
 | --- | --- |
-| `config.yml` | Lore, the rules for enchanting, books, languages and metrics. Every key has a comment |
+| `config.yml` | Lore, the rules for enchanting, books, languages, protection and metrics. Every key has a comment |
 | `enchantments/<id>.yml` | One enchantment each |
 | `groups.yml` | The sets of items an enchantment fits, such as `sword` or `chestplate` |
 | `categories.yml` | The tiers: Common, Rare, Legendary and Mythical, with their book rates and colors |
@@ -167,7 +167,7 @@ The player comes last in a command and defaults to you.
 | `/glintwork validate` | Lists the mistakes in the files | `glintwork.admin.validate` |
 | `/glintwork inspect [player]` | Lists the enchantments on held and worn items, and whether each is active | `glintwork.admin.inspect` |
 | `/glintwork explain <player> <enchantment>` | Shows the last ten attempts of an enchantment and what decided each | `glintwork.admin.explain` |
-| `/glintwork diagnostics` | Writes a file with versions, file errors, counters and recent log lines | `glintwork.admin.diagnostics` |
+| `/glintwork diagnostics` | Writes a file with versions, file errors, protection state, counters and recent log lines | `glintwork.admin.diagnostics` |
 | `/glintwork status` | Says whether Glintwork runs or stands by | `glintwork.admin.status` |
 | `/glintwork transactions` | Lists the transactions that need an admin | `glintwork.admin.transactions` |
 | `/glintwork transactions resolve <reference>` | Marks one of them resolved | `glintwork.admin.transactions` |
@@ -888,6 +888,64 @@ load.
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `marked` |
 | Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark` |
 | Targets | `self`, `victim`, `attacker` |
+
+## Protection
+
+Effects that reach an entity other than the one an enchantment hit ask first.
+
+| What the effect does to another entity | How it is checked |
+| --- | --- |
+| Deals damage, including lightning on the entities nearby | Real damage from the player, so protection plugins see a normal attack and can cancel it |
+| Sets on fire | The server's own fire event from the player, which protection plugins can cancel |
+| Gives a potion effect, removes potion effects, pushes, pulls or launches | The rules below |
+
+Effects on the entity a hit or a shot struck are not asked again: the plugins that decide on a hit, WorldGuard
+among them, have answered it before Glintwork sees it. A plugin that cancels the hit later than Glintwork does so
+after those effects ran. Effects on the player who has the enchantment, healing, feeding, putting out fire and
+helpful potion effects other than instant health are never asked.
+
+A potion effect given or removed, a push, a pull or a launch on another entity has no server event, so Glintwork
+checks, in order:
+
+1. The target is dead, invulnerable, or a player in creative or spectator mode: the effect stops.
+2. Between two players: PvP is off in the world, or both are on a team with friendly fire off: the effect stops.
+3. `protection.unhooked-pvp-check` decides.
+
+The first two rules also stop fire on another entity before its event fires.
+
+| Key | Default | Does |
+| --- | --- | --- |
+| `protection.unhooked-pvp-check` | `probe` | `probe`, `deny` or `allow`: what decides when the rules above let an effect through |
+
+- `probe` fires one damage event of 0 from the player to the target and lets the effect happen only when no plugin
+  cancels it, so plugins that cancel damage between the two can stop it. A pair is probed at most once a second:
+  an allowed answer is kept for one second and a cancelled one for five. Plugins that react to any damage event see
+  the probe: combat tag plugins may tag both players, damage logs, quests and damage indicators may count it, and
+  other plugins' on-hit abilities may run. A plugin that cancels it may tell the player why: WorldGuard sends its
+  message that PvP is off here, and a claim plugin may send its own. On a WorldGuard server the probe also passes
+  WorldGuard's check of the item in the player's hand, so blacklist rules that log or notify on item use can react.
+  Glintwork's own enchantments ignore the probe.
+- `deny` stops every such effect that reaches another entity. Choose it when the side effects of the probe matter
+  more than auras and reflections.
+- `allow` lets every such effect through. Glintwork does not read the pvp flag of WorldGuard regions itself, so with
+  `allow`, regions that deny PvP do not stop these effects. Glintwork logs a warning at startup, and after a reload
+  that sets it, when WorldGuard is hooked and this is `allow`.
+
+An effect that comes from an arrow or a trident is judged on the entity the projectile struck, and the effects
+around it on the entities near that place. `/glintwork explain` names the reason for every effect that was stopped
+or dealt nothing. `/glintwork diagnostics` shows whether WorldGuard is hooked, the check in use, whether WorldGuard's
+damage handlers run before Glintwork's, and how often each kind of action was allowed or stopped.
+
+### Tested protection plugins
+
+| Plugin | Version | What was checked |
+| --- | --- | --- |
+| WorldGuard | 7.0.22 with WorldEdit 7.4.6, on Paper 26.3 | Glintwork hooks it at start. A block a player may not build on is not placed, and the `build`, `block-place`, `block-break` and `mob-spawning` flags stop the block and spawn actions of a mob. A reflected potion, damage and fire from or to an animal follow the `build` and `damage-animals` flags. Checked on a test server without a connected player |
+| WorldGuard | 7.0.18 with WorldEdit 7.4.6, on Paper 26.1.2 | The same as 7.0.22 |
+
+Not yet checked with a connected player: the `pvp` flag between two players, and the `mob-damage` and `invincible`
+flags for a player who is hit. A protection plugin that is not in this table is untested, and Glintwork makes no
+claim for it. WorldGuard does not run on Folia.
 
 ## Metrics
 

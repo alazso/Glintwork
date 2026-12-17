@@ -64,6 +64,12 @@ public final class BukkitHost implements Host {
     }
 
     @Override
+    public boolean beneficial(String type) {
+        PotionEffectType potion = potionType(type);
+        return potion != null && potion.getEffectCategory() == PotionEffectType.Category.BENEFICIAL;
+    }
+
+    @Override
     public void cleanse(LivingEntity target, Collection<String> types) {
         for (String type : types) {
             PotionEffectType potion = potionType(type);

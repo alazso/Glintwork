@@ -31,6 +31,21 @@ engine:
   # Whether mobs use the enchantments on what they wear and hold.
   mobs: true
 
+# How effects that reach an entity other than the one hit respect other plugins. Damage is real damage from the
+# player, which plugins can cancel, and fire goes through the server's own fire event. A potion effect given or
+# removed, a push, a pull or a launch on another entity stops when the target is invulnerable or in creative or
+# spectator mode, or, between two players, when PvP is off in the world or both are on a team with friendly fire
+# off. When none of those applies, this setting decides.
+protection:
+  # probe, deny or allow.
+  # probe fires one damage event of 0 from the player to the target, at most once a second for each pair, and the
+  # effect happens only if no plugin cancels it. Plugins that react to damage see that event: combat tags, damage
+  # logs, quests, damage indicators and other plugins' on-hit abilities. A plugin that cancels it may tell the player
+  # why, as WorldGuard does where PvP is off in a region. WorldGuard also checks the item in the player's hand.
+  # deny stops every such effect. allow lets every such effect happen. Glintwork does not read the pvp flag of
+  # WorldGuard regions itself, so with allow those regions do not stop these effects.
+  unhooked-pvp-check: probe
+
 # The rules for putting an enchantment on an item. Books, commands and every other way follow them.
 enchanting:
   # The places for enchantments every item has, 0 to 1000. A slot crystal gives an item one more place, and a

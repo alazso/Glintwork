@@ -120,11 +120,17 @@ import so.alaz.glintwork.hook.Currencies;
 import so.alaz.glintwork.hook.EconomyHook;
 import so.alaz.glintwork.hook.ExchangeCoordinator;
 import so.alaz.glintwork.hook.OwnedThreads;
+import so.alaz.glintwork.hook.ProbeCache;
+import so.alaz.glintwork.hook.ProtectionCheck;
+import so.alaz.glintwork.hook.Relations;
 import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.hook.ServerXpBars;
 import so.alaz.glintwork.hook.Slots;
 import so.alaz.glintwork.hook.StackText;
+import so.alaz.glintwork.hook.TaffyRegions;
 import so.alaz.glintwork.hook.TransactionLog;
+import so.alaz.glintwork.hook.bukkit.BukkitProtectionServer;
+import so.alaz.glintwork.hook.bukkit.DamageWatch;
 import so.alaz.glintwork.item.BlacksmithItems;
 import so.alaz.glintwork.info.Cooldown;
 import so.alaz.glintwork.info.InfoText;
@@ -177,6 +183,7 @@ import so.alaz.taffy.gui.Menus;
 import so.alaz.taffy.gui.PromptMode;
 import so.alaz.taffy.gui.Prompts;
 import so.alaz.taffy.hooks.BedrockProvider;
+import so.alaz.taffy.hooks.HookStatus;
 import so.alaz.taffy.metrics.MetricChart;
 import so.alaz.taffy.metrics.Metrics;
 import so.alaz.taffy.metrics.MetricsBuilder;
@@ -195,6 +202,10 @@ public final class GlintworkPlugin extends JavaPlugin {
 
     /** The id of the plugin on bStats, or 0 while it has none. */
     private static final int BSTATS_ID = 0;
+    /** The warning for protection.unhooked-pvp-check set to allow while WorldGuard is hooked. */
+    private static final String ALLOW_WARNING = "protection.unhooked-pvp-check is allow, so potion effects given or"
+        + " removed, pushes, pulls and launches on other entities ignore the pvp flag of WorldGuard regions."
+        + " Glintwork does not read that flag; probe lets WorldGuard answer.";
     /** The token of the project on FastStats, or empty while it has none. */
     private static final String FASTSTATS_TOKEN = "15c04446295d4ea4a0a579185b5cd05a";
 
@@ -221,6 +232,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private GlintworkCommand command;
     private RecentLog recentLog;
     private EconomyHook economy;
+    private ProtectionCheck protection;
     private ReviewList reviews;
     private Currencies currencies;
     private ExchangeCoordinator exchanges;
@@ -316,7 +328,13 @@ public final class GlintworkPlugin extends JavaPlugin {
         Names names = new Names(ServerNames::potions, ServerNames::entityTypes, ServerNames::sounds,
             ServerNames::particles, ServerNames::causes, () -> groups.get().ids());
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names);
+        TaffyRegions regions = TaffyRegions.worldGuard(this, errors::report);
+        getLogger().info(HookStatus.summary("Regions", List.of(regions.status())));
+        DamageWatch damageWatch = new DamageWatch();
+        getServer().getPluginManager().registerEvents(damageWatch, this);
+        protection = new ProtectionCheck(new BukkitProtectionServer(damageWatch), regions, Relations.NEUTRAL,
+            new ProbeCache(System::nanoTime), () -> settings.get().protection(), errors::report);
+        BuiltInEffects.register(types, host, names, protection);
         BuiltInConditions.register(types, host, names);
         Marks marks = new Marks();
         BuiltInState.register(types, marks, host);
@@ -592,6 +610,9 @@ public final class GlintworkPlugin extends JavaPlugin {
             (actor, id) -> actor instanceof Player player && denied(player, id),
             () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
         pipeline.onForget(marks::forget);
+        if (protection.allowIgnoresRegions()) {
+            getLogger().warning(ALLOW_WARNING);
+        }
         EquipmentReader equipment = new EquipmentReader(items, catalog::enchantments,
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
@@ -633,7 +654,11 @@ public final class GlintworkPlugin extends JavaPlugin {
                 }
                 return problems;
             }, () -> {
+                boolean allowedBefore = protection.allowIgnoresRegions();
                 boolean settingsLoaded = settings.reload();
+                if (!allowedBefore && protection.allowIgnoresRegions()) {
+                    getLogger().warning(ALLOW_WARNING);
+                }
                 boolean catalogLoaded = catalog.reload();
                 messages.reload();
                 boolean shopLoaded = shopFile.reload();
@@ -760,6 +785,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                     mirror != null && mirror.active() ? "yes" : "no"),
                 new DiagnosticReport.Line("Economy", economy.status().line()),
                 new DiagnosticReport.Line("Transactions to review", Integer.toString(reviews.open().size()))))
+            .section("Protection", protection::lines)
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {

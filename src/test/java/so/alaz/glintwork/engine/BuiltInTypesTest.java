@@ -26,6 +26,7 @@ import so.alaz.taffy.config.ConfigProblem;
 class BuiltInTypesTest {
 
     private final RecordingHost host = new RecordingHost();
+    private final RecordingProtection protection = new RecordingProtection(host.calls);
     private final EngineTypes types = EngineTypes.empty();
     private final List<String> errors = new ArrayList<>();
     private final LivingEntity self = Fakes.living("self");
@@ -36,19 +37,24 @@ class BuiltInTypesTest {
     private Attempt last;
 
     BuiltInTypesTest() {
-        Names names = new Names(() -> List.of("poison", "speed", "wither"), () -> List.of("zombie", "player", "husk"),
-            () -> List.of("entity.generic.explode", "block.anvil.land"), () -> List.of("flame", "heart"),
+        Names names = new Names(() -> List.of("poison", "speed", "wither", "instant_health"),
+            () -> List.of("zombie", "player", "husk"), () -> List.of("entity.generic.explode", "block.anvil.land"),
+            () -> List.of("flame", "heart"),
             () -> List.of("fall", "entity_attack", "fire"), () -> List.of("armor", "sword", "axe"));
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names);
+        BuiltInEffects.register(types, host, names, protection);
         BuiltInConditions.register(types, host, names);
         parser = new DefinitionParser(types,
             () -> new Vocabulary(Set.of("armor", "sword", "axe"), Set.of("common")));
     }
 
     private static String file(String conditions, String effects) {
-        return "config-version: 1\nmax-level: 10\ngroups: [armor]\ntriggers:\n  - trigger: melee_hit\n"
+        return file("melee_hit", conditions, effects);
+    }
+
+    private static String file(String trigger, String conditions, String effects) {
+        return "config-version: 1\nmax-level: 10\ngroups: [armor]\ntriggers:\n  - trigger: " + trigger + "\n"
             + (conditions.isEmpty() ? "" : "    conditions: [" + conditions + "]\n")
             + "    effects: [" + effects + "]\n";
     }
@@ -69,13 +75,20 @@ class BuiltInTypesTest {
 
     private Attempt.Outcome run(int level, String conditions, String effects, Consumer<Activation> seed)
         throws Exception {
-        EnchantmentDefinition definition = parser.parse("sample", "sample.yml", yaml(file(conditions, effects))).entry();
+        return run("melee_hit", level, conditions, effects, seed);
+    }
+
+    private Attempt.Outcome run(String trigger, int level, String conditions, String effects,
+                                Consumer<Activation> seed) throws Exception {
+        EnchantmentDefinition definition =
+            parser.parse("sample", "sample.yml", yaml(file(trigger, conditions, effects))).entry();
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(definition));
         Pipeline pipeline = new Pipeline(() -> registry, types, new Random(7), (actor, id) -> false,
             () -> new Budget(targets, 4), (source, error) -> errors.add(source + ": " + error));
         Held held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("sample", level), registry));
         host.calls.clear();
-        pipeline.fire("melee_hit", self, List.of(held), seed);
+        protection.asked.clear();
+        pipeline.fire(trigger, self, List.of(held), seed);
         assertThat(errors).isEmpty();
         last = pipeline.trace().of(self.getUniqueId()).getLast();
         return last.outcome();
@@ -419,5 +432,203 @@ class BuiltInTypesTest {
         assertThat(types.conditions().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.targets().find("victim").orElseThrow().resolve(
             new Activation("melee_hit", self, "sample", 1, null))).isNull();
+    }
+
+    /** Fires {@code effects} on {@code trigger} with a victim and an attacker and returns what the host did. */
+    private List<String> on(String trigger, String effects) throws Exception {
+        run(trigger, 1, "", effects, activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker));
+        return List.copyOf(host.calls);
+    }
+
+    private void deny(Protection.Action action, String reason) {
+        protection.answers.put(action, Protection.Decision.deny(action, reason));
+    }
+
+    @Test
+    void theDirectTargetIsTheVictimOfAHitOrAShotOnly() {
+        for (String trigger : List.of("melee_hit", "projectile_hit")) {
+            Activation hit = new Activation(trigger, self, "sample", 1, null).set(Keys.VICTIM, victim)
+                .set(Keys.ATTACKER, attacker);
+            assertThat(BuiltInEffects.direct(hit)).contains(victim);
+            assertThat(BuiltInEffects.secondary(hit, self)).isFalse();
+            assertThat(BuiltInEffects.secondary(hit, victim)).isFalse();
+            assertThat(BuiltInEffects.secondary(hit, attacker)).isTrue();
+        }
+        for (String trigger : List.of("damage_taken", "kill", "fish", "death", "interact")) {
+            Activation other = new Activation(trigger, self, "sample", 1, null).set(Keys.VICTIM, victim)
+                .set(Keys.ATTACKER, attacker);
+            assertThat(BuiltInEffects.direct(other)).as(trigger).isEmpty();
+            assertThat(BuiltInEffects.secondary(other, self)).isFalse();
+            assertThat(BuiltInEffects.secondary(other, victim)).isTrue();
+            assertThat(BuiltInEffects.secondary(other, attacker)).isTrue();
+        }
+        assertThat(BuiltInEffects.direct(new Activation("melee_hit", self, "sample", 1, null))).isEmpty();
+    }
+
+    @Test
+    void aPotionOnTheAttackerIsAskedForAndADenialIsNotedOnAFiredAttempt() throws Exception {
+        String poison = "{type: potion, target: attacker, potion: poison, duration: 1s}";
+        assertThat(on("damage_taken", poison)).containsExactly("potion attacker poison 0 20");
+        assertThat(protection.asked).containsExactly("apply_effect attacker");
+        assertThat(last.notes()).isEmpty();
+
+        deny(Protection.Action.APPLY_EFFECT, "PvP is off in the world spawn");
+        assertThat(on("damage_taken", poison + ", {type: extinguish}")).containsExactly("extinguish self");
+        assertThat(last.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last.notes()).containsExactly("Protection stopped potion on the attacker: PvP is off in the world"
+            + " spawn.");
+    }
+
+    @Test
+    void aHelpfulPotionIsNotAskedForAndInstantHealthAlwaysIs() throws Exception {
+        host.beneficial.addAll(List.of("speed", "instant_health", "minecraft:instant_health", "minecraft:speed"));
+        deny(Protection.Action.APPLY_EFFECT, "no");
+
+        assertThat(on("damage_taken", "{type: potion, target: attacker, potion: speed, duration: 1s}"))
+            .containsExactly("potion attacker speed 0 20");
+        assertThat(protection.asked).isEmpty();
+        assertThat(on("damage_taken", "{type: potion, target: attacker, potion: instant_health, duration: 1s}"))
+            .isEmpty();
+        assertThat(protection.asked).containsExactly("apply_effect attacker");
+        assertThat(BuiltInEffects.helpful(host, "minecraft:instant_health")).isFalse();
+        assertThat(BuiltInEffects.helpful(host, "MINECRAFT:INSTANT_HEALTH")).isFalse();
+        assertThat(BuiltInEffects.helpful(host, "minecraft:speed")).isTrue();
+        assertThat(BuiltInEffects.helpful(host, "poison")).isFalse();
+    }
+
+    @Test
+    void aPotionOnTheDirectVictimOrOnSelfIsNotAskedForAndOnAKillOrFishVictimItIs() throws Exception {
+        deny(Protection.Action.APPLY_EFFECT, "no");
+        String both = "{type: potion, potion: poison, duration: 1s}, {type: potion, target: self, potion: wither,"
+            + " duration: 1s}";
+
+        assertThat(on("melee_hit", both)).containsExactly("potion victim poison 0 20", "potion self wither 0 20");
+        assertThat(on("projectile_hit", both)).containsExactly("potion victim poison 0 20", "potion self wither 0 20");
+        assertThat(protection.asked).isEmpty();
+        assertThat(on("kill", both)).containsExactly("potion self wither 0 20");
+        assertThat(protection.asked).containsExactly("apply_effect victim");
+        assertThat(on("fish", both)).containsExactly("potion self wither 0 20");
+        assertThat(protection.asked).containsExactly("apply_effect victim");
+    }
+
+    @Test
+    void cleanseOnTheAttackerIsAskedForAndHealFeedAndExtinguishAreNot() throws Exception {
+        deny(Protection.Action.APPLY_EFFECT, "no");
+
+        assertThat(on("damage_taken", "{type: cleanse, target: attacker, potions: [speed]},"
+            + " {type: heal, target: attacker, amount: 1}, {type: feed, target: attacker, food: 1},"
+            + " {type: extinguish, target: attacker}"))
+            .containsExactly("heal attacker 1.0", "feed attacker 1 0.0", "extinguish attacker");
+        assertThat(protection.asked).containsExactly("apply_effect attacker");
+        assertThat(last.notes()).containsExactly("Protection stopped cleanse on the attacker: no.");
+    }
+
+    @Test
+    void fireOnTheAttackerGoesThroughProtectionAndOnTheDirectVictimThroughTheHost() throws Exception {
+        assertThat(on("damage_taken", "{type: ignite, target: attacker, duration: 1s}"))
+            .containsExactly("ignite attacker 20");
+        assertThat(protection.asked).containsExactly("ignite attacker");
+        assertThat(on("melee_hit", "{type: ignite, duration: 1s}")).containsExactly("ignite victim 20");
+        assertThat(protection.asked).isEmpty();
+
+        deny(Protection.Action.APPLY_EFFECT, "a plugin cancelled the fire");
+        assertThat(on("damage_taken", "{type: ignite, target: attacker, duration: 1s}")).isEmpty();
+        assertThat(last.notes()).containsExactly("Protection stopped ignite on the attacker: a plugin cancelled the"
+            + " fire.");
+    }
+
+    @Test
+    void aPushPullOrLaunchOfTheAttackerIsAskedForAndADenialMovesNothing() throws Exception {
+        String moves = "{type: push, target: attacker, power: 1}, {type: pull, target: attacker, power: 1},"
+            + " {type: launch, target: attacker, power: 1}";
+        assertThat(on("damage_taken", moves)).containsExactly("knock attacker from self 1.0 0.0",
+            "knock attacker from self -1.0 0.0", "knock attacker from nobody 0.0 1.0");
+        assertThat(protection.asked).containsExactly("move_entity attacker", "move_entity attacker",
+            "move_entity attacker");
+
+        deny(Protection.Action.MOVE_ENTITY, "a protection plugin cancelled the probe");
+        assertThat(on("damage_taken", moves)).isEmpty();
+        assertThat(last.notes()).containsExactly(
+            "Protection stopped push on the attacker: a protection plugin cancelled the probe.",
+            "Protection stopped pull on the attacker: a protection plugin cancelled the probe.",
+            "Protection stopped launch on the attacker: a protection plugin cancelled the probe.");
+    }
+
+    @Test
+    void aPushOfTheDirectVictimOrOfSelfIsNotAskedForAndTheOriginNeverIs() throws Exception {
+        deny(Protection.Action.MOVE_ENTITY, "no");
+
+        assertThat(on("melee_hit", "{type: push, power: 1}")).containsExactly("knock victim from self 1.0 0.0");
+        assertThat(on("damage_taken", "{type: push, target: self, from: attacker, power: 1}"))
+            .containsExactly("knock self from attacker 1.0 0.0");
+        assertThat(protection.asked).isEmpty();
+        assertThat(on("damage_taken", "{type: push, target: attacker, from: victim, power: 1}")).isEmpty();
+        assertThat(protection.asked).containsExactly("move_entity attacker");
+    }
+
+    @Test
+    void damageOnTheAttackerGoesThroughProtectionAndNotesADenialOrNothingDealt() throws Exception {
+        String damage = "{type: damage, target: attacker, amount: 2}";
+        assertThat(on("damage_taken", damage)).containsExactly("damage attacker 2.0 by self");
+        assertThat(protection.asked).containsExactly("damage attacker");
+        assertThat(on("melee_hit", "{type: damage, amount: 2}, {type: damage, target: self, amount: 1}"))
+            .containsExactly("damage victim 2.0 by self", "damage self 1.0 by self");
+        assertThat(protection.asked).isEmpty();
+
+        deny(Protection.Action.DAMAGE_ENTITY, "a plugin cancelled the damage");
+        assertThat(on("damage_taken", damage)).isEmpty();
+        assertThat(last.notes()).containsExactly("Protection stopped damage on the attacker: a plugin cancelled the"
+            + " damage.");
+
+        protection.answers.put(Protection.Action.DAMAGE_ENTITY,
+            Protection.Decision.noEffect(Protection.Action.DAMAGE_ENTITY, "the server refused it"));
+        assertThat(on("damage_taken", damage)).isEmpty();
+        assertThat(last.notes()).containsExactly("The damage effect dealt nothing to the attacker: the server refused"
+            + " it.");
+    }
+
+    @Test
+    void lightningOnTheAttackerAndAroundItGoesThroughProtection() throws Exception {
+        assertThat(on("damage_taken", "{type: lightning, target: attacker, damage: 3}"))
+            .containsExactly("lightning attacker", "damage attacker 3.0 by self");
+        assertThat(protection.asked).containsExactly("damage attacker");
+        assertThat(on("melee_hit", "{type: lightning, damage: 3}"))
+            .containsExactly("lightning victim", "damage victim 3.0 by self");
+        assertThat(protection.asked).isEmpty();
+    }
+
+    @Test
+    void lightningSkipsEntitiesAnotherThreadOwnsAndSumsUpWhatProtectionStopped() throws Exception {
+        host.nearby.addAll(List.of(self, victim, Fakes.living("far1"), Fakes.living("near1"), Fakes.living("near2"),
+            Fakes.living("near3"), Fakes.living("far2")));
+        host.foreign.addAll(List.of("far1", "far2"));
+        targets = 2;
+        deny(Protection.Action.DAMAGE_ENTITY, "the target is in creative mode");
+
+        assertThat(on("melee_hit", "{type: lightning, damage: 4, radius: 3}"))
+            .containsExactly("lightning victim", "damage victim 4.0 by self", "near victim 3.0");
+        assertThat(protection.asked).containsExactly("damage near1", "damage near2");
+        assertThat(last.notes()).containsExactly(
+            "Protection stopped lightning on 2 of 2 entities near the victim; the first: the target is in creative"
+                + " mode.",
+            "1 entity near the victim is in a part of the world another thread runs, so the bolt did not reach it.",
+            "The budget of targets or blocks ran out, so the effect stopped early.");
+
+        protection.answers.put(Protection.Action.DAMAGE_ENTITY,
+            Protection.Decision.noEffect(Protection.Action.DAMAGE_ENTITY, "hit too recently"));
+        targets = 8;
+        assertThat(on("melee_hit", "{type: lightning, damage: 4, radius: 3}"))
+            .containsExactly("lightning victim", "damage victim 4.0 by self", "near victim 3.0");
+        assertThat(last.notes()).containsExactly(
+            "The lightning effect dealt nothing to 3 of 3 entities near the victim; the first: hit too recently.",
+            "2 entities near the victim are in a part of the world another thread runs, so the bolt did not reach"
+                + " them.");
+
+        host.nearby.clear();
+        host.nearby.add(Fakes.living("near1"));
+        protection.answers.clear();
+        assertThat(on("melee_hit", "{type: lightning, damage: 4, radius: 3}")).containsExactly("lightning victim",
+            "damage victim 4.0 by self", "near victim 3.0", "damage near1 4.0 by self");
+        assertThat(last.notes()).isEmpty();
     }
 }

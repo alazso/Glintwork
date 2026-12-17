@@ -22,6 +22,7 @@ final class RecordingHost implements Host {
     final List<LivingEntity> nearby = new ArrayList<>();
     final Set<String> heldGroups = new HashSet<>();
     final Set<String> foreign = new HashSet<>();
+    final Set<String> beneficial = new HashSet<>();
     String world = "world";
 
     @Override
@@ -32,6 +33,11 @@ final class RecordingHost implements Host {
     @Override
     public void potion(LivingEntity target, String type, int amplifier, int ticks) {
         calls.add("potion " + target.getName() + " " + type + " " + amplifier + " " + ticks);
+    }
+
+    @Override
+    public boolean beneficial(String type) {
+        return beneficial.contains(type);
     }
 
     @Override

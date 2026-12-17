@@ -39,6 +39,7 @@ class SettingsTest {
             assertThat(shipped.dust()).isEqualTo(DustSettings.DEFAULTS);
             assertThat(shipped.scrolls()).isEqualTo(ScrollSettings.DEFAULTS);
             assertThat(shipped.info()).isEqualTo(InfoSettings.DEFAULTS);
+            assertThat(shipped.protection()).isEqualTo(ProtectionSettings.DEFAULTS);
         }
     }
 
@@ -126,6 +127,28 @@ class SettingsTest {
         assertThatIllegalArgumentException().isThrownBy(() -> new DustSettings(1, 1, 1, 101));
         assertThatIllegalArgumentException()
             .isThrownBy(() -> new DustSettings(Integer.MAX_VALUE, Integer.MAX_VALUE, 0, 1));
+    }
+
+    @Test
+    void theUnhookedPvpCheckIsReadAndProbesByDefault() throws Exception {
+        assertThat(ProtectionSettings.DEFAULTS.unhookedPvpCheck()).isEqualTo(ProtectionSettings.Fallback.PROBE);
+        assertThat(read("config-version: 1\n").protection()).isEqualTo(ProtectionSettings.DEFAULTS);
+        assertThat(read("protection: {}\n").protection()).isEqualTo(ProtectionSettings.DEFAULTS);
+        assertThat(read("protection: {unhooked-pvp-check: deny}\n").protection())
+            .isEqualTo(new ProtectionSettings(ProtectionSettings.Fallback.DENY));
+        assertThat(read("protection: {unhooked-pvp-check: allow}\n").protection().unhookedPvpCheck().id())
+            .isEqualTo("allow");
+    }
+
+    @Test
+    void anUnknownCheckOrAProtectionThatIsNoSectionIsAnError() {
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("protection: {unhooked-pvp-check: ask}\n")).problems()).singleElement().satisfies(problem -> {
+                assertThat(problem.path()).isEqualTo("protection.unhooked-pvp-check");
+                assertThat(problem.message()).contains("probe", "deny", "allow");
+            });
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("protection: probe\n")).problems())
+            .singleElement().extracting(ConfigProblem::message).asString().contains("which is not a section");
     }
 
     @Test

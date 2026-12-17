@@ -3,15 +3,20 @@ package so.alaz.glintwork.engine;
 /** The triggers that ship with the plugin. */
 public final class BuiltInTriggers {
 
+    /** The holder hits an entity in melee. */
+    public static final String MELEE_HIT = "melee_hit";
+    /** A projectile the holder launched hits an entity or a block. */
+    public static final String PROJECTILE_HIT = "projectile_hit";
+
     private BuiltInTriggers() {
     }
 
     /** Registers every built-in trigger in {@code triggers}. */
     public static void register(TypeRegistry<EngineType> triggers) {
-        triggers.register(TypeSpec.of("melee_hit", "The holder hits an entity in melee."));
+        triggers.register(TypeSpec.of(MELEE_HIT, "The holder hits an entity in melee."));
         triggers.register(TypeSpec.of("damage_taken", "The wearer takes damage."));
         triggers.register(TypeSpec.of("projectile_launch", "The holder launches a projectile."));
-        triggers.register(TypeSpec.of("projectile_hit", "A projectile the holder launched hits an entity or a block."));
+        triggers.register(TypeSpec.of(PROJECTILE_HIT, "A projectile the holder launched hits an entity or a block."));
         triggers.register(TypeSpec.of("block_break", "The holder breaks a block."));
         triggers.register(TypeSpec.of("block_drop", "A block the holder broke drops its items."));
         triggers.register(TypeSpec.of("interact", "The holder uses the item on a block or in the air."));

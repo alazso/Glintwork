@@ -27,6 +27,12 @@ dependencies:
     Geyser-Spigot:
       load: BEFORE
       required: false
+    WorldGuard:
+      load: BEFORE
+      required: false
+    WorldEdit:
+      load: BEFORE
+      required: false
 permissions:
   glintwork.admin.*:
     description: Every admin subcommand of /glintwork.

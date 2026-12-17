@@ -1,5 +1,6 @@
 package so.alaz.glintwork.config;
 
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,13 +36,14 @@ import so.alaz.taffy.config.ConfigReader;
  * @param protectionCrystals the settings of protection crystals
  * @param info the settings of the enchantment info
  * @param blacksmith the prices of the blacksmith
+ * @param protection how effects on another entity respect other plugins
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
                        LocaleSettings locale, EconomySettings economy, ShopSettings shop, LostBookSettings lostBooks,
                        DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler,
                        ProtectionCrystalSettings protectionCrystals, InfoSettings info,
-                       BlacksmithSettings blacksmith, boolean metrics) {
+                       BlacksmithSettings blacksmith, ProtectionSettings protection, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -77,6 +79,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
     private static final String SHOP_ITEMS = "shop.items";
 
     private static final OptionType<String> POSITION = OptionTypes.choice("a position", () -> List.of("top", "bottom"));
+    private static final OptionType<String> FALLBACK = OptionTypes.choice("a check",
+        () -> Arrays.stream(ProtectionSettings.Fallback.values()).map(ProtectionSettings.Fallback::id).toList());
     private static final OptionType<String> SORT =
         OptionTypes.choice("an order", () -> List.of("category", "name", "id"));
 
@@ -213,6 +217,12 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             reader.warn("economy.currency", "is empty while economy.provider is coinsengine, so the currency money"
                 + " cannot be used", "set it to the id of an ExcellentEconomy currency");
         }
+        if (reader.value("protection") != null && !reader.isSection("protection")) {
+            reader.error("protection", "is " + ConfigReader.describe(reader.value("protection"))
+                + ", which is not a section", "write unhooked-pvp-check beneath it");
+        }
+        String fallback = or(reader, "protection.unhooked-pvp-check", FALLBACK,
+            ProtectionSettings.DEFAULTS.unhookedPvpCheck().id());
         Map<ShopItem, ShopItemSettings> shopItems = shopItems(reader, provider);
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
@@ -231,7 +241,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),
             new ScrollSettings(blackSuccess, blackDestroy), new ScramblerSettings(animation, animationTicks),
             new ProtectionCrystalSettings(crystalSuccess, loseOnDeath), new InfoSettings(bookRightClick),
-            new BlacksmithSettings(smithCurrency, smithLevel, smithEnchantment), metrics);
+            new BlacksmithSettings(smithCurrency, smithLevel, smithEnchantment),
+            new ProtectionSettings(ProtectionSettings.Fallback.valueOf(fallback.toUpperCase(Locale.ROOT))), metrics);
     }
 
     /**
