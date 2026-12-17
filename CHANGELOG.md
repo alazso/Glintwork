@@ -360,18 +360,27 @@ All notable changes to Glintwork are documented here. The format follows
   `glintwork.player.shop.scrolls`, `glintwork.player.shop.crystals` and `glintwork.player.shop.scrambler` show
   each button of the shop and let a player buy from it. Every player has them by default, and
   `glintwork.player.*` grants them.
-- Effects that reach an entity other than the one an enchantment hit ask first. Damage, lightning included, is real
-  damage from the player that protection plugins can cancel, and fire goes through the server's fire event. A potion
-  effect given or removed, a push, a pull or a launch on another entity stops when the target is invulnerable or a
-  player in creative or spectator mode, or, between two players, when PvP is off in the world or both share a team
-  with friendly fire off; the same rules stop fire before its event. When none applies,
+- Effects that reach an entity other than the one an enchantment hit ask first. Damage, lightning included, spares
+  a friend and is otherwise real damage from the player that protection plugins can cancel, and fire goes through
+  the server's fire event. A harmful potion effect given, a helpful one removed, a push, a pull or a launch on
+  another entity stops when the target is invulnerable or a player in creative or spectator mode, or, between two
+  players, when PvP is off in the world or both share a team with friendly fire off, or when the target is a
+  friend; the same rules stop fire before its event. When none applies,
   `protection.unhooked-pvp-check` in `config.yml` decides: `probe` (default) fires one damage event of 0 for the
   pair at most once a second and follows what protection plugins do with it, `deny` stops the effect and `allow`
   lets it happen. This covers the shipped reflect enchantments Cactus, Insomnia, Fortify, Freeze, Paingiver,
   Smokebomb, Voodoo, Molten and Shockwave.
-- The lightning effect leaves out the entities near its target that another region thread runs.
+- The lightning effect leaves out friends of the player, players in spectator mode, players hidden from the player,
+  players who cannot see the player when a vanish plugin marks the player as vanished, and the entities near its
+  target that another region thread runs. A player in spectator mode strikes no entity nearby.
 - `/glintwork explain` names why protection stopped an effect or why a damage effect dealt nothing.
 - `/glintwork diagnostics` shows whether WorldGuard is hooked, the unhooked PvP check, the probe answers held, the
   order of the damage handlers of WorldGuard and Glintwork, and how often each kind of action was allowed or
   stopped. A warning is logged at startup, and after a reload that sets it, when WorldGuard is hooked and
   `protection.unhooked-pvp-check` is `allow`.
+- Players on one scoreboard team with friendly fire off count as friends, read from the scoreboard each player has.
+  `relations.scoreboard-teams` in `config.yml` chooses the teams: `friendly-fire-off` (default), `all` or `off`.
+  An entity that is not a player is a friend when a team holds it with the player.
+- The `friendly` condition holds when its target is a friend of the player with the enchantment.
+- `/glintwork diagnostics` has a Relations section: whether scoreboard teams are read, failed reads, and how often
+  each relation was answered.

@@ -30,6 +30,7 @@ import so.alaz.glintwork.engine.Protection.Action;
 import so.alaz.glintwork.engine.Protection.Change;
 import so.alaz.glintwork.engine.Protection.Decision;
 import so.alaz.glintwork.engine.Protection.Outcome;
+import so.alaz.glintwork.engine.Relations;
 import so.alaz.taffy.hooks.HookState;
 import so.alaz.taffy.hooks.HookStatus;
 import so.alaz.taffy.platform.DiagnosticReport;
@@ -47,7 +48,7 @@ class ProtectionCheckTest {
     private final ScriptedServer server = new ScriptedServer();
     private final ScriptedRegions regions = new ScriptedRegions();
     private final List<String> errors = new ArrayList<>();
-    private Relations relations = Relations.NEUTRAL;
+    private Relations relations = Relations.NONE;
     private ProtectionSettings settings = ProtectionSettings.DEFAULTS;
     private final ProbeCache probes = new ProbeCache(() -> clock[0]);
     private final ProtectionCheck check = new ProtectionCheck(server, regions, (actor, target) ->
@@ -116,7 +117,7 @@ class ProtectionCheckTest {
     @EnumSource(value = Action.class, names = {"APPLY_EFFECT", "MOVE_ENTITY"})
     void friendsAreDeniedAndNeutralOrHostilePairsGoOnToTheRegions(Action action) {
         relations = (actor, target) -> Relations.Relation.FRIENDLY;
-        assertThat(check.allows(action, player, other)).isEqualTo(denied(action, "they are friends"));
+        assertThat(check.allows(action, player, other)).isEqualTo(denied(action, ProtectionCheck.FRIEND));
         assertThat(regions.asked).isEmpty();
 
         settings = new ProtectionSettings(Fallback.ALLOW);
@@ -248,7 +249,7 @@ class ProtectionCheckTest {
         server.facts = VanillaRules.Facts.clear("world");
         relations = (actor, target) -> Relations.Relation.FRIENDLY;
         assertThat(check.ignite(player, other, 40)).isEqualTo(denied(Action.APPLY_EFFECT, "they are friends"));
-        relations = Relations.NEUTRAL;
+        relations = Relations.NONE;
         regions.pvp = RegionSource.Answer.DENY;
         assertThat(check.ignite(player, other, 40))
             .isEqualTo(denied(Action.APPLY_EFFECT, "WorldGuard denies it here"));
@@ -273,6 +274,65 @@ class ProtectionCheckTest {
         assertThat(check.damage(player, other, 3)).isEqualTo(denied(action, ProtectionCheck.THREAD));
         assertThat(server.calls).isEmpty();
         assertThat(line("damage_entity")).isEqualTo("allowed 2, denied 2, dealt nothing 2");
+    }
+
+    @Test
+    void damageSparesAFriendAndDeniesAnUnknownRelationBeforeAnyEvent() {
+        Action action = Action.DAMAGE_ENTITY;
+        List<String> asked = new ArrayList<>();
+        Relations.Relation[] answer = {Relations.Relation.FRIENDLY};
+        relations = (actor, target) -> {
+            asked.add(target.getName());
+            return answer[0];
+        };
+        assertThat(check.damage(player, other, 3)).isEqualTo(denied(action, ProtectionCheck.FRIEND));
+        answer[0] = Relations.Relation.UNKNOWN;
+        assertThat(check.damage(player, mob, 3)).isEqualTo(denied(action, ProtectionCheck.RELATION_FAILED));
+        assertThat(server.calls).isEmpty();
+        assertThat(line("Relation check failures")).isEqualTo("1");
+
+        answer[0] = Relations.Relation.NEUTRAL;
+        assertThat(check.damage(player, other, 3)).isEqualTo(Decision.allow(action));
+        answer[0] = Relations.Relation.HOSTILE;
+        assertThat(check.damage(player, other, 3)).isEqualTo(Decision.allow(action));
+        assertThat(server.calls).containsExactly("damage other 3.0", "damage other 3.0");
+
+        asked.clear();
+        assertThat(check.damage(player, other, 0)).isEqualTo(Decision.allow(action));
+        server.gone.add(other);
+        assertThat(check.damage(player, other, 3).outcome()).isEqualTo(Outcome.NO_EFFECT);
+        server.foreign.add(other);
+        assertThat(check.damage(player, other, 3)).isEqualTo(denied(action, ProtectionCheck.THREAD));
+        assertThat(asked).isEmpty();
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
+    void anUnknownRelationDeniesAnEffectAndFireAndIsCountedWithoutAReport() {
+        relations = (actor, target) -> Relations.Relation.UNKNOWN;
+
+        assertThat(check.allows(Action.MOVE_ENTITY, player, other))
+            .isEqualTo(denied(Action.MOVE_ENTITY, ProtectionCheck.RELATION_FAILED));
+        assertThat(check.ignite(player, mob, 40))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.RELATION_FAILED));
+        assertThat(line("Relation check failures")).isEqualTo("2");
+        assertThat(errors).isEmpty();
+        assertThat(regions.asked).isEmpty();
+        assertThat(server.calls).containsExactly("facts other", "facts mob");
+    }
+
+    @Test
+    void betweenTwoTeammatesTheVanillaTeamRuleAnswersBeforeTheRelation() {
+        server.facts = new VanillaRules.Facts(false, false, null, true, true, "world",
+            new VanillaRules.Team("red", false, true));
+        relations = (actor, target) -> {
+            throw new AssertionError("relations were asked");
+        };
+
+        assertThat(check.allows(Action.APPLY_EFFECT, player, other)).isEqualTo(denied(Action.APPLY_EFFECT,
+            "both are on the team red, which has friendly fire off"));
+        assertThat(check.ignite(player, other, 40)).isEqualTo(denied(Action.APPLY_EFFECT,
+            "both are on the team red, which has friendly fire off"));
     }
 
     @Test

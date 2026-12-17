@@ -21,14 +21,16 @@ import org.bukkit.entity.Player;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.config.ProtectionSettings;
 import so.alaz.glintwork.engine.Protection;
+import so.alaz.glintwork.engine.Relations;
 import so.alaz.taffy.hooks.HookState;
 import so.alaz.taffy.platform.DiagnosticReport;
 
 /**
  * The protection check. An effect on another entity that has no server event passes, in order: the thread rule,
- * the vanilla rules, the relation, the region plugin, and then {@code protection.unhooked-pvp-check}. Damage, fire,
- * blocks and spawns go through the real event of the server, after the rules that apply to them. Every decision is
- * counted. Each method runs on the thread that owns the actor; {@link #lines()} runs on any thread.
+ * the vanilla rules, the relation, the region plugin, and then {@code protection.unhooked-pvp-check}. Damage first
+ * spares a friend and then goes through the real event of the server; fire, blocks and spawns go through the real
+ * event after the rules that apply to them. Every decision is counted. Each method runs on the thread that owns the
+ * actor; {@link #lines()} runs on any thread.
  */
 public final class ProtectionCheck implements Protection {
 
@@ -38,8 +40,10 @@ public final class ProtectionCheck implements Protection {
     static final String CANCELLED_PROBE = "a protection plugin cancelled the probe";
     /** The reason for a damage the server refused without an event. */
     static final String REFUSED = "the server refused it (invulnerable, PvP off, a shared team, or hit too recently)";
-    /** The reason for a relation check that threw. */
+    /** The reason for a relation check that threw or could not tell. */
     static final String RELATION_FAILED = "the relation check failed, so it is denied";
+    /** The reason for a target that is a friend of the actor. */
+    static final String FRIEND = "they are friends";
 
     private static final String SELF = "Glintwork";
     private static final String PROBE_SOURCE = "protection.probe";
@@ -103,6 +107,10 @@ public final class ProtectionCheck implements Protection {
         }
         if (server.gone(target)) {
             return count(Decision.noEffect(action, "the target is dead or gone"));
+        }
+        String relation = relation(actor, target);
+        if (relation != null) {
+            return count(Decision.deny(action, relation));
         }
         return count(switch (server.damage(actor, target, amount)) {
             case DEALT -> Decision.allow(action);
@@ -249,6 +257,19 @@ public final class ProtectionCheck implements Protection {
         if (vanilla != null) {
             return vanilla;
         }
+        String relation = relation(actor, target);
+        if (relation != null) {
+            return relation;
+        }
+        return switch (regions.pvp(actor, target)) {
+            case DENY -> regions.name() + " denies it here";
+            case FAILED -> failed();
+            case ALLOW, ABSTAIN -> null;
+        };
+    }
+
+    /** The reason the relation of the pair gives: a friend or a failed check. {@code null} otherwise. */
+    private @Nullable String relation(LivingEntity actor, LivingEntity target) {
         Relations.Relation relation;
         try {
             relation = relations.between(actor, target);
@@ -259,13 +280,13 @@ public final class ProtectionCheck implements Protection {
             }
             return RELATION_FAILED;
         }
-        if (relation == Relations.Relation.FRIENDLY) {
-            return "they are friends";
-        }
-        return switch (regions.pvp(actor, target)) {
-            case DENY -> regions.name() + " denies it here";
-            case FAILED -> failed();
-            case ALLOW, ABSTAIN -> null;
+        return switch (relation) {
+            case FRIENDLY -> FRIEND;
+            case UNKNOWN -> {
+                relationFailures.incrementAndGet();
+                yield RELATION_FAILED;
+            }
+            case NEUTRAL, HOSTILE -> null;
         };
     }
 

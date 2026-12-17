@@ -22,8 +22,9 @@ public final class BuiltInConditions {
      *
      * @param host reads what the conditions test
      * @param names the names option values are checked against
+     * @param relations tells whether the target is a friend of the actor
      */
-    public static void register(EngineTypes types, Host host, Names names) {
+    public static void register(EngineTypes types, Host host, Names names, Relations relations) {
         TypeRegistry<Condition> conditions = types.conditions();
         TypeRegistry<Target> targets = types.targets();
         Option<String> self = BuiltInTargets.option(targets, "self");
@@ -68,6 +69,21 @@ public final class BuiltInConditions {
             "Holds when the enchanted item belongs to one of the listed item groups.",
             OptionSchema.of(groups), (activation, options) -> activation.slot()
                 .filter(slot -> host.holds(activation.actor(), slot, options.get(groups))).isPresent()));
+
+        conditions.register(Types.condition("friendly",
+            "Holds when the target is a friend of the wearer, such as a player on a scoreboard team with them.",
+            OptionSchema.of(victim), (activation, options) -> {
+                LivingEntity target = BuiltInTargets.resolve(host, targets, victim, activation, options);
+                if (target == null || target.equals(activation.actor())) {
+                    return false;
+                }
+                Relations.Relation relation = relations.between(activation.actor(), target);
+                if (relation == Relations.Relation.UNKNOWN) {
+                    activation.note("The relation check failed, so the " + options.get(victim)
+                        + " did not count as a friend.");
+                }
+                return relation == Relations.Relation.FRIENDLY;
+            }));
     }
 
     private static BiPredicate<Activation, Options> on(Host host, TypeRegistry<Target> targets,

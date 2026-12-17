@@ -885,7 +885,7 @@ load.
 | Kind | Names |
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_drop`, `interact`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
-| Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `marked` |
+| Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `marked`, `friendly` |
 | Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark` |
 | Targets | `self`, `victim`, `attacker` |
 
@@ -895,23 +895,25 @@ Effects that reach an entity other than the one an enchantment hit ask first.
 
 | What the effect does to another entity | How it is checked |
 | --- | --- |
-| Deals damage, including lightning on the entities nearby | Real damage from the player, so protection plugins see a normal attack and can cancel it |
+| Deals damage, including lightning on the entities nearby | Real damage from the player, so protection plugins see a normal attack and can cancel it. A friend is spared before any damage |
 | Sets on fire | The server's own fire event from the player, which protection plugins can cancel |
-| Gives a potion effect, removes potion effects, pushes, pulls or launches | The rules below |
+| Gives a harmful potion effect, removes a helpful one, pushes, pulls or launches | The rules below |
 
 Effects on the entity a hit or a shot struck are not asked again: the plugins that decide on a hit, WorldGuard
 among them, have answered it before Glintwork sees it. A plugin that cancels the hit later than Glintwork does so
-after those effects ran. Effects on the player who has the enchantment, healing, feeding, putting out fire and
-helpful potion effects other than instant health are never asked.
+after those effects ran. Effects on the player who has the enchantment, healing, feeding, putting out fire,
+helpful potion effects other than instant health, and removing potion effects none of which is helpful are never
+asked.
 
-A potion effect given or removed, a push, a pull or a launch on another entity has no server event, so Glintwork
-checks, in order:
+A harmful potion effect given, a helpful one removed, a push, a pull or a launch on another entity has no server
+event, so Glintwork checks, in order:
 
 1. The target is dead, invulnerable, or a player in creative or spectator mode: the effect stops.
 2. Between two players: PvP is off in the world, or both are on a team with friendly fire off: the effect stops.
-3. `protection.unhooked-pvp-check` decides.
+3. The target is a friend (see [Friends](#friends)): the effect stops.
+4. `protection.unhooked-pvp-check` decides.
 
-The first two rules also stop fire on another entity before its event fires.
+The first three rules also stop fire on another entity before its event fires.
 
 | Key | Default | Does |
 | --- | --- | --- |
@@ -946,6 +948,45 @@ damage handlers run before Glintwork's, and how often each kind of action was al
 Not yet checked with a connected player: the `pvp` flag between two players, and the `mob-damage` and `invincible`
 flags for a player who is hit. A protection plugin that is not in this table is untested, and Glintwork makes no
 claim for it. WorldGuard does not run on Folia.
+
+## Friends
+
+Players on one scoreboard team count as friends when the team has friendly fire off. Effects that harm an entity
+other than the one an enchantment hit spare friends: harmful potion effects given, helpful ones removed, fire,
+pushes, pulls, launches, damage such as Cactus reflects, and lightning on the entities nearby. The `friendly`
+condition holds when its target is a friend of the player with the enchantment.
+
+To make two players friends:
+
+    /team add red
+    /team modify red friendlyFire false
+    /team join red Alex
+    /team join red Sam
+
+| Key | Default | Does |
+| --- | --- | --- |
+| `relations.scoreboard-teams` | `friendly-fire-off` | `friendly-fire-off`, `all` or `off`: which teams make friends |
+
+- `friendly-fire-off` counts a team only when its friendly fire is off. Nametag and tab list plugins often put the
+  players of one rank on a shared team with friendly fire on; such teams make no friends. Players on a team with
+  friendly fire off cannot hit each other, so a hit between them starts no enchantment.
+- `all` counts every team.
+- `off` reads no team, so no one is a friend.
+
+Teams are read from the scoreboard the player has, which is the scoreboard the server reads for friendly fire. A
+plugin that gives each player a scoreboard of its own, such as a sidebar plugin, decides which teams that player
+has; `/team` changes only the main scoreboard. On Folia every player has the main scoreboard, but Folia has no
+`/team` command and its API makes no new team, so the teams there are those the world's scoreboard already holds. A
+mob, an animal or another entity that is not a player is a friend when a team holds it with the player, as
+`/team join` does.
+
+Lightning on the entities nearby skips players in spectator mode and players the player with the enchantment cannot
+see. When a vanish plugin marks that player as vanished, it also skips players who cannot see them. A player who
+hides other players is still struck. A player in spectator mode strikes no entity nearby. When a mob has the
+enchantment, players a vanish plugin marks as vanished are skipped.
+
+`/glintwork explain` says when a friend was spared and when a relation could not be read. `/glintwork diagnostics`
+shows whether teams are read, failed reads, and how often each relation was answered.
 
 ## Metrics
 

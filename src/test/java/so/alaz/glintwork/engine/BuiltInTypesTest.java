@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -13,11 +15,15 @@ import org.bukkit.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import so.alaz.glintwork.config.ProtectionSettings;
 import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.hook.ProbeCache;
+import so.alaz.glintwork.hook.ProtectionCheck;
+import so.alaz.glintwork.hook.RegionSource;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.config.ConfigLoadException;
@@ -32,6 +38,12 @@ class BuiltInTypesTest {
     private final LivingEntity self = Fakes.living("self");
     private final LivingEntity victim = Fakes.living("victim");
     private final LivingEntity attacker = Fakes.living("attacker");
+    private final Map<String, Relations.Relation> relationOf = new HashMap<>();
+    private final List<String> relationAsked = new ArrayList<>();
+    private final Relations relations = (actor, other) -> {
+        relationAsked.add(other.getName());
+        return relationOf.getOrDefault(other.getName(), Relations.Relation.NEUTRAL);
+    };
     private final DefinitionParser parser;
     private int targets = 8;
     private Attempt last;
@@ -43,8 +55,8 @@ class BuiltInTypesTest {
             () -> List.of("fall", "entity_attack", "fire"), () -> List.of("armor", "sword", "axe"));
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names, protection);
-        BuiltInConditions.register(types, host, names);
+        BuiltInEffects.register(types, host, names, protection, relations);
+        BuiltInConditions.register(types, host, names, relations);
         parser = new DefinitionParser(types,
             () -> new Vocabulary(Set.of("armor", "sword", "axe"), Set.of("common")));
     }
@@ -425,7 +437,8 @@ class BuiltInTypesTest {
         assertThat(types.effects().ids()).containsExactly("cleanse", "damage", "damage_add", "damage_cancel",
             "damage_multiply", "damage_reduce", "extinguish", "feed", "heal", "ignite", "launch", "lightning",
             "message", "particle", "potion", "pull", "push", "sound");
-        assertThat(types.conditions().ids()).containsExactly("damage_cause", "health_at_most", "health_below",
+        assertThat(types.conditions().ids()).containsExactly("damage_cause", "friendly", "health_at_most",
+            "health_below",
             "item_group", "lethal", "sneaking",
             "target_type", "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
@@ -513,6 +526,7 @@ class BuiltInTypesTest {
 
     @Test
     void cleanseOnTheAttackerIsAskedForAndHealFeedAndExtinguishAreNot() throws Exception {
+        host.beneficial.add("speed");
         deny(Protection.Action.APPLY_EFFECT, "no");
 
         assertThat(on("damage_taken", "{type: cleanse, target: attacker, potions: [speed]},"
@@ -609,9 +623,10 @@ class BuiltInTypesTest {
             .containsExactly("lightning victim", "damage victim 4.0 by self", "near victim 3.0");
         assertThat(protection.asked).containsExactly("damage near1", "damage near2");
         assertThat(last.notes()).containsExactly(
+            "Part of the area near the victim is in a part of the world another thread runs, so the effect did not"
+                + " reach it.",
             "Protection stopped lightning on 2 of 2 entities near the victim; the first: the target is in creative"
                 + " mode.",
-            "1 entity near the victim is in a part of the world another thread runs, so the bolt did not reach it.",
             "The budget of targets or blocks ran out, so the effect stopped early.");
 
         protection.answers.put(Protection.Action.DAMAGE_ENTITY,
@@ -620,9 +635,9 @@ class BuiltInTypesTest {
         assertThat(on("melee_hit", "{type: lightning, damage: 4, radius: 3}"))
             .containsExactly("lightning victim", "damage victim 4.0 by self", "near victim 3.0");
         assertThat(last.notes()).containsExactly(
-            "The lightning effect dealt nothing to 3 of 3 entities near the victim; the first: hit too recently.",
-            "2 entities near the victim are in a part of the world another thread runs, so the bolt did not reach"
-                + " them.");
+            "Part of the area near the victim is in a part of the world another thread runs, so the effect did not"
+                + " reach it.",
+            "The lightning effect dealt nothing to 3 of 3 entities near the victim; the first: hit too recently.");
 
         host.nearby.clear();
         host.nearby.add(Fakes.living("near1"));
@@ -630,5 +645,70 @@ class BuiltInTypesTest {
         assertThat(on("melee_hit", "{type: lightning, damage: 4, radius: 3}")).containsExactly("lightning victim",
             "damage victim 4.0 by self", "near victim 3.0", "damage near1 4.0 by self");
         assertThat(last.notes()).isEmpty();
+    }
+
+    @Test
+    void lightningSparesFriendsAndLeavesOutPlayersKeptApart() throws Exception {
+        host.nearby.addAll(List.of(victim, Fakes.living("friend"), Fakes.living("near1"), Fakes.living("ghost"),
+            Fakes.living("unsure")));
+        relationOf.put("friend", Relations.Relation.FRIENDLY);
+        relationOf.put("unsure", Relations.Relation.UNKNOWN);
+        host.spectators.add("ghost");
+        targets = 1;
+
+        assertThat(on("melee_hit", "{type: lightning, damage: 4, radius: 3}")).containsExactly("lightning victim",
+            "damage victim 4.0 by self", "near victim 3.0", "damage near1 4.0 by self");
+        assertThat(protection.asked).containsExactly("damage near1");
+        assertThat(relationAsked).doesNotContain("ghost", "victim");
+        assertThat(last.notes()).containsExactly("1 friend near the victim was spared.",
+            "The relation check failed for 1 entity near the victim, so it was spared.");
+    }
+
+    @Test
+    void cleanseOfHarmfulEffectsOnlyIsNeverAskedForSoAFriendIsCleansed() throws Exception {
+        relationOf.put("attacker", Relations.Relation.FRIENDLY);
+        protection.through = new ProtectionCheck(new ServerWithoutPlugins(host), RegionSource.NONE, relations,
+            new ProbeCache(() -> 0L), () -> ProtectionSettings.DEFAULTS, (source, error) -> errors.add(source));
+        host.beneficial.add("speed");
+
+        assertThat(on("damage_taken", "{type: cleanse, target: attacker, potions: [poison, wither]}"))
+            .containsExactly("cleanse attacker [poison, wither]");
+        assertThat(protection.asked).isEmpty();
+
+        assertThat(on("damage_taken", "{type: cleanse, target: attacker, potions: [poison, speed]}")).isEmpty();
+        assertThat(protection.asked).containsExactly("apply_effect attacker");
+        assertThat(last.notes()).containsExactly("Protection stopped cleanse on the attacker: they are friends.");
+    }
+
+    @Test
+    void friendlyHoldsForAFriendOfTheWearerOnly() throws Exception {
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker);
+        relationOf.put("victim", Relations.Relation.FRIENDLY);
+        assertThat(condition("{type: friendly}", hit)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(relationAsked).containsExactly("victim");
+
+        for (Relations.Relation relation : List.of(Relations.Relation.NEUTRAL, Relations.Relation.HOSTILE)) {
+            relationOf.put("victim", relation);
+            assertThat(condition("{type: friendly}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+            assertThat(last.notes()).isEmpty();
+        }
+
+        relationAsked.clear();
+        relationOf.put("self", Relations.Relation.FRIENDLY);
+        assertThat(condition("{type: friendly, target: self}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(relationAsked).isEmpty();
+
+        relationOf.put("attacker", Relations.Relation.FRIENDLY);
+        assertThat(run("damage_taken", 1, "{type: friendly, target: attacker}", "{type: extinguish}", hit))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(relationAsked).containsExactly("attacker");
+
+        relationOf.put("victim", Relations.Relation.UNKNOWN);
+        assertThat(condition("{type: friendly}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The relation check failed, so the victim did not count as a"
+            + " friend.");
+
+        assertThat(condition("{type: friendly}", activation -> { })).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The trigger melee_hit has no victim, so nothing happened to it.");
     }
 }

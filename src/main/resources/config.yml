@@ -31,11 +31,12 @@ engine:
   # Whether mobs use the enchantments on what they wear and hold.
   mobs: true
 
-# How effects that reach an entity other than the one hit respect other plugins. Damage is real damage from the
-# player, which plugins can cancel, and fire goes through the server's own fire event. A potion effect given or
-# removed, a push, a pull or a launch on another entity stops when the target is invulnerable or in creative or
-# spectator mode, or, between two players, when PvP is off in the world or both are on a team with friendly fire
-# off. When none of those applies, this setting decides.
+# How effects that reach an entity other than the one hit respect other plugins. Damage spares a friend and is
+# otherwise real damage from the player, which plugins can cancel, and fire goes through the server's own fire
+# event. A harmful potion effect given, a helpful one removed, a push, a pull or a launch on another entity stops
+# when the target is invulnerable or in creative or spectator mode, or, between two players, when PvP is off in the
+# world or both are on a team with friendly fire off, or when the target is a friend (see relations). When none of
+# those applies, this setting decides.
 protection:
   # probe, deny or allow.
   # probe fires one damage event of 0 from the player to the target, at most once a second for each pair, and the
@@ -45,6 +46,19 @@ protection:
   # deny stops every such effect. allow lets every such effect happen. Glintwork does not read the pvp flag of
   # WorldGuard regions itself, so with allow those regions do not stop these effects.
   unhooked-pvp-check: probe
+
+# Who counts as a friend. Effects that harm an entity other than the one hit spare friends, and the friendly
+# condition holds for them.
+relations:
+  # friendly-fire-off, all or off.
+  # friendly-fire-off: players on one scoreboard team are friends when the team has friendly fire off, as
+  # /team modify <team> friendlyFire false sets it. Nametag and tab list plugins often put the players of one rank
+  # on a team with friendly fire on, so such teams make no friends.
+  # all: every scoreboard team makes its members friends.
+  # off: no team is read, so no one is a friend.
+  # Teams are read from the scoreboard the player has, which is the one the server reads for friendly fire. An
+  # entity that is not a player is a friend when a team holds it with the player.
+  scoreboard-teams: friendly-fire-off
 
 # The rules for putting an enchantment on an item. Books, commands and every other way follow them.
 enchanting:
