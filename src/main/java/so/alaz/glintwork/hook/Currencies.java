@@ -2,6 +2,7 @@ package so.alaz.glintwork.hook;
 
 import java.util.Optional;
 import java.util.function.Supplier;
+import so.alaz.glintwork.definition.Categories;
 import so.alaz.taffy.hooks.Detected;
 import so.alaz.taffy.hooks.EconomyProvider;
 
@@ -9,11 +10,11 @@ import so.alaz.taffy.hooks.EconomyProvider;
 public final class Currencies {
 
     /** The id of the experience levels of a player. */
-    public static final String XP_LEVELS = "xp_levels";
+    public static final String XP_LEVELS = Categories.XP_LEVELS;
     /** The id of the experience points of a player. */
-    public static final String XP_POINTS = "xp_points";
+    public static final String XP_POINTS = Categories.XP_POINTS;
     /** The id of the balance a player has with the economy plugin. */
-    public static final String MONEY = "money";
+    public static final String MONEY = Categories.MONEY;
 
     private final XpBars bars;
     private final Supplier<Detected<EconomyProvider>> money;

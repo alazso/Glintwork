@@ -380,6 +380,22 @@ shop:
   bought: "<green>You bought <enchantment> <level> for <amount> <currency>. <gray>Success <success>%, destroy <destroy>%."
   category-empty: "<red>This category has no book for sale right now. Nothing was taken."
   category-changed: "<red>This category changed while the shop was open. Nothing was taken. Look at the price and click again."
+  # An item other than a book. <amount> is the price, <currency> the name of the currency, <percent> the percent
+  # of a dust and <category> the name of the category of a lost book.
+  bought-item:
+    lost-book: "<green>You bought a lost <category> book for <amount> <currency>."
+    success-dust: "<green>You bought success dust of <percent>% for <amount> <currency>."
+    destroy-dust: "<green>You bought destroy dust of <percent>% for <amount> <currency>."
+    mystery-dust: "<green>You bought mystery dust of up to <percent>% for <amount> <currency>."
+    white-scroll: "<green>You bought a white scroll for <amount> <currency>."
+    black-scroll: "<green>You bought a black scroll for <amount> <currency>."
+    transmog-scroll: "<green>You bought a transmog scroll for <amount> <currency>."
+    slot-crystal: "<green>You bought a slot crystal for <amount> <currency>."
+    protection-crystal: "<green>You bought a protection crystal for <amount> <currency>."
+    scrambler: "<green>You bought a scrambler for <amount> <currency>."
+  item-changed: "<red>This item changed while the shop was open. Nothing was taken. Look at the price and click again."
+  item-unavailable: "<red>This item is not for sale right now. Nothing was taken."
+  lost-book-empty: "<red>This lost book is not for sale: its category has no enabled enchantment. Nothing was taken."
 
 # The menus. Where each button sits and which item it shows is in the files of the menus folder.
 gui:
@@ -405,6 +421,42 @@ gui:
       lore:
         - "<red>Not for sale."
         - "No enchantment of this category is enabled."
+    # The buttons that open a page of other items for sale.
+    lost-books:
+      name: "<yellow>Lost books"
+      lore:
+        - "A lost book of each category, which"
+        - "opens into one random book of it."
+        - ""
+        - "<yellow>Click to look."
+    dust:
+      name: "<yellow>Dust"
+      lore:
+        - "Success, destroy and mystery dust."
+        - ""
+        - "<yellow>Click to look."
+    scrolls:
+      name: "<yellow>Scrolls"
+      lore:
+        - "White, black and transmog scrolls."
+        - ""
+        - "<yellow>Click to look."
+    crystals:
+      name: "<yellow>Crystals"
+      lore:
+        - "Slot crystals and protection crystals."
+        - ""
+        - "<yellow>Click to look."
+    # The button that buys one scrambler. <cost> is its price and <currency> the name of the currency.
+    scrambler:
+      name: "<yellow>Scrambler"
+      lore:
+        - "Draws a new success and destroy"
+        - "rate for one enchantment book."
+        - ""
+        - "Price: <white><cost> <currency>"
+        - ""
+        - "<yellow>Click to buy one."
     # The button that opens the blacksmith.
     blacksmith:
       name: "<yellow>Blacksmith"
@@ -429,6 +481,28 @@ gui:
         - "its levels and its chances."
         - ""
         - "<yellow>Click to look."
+  # The page of the items one shop button sells. Each item shows its own name and lore, then the lines of price.
+  # <cost> is the price of one item, <currency> the name of the currency, and <category> the name of the category
+  # of a lost book.
+  shop-items:
+    title: "Shop"
+    lost-books:
+      title: "Shop: lost books"
+    dust:
+      title: "Shop: dust"
+    scrolls:
+      title: "Shop: scrolls"
+    crystals:
+      title: "Shop: crystals"
+    price:
+      - "Price: <white><cost> <currency>"
+      - "<yellow>Click to buy one."
+    # The lost book of a category while none of its enchantments is enabled.
+    lost-book-unavailable:
+      name: "Lost <category> book"
+      lore:
+        - "<red>Not for sale."
+        - "No enchantment of this category is enabled."
   # The menu that shows the animation of a scrambler. The book shows its own name and lore.
   scrambler:
     title: "Scrambler"

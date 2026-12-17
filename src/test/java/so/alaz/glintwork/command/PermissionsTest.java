@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.gui.ShopKind;
 
 class PermissionsTest {
 
@@ -37,5 +39,23 @@ class PermissionsTest {
             assertThat(yaml.getBoolean("permissions/" + permission + "/default")).isTrue();
         });
         assertThat(GlintworkCommand.BLACKSMITH).isEqualTo("glintwork.player.blacksmith");
+    }
+
+    @Test
+    void everyButtonOfAnItemOfTheShopHasAPlayerPermissionThatEveryoneHas() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        for (String button : List.of(ShopKind.LOST_BOOKS, ShopKind.DUST, ShopKind.SCROLLS, ShopKind.CRYSTALS,
+            ShopKind.SCRAMBLER)) {
+            String permission = ShopKind.permission(button);
+            assertThat(permission).isEqualTo("glintwork.player.shop." + button);
+            assertThat(yaml.getBoolean("permissions/glintwork.player.*/children/" + permission)).isTrue();
+            assertThat(yaml.getBoolean("permissions/" + permission + "/default")).isTrue();
+            assertThat(yaml.getString("permissions/" + permission + "/description")).isNotBlank();
+        }
     }
 }

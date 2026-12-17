@@ -63,6 +63,9 @@ import so.alaz.glintwork.enchanter.ScramblerApply;
 import so.alaz.glintwork.enchanter.ScramblerNotice;
 import so.alaz.glintwork.enchanter.ScrollApply;
 import so.alaz.glintwork.enchanter.ScrollNotice;
+import so.alaz.glintwork.enchanter.ShopItemPurchase;
+import so.alaz.glintwork.enchanter.ShopOffer;
+import so.alaz.glintwork.enchanter.ShopOffers;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.enchanter.SlotCrystalApply;
 import so.alaz.glintwork.enchanter.SlotCrystalNotice;
@@ -101,6 +104,8 @@ import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ScramblerMenu;
 import so.alaz.glintwork.gui.ScramblerShow;
 import so.alaz.glintwork.gui.ShopFile;
+import so.alaz.glintwork.gui.ShopItemsKind;
+import so.alaz.glintwork.gui.ShopItemsMenu;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.gui.ShopLayouts;
 import so.alaz.glintwork.gui.ShopMenu;
@@ -117,6 +122,7 @@ import so.alaz.glintwork.hook.ExchangeCoordinator;
 import so.alaz.glintwork.hook.OwnedThreads;
 import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.hook.ServerXpBars;
+import so.alaz.glintwork.hook.Slots;
 import so.alaz.glintwork.hook.StackText;
 import so.alaz.glintwork.hook.TransactionLog;
 import so.alaz.glintwork.item.BlacksmithItems;
@@ -143,6 +149,7 @@ import so.alaz.glintwork.item.ProtectionCrystalListener;
 import so.alaz.glintwork.item.ScramblerData;
 import so.alaz.glintwork.item.ScramblerItems;
 import so.alaz.glintwork.item.ScramblerListener;
+import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.ScrollData;
 import so.alaz.glintwork.item.ScrollItems;
 import so.alaz.glintwork.item.ScrollListener;
@@ -544,12 +551,32 @@ public final class GlintworkPlugin extends JavaPlugin {
             tellBlacksmith, errors::report);
         shopMenus.register(blacksmith);
         getServer().getPluginManager().registerEvents(new BlacksmithListener(shopMenus, blacksmith), this);
+        Function<Player, Slots<ItemStack>> buyerSlots = player -> new BukkitSlots(player, stackText);
+        Supplier<ShopOffers> shopOffers =
+            () -> ShopOffers.of(catalog.categories(), catalog.enchantments(), settings.get().shop());
+        Function<ShopOffer, ItemStack> shopItems = offer -> switch (offer.item()) {
+            case LOST_BOOK -> lostBooks.create(offer.category(), 1);
+            case SUCCESS_DUST -> dusts.create(new Dust(Dust.Kind.SUCCESS, offer.percent()), 1);
+            case DESTROY_DUST -> dusts.create(new Dust(Dust.Kind.DESTROY, offer.percent()), 1);
+            case MYSTERY_DUST -> dusts.create(new Dust(Dust.Kind.MYSTERY, offer.percent()), 1);
+            case WHITE_SCROLL -> scrolls.create(Scroll.WHITE, 1);
+            case BLACK_SCROLL -> scrolls.create(Scroll.BLACK, 1);
+            case TRANSMOG_SCROLL -> scrolls.create(Scroll.TRANSMOG, 1);
+            case SLOT_CRYSTAL -> crystals.create(1);
+            case PROTECTION_CRYSTAL -> protectionCrystals.create(1);
+            case SCRAMBLER -> scramblers.create(1);
+        };
+        ShopItemPurchase<ItemStack> itemPurchase = new ShopItemPurchase<>(shopOffers, shopItems, exchanges::run,
+            shopGuard, messenger::tell, errors::report);
+        ShopItemsMenu shopItemsMenu = new ShopItemsMenu(shopMenus, shopOffers, catalog::categories, shopItems,
+            itemPurchase, buyerSlots, shopFile, messages, standby::active);
+        shopMenus.register(shopItemsMenu);
         shopMenus.register(new ShopMenu(ShopKind.kind(shopCategories), catalog::categories, catalog::enchantments,
             shopFile, messages, new ShopPurchase<>(catalog::categories, catalog::enchantments, books::create,
                 exchanges::run, shopGuard, random, messenger::tell, errors::report),
             Map.of(BlacksmithKind.MENU, new ShopMenu.Feature(BlacksmithMenu.PERMISSION, blacksmith::open),
                 ShopKind.TINKERER, new ShopMenu.Feature(TinkererMenu.PERMISSION, tinkererMenu::open)),
-            infoMenu::open));
+            infoMenu::open, new ShopMenu.Items(shopOffers, itemPurchase, shopItemsMenu::open, buyerSlots)));
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
         getServer().getPluginManager().registerEvents(new BookInfoListener(books::read,
@@ -694,7 +721,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private Map<String, MenuLayout> layouts() {
         return Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()), ScramblerKind.MENU, ScramblerMenu.layout(),
             TinkererKind.MENU, TinkererMenu.layout(), InfoKind.MENU, InfoLayouts.layout(infoFile.get()),
-            BlacksmithKind.MENU, BlacksmithMenu.layout());
+            BlacksmithKind.MENU, BlacksmithMenu.layout(), ShopItemsKind.MENU, ShopItemsMenu.layout(shopFile.get()));
     }
 
     private LostBookOpen.Holder<ItemStack> holder(Player player) {

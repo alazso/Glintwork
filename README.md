@@ -168,8 +168,8 @@ The player comes last in a command and defaults to you.
 | `/glintwork transactions` | Lists the transactions that need an admin | `glintwork.admin.transactions` |
 | `/glintwork transactions resolve <reference>` | Marks one of them resolved | `glintwork.admin.transactions` |
 
-The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The seven player
-permissions default to everyone, and `glintwork.player.*` grants all seven.
+The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The twelve player
+permissions default to everyone, and `glintwork.player.*` grants all twelve.
 
 | Permission | Meaning |
 | --- | --- |
@@ -178,6 +178,7 @@ permissions default to everyone, and `glintwork.player.*` grants all seven.
 | `glintwork.bypass.policy` | Lets an admin command go past the enchanting rules. Each use is written to the log |
 | `glintwork.base-limit.<n>` | Raises the places every item has for this player above `enchanting.base-limit`. See [Slot limits and slot crystals](#slot-limits-and-slot-crystals) |
 | `glintwork.limit.<n>` | Raises the most enchantments an item holds for this player above `enchanting.limit` |
+| `glintwork.player.shop.<button>` | Shows that button of the shop and lets a player buy from it. The buttons are `lost-books`, `dust`, `scrolls`, `crystals` and `scrambler`. See [The shop](#the-shop) |
 
 ## The shop
 
@@ -211,9 +212,31 @@ tinkerer and the info menu. The blacksmith button opens the blacksmith and shows
 `glintwork.player.blacksmith`. The tinkerer button opens the tinkerer and shows only for a player with
 `glintwork.player.tinkerer`. The info button opens the enchantment info and shows only for a player with
 `glintwork.player.info`, and its Back button returns to the shop. The names and lore of these buttons are under
-`gui.shop.blacksmith`, `gui.shop.tinkerer` and `gui.shop.info` in `lang/en.yml`. The shop does not offer the others
-in this version, so their slots show the filler. Each of them appears with the version that brings its feature,
-with no change to your file.
+`gui.shop.blacksmith`, `gui.shop.tinkerer` and `gui.shop.info` in `lang/en.yml`.
+
+The lost books, dust, scrolls and crystals buttons each open a page that lists what the shop sells of that kind,
+one item at a time, with its price under it: a lost book of each category, success dust, destroy dust and mystery
+dust, the white, black and transmog scrolls, and the slot and protection crystals. A click on an item buys one,
+exactly as a book is bought. The scrambler button buys one scrambler at once, and shows its price in its lore.
+Each of these five buttons needs `glintwork.player.shop.<button>` (`lost-books`, `dust`, `scrolls`, `crystals`
+or `scrambler`), which every player has; without it the slot shows the filler and a click does nothing. A page
+has a Back button to the shop, and pages of its own when it holds more than seven items.
+
+The prices of these items are in two places:
+
+- **`config.yml`**, under `shop.items`, holds one entry for each item: `enabled`, `cost` and `currency`
+  (`xp_levels`, `xp_points` or `money`), and for dust the `percent` of the dust the shop sells. An item with
+  `enabled: false` is left out of its page; a button whose items are all switched off shows the filler. A wrong
+  value is reported as a mistake, an item the shop does not sell is left out with a warning that names the
+  closest one when there is one, and an item priced in `money` while `economy.provider` is `none` gets a warning.
+  A `lost-book` entry here sets no price and gets a warning that points to `categories.yml`.
+- **`categories.yml`** gives each category an optional `lost-book` key with `enabled`, `cost` and `currency`. A
+  key left out takes the value of the book of the category, so a lost book costs what its book costs unless you
+  say otherwise.
+
+The item a page shows is the item the player gets, with its price added to the lore. The texts of the pages are
+under `gui.shop-items` in `lang/en.yml`, and the names and lore of the buttons are under `gui.shop`. A category you
+add at a reload gets its lost book on the lost books page at once, while its book button needs a restart.
 
 What a player sees after a click:
 
@@ -230,11 +253,15 @@ What a player sees after a click:
 | No enchantment of the category is enabled | The button shows the item named by `unavailable` in `menus/shop.yml` and says it is not for sale. A click does nothing. A category emptied by a reload while the menu is open answers "no book for sale" and takes nothing |
 | The category was changed by a reload after the menu drew its button | That the category changed, and to look at the price and click again. Nothing is taken. `/glintwork reload` redraws every open shop, so this takes a click in the same moment as the reload |
 | A second click while a purchase is still being paid | Nothing. One purchase runs at a time for each player, so a double click buys one book |
+| An item other than a book is bought | A chat line that names the item and the price. The item is in the inventory |
+| An item was switched off by a reload after the page drew it | That the item is no longer for sale. Nothing is taken |
+| The lost book of a category with no enabled enchantment | The page shows the item named by `unavailable` in `menus/shop.yml` and says it is not for sale. A click does nothing. A category emptied by a reload while the page is open answers that the lost book is not for sale and takes nothing |
+| The price of an item was changed by a reload after the page drew it | That the price changed, and to look at it and click again. Nothing is taken. `/glintwork reload` redraws every open page, and a click in the moment right after the redraw does nothing |
 
-A category with `cost: 0` gives its book for free. A player in creative mode pays like everyone else. A player
-who leaves the server before the result arrives gets no chat line; the two rows that give a reference (the
-economy error during the payment, and the book that cannot be given with a refund that fails too) are also kept
-in `/glintwork transactions`.
+A category with `cost: 0` gives its book for free, and an item or lost book with `cost: 0` is free too. A player in
+creative mode pays like everyone else. A player who leaves the server before the result arrives gets no chat line; the
+two rows that give a reference (the economy error during the payment, and the book that cannot be given with a refund
+that fails too) are also kept in `/glintwork transactions`.
 
 ## Lost books
 
@@ -243,9 +270,9 @@ off hand and right-clicks. It becomes one random enabled enchantment book of tha
 success percent and a destroy percent drawn from the ranges of the category, exactly as a book bought in the shop.
 Opening costs nothing and needs no permission.
 
-Give lost books with `/glintwork lostbook <category> [amount] [player]`, up to 64 at a time. The shop does not
-sell them in this version. The name and the lore of the item and every message are in `lang/en.yml` under
-`lost-book`.
+Give lost books with `/glintwork lostbook <category> [amount] [player]`, up to 64 at a time. The shop sells
+them too, on its lost books page; see [The shop](#the-shop). The name and the lore of the item and every message
+are in `lang/en.yml` under `lost-book`.
 
 | What happens | What the player gets |
 | --- | --- |
@@ -291,7 +318,9 @@ enchantment and level.
 Give dust with `/glintwork dust <kind> [percent] [amount] [player]`, where the kind is `success`, `destroy`,
 `mystery` or `failed`, the percent is 1 to 100 (10 when left out) and the amount is up to 64. For mystery dust
 the percent is the highest percent of the dust it can become. Failed dust has no percent, but the command still
-reads the first number as one, so `/glintwork dust failed 1 16` gives 16. The shop does not sell dust in this version. The name and the lore of each kind and every message are in `lang/en.yml` under `dust`.
+reads the first number as one, so `/glintwork dust failed 1 16` gives 16. The shop sells success, destroy and
+mystery dust too, on its dust page; see [The shop](#the-shop). The name and the lore of each kind and every
+message are in `lang/en.yml` under `dust`.
 
 | What happens | What the player gets |
 | --- | --- |
@@ -379,8 +408,8 @@ scroll leaves the stack on the cursor and the item changes in its slot.
 | A click while an exchange of the player is still running | A chat line asking to try again. Nothing is taken. One exchange runs at a time for each player |
 
 Give scrolls with `/glintwork scroll <kind> [amount] [player]`, where the kind is `white`, `black` or `transmog`
-and the amount is up to 64. The shop does not sell scrolls in this version. The name and the lore of each kind
-and every message are in `lang/en.yml` under `scroll`.
+and the amount is up to 64. The shop sells scrolls too, on its scrolls page; see [The shop](#the-shop). The name
+and the lore of each kind and every message are in `lang/en.yml` under `scroll`.
 
 The `scrolls.black` section of `config.yml` sets the book a black scroll gives, and `/glintwork reload` applies
 it:
@@ -429,9 +458,9 @@ creative mode.
 | A scrambler on a dust, a lost book, a scroll, another scrambler or another CrazyEnchantments item such as a crystal | An ordinary click |
 | A click while an exchange of the player is still running | A chat line asking to try again. Nothing is taken. One exchange runs at a time for each player |
 
-Give scramblers with `/glintwork scrambler [amount] [player]`, up to 64 at a time. The shop does not sell them in
-this version. The name and the lore of the item and every message are in `lang/en.yml` under `scrambler`, and
-the title of the menu under `gui.scrambler`.
+Give scramblers with `/glintwork scrambler [amount] [player]`, up to 64 at a time. The shop sells them too, from
+its scrambler button; see [The shop](#the-shop). The name and the lore of the item and every message are in
+`lang/en.yml` under `scrambler`, and the title of the menu under `gui.scrambler`.
 
 The `scrambler` section of `config.yml` shapes the animation, and `/glintwork reload` applies it:
 
@@ -630,14 +659,14 @@ permission that set it, or that the base lifted the maximum. `/glintwork limit <
 player's held item and that player's permissions. An item with data of a newer Glintwork shows a line saying so
 in place of the numbers.
 
-Give slot crystals with `/glintwork slotcrystal [amount] [player]`, up to 64 at a time. The shop does not sell
-them in this version. Their name, lore and messages are in `lang/en.yml` under `slot-crystal`, and the lines of
-`/glintwork limit` under `command.limit`. A slot crystal cannot be placed, thrown or used up in any station, and
-no book, dust or scroll is applied to one. A slot crystal made by CrazyEnchantments works the same way. An item
-from CrazyEnchantments keeps the slots it lost or gained there. Lost slots stay in step in the CrazyEnchantments
-form where Glintwork keeps that form; added slots are stored by Glintwork only, since CrazyEnchantments 2.8 and
-newer cannot hold them. While Glintwork stands by, it applies no slot crystal, and the game cannot use up
-Glintwork's own slot crystals either.
+Give slot crystals with `/glintwork slotcrystal [amount] [player]`, up to 64 at a time. The shop sells them too, on its
+crystals page; see [The shop](#the-shop). Their name, lore and messages are in `lang/en.yml` under `slot-crystal`, and
+the lines of `/glintwork limit` under `command.limit`. A slot crystal cannot be placed, thrown or used up in any
+station, and no book, dust or scroll is applied to one. A slot crystal made by CrazyEnchantments works the same way. An
+item from CrazyEnchantments keeps the slots it lost or gained there. Lost slots stay in step in the CrazyEnchantments
+form where Glintwork keeps that form; added slots are stored by Glintwork only, since CrazyEnchantments 2.8 and newer
+cannot hold them. While Glintwork stands by, it applies no slot crystal, and the game cannot use up Glintwork's own slot
+crystals either.
 
 ## Protection crystals
 
@@ -666,9 +695,9 @@ between the death and the respawn loses nothing.
 | A crystal on a dust, a lost book, a scroll, a scrambler, another protection crystal, a slot crystal, a bottle of experience or another CrazyEnchantments item | An ordinary click |
 | A click while an exchange of the player is still running | A chat line asking to try again. Nothing is taken |
 
-Give crystals with `/glintwork protectioncrystal [amount] [player]`, up to 64 at a time. The shop does not sell
-them in this version. The name and the lore of the item and every message are in `lang/en.yml` under
-`protection-crystal`.
+Give crystals with `/glintwork protectioncrystal [amount] [player]`, up to 64 at a time. The shop sells them too,
+on its crystals page; see [The shop](#the-shop). The name and the lore of the item and every message are in
+`lang/en.yml` under `protection-crystal`.
 
 The `protection-crystals` section of `config.yml` sets the rules, and `/glintwork reload` applies it:
 

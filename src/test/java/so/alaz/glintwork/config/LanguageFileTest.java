@@ -28,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
+import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.BlacksmithPlan;
 import so.alaz.glintwork.enchanter.DustNotice;
@@ -38,12 +39,14 @@ import so.alaz.glintwork.enchanter.TinkererPayout;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopNotices;
+import so.alaz.glintwork.enchanter.ShopOffer;
 import so.alaz.glintwork.enchanter.SlotCrystalNotice;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.InfoKind;
 import so.alaz.glintwork.gui.ScramblerKind;
+import so.alaz.glintwork.gui.ShopItemsKind;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.gui.TinkererKind;
 import so.alaz.glintwork.hook.ExchangeOutcome;
@@ -263,6 +266,40 @@ class LanguageFileTest {
         assertThat(placeholders(english.get(ShopKind.CATEGORY_TEXT + ".lore")))
             .contains("cost", "currency", "success_min", "success_max", "destroy_min", "destroy_max", "level_min",
                 "level_max");
+    }
+
+    @Test
+    void everyItemOfTheShopTakesItsTextFromTheLangFile() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+
+        assertThat(Menus.keys(List.of(ShopItemsKind.kind()))).contains("gui.shop-items.title")
+            .allSatisfy(key -> assertThat(english).containsKey(key));
+        for (String page : ShopKind.PAGES) {
+            assertThat(english).containsKeys("gui.shop." + page + ".name", "gui.shop." + page + ".lore",
+                ShopItemsKind.title(page));
+        }
+        assertThat(english).containsKeys(ShopNotices.ITEM_CHANGED, ShopNotices.ITEM_UNAVAILABLE,
+            ShopNotices.LOST_BOOK_EMPTY);
+        for (ShopItem item : ShopItem.values()) {
+            ShopOffer offer = new ShopOffer(item, item == ShopItem.LOST_BOOK ? "rare" : "", item.percent(),
+                new Price(true, 5, "xp_levels"));
+            ShopButtonView view = ShopButtonView.of(offer, true);
+            Set<String> offered = new TreeSet<>(view.tags().keySet());
+            offered.addAll(view.named().keySet());
+            List<String> texts = new ArrayList<>(List.of(ShopItemsKind.PRICE));
+            if (item == ShopItem.LOST_BOOK) {
+                texts.addAll(List.of(ShopItemsKind.UNAVAILABLE + ".name", ShopItemsKind.UNAVAILABLE + ".lore"));
+            }
+            if (item == ShopItem.SCRAMBLER) {
+                texts.addAll(List.of(ShopKind.SCRAMBLER_TEXT + ".name", ShopKind.SCRAMBLER_TEXT + ".lore"));
+            }
+            assertThat(texts).allSatisfy(key -> {
+                assertThat(english).containsKey(key);
+                assertThat(offered).as(key).containsAll(placeholders(english.get(key)));
+            });
+            assertThat(english).containsKey(ShopNotices.BOUGHT_ITEM + item.id());
+        }
+        assertThat(placeholders(english.get(ShopItemsKind.PRICE))).contains("cost", "currency");
     }
 
     @Test

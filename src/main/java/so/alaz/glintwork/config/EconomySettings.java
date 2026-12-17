@@ -10,8 +10,11 @@ import java.util.List;
  */
 public record EconomySettings(String provider, String currency) {
 
+    /** The value of {@code economy.provider} that names no economy. */
+    public static final String NONE = "none";
+
     /** The values of {@code economy.provider}. */
-    public static final List<String> PROVIDERS = List.of("vault", "playerpoints", "coinsengine", "none");
+    public static final List<String> PROVIDERS = List.of("vault", "playerpoints", "coinsengine", NONE);
 
     /** The settings of the shipped {@code config.yml}. */
     public static final EconomySettings DEFAULTS = new EconomySettings("vault", "");

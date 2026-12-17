@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.config.ShopItem;
 import so.alaz.taffy.gui.MenuKind;
 import so.alaz.taffy.gui.Menus;
 
@@ -34,5 +35,19 @@ class ShopKindTest {
     void featureActionsHaveNoText() {
         assertThat(ShopKind.FEATURES).allSatisfy(feature -> assertThat(kind.textBases(feature)).isEmpty());
         assertThat(Menus.keys(List.of(kind))).containsExactly("gui.error", "gui.shop.title", "gui.shop.category.name");
+    }
+
+    @Test
+    void everyItemForSaleHasAButtonOfItsGroup() {
+        assertThat(ShopItem.values()).allSatisfy(item -> assertThat(ShopKind.FEATURES).contains(item.group()));
+        assertThat(List.of(ShopItem.values())).extracting(ShopItem::group)
+            .containsAll(ShopKind.PAGES).contains(ShopKind.SCRAMBLER);
+    }
+
+    @Test
+    void eachButtonOfAnItemHasItsOwnPermission() {
+        assertThat(ShopKind.permission(ShopKind.LOST_BOOKS)).isEqualTo("glintwork.player.shop.lost-books");
+        assertThat(ShopKind.permission(ShopKind.SCRAMBLER)).isEqualTo("glintwork.player.shop.scrambler");
+        assertThat(ShopKind.SCRAMBLER_TEXT).isEqualTo("gui.shop.scrambler");
     }
 }

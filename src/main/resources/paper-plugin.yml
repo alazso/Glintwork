@@ -114,6 +114,11 @@ permissions:
     children:
       glintwork.player.help: true
       glintwork.player.shop: true
+      glintwork.player.shop.lost-books: true
+      glintwork.player.shop.dust: true
+      glintwork.player.shop.scrolls: true
+      glintwork.player.shop.crystals: true
+      glintwork.player.shop.scrambler: true
       glintwork.player.tinkerer: true
       glintwork.player.info: true
       glintwork.player.list: true
@@ -124,6 +129,21 @@ permissions:
     default: true
   glintwork.player.shop:
     description: Lets a player open the shop with /glintwork or an enchanting table and buy from it.
+    default: true
+  glintwork.player.shop.lost-books:
+    description: Lets a player with glintwork.player.shop see the lost books button of the shop and buy lost books.
+    default: true
+  glintwork.player.shop.dust:
+    description: Lets a player with glintwork.player.shop see the dust button of the shop and buy dust.
+    default: true
+  glintwork.player.shop.scrolls:
+    description: Lets a player with glintwork.player.shop see the scrolls button of the shop and buy scrolls.
+    default: true
+  glintwork.player.shop.crystals:
+    description: Lets a player with glintwork.player.shop see the crystals button of the shop and buy crystals.
+    default: true
+  glintwork.player.shop.scrambler:
+    description: Lets a player with glintwork.player.shop see the scrambler button of the shop and buy scramblers.
     default: true
   glintwork.player.tinkerer:
     description: Lets a player open the tinkerer with /glintwork tinkerer or the shop and sell books and enchanted items to it.

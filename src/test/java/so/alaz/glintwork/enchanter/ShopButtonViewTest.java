@@ -6,7 +6,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import so.alaz.glintwork.config.ShopItem;
 import so.alaz.glintwork.definition.Category;
+import so.alaz.glintwork.definition.Price;
 
 class ShopButtonViewTest {
 
@@ -37,5 +39,27 @@ class ShopButtonViewTest {
             Map.entry("level_min", levelMin), Map.entry("level_max", levelMax));
         assertThat(view.named()).containsOnly(Map.entry("category", "category." + id + ".name"),
             Map.entry("currency", "exchange.currency.xp_levels"));
+    }
+
+    @Test
+    void anItemShowsItsPriceAndPercent() {
+        ShopButtonView dust = ShopButtonView.of(new ShopOffer(ShopItem.MYSTERY_DUST, "", 25,
+            new Price(true, 10, "money")), true);
+
+        assertThat(dust.available()).isTrue();
+        assertThat(dust.tags()).containsOnly(Map.entry("cost", "10"), Map.entry("percent", "25"),
+            Map.entry("category", ""));
+        assertThat(dust.named()).containsOnly(Map.entry("currency", "exchange.currency.money"));
+    }
+
+    @Test
+    void aLostBookNamesItsCategory() {
+        ShopButtonView lost = ShopButtonView.of(new ShopOffer(ShopItem.LOST_BOOK, "rare", 0,
+            new Price(true, 40, "xp_levels")), false);
+
+        assertThat(lost.available()).isFalse();
+        assertThat(lost.tags()).containsEntry("category", "rare").containsEntry("cost", "40");
+        assertThat(lost.named()).containsOnly(Map.entry("currency", "exchange.currency.xp_levels"),
+            Map.entry("category", "category.rare.name"));
     }
 }

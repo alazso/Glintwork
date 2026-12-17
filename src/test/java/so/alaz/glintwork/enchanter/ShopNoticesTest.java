@@ -18,7 +18,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import so.alaz.glintwork.config.ShopItem;
 import so.alaz.glintwork.definition.Category;
+import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.hook.ExchangeOutcome;
 import so.alaz.glintwork.hook.ExchangeResult;
 import so.alaz.glintwork.hook.Refusal;
@@ -138,5 +140,69 @@ class ShopNoticesTest {
         assertThat(placeholders(english().getString("shop.category-empty"))).isEmpty();
         assertThat(placeholders(english().getString("shop.category-changed"))).isEmpty();
         assertThat(placeholders(english().getString("exchange.refused.error"))).isEmpty();
+    }
+
+    /** One offer of each item: a lost book of common and the others at a price in xp_points. */
+    static Stream<ShopOffer> offers() {
+        return Stream.of(ShopItem.values()).map(item -> item == ShopItem.LOST_BOOK
+            ? new ShopOffer(item, "common", 0, new Price(true, 20, "xp_levels"))
+            : new ShopOffer(item, "", item.percent(), new Price(true, 7, "xp_points")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("offers")
+    void everyItemBoughtHasAMessageWhoseValuesAreAllGiven(ShopOffer offer) throws Exception {
+        YamlConfiguration english = english();
+
+        ShopNotice notice = ShopNotices.item(result(ExchangeOutcome.SUCCESS, null), offer);
+
+        assertThat(notice.key()).isEqualTo("shop.bought-item." + offer.item().id());
+        assertThat(notice.bought()).isTrue();
+        assertThat(english.isString(notice.key())).as(notice.key()).isTrue();
+        Set<String> given = new TreeSet<>(notice.tags().keySet());
+        given.addAll(notice.named().keySet());
+        assertThat(given).containsAll(placeholders(english.getString(notice.key())));
+        assertThat(notice.tags()).containsEntry("amount", offer.price().cost() + "")
+            .containsEntry("percent", offer.percent() + "");
+        assertThat(notice.named()).containsEntry("currency", "exchange.currency." + offer.price().currency());
+        assertThat(notice.named().values()).allSatisfy(key -> assertThat(english.isString(key)).as(key).isTrue());
+    }
+
+    @Test
+    void aLostBookNamesItsCategoryAndAnotherItemNone() {
+        ShopNotice lost = ShopNotices.item(result(ExchangeOutcome.SUCCESS, null),
+            new ShopOffer(ShopItem.LOST_BOOK, "rare", 0, new Price(true, 40, "money")));
+        ShopNotice dust = ShopNotices.item(result(ExchangeOutcome.SUCCESS, null),
+            new ShopOffer(ShopItem.SUCCESS_DUST, "", 10, new Price(true, 15, "xp_levels")));
+
+        assertThat(lost).isEqualTo(new ShopNotice(true, "shop.bought-item.lost-book",
+            Map.of("amount", "40", "percent", "0", "category", "rare"),
+            Map.of("currency", "exchange.currency.money", "category", "category.rare.name")));
+        assertThat(dust.named()).containsOnly(Map.entry("currency", "exchange.currency.xp_levels"));
+        assertThat(dust.tags()).containsEntry("percent", "10").containsEntry("amount", "15");
+    }
+
+    @ParameterizedTest
+    @MethodSource("endings")
+    void anItemThatWasNotBoughtEndsAsABookDoes(ExchangeResult result) {
+        ShopOffer offer = new ShopOffer(ShopItem.SCRAMBLER, "", 0, new Price(true, 20, "xp_levels"));
+
+        if (!result.success()) {
+            assertThat(ShopNotices.item(result, offer)).isEqualTo(ShopNotices.of(result, COMMON, BOOK));
+        }
+    }
+
+    @Test
+    void theNoticesOfAnItemWithoutAnExchangeHaveNoValues() throws Exception {
+        assertThat(ShopNotices.itemChanged())
+            .isEqualTo(new ShopNotice(false, "shop.item-changed", Map.of(), Map.of()));
+        assertThat(ShopNotices.itemUnavailable())
+            .isEqualTo(new ShopNotice(false, "shop.item-unavailable", Map.of(), Map.of()));
+        assertThat(ShopNotices.lostBookEmpty())
+            .isEqualTo(new ShopNotice(false, "shop.lost-book-empty", Map.of(), Map.of()));
+        for (String key : List.of("shop.item-changed", "shop.item-unavailable", "shop.lost-book-empty")) {
+            assertThat(english().isString(key)).as(key).isTrue();
+            assertThat(placeholders(english().getString(key))).as(key).isEmpty();
+        }
     }
 }

@@ -49,6 +49,7 @@ import so.alaz.glintwork.config.InfoSettings;
 import so.alaz.glintwork.config.ProtectionCrystalSettings;
 import so.alaz.glintwork.config.ScramblerSettings;
 import so.alaz.glintwork.config.ScrollSettings;
+import so.alaz.glintwork.config.ShopSettings;
 import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
@@ -71,7 +72,10 @@ import so.alaz.glintwork.enchanter.ScramblerReel;
 import so.alaz.glintwork.enchanter.ScrollApply;
 import so.alaz.glintwork.enchanter.ScrollNotice;
 import so.alaz.glintwork.enchanter.ShopFixtures;
+import so.alaz.glintwork.enchanter.ShopItemPurchase;
 import so.alaz.glintwork.enchanter.ShopNotice;
+import so.alaz.glintwork.enchanter.ShopOffer;
+import so.alaz.glintwork.enchanter.ShopOffers;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.enchanter.SlotCrystalApply;
 import so.alaz.glintwork.enchanter.SlotCrystalNotice;
@@ -87,6 +91,9 @@ import so.alaz.glintwork.gui.InfoKind;
 import so.alaz.glintwork.gui.InfoLayouts;
 import so.alaz.glintwork.gui.InfoMenu;
 import so.alaz.glintwork.gui.ScramblerShow;
+import so.alaz.glintwork.gui.ShopFile;
+import so.alaz.glintwork.gui.ShopItemsKind;
+import so.alaz.glintwork.gui.ShopItemsMenu;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.gui.ShopMenu;
 import so.alaz.glintwork.gui.TinkererKind;
@@ -137,12 +144,12 @@ import so.alaz.taffy.platform.ThreadTag;
  * Glintwork wired over a {@link Board} as the plugin wires it: the exchanges over {@link BukkitSlots} of the
  * stand-in players of {@link BukkitBoard}, the guard of the exchange in flight, the planning code, the real
  * listeners in the order the plugin registers them over one token predicate, and {@link ScramblerShow} after the
- * notice of a scrambler. The tinkerer, the blacksmith and the info menu join once {@link #menus} is given the menus,
- * their listeners at the places the plugin registers them. The readers of the tokens answer from the names of the
- * items, as {@link Stacks} reads them, and the items an exchange makes are {@link HeldStack}s. Every exchange runs
- * on {@link SteppedThreads}: in its stepped mode nothing in an exchange happens until the test steps it, and in an
- * inline mode a step on a thread the caller owns runs at once. A notice is always held, as the plugin hands it to
- * the next tick.
+ * notice of a scrambler. The tinkerer, the blacksmith, the info menu and the page of items for sale join once
+ * {@link #menus} is given the menus, their listeners at the places the plugin registers them. The readers of the
+ * tokens answer from the names of the items, as {@link Stacks} reads them, and the items an exchange makes are
+ * {@link HeldStack}s. Every exchange runs on {@link SteppedThreads}: in its stepped mode nothing in an exchange
+ * happens until the test steps it, and in an inline mode a step on a thread the caller owns runs at once. A notice
+ * is always held, as the plugin hands it to the next tick.
  */
 final class Rig {
 
@@ -179,6 +186,7 @@ final class Rig {
     volatile ProtectionCrystalSettings protectionSettings = ProtectionCrystalSettings.DEFAULTS;
     volatile BlacksmithSettings blacksmithSettings = BlacksmithSettings.DEFAULTS;
     volatile InfoSettings infoSettings = InfoSettings.DEFAULTS;
+    volatile ShopSettings shopSettings = ShopSettings.DEFAULTS;
     volatile TinkererFile tinkererFile = tinkererFile();
     volatile InfoFile infoFile = infoFile(GROUPS.ids());
     volatile BiConsumer<Player, TinkererNotice> tinkererAfter = (player, notice) -> { };
@@ -203,6 +211,7 @@ final class Rig {
     final ScrollApply<ItemStack> scrollApply;
     final ScramblerApply<ItemStack> scramblerApply;
     final ShopPurchase<ItemStack> purchase;
+    final ShopItemPurchase<ItemStack> itemPurchase;
     final ScramblerShow scramblerShow;
     final Eligibility eligibility;
     final XpBottleRedeem<ItemStack> redeem;
@@ -216,14 +225,19 @@ final class Rig {
     private final Listener bookListener;
 
     /**
-     * The tinkerer, the blacksmith and the info menu as {@link #menus} registers them, and what the shop opens.
+     * The tinkerer, the blacksmith, the info menu and the page of items for sale as {@link #menus} registers them,
+     * and what the shop opens.
      *
      * @param features the menus the shop opens from its buttons
      * @param info opens the info menu
+     * @param items what the buttons of the shop for items other than books need
      */
-    record MenuParts(TinkererMenu tinkerer, BlacksmithMenu blacksmith, InfoMenu infoMenu,
-                     Map<String, ShopMenu.Feature> features, BiConsumer<Player, Route> info) {
+    record MenuParts(TinkererMenu tinkerer, BlacksmithMenu blacksmith, InfoMenu infoMenu, ShopItemsMenu shopItems,
+                     Map<String, ShopMenu.Feature> features, BiConsumer<Player, Route> info, ShopMenu.Items items) {
     }
+
+    /** The layout file of the shop the page of items for sale reads: its filler and the item of a lost book. */
+    static final ShopFile SHOP_FILE = new ShopFile(3, "gray_stained_glass_pane", "barrier", List.of(), List.of());
 
     /** The format of CrazyEnchantments the readers of crystals and bottles read besides the one of Glintwork. */
     private static final CeItemFormat CE = new CeItemFormat(CeAliases.load(), () -> false,
@@ -277,6 +291,8 @@ final class Rig {
             (item, book) -> Stacks.held(Stacks.book(book) + "*" + item.getAmount()), coordinator::run, guard,
             tellScrambler, this::error);
         purchase = new ShopPurchase<>(() -> categories, () -> enchantments, Rig::book, coordinator::run, guard, draws,
+            tell(ShopNotice::key, ShopNotice::bought), this::error);
+        itemPurchase = new ShopItemPurchase<>(this::offers, Rig::item, coordinator::run, guard,
             tell(ShopNotice::key, ShopNotice::bought), this::error);
         eligibility = new Eligibility(() -> enchantments, () -> GROUPS, () -> enchantSettings, line -> { });
         Predicate<@Nullable ItemStack> token = Stacks::token;
@@ -343,12 +359,39 @@ final class Rig {
         events.add(new TokenUseListener(token, token::test, () -> standby, (location, task) -> nextTick.add(task)));
     }
 
+    /** The items for sale besides books, as the categories, the enchantments and the shop settings now say. */
+    ShopOffers offers() {
+        return ShopOffers.of(categories, enchantments, shopSettings);
+    }
+
+    /** The name of the item {@code offer} sells. */
+    static String itemName(ShopOffer offer) {
+        return switch (offer.item()) {
+            case LOST_BOOK -> "lost_" + offer.category();
+            case SUCCESS_DUST -> Stacks.dust(new Dust(Dust.Kind.SUCCESS, offer.percent()));
+            case DESTROY_DUST -> Stacks.dust(new Dust(Dust.Kind.DESTROY, offer.percent()));
+            case MYSTERY_DUST -> Stacks.dust(new Dust(Dust.Kind.MYSTERY, offer.percent()));
+            case WHITE_SCROLL -> "scroll_white";
+            case BLACK_SCROLL -> "scroll_black";
+            case TRANSMOG_SCROLL -> "scroll_transmog";
+            case SLOT_CRYSTAL -> "slot_crystal";
+            case PROTECTION_CRYSTAL -> "protection_crystal";
+            case SCRAMBLER -> "scrambler";
+        };
+    }
+
+    /** One item {@code offer} sells, as an inventory holds it. */
+    static ItemStack item(ShopOffer offer) {
+        return Stacks.held(itemName(offer) + "*1");
+    }
+
     /**
-     * Registers the tinkerer, the blacksmith and the info menu with {@code menus}, adds the listeners of the
-     * tinkerer and the blacksmith at the places the plugin registers them, and has the notices of the tinkerer and
-     * the blacksmith reach their menus as the plugin does. The blacksmith plays a sound for a combination that went
-     * through before it updates its menu, and {@code org.bukkit.Sound} needs a running server: such a notice is
-     * written down in {@link Events#needsServer} as {@code BlacksmithMenu.after}, and its menu is not updated.
+     * Registers the tinkerer, the blacksmith, the info menu and the page of items for sale with {@code menus}, adds
+     * the listeners of the tinkerer and the blacksmith at the places the plugin registers them, and has the notices
+     * of the tinkerer and the blacksmith reach their menus as the plugin does. The blacksmith plays a sound for a
+     * combination that went through before it updates its menu, and {@code org.bukkit.Sound} needs a running
+     * server: such a notice is written down in {@link Events#needsServer} as {@code BlacksmithMenu.after}, and its
+     * menu is not updated.
      *
      * @param messages the messages of the menus
      */
@@ -376,15 +419,20 @@ final class Rig {
             (task, delay) -> nextTick.add(task)), () -> enchantments, () -> GROUPS, () -> categories, () -> infoFile,
             new InfoText(messages));
         menus.register(info);
-        return new MenuParts(tinkerer, blacksmith, info, Map.of(
+        ShopItemsMenu shopItems = new ShopItemsMenu(menus, this::offers, () -> categories,
+            offer -> Stacks.stack(itemName(offer) + "*1"), itemPurchase, BukkitSlots::new, () -> SHOP_FILE, messages,
+            () -> standby);
+        menus.register(shopItems);
+        return new MenuParts(tinkerer, blacksmith, info, shopItems, Map.of(
             BlacksmithKind.MENU, new ShopMenu.Feature(BlacksmithMenu.PERMISSION, blacksmith::open),
-            ShopKind.TINKERER, new ShopMenu.Feature(TinkererMenu.PERMISSION, tinkerer::open)), info::open);
+            ShopKind.TINKERER, new ShopMenu.Feature(TinkererMenu.PERMISSION, tinkerer::open)), info::open,
+            new ShopMenu.Items(this::offers, itemPurchase, shopItems::open, BukkitSlots::new));
     }
 
-    /** The layouts of the tinkerer, the blacksmith and the info menu, by kind. */
+    /** The layouts of the tinkerer, the blacksmith, the info menu and the page of items for sale, by kind. */
     Map<String, MenuLayout> layouts() {
         return Map.of(TinkererKind.MENU, TinkererMenu.layout(), InfoKind.MENU, InfoLayouts.layout(infoFile),
-            BlacksmithKind.MENU, BlacksmithMenu.layout());
+            BlacksmithKind.MENU, BlacksmithMenu.layout(), ShopItemsKind.MENU, ShopItemsMenu.layout(SHOP_FILE));
     }
 
     /**

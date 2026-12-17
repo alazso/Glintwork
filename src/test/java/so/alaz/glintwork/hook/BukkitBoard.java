@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -62,6 +63,8 @@ final class BukkitBoard {
     @Nullable Location containerLocation;
     Consumer<Event> post = event -> { };
     boolean permitted = true;
+    /** The permissions every player lacks even while {@link #permitted} is on. */
+    final Set<String> denied = ConcurrentHashMap.newKeySet();
     @Nullable RuntimeException addFailure;
 
     BukkitBoard(Board board) {
@@ -189,7 +192,7 @@ final class BukkitBoard {
                 yield null;
             }
             case "isConnected", "isOnline" -> board.slots(area).connected;
-            case "hasPermission" -> permitted;
+            case "hasPermission" -> permitted && !denied.contains(String.valueOf(arguments[0]));
             case "isPermissionSet" -> false;
             case "getEffectivePermissions" -> Set.of();
             case "locale" -> Locale.ENGLISH;

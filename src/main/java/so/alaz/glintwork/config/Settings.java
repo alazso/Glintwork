@@ -1,14 +1,19 @@
 package so.alaz.glintwork.config;
 
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.IntRange;
+import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.engine.OptionType;
 import so.alaz.glintwork.engine.OptionTypes;
+import so.alaz.glintwork.engine.Suggest;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
 import so.alaz.taffy.config.ConfigReader;
@@ -64,6 +69,12 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
     private static final OptionType<Integer> PERCENT = OptionTypes.integer(0, 100);
 
     private static final OptionType<String> CURRENCY = OptionTypes.choice("a currency", () -> Categories.CURRENCIES);
+
+    private static final OptionType<Integer> COST = OptionTypes.integer(0, 1_000_000_000);
+
+    private static final OptionType<Integer> DUST_PERCENT = OptionTypes.integer(1, 100);
+
+    private static final String SHOP_ITEMS = "shop.items";
 
     private static final OptionType<String> POSITION = OptionTypes.choice("a position", () -> List.of("top", "bottom"));
     private static final OptionType<String> SORT =
@@ -202,6 +213,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             reader.warn("economy.currency", "is empty while economy.provider is coinsengine, so the currency money"
                 + " cannot be used", "set it to the id of an ExcellentEconomy currency");
         }
+        Map<ShopItem, ShopItemSettings> shopItems = shopItems(reader, provider);
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
         if (!problems.isEmpty()) {
@@ -214,11 +226,68 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs),
             new EnchantSettings(baseLimit, limit, vanilla, permission, grindstone),
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
-            new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency), new ShopSettings(table),
+            new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency),
+            new ShopSettings(table, shopItems),
             new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),
             new ScrollSettings(blackSuccess, blackDestroy), new ScramblerSettings(animation, animationTicks),
             new ProtectionCrystalSettings(crystalSuccess, loseOnDeath), new InfoSettings(bookRightClick),
             new BlacksmithSettings(smithCurrency, smithLevel, smithEnchantment), metrics);
+    }
+
+    /**
+     * The price of each item of {@code shop.items}. A key the file lacks has its shipped value. An item the shop
+     * does not sell and a price in {@code money} while {@code economy.provider} is {@code none} are warnings.
+     *
+     * @param provider the economy provider read, or {@code null} after an error
+     * @return the prices, which lack an item after an error
+     */
+    private static Map<ShopItem, ShopItemSettings> shopItems(ConfigReader reader, @Nullable String provider) {
+        Map<ShopItem, ShopItemSettings> items = new EnumMap<>(ShopItem.class);
+        if (reader.value(SHOP_ITEMS) != null && !reader.isSection(SHOP_ITEMS)) {
+            reader.error(SHOP_ITEMS, "is " + ConfigReader.describe(reader.value(SHOP_ITEMS))
+                + ", which is not a section", "write the items of the shop beneath it");
+            return items;
+        }
+        for (ShopItem item : ShopItem.CONFIGURED) {
+            String path = SHOP_ITEMS + "." + item.id();
+            ShopItemSettings fallback = ShopSettings.DEFAULTS.items().get(item);
+            if (reader.value(path) != null && !reader.isSection(path)) {
+                reader.error(path, "is " + ConfigReader.describe(reader.value(path)) + ", which is not a section",
+                    "write enabled, cost and currency beneath it");
+                continue;
+            }
+            Boolean enabled = or(reader, path + ".enabled", OptionTypes.bool(), fallback.price().enabled());
+            Integer cost = or(reader, path + ".cost", COST, fallback.price().cost());
+            String currency = or(reader, path + ".currency", CURRENCY, fallback.price().currency());
+            Integer percent = item.hasPercent() ? or(reader, path + ".percent", DUST_PERCENT, fallback.percent())
+                : Integer.valueOf(0);
+            if (enabled == null || cost == null || currency == null || percent == null) {
+                continue;
+            }
+            items.put(item, new ShopItemSettings(new Price(enabled, cost, currency), percent));
+            if (enabled && cost > 0 && Categories.MONEY.equals(currency) && EconomySettings.NONE.equals(provider)) {
+                reader.warn(path + ".currency", "is money while economy.provider is none, so the shop cannot sell"
+                    + " this item", "set it to xp_levels or xp_points, or name an economy in economy.provider");
+            }
+        }
+        if (reader.isSection(SHOP_ITEMS)) {
+            List<String> known = ShopItem.CONFIGURED.stream().map(ShopItem::id).toList();
+            for (String id : reader.children(SHOP_ITEMS)) {
+                Optional<ShopItem> item = ShopItem.of(id);
+                if (item.filter(ShopItem.CONFIGURED::contains).isPresent()) {
+                    continue;
+                }
+                if (item.isPresent() || id.equals(ShopItem.LOST_BOOK.group())) {
+                    reader.warn(SHOP_ITEMS + "." + id, "sets no price here: the price of a lost book is under "
+                        + Categories.LOST_BOOK + " of each category in categories.yml", "move it there");
+                    continue;
+                }
+                String closest = Suggest.closest(id, known);
+                reader.warn(SHOP_ITEMS + "." + id, "is not an item the shop sells, so it is left out",
+                    closest == null ? "remove it" : "rename it to " + closest + ", or remove it");
+            }
+        }
+        return items;
     }
 
     /**

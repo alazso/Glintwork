@@ -122,4 +122,55 @@ class CategoriesTest {
         assertThat(errors(ONE.replace("xp_levels", "xp_level"))).hasSize(1);
         assertThat(errors(ONE.replace("{min: 40, max: 90}", "{min: 90, max: 40}"))).hasSize(1);
     }
+
+    @Test
+    void aLostBookCostsWhatTheBookOfItsCategoryCostsUnlessItSaysOtherwise() throws Exception {
+        Categories categories = read(ONE + """
+              rare:
+                rarity: 2
+                cost: 40
+                currency: money
+                success: 50
+                destroy: 5
+                levels: 1
+                lost-book: {cost: 7, currency: xp_points}
+              hidden:
+                rarity: 3
+                cost: 9
+                currency: xp_levels
+                success: 50
+                destroy: 5
+                levels: 1
+                lost-book: {enabled: false}
+            """);
+
+        assertThat(categories.lostBook("common")).contains(new Price(true, 20, "xp_levels"));
+        assertThat(categories.lostBook("rare")).contains(new Price(true, 7, "xp_points"));
+        assertThat(categories.lostBook("hidden")).contains(new Price(false, 9, "xp_levels"));
+        assertThat(categories.lostBook("epic")).isEmpty();
+    }
+
+    @Test
+    void theShippedLostBooksFollowThePricesOfTheirBooks() throws Exception {
+        Categories shipped = read(shipped());
+        Categories repriced = read(shipped().replace("cost: 40", "cost: 100")
+            .replace("    currency: xp_levels", "    currency: money"));
+
+        assertThat(shipped.all()).allSatisfy(category -> assertThat(shipped.lostBook(category.id()))
+            .contains(new Price(true, category.cost(), category.currency())));
+        assertThat(repriced.lostBook("rare")).contains(new Price(true, 100, "money"));
+        assertThat(repriced.all()).allSatisfy(category -> assertThat(repriced.lostBook(category.id()))
+            .contains(new Price(true, category.cost(), "money")));
+    }
+
+    @Test
+    void aWrongLostBookIsAnErrorThatNamesItsPath() {
+        assertThat(errors(ONE + "    lost-book: free\n")).singleElement().asString()
+            .startsWith("categories.common.lost-book is \"free\"").contains("not a group of keys");
+        assertThat(errors(ONE + "    lost-book: {enabled: often, cost: -1, currency: gold, price: 3}\n"))
+            .hasSize(4).anySatisfy(message -> assertThat(message).startsWith("categories.common.lost-book.enabled"))
+            .anySatisfy(message -> assertThat(message).startsWith("categories.common.lost-book.cost"))
+            .anySatisfy(message -> assertThat(message).startsWith("categories.common.lost-book.currency"))
+            .anySatisfy(message -> assertThat(message).contains("categories.common.lost-book.price"));
+    }
 }
