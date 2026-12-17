@@ -16,6 +16,7 @@ import org.bukkit.event.enchantment.PrepareItemEnchantEvent;
 import org.bukkit.event.inventory.BrewEvent;
 import org.bukkit.event.inventory.BrewingStandFuelEvent;
 import org.bukkit.event.inventory.FurnaceBurnEvent;
+import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
@@ -128,18 +129,38 @@ public final class StationListener implements Listener {
 
     /**
      * Refuses to take the result of a trade, an anvil, a grindstone, a cartography table, a loom or a stonecutter
-     * whose input holds a token.
+     * whose input holds a token, by a click on the result slot or by a double click anywhere in the view that
+     * collects to the cursor.
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onResult(InventoryClickEvent event) {
         Inventory top = event.getView().getTopInventory();
         int result = resultSlot(top.getType());
-        if (result < 0 || event.getRawSlot() != result) {
-            return;
-        }
-        if (refuses(token, Arrays.asList(top.getContents()), result)) {
+        if (refusesClick(token, Arrays.asList(top.getContents()), result, event.getRawSlot(), event.getAction())) {
             event.setCancelled(true);
         }
+    }
+
+    /**
+     * Whether a click in the view of a station is refused because it can take the result while a slot other than
+     * the result slot holds a token.
+     *
+     * @param slots the slots of the station in order
+     * @param result the index of the result slot, or -1 for a station not guarded on the click
+     * @param raw the raw slot of the click
+     */
+    public static <T> boolean refusesClick(Predicate<@Nullable T> token, List<? extends @Nullable T> slots,
+                                           int result, int raw, InventoryAction action) {
+        return result >= 0 && reachesResult(raw, action, result) && refuses(token, slots, result);
+    }
+
+    /**
+     * Whether a click on the raw slot {@code slot} can take the item in the result slot {@code result}. A double
+     * click that collects to the cursor can take it from any slot of the view: the anvil, the grindstone and the
+     * loom let it.
+     */
+    public static boolean reachesResult(int slot, InventoryAction action, int result) {
+        return slot == result || action == InventoryAction.COLLECT_TO_CURSOR;
     }
 
     /** Stops a brewing stand with a token in any slot from brewing. */

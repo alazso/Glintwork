@@ -152,6 +152,7 @@ import so.alaz.glintwork.item.SlotCrystalListener;
 import so.alaz.glintwork.item.StationListener;
 import so.alaz.glintwork.item.TokenFeedListener;
 import so.alaz.glintwork.item.TokenUseListener;
+import so.alaz.glintwork.item.Tokens;
 import so.alaz.glintwork.item.XpBottleData;
 import so.alaz.glintwork.item.XpBottleItems;
 import so.alaz.glintwork.item.Eligibility;
@@ -437,10 +438,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         SlotCrystalItems crystals = new SlotCrystalItems(new SlotCrystalData(ceFormat), items, messages);
         ProtectionCrystalItems protectionCrystals =
             new ProtectionCrystalItems(new ProtectionCrystalData(ceFormat), items, messages);
-        Predicate<@Nullable ItemStack> token = item -> books.read(item).isPresent()
-            || lostBooks.read(item).isPresent() || dusts.read(item).isPresent() || scrolls.read(item).isPresent()
-            || scramblers.is(item) || crystals.is(item) || protectionCrystals.is(item) || bottles.read(item).isPresent()
-            || items.foreignToken(item).isPresent();
+        Predicate<@Nullable ItemStack> token = new Tokens(ceFormat);
         BiFunction<UUID, TinkererNotice, CompletableFuture<?>> tellTinkerer = (player, notice) ->
             messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
                 notice.lines().forEach(line -> messenger.send(online, line.key(), line.tags(), line.named()));
