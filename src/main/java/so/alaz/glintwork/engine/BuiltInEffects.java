@@ -2,7 +2,9 @@ package so.alaz.glintwork.engine;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import org.bukkit.entity.LivingEntity;
 
@@ -64,6 +66,8 @@ public final class BuiltInEffects {
     private static final Option<Integer> COUNT = Option.optional("count", OptionTypes.integer(1, 100), 10,
         "How many particles appear.");
 
+    private static final String MINECRAFT = "minecraft:";
+
     private BuiltInEffects() {
     }
 
@@ -90,8 +94,9 @@ public final class BuiltInEffects {
      *
      * @param host does what the effects ask for
      * @param names the names option values are checked against
+     * @param protection answers for an effect on an entity other than the actor and the direct target of the trigger
      */
-    public static void register(EngineTypes types, Host host, Names names) {
+    public static void register(EngineTypes types, Host host, Names names, Protection protection) {
         TypeRegistry<Effect> effects = types.effects();
         TypeRegistry<Target> targets = types.targets();
         Option<String> self = BuiltInTargets.option(targets, "self");
@@ -101,16 +106,24 @@ public final class BuiltInEffects {
             "The potion effect, such as poison.");
         effects.register(Types.effect("potion", "Gives a potion effect for a time.",
             OptionSchema.of(victim, potion, LEVEL, POTION_TIME, POTION_TIME_STEP),
-            on(host, targets, victim, (target, use) ->
-                host.potion(target, use.options().get(potion), (int) Math.round(use.scaled(LEVEL)) - 1,
-                    ticks(use.options().get(POTION_TIME), use.options().get(POTION_TIME_STEP),
-                        use.activation().level(), LONGEST_POTION)))));
+            on(host, targets, victim, (target, use) -> {
+                String type = use.options().get(potion);
+                if (helpful(host, type)
+                    || reaches(protection, Protection.Action.APPLY_EFFECT, target, use, "potion", victim)) {
+                    host.potion(target, type, (int) Math.round(use.scaled(LEVEL)) - 1,
+                        ticks(use.options().get(POTION_TIME), use.options().get(POTION_TIME_STEP),
+                            use.activation().level(), LONGEST_POTION));
+                }
+            })));
 
         Option<List<String>> potions = Option.required("potions",
             OptionTypes.choices("a potion effect", names.potions()), "The potion effects to remove.");
         effects.register(Types.effect("cleanse", "Removes the listed potion effects.",
-            OptionSchema.of(self, potions), on(host, targets, self, (target, use) ->
-                host.cleanse(target, use.options().get(potions)))));
+            OptionSchema.of(self, potions), on(host, targets, self, (target, use) -> {
+                if (reaches(protection, Protection.Action.APPLY_EFFECT, target, use, "cleanse", self)) {
+                    host.cleanse(target, use.options().get(potions));
+                }
+            })));
 
         effects.register(Types.effect("heal", "Restores health.", OptionSchema.of(self, PLAIN_AMOUNT, HIT_PERCENT),
             on(host, targets, self, (target, use) -> host.heal(target, amount(use)))));
@@ -123,7 +136,7 @@ public final class BuiltInEffects {
             "Deals damage with the wearer as the attacker. It activates no enchantment. To raise the damage of the"
                 + " hit itself, use damage_add.",
             OptionSchema.of(victim, PLAIN_AMOUNT, HIT_PERCENT), on(host, targets, victim, (target, use) ->
-                host.damage(target, amount(use), use.activation().actor()))));
+                hurt(host, protection, target, amount(use), use, "damage", use.options().get(victim)))));
 
         effects.register(Types.effect("damage_multiply", "Multiplies the damage of the hit.",
             OptionSchema.of(FACTOR), onDamage((damage, use) -> damage.multiply(use.scaled(FACTOR)))));
@@ -135,27 +148,40 @@ public final class BuiltInEffects {
             onDamage((damage, use) -> damage.cancel())));
 
         effects.register(Types.effect("ignite", "Sets on fire.", OptionSchema.of(victim, FIRE_TIME, FIRE_TIME_STEP),
-            on(host, targets, victim, (target, use) -> host.ignite(target, ticks(use.options().get(FIRE_TIME),
-                use.options().get(FIRE_TIME_STEP), use.activation().level(), LONGEST_FIRE)))));
+            on(host, targets, victim, (target, use) -> {
+                int ticks = ticks(use.options().get(FIRE_TIME), use.options().get(FIRE_TIME_STEP),
+                    use.activation().level(), LONGEST_FIRE);
+                if (secondary(use.activation(), target)) {
+                    note(use, protection.ignite(use.activation().actor(), target, ticks), "ignite",
+                        use.options().get(victim));
+                } else {
+                    host.ignite(target, ticks);
+                }
+            })));
         effects.register(Types.effect("extinguish", "Puts a fire out.", OptionSchema.of(self),
             on(host, targets, self, (target, use) -> host.extinguish(target))));
 
         effects.register(Types.effect("launch", "Throws upward.", OptionSchema.of(self, POWER),
-            on(host, targets, self, (target, use) -> host.knock(target, null, 0, use.scaled(POWER)))));
+            on(host, targets, self, (target, use) -> {
+                if (reaches(protection, Protection.Action.MOVE_ENTITY, target, use, "launch", self)) {
+                    host.knock(target, null, 0, use.scaled(POWER));
+                }
+            })));
         Option<String> from = Option.optional("from", OptionTypes.choice("a target", targets::ids), "self",
             "Who the movement is measured from. Without it, self.");
         effects.register(Types.effect("push", "Throws the target away from the entity named by from.",
             OptionSchema.of(victim, from, POWER, LIFT), on(host, targets, victim, (target, use) ->
-                move(host, targets, from, target, use, use.scaled(POWER)))));
+                move(host, protection, targets, from, victim, target, use, "push", use.scaled(POWER)))));
         effects.register(Types.effect("pull", "Draws the target toward the entity named by from.",
             OptionSchema.of(victim, from, POWER, LIFT), on(host, targets, victim, (target, use) ->
-                move(host, targets, from, target, use, -use.scaled(POWER)))));
+                move(host, protection, targets, from, victim, target, use, "pull", -use.scaled(POWER)))));
 
         effects.register(Types.effect("lightning",
             "Shows a lightning bolt, which deals damage when damage is set and reaches the entities around the"
                 + " target when radius is set.",
             OptionSchema.of(victim, STRIKE_DAMAGE, RADIUS), on(host, targets, victim, (target, use) ->
-                strike(host, target, use.activation(), use.scaled(STRIKE_DAMAGE), use.options().get(RADIUS)))));
+                strike(host, protection, target, use, use.options().get(victim), use.scaled(STRIKE_DAMAGE),
+                    use.options().get(RADIUS)))));
 
         effects.register(Types.effect("message", "Shows a text.", OptionSchema.of(self, TEXT, WHERE),
             on(host, targets, self, (target, use) -> {
@@ -178,32 +204,129 @@ public final class BuiltInEffects {
                 host.particle(target, use.options().get(particle), use.options().get(COUNT)))));
     }
 
-    private static void move(Host host, TypeRegistry<Target> targets, Option<String> from, LivingEntity target,
-                             Use use, double away) {
+    /** The entity the trigger already let the actor act on: the victim of melee_hit and projectile_hit. */
+    static Optional<LivingEntity> direct(Activation activation) {
+        String trigger = activation.trigger();
+        return BuiltInTriggers.MELEE_HIT.equals(trigger) || BuiltInTriggers.PROJECTILE_HIT.equals(trigger)
+            ? activation.get(Keys.VICTIM) : Optional.empty();
+    }
+
+    /** Whether {@code target} is neither the actor nor the direct target of the trigger of {@code activation}. */
+    static boolean secondary(Activation activation, LivingEntity target) {
+        return !target.equals(activation.actor()) && !direct(activation).map(target::equals).orElse(false);
+    }
+
+    /**
+     * Whether the potion effect {@code type} helps whoever gets it, with or without the {@code minecraft:}
+     * namespace. Instant health hurts the undead, so it never counts as helpful.
+     */
+    static boolean helpful(Host host, String type) {
+        String key = type.toLowerCase(Locale.ROOT);
+        if (key.startsWith(MINECRAFT)) {
+            key = key.substring(MINECRAFT.length());
+        }
+        return !"instant_health".equals(key) && host.beneficial(type);
+    }
+
+    /**
+     * Whether an effect may reach {@code target}: always for the actor and the direct target, and otherwise when
+     * {@code protection} allows {@code action}, with a note on the activation when it does not.
+     *
+     * @param option the target option of the effect, whose value names the target in the note
+     */
+    private static boolean reaches(Protection protection, Protection.Action action, LivingEntity target, Use use,
+                                   String effect, Option<String> option) {
+        if (!secondary(use.activation(), target)) {
+            return true;
+        }
+        Protection.Decision decision = protection.allows(action, use.activation().actor(), target);
+        note(use, decision, effect, use.options().get(option));
+        return decision.allowed();
+    }
+
+    /** Notes a decision that did not let the effect through on the activation. */
+    private static void note(Use use, Protection.Decision decision, String effect, String id) {
+        if (decision.outcome() == Protection.Outcome.DENIED) {
+            use.activation().note("Protection stopped " + effect + " on the " + id + ": " + decision.reason() + ".");
+        } else if (decision.outcome() == Protection.Outcome.NO_EFFECT) {
+            use.activation().note("The " + effect + " effect dealt nothing to the " + id + ": " + decision.reason()
+                + ".");
+        }
+    }
+
+    /** Deals damage: through the host to the actor or the direct target, and through protection to anyone else. */
+    private static void hurt(Host host, Protection protection, LivingEntity target, double amount, Use use,
+                             String effect, String id) {
+        LivingEntity actor = use.activation().actor();
+        if (secondary(use.activation(), target)) {
+            note(use, protection.damage(actor, target, amount), effect, id);
+        } else {
+            host.damage(target, amount, actor);
+        }
+    }
+
+    private static void move(Host host, Protection protection, TypeRegistry<Target> targets, Option<String> from,
+                             Option<String> option, LivingEntity target, Use use, String effect, double away) {
         LivingEntity origin = BuiltInTargets.resolve(host, targets, from, use.activation(), use.options());
-        if (origin != null) {
+        if (origin != null && reaches(protection, Protection.Action.MOVE_ENTITY, target, use, effect, option)) {
             host.knock(target, origin, away, use.scaled(LIFT));
         }
     }
 
-    private static void strike(Host host, LivingEntity target, Activation activation, double damage, double radius) {
+    /**
+     * Shows the bolt and deals its damage to {@code target} and, within {@code radius}, to every entity the calling
+     * thread owns while the budget lasts. The entities around the target always go through protection.
+     */
+    private static void strike(Host host, Protection protection, LivingEntity target, Use use, String id,
+                               double damage, double radius) {
         host.lightning(target);
         if (damage <= 0) {
             return;
         }
+        Activation activation = use.activation();
         LivingEntity actor = activation.actor();
-        host.damage(target, damage, actor);
+        hurt(host, protection, target, damage, use, "lightning", id);
         if (radius <= 0) {
             return;
         }
+        int asked = 0;
+        int foreign = 0;
+        int denied = 0;
+        int nothing = 0;
+        String firstDenied = "";
+        String firstNothing = "";
         for (LivingEntity near : host.near(target, radius)) {
             if (near.equals(actor) || near.equals(target)) {
                 continue;
             }
-            if (!activation.budget().takeTarget()) {
-                return;
+            if (!host.owned(near)) {
+                foreign++;
+                continue;
             }
-            host.damage(near, damage, actor);
+            if (!activation.budget().takeTarget()) {
+                break;
+            }
+            asked++;
+            Protection.Decision decision = protection.damage(actor, near, damage);
+            if (decision.outcome() == Protection.Outcome.DENIED && denied++ == 0) {
+                firstDenied = decision.reason();
+            } else if (decision.outcome() == Protection.Outcome.NO_EFFECT && nothing++ == 0) {
+                firstNothing = decision.reason();
+            }
+        }
+        String near = " of " + asked + (asked == 1 ? " entity" : " entities") + " near the " + id + "; the first: ";
+        if (denied > 0) {
+            activation.note("Protection stopped lightning on " + denied + near + firstDenied + ".");
+        }
+        if (nothing > 0) {
+            activation.note("The lightning effect dealt nothing to " + nothing + near + firstNothing + ".");
+        }
+        if (foreign > 0) {
+            activation.note(foreign == 1
+                ? "1 entity near the " + id + " is in a part of the world another thread runs, so the bolt did not"
+                    + " reach it."
+                : foreign + " entities near the " + id + " are in a part of the world another thread runs, so the"
+                    + " bolt did not reach them.");
         }
     }
 

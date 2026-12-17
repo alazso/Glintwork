@@ -27,6 +27,9 @@ public interface Host {
      */
     void potion(LivingEntity target, String type, int amplifier, int ticks);
 
+    /** Whether the potion effect {@code type}, such as {@code speed}, is one the server counts as beneficial. */
+    boolean beneficial(String type);
+
     /** Removes the potion effects of {@code types} from {@code target}. */
     void cleanse(LivingEntity target, Collection<String> types);
 
