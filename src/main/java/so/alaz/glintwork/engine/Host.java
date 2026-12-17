@@ -60,8 +60,27 @@ public interface Host {
     /** Shows a lightning bolt at {@code target} that harms nothing. */
     void lightning(LivingEntity target);
 
-    /** The living entities within {@code radius} blocks of {@code center}, nearest first. */
+    /**
+     * The living entities within {@code radius} blocks of {@code center}. Those the calling thread owns come first,
+     * alive and nearest first; those another thread owns follow, in no order, unread except for the ownership test,
+     * and may lie slightly beyond {@code radius}. Runs on the thread that owns {@code center}.
+     */
     Collection<LivingEntity> near(LivingEntity center, double radius);
+
+    /** Whether {@code entity} is a player in spectator mode. Runs on the thread that owns it. */
+    boolean spectating(LivingEntity entity);
+
+    /**
+     * Whether {@code viewer} is a player that cannot see {@code entity}, as a vanish plugin hides one. False when
+     * {@code viewer} is not a player. Runs on the thread that owns both.
+     */
+    boolean hidden(LivingEntity viewer, LivingEntity entity);
+
+    /**
+     * Whether {@code entity} is a player that a vanish plugin marks as vanished, through the {@code vanished}
+     * metadata EssentialsX, SuperVanish and PremiumVanish set. Runs on the thread that owns it.
+     */
+    boolean vanished(LivingEntity entity);
 
     /**
      * Shows {@code text} to {@code target}.

@@ -11,6 +11,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
@@ -21,6 +22,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.metadata.MetadataValue;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
@@ -143,13 +145,50 @@ public final class BukkitHost implements Host {
         target.getWorld().strikeLightningEffect(target.getLocation());
     }
 
+    /**
+     * On Folia the nearby search may return entities of a neighbouring region; those are tested for ownership before
+     * anything else of them is read, and are appended unread.
+     */
     @Override
     public Collection<LivingEntity> near(LivingEntity center, double radius) {
         Location middle = center.getLocation();
-        List<LivingEntity> near = new ArrayList<>(middle.getNearbyLivingEntities(radius));
-        near.removeIf(entity -> entity.isDead() || entity.getLocation().distanceSquared(middle) > radius * radius);
-        near.sort(Comparator.comparingDouble(entity -> entity.getLocation().distanceSquared(middle)));
+        double widest = radius * radius;
+        List<Found> owned = new ArrayList<>();
+        List<LivingEntity> foreign = new ArrayList<>();
+        for (LivingEntity entity : middle.getNearbyLivingEntities(radius)) {
+            if (!Bukkit.isOwnedByCurrentRegion(entity)) {
+                foreign.add(entity);
+            } else if (!entity.isDead()) {
+                double distance = entity.getLocation().distanceSquared(middle);
+                if (distance <= widest) {
+                    owned.add(new Found(entity, distance));
+                }
+            }
+        }
+        owned.sort(Comparator.comparingDouble(Found::distance));
+        List<LivingEntity> near = new ArrayList<>(owned.size() + foreign.size());
+        for (Found found : owned) {
+            near.add(found.entity());
+        }
+        near.addAll(foreign);
         return near;
+    }
+
+    @Override
+    public boolean spectating(LivingEntity entity) {
+        return entity instanceof Player player && player.getGameMode() == GameMode.SPECTATOR;
+    }
+
+    @Override
+    public boolean hidden(LivingEntity viewer, LivingEntity entity) {
+        return viewer instanceof Player player && !player.canSee(entity);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public boolean vanished(LivingEntity entity) {
+        return entity instanceof Player
+            && entity.getMetadata("vanished").stream().anyMatch(MetadataValue::asBoolean);
     }
 
     @Override
@@ -215,5 +254,9 @@ public final class BukkitHost implements Host {
         }
         ItemStack item = equipment.getItem(EquipmentReader.bukkit(slot));
         return !item.isEmpty() && groups.get().matches(names, ServerMaterials.id(item.getType()));
+    }
+
+    /** An entity found nearby and its squared distance from the center. */
+    private record Found(LivingEntity entity, double distance) {
     }
 }

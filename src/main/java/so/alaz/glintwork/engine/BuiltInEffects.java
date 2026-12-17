@@ -95,8 +95,10 @@ public final class BuiltInEffects {
      * @param host does what the effects ask for
      * @param names the names option values are checked against
      * @param protection answers for an effect on an entity other than the actor and the direct target of the trigger
+     * @param relations tells friends of the actor, whom an effect on the entities around a target spares
      */
-    public static void register(EngineTypes types, Host host, Names names, Protection protection) {
+    public static void register(EngineTypes types, Host host, Names names, Protection protection,
+                                Relations relations) {
         TypeRegistry<Effect> effects = types.effects();
         TypeRegistry<Target> targets = types.targets();
         Option<String> self = BuiltInTargets.option(targets, "self");
@@ -120,8 +122,10 @@ public final class BuiltInEffects {
             OptionTypes.choices("a potion effect", names.potions()), "The potion effects to remove.");
         effects.register(Types.effect("cleanse", "Removes the listed potion effects.",
             OptionSchema.of(self, potions), on(host, targets, self, (target, use) -> {
-                if (reaches(protection, Protection.Action.APPLY_EFFECT, target, use, "cleanse", self)) {
-                    host.cleanse(target, use.options().get(potions));
+                List<String> listed = use.options().get(potions);
+                if (listed.stream().noneMatch(type -> helpful(host, type))
+                    || reaches(protection, Protection.Action.APPLY_EFFECT, target, use, "cleanse", self)) {
+                    host.cleanse(target, listed);
                 }
             })));
 
@@ -180,8 +184,8 @@ public final class BuiltInEffects {
             "Shows a lightning bolt, which deals damage when damage is set and reaches the entities around the"
                 + " target when radius is set.",
             OptionSchema.of(victim, STRIKE_DAMAGE, RADIUS), on(host, targets, victim, (target, use) ->
-                strike(host, protection, target, use, use.options().get(victim), use.scaled(STRIKE_DAMAGE),
-                    use.options().get(RADIUS)))));
+                strike(host, protection, relations, target, use, use.options().get(victim),
+                    use.scaled(STRIKE_DAMAGE), use.options().get(RADIUS)))));
 
         effects.register(Types.effect("message", "Shows a text.", OptionSchema.of(self, TEXT, WHERE),
             on(host, targets, self, (target, use) -> {
@@ -274,11 +278,11 @@ public final class BuiltInEffects {
     }
 
     /**
-     * Shows the bolt and deals its damage to {@code target} and, within {@code radius}, to every entity the calling
-     * thread owns while the budget lasts. The entities around the target always go through protection.
+     * Shows the bolt and deals its damage to {@code target} and, within {@code radius}, to the foes of the actor
+     * {@link Nearby#foes} picks. The entities around the target always go through protection.
      */
-    private static void strike(Host host, Protection protection, LivingEntity target, Use use, String id,
-                               double damage, double radius) {
+    private static void strike(Host host, Protection protection, Relations relations, LivingEntity target, Use use,
+                               String id, double damage, double radius) {
         host.lightning(target);
         if (damage <= 0) {
             return;
@@ -290,22 +294,11 @@ public final class BuiltInEffects {
             return;
         }
         int asked = 0;
-        int foreign = 0;
         int denied = 0;
         int nothing = 0;
         String firstDenied = "";
         String firstNothing = "";
-        for (LivingEntity near : host.near(target, radius)) {
-            if (near.equals(actor) || near.equals(target)) {
-                continue;
-            }
-            if (!host.owned(near)) {
-                foreign++;
-                continue;
-            }
-            if (!activation.budget().takeTarget()) {
-                break;
-            }
+        for (LivingEntity near : Nearby.foes(host, relations, activation, target, radius, "the " + id)) {
             asked++;
             Protection.Decision decision = protection.damage(actor, near, damage);
             if (decision.outcome() == Protection.Outcome.DENIED && denied++ == 0) {
@@ -320,13 +313,6 @@ public final class BuiltInEffects {
         }
         if (nothing > 0) {
             activation.note("The lightning effect dealt nothing to " + nothing + near + firstNothing + ".");
-        }
-        if (foreign > 0) {
-            activation.note(foreign == 1
-                ? "1 entity near the " + id + " is in a part of the world another thread runs, so the bolt did not"
-                    + " reach it."
-                : foreign + " entities near the " + id + " are in a part of the world another thread runs, so the"
-                    + " bolt did not reach them.");
         }
     }
 

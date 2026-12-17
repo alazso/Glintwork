@@ -130,6 +130,7 @@ public interface Protection {
 
     /**
      * Deals {@code amount} as real damage that {@code actor} causes. The action is {@link Action#DAMAGE_ENTITY}.
+     * Denied without any event when {@code target} is a friend of {@code actor} or the relation check failed.
      *
      * @return allowed only when the server dealt it; {@link Outcome#NO_EFFECT} when the server refused it before
      *     any event

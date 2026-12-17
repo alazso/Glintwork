@@ -40,6 +40,7 @@ class SettingsTest {
             assertThat(shipped.scrolls()).isEqualTo(ScrollSettings.DEFAULTS);
             assertThat(shipped.info()).isEqualTo(InfoSettings.DEFAULTS);
             assertThat(shipped.protection()).isEqualTo(ProtectionSettings.DEFAULTS);
+            assertThat(shipped.relations()).isEqualTo(RelationSettings.DEFAULTS);
         }
     }
 
@@ -148,6 +149,35 @@ class SettingsTest {
                 assertThat(problem.message()).contains("probe", "deny", "allow");
             });
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("protection: probe\n")).problems())
+            .singleElement().extracting(ConfigProblem::message).asString().contains("which is not a section");
+    }
+
+    @Test
+    void theTeamsThatMakeFriendsAreReadAndCountFriendlyFireOffByDefault() throws Exception {
+        assertThat(RelationSettings.DEFAULTS.scoreboardTeams()).isEqualTo(RelationSettings.Teams.FRIENDLY_FIRE_OFF);
+        assertThat(read("config-version: 1\n").relations()).isEqualTo(RelationSettings.DEFAULTS);
+        assertThat(read("relations: {}\n").relations()).isEqualTo(RelationSettings.DEFAULTS);
+        assertThat(read("relations: {scoreboard-teams: all}\n").relations())
+            .isEqualTo(new RelationSettings(RelationSettings.Teams.ALL));
+        assertThat(read("relations: {scoreboard-teams: 'off'}\n").relations())
+            .isEqualTo(new RelationSettings(RelationSettings.Teams.OFF));
+        assertThat(read("relations:\n  scoreboard-teams: off\n").relations())
+            .isEqualTo(new RelationSettings(RelationSettings.Teams.OFF));
+        assertThat(read("relations: {scoreboard-teams: friendly-fire-off}\n").relations())
+            .isEqualTo(RelationSettings.DEFAULTS);
+    }
+
+    @Test
+    void anUnknownTeamRuleOrRelationsThatAreNoSectionIsAnError() {
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("relations: {scoreboard-teams: some}\n")).problems()).singleElement().satisfies(problem -> {
+                assertThat(problem.path()).isEqualTo("relations.scoreboard-teams");
+                assertThat(problem.message()).contains("friendly-fire-off", "all", "off");
+            });
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("relations: {scoreboard-teams: on}\n")).problems()).singleElement()
+            .extracting(ConfigProblem::path).isEqualTo("relations.scoreboard-teams");
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("relations: all\n")).problems())
             .singleElement().extracting(ConfigProblem::message).asString().contains("which is not a section");
     }
 

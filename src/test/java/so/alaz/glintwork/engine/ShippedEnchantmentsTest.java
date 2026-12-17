@@ -15,13 +15,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
-import org.bukkit.Location;
-import org.bukkit.block.Block;
-import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -33,9 +28,7 @@ import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
-import so.alaz.glintwork.hook.ProtectionServer;
 import so.alaz.glintwork.hook.RegionSource;
-import so.alaz.glintwork.hook.Relations;
 import so.alaz.glintwork.hook.VanillaRules;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
@@ -64,8 +57,8 @@ class ShippedEnchantmentsTest {
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names, protection);
-        BuiltInConditions.register(types, host, names);
+        BuiltInEffects.register(types, host, names, protection, Relations.NONE);
+        BuiltInConditions.register(types, host, names, Relations.NONE);
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of("common", "rare", "legendary", "mythical")));
@@ -470,8 +463,8 @@ class ShippedEnchantmentsTest {
     void withoutProtectionPluginsAReflectDoesWhatItDidAndStopsOnlyOnACreativeOrInvulnerableAttacker(String id,
         int level, String today, String stopped) {
         everyConditionHolds();
-        ServerWithoutPlugins server = new ServerWithoutPlugins();
-        protection.through = new ProtectionCheck(server, RegionSource.NONE, Relations.NEUTRAL,
+        ServerWithoutPlugins server = new ServerWithoutPlugins(host);
+        protection.through = new ProtectionCheck(server, RegionSource.NONE, Relations.NONE,
             new ProbeCache(() -> clock[0]), () -> ProtectionSettings.DEFAULTS,
             (source, error) -> errors.add(source + ": " + error));
 
@@ -488,6 +481,31 @@ class ShippedEnchantmentsTest {
                 .contains(facts.invulnerable() ? "invulnerable" : stopped.equals("stopped") ? "creative mode"
                     : "the server refused it"));
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "cactus | 2 | 1",
+        "insomnia | 1 | 1",
+        "fortify | 3 | 1",
+        "freeze | 2 | 1",
+        "paingiver | 4 | 1",
+        "smokebomb | 3 | 2",
+        "voodoo | 3 | 1",
+        "molten | 5 | 1",
+        "shockwave | 3 | 1",
+    })
+    void aReflectSparesAnAttackerWhoIsAFriend(String id, int level, int effects) {
+        everyConditionHolds();
+        protection.through = new ProtectionCheck(new ServerWithoutPlugins(host), RegionSource.NONE,
+            (actor, other) -> other.equals(attacker) ? Relations.Relation.FRIENDLY : Relations.Relation.NEUTRAL,
+            new ProbeCache(() -> clock[0]), () -> ProtectionSettings.DEFAULTS,
+            (source, error) -> errors.add(source + ": " + error));
+
+        assertThat(fight(id, level, "entity_attack")).isEmpty();
+        assertThat(lastAttempt().outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(lastAttempt().notes()).hasSize(effects).allSatisfy(note ->
+            assertThat(note).startsWith("Protection stopped").endsWith(" on the attacker: they are friends."));
     }
 
     @Test
@@ -508,97 +526,5 @@ class ShippedEnchantmentsTest {
         host.points.put("self", 8.0);
         return fire("rocket", 1, "damage_taken", activation -> activation.set(Keys.ATTACKER, attacker)
             .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, new DamageBox(2)));
-    }
-
-    /**
-     * A server with no protection plugin: no probe or fire event is cancelled, and damage is dealt unless the target
-     * is creative or invulnerable, as the server refuses it then. What it deals is written to the calls of the host.
-     */
-    private final class ServerWithoutPlugins implements ProtectionServer {
-
-        private VanillaRules.Facts facts = VanillaRules.Facts.clear("world");
-        private int probes;
-
-        @Override
-        public boolean owned(Entity entity) {
-            return true;
-        }
-
-        @Override
-        public boolean owned(Block block) {
-            return true;
-        }
-
-        @Override
-        public boolean owned(Location place) {
-            return true;
-        }
-
-        @Override
-        public boolean gone(LivingEntity entity) {
-            return false;
-        }
-
-        @Override
-        public VanillaRules.Facts facts(LivingEntity actor, LivingEntity target) {
-            return facts;
-        }
-
-        @Override
-        public boolean probe(LivingEntity actor, LivingEntity target) {
-            probes++;
-            return true;
-        }
-
-        @Override
-        public Dealt damage(LivingEntity actor, LivingEntity target, double amount) {
-            if (facts.invulnerable() || facts.gameMode() != null) {
-                return Dealt.REFUSED;
-            }
-            host.damage(target, amount, actor);
-            return Dealt.DEALT;
-        }
-
-        @Override
-        public boolean ignite(LivingEntity actor, LivingEntity target, int ticks) {
-            host.ignite(target, ticks);
-            return true;
-        }
-
-        @Override
-        public BlockFacts block(Block block, Player player) {
-            throw new UnsupportedOperationException("block");
-        }
-
-        @Override
-        public boolean breakBlock(Player player, Block block) {
-            throw new UnsupportedOperationException("breakBlock");
-        }
-
-        @Override
-        public boolean placeBlock(LivingEntity actor, Block block, BlockData data, boolean canBuild) {
-            throw new UnsupportedOperationException("placeBlock");
-        }
-
-        @Override
-        public boolean modifyBlock(LivingEntity actor, Block block, BlockData data, Protection.Change change,
-                                   boolean canBuild) {
-            throw new UnsupportedOperationException("modifyBlock");
-        }
-
-        @Override
-        public <T extends LivingEntity> T spawn(Location place, Class<T> type, Consumer<? super T> setup) {
-            throw new UnsupportedOperationException("spawn");
-        }
-
-        @Override
-        public String worldName(Location place) {
-            return "world";
-        }
-
-        @Override
-        public List<String> damageListenersAtHigh() {
-            return List.of();
-        }
     }
 }

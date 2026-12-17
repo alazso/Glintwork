@@ -1,0 +1,230 @@
+package so.alaz.glintwork.engine;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.config.ProtectionSettings;
+import so.alaz.glintwork.config.RelationSettings;
+import so.alaz.glintwork.config.RelationSettings.Teams;
+import so.alaz.glintwork.definition.DefinitionParser;
+import so.alaz.glintwork.definition.EnchantmentDefinition;
+import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.hook.ProbeCache;
+import so.alaz.glintwork.hook.ProtectionCheck;
+import so.alaz.glintwork.hook.RegionSource;
+import so.alaz.glintwork.hook.RelationProvider;
+import so.alaz.glintwork.hook.TeamBoard;
+import so.alaz.glintwork.hook.TeamRelations;
+import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.StoredEnchant;
+
+/**
+ * An ally effect and a harmful aura built on {@link Nearby}, through the real relation provider over scoreboard
+ * teams and the real protection check on a server without protection plugins.
+ */
+class FriendsReachTest {
+
+    private static final TeamBoard.Team RED = new TeamBoard.Team("red", false);
+
+    private final RecordingHost host = new RecordingHost();
+    private final Board board = new Board();
+    private final List<String> errors = new ArrayList<>();
+    private final Player alex = Fakes.player("Alex");
+    private final Player sam = Fakes.player("Sam");
+    private final Player kim = Fakes.player("Kim");
+    private RelationSettings settings = RelationSettings.DEFAULTS;
+    private final RelationProvider relations = new RelationProvider(
+        List.of(new TeamRelations(board, () -> settings)), (source, error) -> errors.add(source), Clock.systemUTC());
+    private final Protection protection = new ProtectionCheck(new ServerWithoutPlugins(host), RegionSource.NONE,
+        relations, new ProbeCache(() -> 0L), () -> ProtectionSettings.DEFAULTS, (source, error) -> errors.add(source));
+    private final Pipeline pipeline;
+    private final EnchantmentRegistry registry;
+    private List<String> notes = List.of();
+
+    FriendsReachTest() throws Exception {
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        BuiltInTargets.register(types.targets());
+        types.effects().register(Types.effect("test_ally_potion", "Gives each friend nearby speed.",
+            OptionSchema.NONE, (activation, options) -> {
+                for (LivingEntity friend : Nearby.friends(host, relations, activation, 5)) {
+                    if (!activation.budget().takeTarget()) {
+                        return;
+                    }
+                    host.potion(friend, "speed", 0, 20);
+                }
+            }));
+        types.effects().register(Types.effect("test_aura_potion", "Gives each foe nearby slowness.",
+            OptionSchema.NONE, (activation, options) -> {
+                LivingEntity actor = activation.actor();
+                for (LivingEntity foe : Nearby.foes(host, relations, activation, actor, 5, "the player")) {
+                    if (protection.allows(Protection.Action.APPLY_EFFECT, actor, foe).allowed()) {
+                        host.potion(foe, "slowness", 0, 20);
+                    }
+                }
+            }));
+        DefinitionParser parser = new DefinitionParser(types, () -> new Vocabulary(Set.of("armor"), Set.of("common")));
+        registry = EnchantmentRegistry.of(List.of(definition(parser, "ally", "test_ally_potion"),
+            definition(parser, "aura", "test_aura_potion")));
+        pipeline = new Pipeline(() -> registry, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
+            (source, error) -> errors.add(source + ": " + error));
+        host.nearby.addAll(List.of(alex, sam, kim));
+    }
+
+    private static EnchantmentDefinition definition(DefinitionParser parser, String id, String effect)
+        throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("config-version: 1\nmax-level: 1\ngroups: [armor]\ntriggers:\n  - trigger: sneak\n"
+            + "    effects: [{type: " + effect + "}]\n");
+        return parser.parse(id, id + ".yml", yaml).entry();
+    }
+
+    /** Fires {@code id} for {@code actor} and returns who got a potion effect. */
+    private List<String> fire(Player actor, String id) {
+        host.calls.clear();
+        pipeline.fire("sneak", actor, List.of(new Held(Slot.CHEST,
+            StoredEnchant.of(ItemState.EMPTY.with(id, 1), registry))), activation -> { });
+        Attempt attempt = pipeline.trace().of(actor.getUniqueId()).getLast();
+        assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        notes = attempt.notes();
+        assertThat(errors).isEmpty();
+        return host.calls.stream().filter(call -> call.startsWith("potion ")).toList();
+    }
+
+    @Test
+    void teammatesReachEachOtherWithAllyEffectsAndNoHostileAura() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+
+        assertThat(fire(alex, "ally")).containsExactly("potion Sam speed 0 20");
+        assertThat(notes).isEmpty();
+        assertThat(fire(sam, "ally")).containsExactly("potion Alex speed 0 20");
+        assertThat(fire(alex, "aura")).containsExactly("potion Kim slowness 0 20");
+        assertThat(notes).containsExactly("1 friend near the player was spared.");
+        assertThat(fire(sam, "aura")).containsExactly("potion Kim slowness 0 20");
+        assertThat(notes).containsExactly("1 friend near the player was spared.");
+    }
+
+    @Test
+    void withNoTeamTheAllyEffectReachesNobodyAndSaysWhy() {
+        assertThat(fire(alex, "ally")).isEmpty();
+        assertThat(notes).containsExactly("No friend was found: the player is on no scoreboard team.");
+        assertThat(fire(alex, "aura")).containsExactly("potion Sam slowness 0 20", "potion Kim slowness 0 20");
+        assertThat(notes).isEmpty();
+    }
+
+    @Test
+    void withTeamsSwitchedOffNoSourceIsOn() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        settings = new RelationSettings(Teams.OFF);
+
+        assertThat(fire(alex, "ally")).isEmpty();
+        assertThat(notes).containsExactly("No friend was found: no relation source is on.");
+    }
+
+    @Test
+    void aTeamWithFriendlyFireOnCountsOnlyUnderAll() {
+        TeamBoard.Team rank = new TeamBoard.Team("red", true);
+        board.main.put("Alex", rank);
+        board.main.put("Sam", rank);
+
+        assertThat(fire(alex, "ally")).isEmpty();
+        assertThat(notes).containsExactly("No friend was found: the team red of the player has friendly fire on, and"
+            + " relations.scoreboard-teams counts only teams with friendly fire off.");
+        settings = new RelationSettings(Teams.ALL);
+        assertThat(fire(alex, "ally")).containsExactly("potion Sam speed 0 20");
+    }
+
+    @Test
+    void aScoreboardAPluginSetWithoutATeamIsNamed() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        board.own.add("Alex");
+
+        assertThat(fire(alex, "ally")).isEmpty();
+        assertThat(notes).containsExactly("No friend was found: the player is on no team of their own scoreboard,"
+            + " which a plugin set in place of the main scoreboard.");
+    }
+
+    @Test
+    void aHiddenPlayerIsNotReachedEitherWayAndNamedInNoNote() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        for (String pair : List.of("Alex>Sam", "Sam>Alex")) {
+            host.hiddenPairs.clear();
+            host.hiddenPairs.add(pair);
+            assertThat(fire(alex, "ally")).as(pair).isEmpty();
+            assertThat(notes).containsExactly("No friend was within 5 blocks.");
+            assertThat(fire(alex, "aura")).as(pair).containsExactly("potion Kim slowness 0 20");
+        }
+        host.hiddenPairs.clear();
+        host.hiddenPairs.add("Alex>Sam");
+        fire(alex, "aura");
+        assertThat(notes).isEmpty();
+    }
+
+    @Test
+    void aPlayerWhoHidesTheActorIsStillReachedByTheAuraUnlessTheActorIsVanished() {
+        host.hiddenPairs.add("Sam>Alex");
+
+        assertThat(fire(alex, "aura")).containsExactly("potion Sam slowness 0 20", "potion Kim slowness 0 20");
+        host.vanishedOnes.add("Alex");
+        assertThat(fire(alex, "aura")).containsExactly("potion Kim slowness 0 20");
+        assertThat(notes).isEmpty();
+    }
+
+    @Test
+    void aPlayerInSpectatorModeReachesNoOne() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        host.spectators.add("Alex");
+
+        assertThat(fire(alex, "ally")).isEmpty();
+        assertThat(notes).containsExactly("No friend was found: the player is in spectator mode.");
+        assertThat(fire(alex, "aura")).isEmpty();
+        assertThat(notes).containsExactly("The effect reached no one near the player: the player is in spectator"
+            + " mode.");
+    }
+
+    @Test
+    void aFriendAnotherThreadOwnsIsNotReached() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        host.foreign.add("Sam");
+
+        assertThat(fire(alex, "ally")).isEmpty();
+        assertThat(notes).containsExactly("No friend was within 5 blocks.", "Part of the area within 5 blocks is in a"
+            + " part of the world another thread runs, so it was not checked.");
+    }
+
+    /** Teams on the main scoreboard, and the players a plugin gave a scoreboard of their own that holds no team. */
+    private static final class Board implements TeamBoard {
+
+        final Map<String, Team> main = new HashMap<>();
+        final Set<String> own = new HashSet<>();
+
+        @Override
+        public @Nullable Team team(LivingEntity viewer, LivingEntity entity) {
+            return own.contains(viewer.getName()) ? null : main.get(entity.getName());
+        }
+
+        @Override
+        public boolean main(LivingEntity viewer) {
+            return !own.contains(viewer.getName());
+        }
+    }
+}

@@ -23,6 +23,12 @@ final class RecordingHost implements Host {
     final Set<String> heldGroups = new HashSet<>();
     final Set<String> foreign = new HashSet<>();
     final Set<String> beneficial = new HashSet<>();
+    final Set<String> spectators = new HashSet<>();
+    /** Pairs written as {@code viewer>entity}: the viewer cannot see the entity. */
+    final Set<String> hiddenPairs = new HashSet<>();
+    final Set<String> vanishedOnes = new HashSet<>();
+    /** The questions about spectators, sight and vanish, kept apart from what the host was asked to do. */
+    final List<String> reads = new ArrayList<>();
     String world = "world";
 
     @Override
@@ -85,6 +91,24 @@ final class RecordingHost implements Host {
     public Collection<LivingEntity> near(LivingEntity center, double radius) {
         calls.add("near " + center.getName() + " " + radius);
         return nearby;
+    }
+
+    @Override
+    public boolean spectating(LivingEntity entity) {
+        reads.add("spectating " + entity.getName());
+        return spectators.contains(entity.getName());
+    }
+
+    @Override
+    public boolean hidden(LivingEntity viewer, LivingEntity entity) {
+        reads.add("hidden " + viewer.getName() + ">" + entity.getName());
+        return hiddenPairs.contains(viewer.getName() + ">" + entity.getName());
+    }
+
+    @Override
+    public boolean vanished(LivingEntity entity) {
+        reads.add("vanished " + entity.getName());
+        return vanishedOnes.contains(entity.getName());
     }
 
     @Override

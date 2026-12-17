@@ -3,6 +3,7 @@ package so.alaz.glintwork;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
+import java.time.Clock;
 import java.time.Duration;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -122,7 +123,8 @@ import so.alaz.glintwork.hook.ExchangeCoordinator;
 import so.alaz.glintwork.hook.OwnedThreads;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
-import so.alaz.glintwork.hook.Relations;
+import so.alaz.glintwork.hook.RelationProvider;
+import so.alaz.glintwork.hook.TeamRelations;
 import so.alaz.glintwork.hook.ReviewList;
 import so.alaz.glintwork.hook.ServerXpBars;
 import so.alaz.glintwork.hook.Slots;
@@ -130,6 +132,7 @@ import so.alaz.glintwork.hook.StackText;
 import so.alaz.glintwork.hook.TaffyRegions;
 import so.alaz.glintwork.hook.TransactionLog;
 import so.alaz.glintwork.hook.bukkit.BukkitProtectionServer;
+import so.alaz.glintwork.hook.bukkit.BukkitTeams;
 import so.alaz.glintwork.hook.bukkit.DamageWatch;
 import so.alaz.glintwork.item.BlacksmithItems;
 import so.alaz.glintwork.info.Cooldown;
@@ -203,8 +206,9 @@ public final class GlintworkPlugin extends JavaPlugin {
     /** The id of the plugin on bStats, or 0 while it has none. */
     private static final int BSTATS_ID = 0;
     /** The warning for protection.unhooked-pvp-check set to allow while WorldGuard is hooked. */
-    private static final String ALLOW_WARNING = "protection.unhooked-pvp-check is allow, so potion effects given or"
-        + " removed, pushes, pulls and launches on other entities ignore the pvp flag of WorldGuard regions."
+    private static final String ALLOW_WARNING = "protection.unhooked-pvp-check is allow, so harmful potion effects"
+        + " given, helpful ones removed, pushes, pulls and launches on other entities ignore the pvp flag of WorldGuard"
+        + " regions."
         + " Glintwork does not read that flag; probe lets WorldGuard answer.";
     /** The token of the project on FastStats, or empty while it has none. */
     private static final String FASTSTATS_TOKEN = "15c04446295d4ea4a0a579185b5cd05a";
@@ -233,6 +237,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private RecentLog recentLog;
     private EconomyHook economy;
     private ProtectionCheck protection;
+    private RelationProvider relations;
     private ReviewList reviews;
     private Currencies currencies;
     private ExchangeCoordinator exchanges;
@@ -332,10 +337,12 @@ public final class GlintworkPlugin extends JavaPlugin {
         getLogger().info(HookStatus.summary("Regions", List.of(regions.status())));
         DamageWatch damageWatch = new DamageWatch();
         getServer().getPluginManager().registerEvents(damageWatch, this);
-        protection = new ProtectionCheck(new BukkitProtectionServer(damageWatch), regions, Relations.NEUTRAL,
+        relations = new RelationProvider(List.of(new TeamRelations(new BukkitTeams(),
+            () -> settings.get().relations())), errors::report, Clock.systemUTC());
+        protection = new ProtectionCheck(new BukkitProtectionServer(damageWatch), regions, relations,
             new ProbeCache(System::nanoTime), () -> settings.get().protection(), errors::report);
-        BuiltInEffects.register(types, host, names, protection);
-        BuiltInConditions.register(types, host, names);
+        BuiltInEffects.register(types, host, names, protection, relations);
+        BuiltInConditions.register(types, host, names, relations);
         Marks marks = new Marks();
         BuiltInState.register(types, marks, host);
         ShippedYaml shopYaml = new ShippedYaml(getDataFolder().toPath(), ShopFile.NAME,
@@ -613,6 +620,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         if (protection.allowIgnoresRegions()) {
             getLogger().warning(ALLOW_WARNING);
         }
+        getLogger().info(HookStatus.summary("Relations", relations.statuses()));
         EquipmentReader equipment = new EquipmentReader(items, catalog::enchantments,
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
@@ -786,6 +794,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 new DiagnosticReport.Line("Economy", economy.status().line()),
                 new DiagnosticReport.Line("Transactions to review", Integer.toString(reviews.open().size()))))
             .section("Protection", protection::lines)
+            .section("Relations", relations::lines)
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {
