@@ -7,17 +7,17 @@ Glintwork. Folia is supported.
 
 ## Status
 
-In development toward the first public alpha, 0.1.0. No release exists yet: to try it, build the jar from this
+In development toward the first public alpha, 0.2.0. No release exists yet: to try it, build the jar from this
 repository (see [Build](#build)) and use it on a copy of your server, never on the live one.
 
-## What works in 0.1.0
+## What works in 0.2.0
 
 - **57 enchantments** with the levels, categories and chances of CrazyEnchantments: the potion effects of worn
   armor, the sword, axe and bow effects on a hit, and the armor effects on being hit.
 - **Enchantment books.** A book holds an enchantment, a level, a success percent and a destroy percent. Pick it
   up and click it on an item to apply it.
 - **The shop.** `/glintwork` opens a menu that sells one random book of a category for the price of that
-  category. A purchase that cannot be finished is refunded, and the rare one that cannot be refunded is listed
+  category, and lost books, dust, scrolls, crystals and the scrambler on pages of their own. A purchase that cannot be finished is refunded, and the rare one that cannot be refunded is listed
   for an admin in `/glintwork transactions`.
 - **Lost books.** A lost book names a category. A right click with it in the hand turns it into one random
   book of that category.
@@ -33,6 +33,10 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   respawn.
 - **The blacksmith.** `/glintwork blacksmith` combines two equal books into one of the next level, or gives one
   item the enchantments of another of its kind, for a price set in `config.yml`.
+- **The tinkerer.** `/glintwork tinkerer` buys enchantment books and enchanted items for the rewards set in
+  `tinkerer.yml`. The player picks stacks in their own inventory, and nothing is taken before they click sell.
+- **Enchantment info.** `/glintwork info` shows what each enchantment does, by item group or by search, and
+  `/glintwork list` prints the enabled enchantments in chat.
 - **Your own enchantments**, written as one small file each, with no code.
 - **One set of rules** for what may go on an item: item type, conflicts, highest level, a limit per item and an
   optional permission per enchantment.
@@ -41,8 +45,8 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.1.0: the other menus, lost books, dust, scrolls, scramblers, slot crystals and protection crystals in the
-shop, kits, the tool enchantments that break or plant blocks, and an importer for CrazyEnchantments settings.
+Not in 0.2.0: kits, the tool enchantments that break or plant blocks, and an importer for CrazyEnchantments
+settings.
 
 The shipped enchantments are: adrenaline, antigravity, berserk, blessed, blindness, burnshield, cactus,
 confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, famished, fastturn, feedme,
