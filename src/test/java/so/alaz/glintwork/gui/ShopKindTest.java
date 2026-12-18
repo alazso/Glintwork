@@ -27,6 +27,7 @@ class ShopKindTest {
     void categoryActionsReadTheSharedBase() {
         assertThat(ShopKind.CATEGORY_TEXT).isEqualTo("gui.shop.category");
         assertThat(ShopKind.UNAVAILABLE_TEXT).isEqualTo("gui.shop.unavailable");
+        assertThat(ShopKind.CATEGORY_FAIL_SLOT_LORE).isEqualTo("gui.shop.category.lore-fail-slot");
         assertThat(kind.textBases("category-common")).containsExactly("gui.shop.category");
         assertThat(kind.textBases("category-rare")).containsExactly("gui.shop.category");
     }

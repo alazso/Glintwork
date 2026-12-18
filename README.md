@@ -225,9 +225,10 @@ default), a book for a new enchantment that fails without destroying also takes 
 | A stack of books or items, creative mode while `books.creative` is off, or a book the rules refuse: a conflict, no free place, a level not above the one the item holds, a raise while `books.upgrade` is off, a level above the highest, or a missing `glintwork.enchant.<id>` while `enchanting.require-permission` is on | A chat line saying why. Nothing is used up |
 
 A book of 100 success never fails, so its destroy percent never counts: destroy dust is not used on it, and the
-blacksmith leaves it out when it merges such a book with one that can fail. The `books` section of `config.yml`
-sets `upgrade`, `upgrade-destroy`, `fail-takes-slot` and `creative`, and `/glintwork reload` applies it. A slot
-crystal gives a lost place back; see [Slot limits and slot crystals](#slot-limits-and-slot-crystals).
+blacksmith leaves it out when it merges such a book with one that can fail. While `books.fail-takes-slot` is on,
+the category buttons of the shop say that a book that fails without destroying takes a place. The `books` section
+of `config.yml` sets `upgrade`, `upgrade-destroy`, `fail-takes-slot` and `creative`, and `/glintwork reload` applies
+it. A slot crystal gives a lost place back; see [Slot limits and slot crystals](#slot-limits-and-slot-crystals).
 
 ## The shop
 
@@ -249,8 +250,8 @@ Three files shape the shop:
   Slots count from 0 at the top left, 9 to a row. A category with no entry there is not sold in the menu. The
   file holds no names and no lore; a `name`, `lore` or `title` key in it is reported as a mistake.
 - **`lang/en.yml`** holds every text of the menu under `gui.shop`: the title, the name and lore of a category
-  button, and the name and lore of a category that is not for sale. The chat messages are under `shop` and
-  `exchange`.
+  button, the lore it shows while `books.fail-takes-slot` is on, and the name and lore of a category that is not
+  for sale. The chat messages are under `shop` and `exchange`.
 
 `/glintwork reload` applies all three, and `/glintwork validate` checks the first two. A `menus/shop.yml` with a mistake
 is not applied, the console names the key and a fix, and the shop keeps its last layout. A category you add to

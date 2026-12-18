@@ -409,6 +409,7 @@ gui:
     title: "Enchantment shop"
     # The button of a category that sells books. <category> is its name, <cost> the price of one book,
     # <currency> the name of the currency, and the other values are the ends of the ranges of categories.yml.
+    # lore-fail-slot is shown in place of lore while books.fail-takes-slot is on.
     category:
       name: "<category>"
       lore:
@@ -418,6 +419,19 @@ gui:
         - "Success: <white><success_min>% to <success_max>%"
         - "Destroy if it fails: <white><destroy_min>% to <destroy_max>%"
         - "Level: <white><level_min> to <level_max>"
+        - ""
+        - "<yellow>Click to buy one book."
+      lore-fail-slot:
+        - "One random book of this category."
+        - ""
+        - "Price: <white><cost> <currency>"
+        - "Success: <white><success_min>% to <success_max>%"
+        - "Destroy if it fails: <white><destroy_min>% to <destroy_max>%"
+        - "Level: <white><level_min> to <level_max>"
+        - ""
+        - "<gray>A book that fails without destroying"
+        - "<gray>takes one place for an enchantment"
+        - "<gray>from the item, unless it raises a level."
         - ""
         - "<yellow>Click to buy one book."
     # The button of a category while none of its enchantments is enabled. It takes the same values.

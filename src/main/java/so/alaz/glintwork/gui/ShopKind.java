@@ -12,6 +12,8 @@ public final class ShopKind {
     public static final String MENU = "shop";
     /** The lang key base every category button reads its name and lore from. */
     public static final String CATEGORY_TEXT = "gui." + MENU + ".category";
+    /** The lang key of the lore a category button that buys shows while a failed book takes a place. */
+    public static final String CATEGORY_FAIL_SLOT_LORE = CATEGORY_TEXT + ".lore-fail-slot";
     /** The lang key base of the icon of a category that sells nothing. */
     public static final String UNAVAILABLE_TEXT = "gui." + MENU + ".unavailable";
     /** The action of the button that opens the lost books for sale. */

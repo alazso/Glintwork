@@ -83,6 +83,20 @@ class ShopTextTest {
     }
 
     @Test
+    void theButtonOfACategoryWarnsOfALostPlace() {
+        Messages messages = messages();
+        ShopButtonView view = ShopButtonView.of(ShopFixtures.shipped().find("mythical").orElseThrow(), 1);
+
+        var lore = messages.lines(Locale.ENGLISH, ShopKind.CATEGORY_FAIL_SLOT_LORE,
+            ShopText.resolvers(ShopText.values(messages, Locale.ENGLISH, view.tags(), view.named())));
+
+        assertThat(lore).extracting(PLAIN::serialize).containsExactly("One random book of this category.", "",
+            "Price: 120 levels", "Success: 1% to 15%", "Destroy if it fails: 20% to 95%", "Level: 1 to 10", "",
+            "A book that fails without destroying", "takes one place for an enchantment",
+            "from the item, unless it raises a level.", "", "Click to buy one book.");
+    }
+
+    @Test
     void theButtonOfAnUnavailableCategoryIsWrittenInTheLangFile() throws Exception {
         Messages messages = messages();
         ShopButtonView view = ShopButtonView.of(ShopFixtures.shipped().find("rare").orElseThrow(), 0);

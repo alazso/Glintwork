@@ -248,7 +248,7 @@ class LanguageFileTest {
         Categories categories = Categories.read(StrictYaml.parse(
             Files.readString(Path.of("src/main/resources/categories.yml")), "categories.yml"), "categories.yml");
         List<String> texts = List.of(ShopKind.CATEGORY_TEXT + ".name", ShopKind.CATEGORY_TEXT + ".lore",
-            ShopKind.UNAVAILABLE_TEXT + ".name", ShopKind.UNAVAILABLE_TEXT + ".lore");
+            ShopKind.CATEGORY_FAIL_SLOT_LORE, ShopKind.UNAVAILABLE_TEXT + ".name", ShopKind.UNAVAILABLE_TEXT + ".lore");
 
         assertThat(Menus.keys(List.of(ShopKind.kind(categories.ids()))))
             .containsExactly("gui.error", "gui.shop.title", ShopKind.CATEGORY_TEXT + ".name")
@@ -338,8 +338,21 @@ class LanguageFileTest {
 
         assertThat(List.of("book.lore", "lost-book.opened", "scroll.applied.black", "scrambler.applied",
             "blacksmith.done.book", "blacksmith.done.book-free", ShopNotices.BOUGHT, BlacksmithKind.RATES_LINE,
-            ShopKind.CATEGORY_TEXT + ".lore")).allSatisfy(key ->
+            ShopKind.CATEGORY_TEXT + ".lore", ShopKind.CATEGORY_FAIL_SLOT_LORE)).allSatisfy(key ->
                 assertThat(String.valueOf(english.get(key))).as(key).contains("if it fails"));
+    }
+
+    @Test
+    void theFailSlotLoreOfACategoryIsItsLoreWithTheWarning() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        assertThat(english).containsKeys(ShopKind.CATEGORY_TEXT + ".lore", ShopKind.CATEGORY_FAIL_SLOT_LORE);
+        List<String> lore = ((List<?>) english.get(ShopKind.CATEGORY_TEXT + ".lore")).stream()
+            .map(String::valueOf).toList();
+        List<String> warned = ((List<?>) english.get(ShopKind.CATEGORY_FAIL_SLOT_LORE)).stream()
+            .map(String::valueOf).toList();
+
+        assertThat(warned).containsSubsequence(lore).hasSize(lore.size() + 4)
+            .anySatisfy(line -> assertThat(line).contains("unless it raises a level"));
     }
 
     private Messages messages(String fallback, boolean perPlayer) {

@@ -114,8 +114,10 @@ All notable changes to Glintwork are documented here. The format follows
   the list of commands as before.
 - `menus/shop.yml` places the buttons of the shop: rows, filler, and the slot and item of each button. It holds
   no text. Every name and lore line of the shop is in `lang/en.yml` under `gui.shop`, and a button shows the
-  cost, currency and ranges of its category from `categories.yml`. `/glintwork reload` applies the file, and a
-  file with a mistake keeps the last layout.
+  cost, currency and ranges of its category from `categories.yml`. While `books.fail-takes-slot` is on, a
+  category button also says that a book that fails without destroying takes a place, unless it raises a level
+  (`gui.shop.category.lore-fail-slot`). `/glintwork reload` applies the file, and a file with a mistake keeps the
+  last layout.
 - A purchase with a full inventory is refused before the payment. A book that cannot be given after the payment
   is refunded, and the player is told. A category with no enabled enchantment shows as not for sale and charges
   nothing. A double click buys one book. `/glintwork reload` redraws every open shop, and a click on a button

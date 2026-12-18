@@ -652,7 +652,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                 exchanges::run, shopGuard, random, messenger::tell, errors::report),
             Map.of(BlacksmithKind.MENU, new ShopMenu.Feature(BlacksmithMenu.PERMISSION, blacksmith::open),
                 ShopKind.TINKERER, new ShopMenu.Feature(TinkererMenu.PERMISSION, tinkererMenu::open)),
-            infoMenu::open, new ShopMenu.Items(shopOffers, itemPurchase, shopItemsMenu::open, buyerSlots)));
+            infoMenu::open, new ShopMenu.Items(shopOffers, itemPurchase, shopItemsMenu::open, buyerSlots),
+            () -> settings.get().books().failTakesSlot()));
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
         getServer().getPluginManager().registerEvents(new BookInfoListener(books::read,

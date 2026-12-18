@@ -3,6 +3,7 @@ package so.alaz.glintwork.gui;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -51,6 +52,7 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
     private final Map<String, Feature> features;
     private final BiConsumer<Player, Route> info;
     private final Items items;
+    private final BooleanSupplier failTakesSlot;
 
     /**
      * A feature button that opens a menu of its own.
@@ -84,10 +86,13 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
      *     {@code gui.shop.<action>} of the language file
      * @param info opens the enchantment info for a player, with the route its back button opens
      * @param items what the buttons of the other items for sale need
+     * @param failTakesSlot whether a book that fails without destroying takes a place of a new enchantment, read at
+     *     each draw
      */
     public ShopMenu(MenuKind kind, Supplier<Categories> categories, Supplier<EnchantmentRegistry> enchantments,
                     Supplier<ShopFile> file, Messages messages, ShopPurchase<ItemStack> purchase,
-                    Map<String, Feature> features, BiConsumer<Player, Route> info, Items items) {
+                    Map<String, Feature> features, BiConsumer<Player, Route> info, Items items,
+                    BooleanSupplier failTakesSlot) {
         this.kind = kind;
         this.categories = categories;
         this.enchantments = enchantments;
@@ -97,6 +102,7 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
         this.features = Map.copyOf(features);
         this.info = info;
         this.items = items;
+        this.failTakesSlot = failTakesSlot;
     }
 
     @Override
@@ -111,11 +117,12 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
 
     /**
      * Draws the button of each category the menu has an action for. A category with an enabled enchantment is a
-     * button that buys; one with none is an icon that does nothing. Each feature button that the layout places, that
-     * opens a menu and whose permission the viewer has is drawn with the item of the layout. The info button is
-     * drawn for a viewer with {@link InfoMenu#PERMISSION}. Each button of {@link ShopKind#PAGES} and the scrambler
-     * button that the layout places, whose permission the viewer has and that sells at least one item is drawn with
-     * the item of the layout. No other action is drawn.
+     * button that buys; one with none is an icon that does nothing. While a failed book takes a place, a category
+     * button that buys shows the lore of {@link ShopKind#CATEGORY_FAIL_SLOT_LORE}. Each feature button that the
+     * layout places, that opens a menu and whose permission the viewer has is drawn with the item of the layout. The
+     * info button is drawn for a viewer with {@link InfoMenu#PERMISSION}. Each button of {@link ShopKind#PAGES} and
+     * the scrambler button that the layout places, whose permission the viewer has and that sells at least one item
+     * is drawn with the item of the layout. No other action is drawn.
      */
     @Override
     public void render(Frame<State> frame) {
@@ -131,12 +138,19 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
             values.computeIfPresent("category", (tag, name) -> name.colorIfAbsent(category.color()));
             TagResolver[] resolvers = ShopText.resolvers(values);
             if (view.available()) {
-                frame.action(action, Frame.Spec.click(click -> {
+                Frame.Spec buy = Frame.Spec.click(click -> {
                     if (click.player().hasPermission(ShopOpener.PERMISSION)) {
                         purchase.buy(new ShopPurchase.Buyer<>(click.player().getUniqueId(),
                             click.player().getName(), items.slots().apply(click.player())), category);
                     }
-                }).with(resolvers));
+                }).with(resolvers);
+                List<ItemLayout> placed = frame.layout().items(action);
+                if (failTakesSlot.getAsBoolean() && !placed.isEmpty()) {
+                    buy = buy.icon(new Icon.Button(placed.getFirst().material(), 1,
+                        frame.text().label(frame.locale(), ShopKind.CATEGORY_TEXT + ".name", resolvers),
+                        frame.text().lines(frame.locale(), ShopKind.CATEGORY_FAIL_SLOT_LORE, resolvers), false));
+                }
+                frame.action(action, buy);
             } else {
                 frame.action(action, Frame.Spec.display().icon(new Icon.Button(
                     ShopLayouts.material(file.get().unavailable()), 1,
