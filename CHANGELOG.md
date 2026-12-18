@@ -395,10 +395,10 @@ All notable changes to Glintwork are documented here. The format follows
   deeper with each level, VeinMiner the connected ores, TreeFeller the logs of the tree above, up to 5 a level with
   the chopped one. Each block is broken as the player breaks it, so protection plugins decide on each block, and
   Fortune, Silk Touch, XP and tool wear apply to each block once. Blocks that hold or hold up a block entity, such
-  as chests and the wall behind a sign, and blocks in chunks that are not loaded are left in place, and an
-  unbreakable tool takes no damage. A block is refused before the break event in or next to a chunk that is not
-  loaded, when it is air or cannot be broken, when it holds a block entity, in adventure and spectator mode, and
-  where WorldGuard denies building.
+  as chests and the wall behind a sign, blocks an item frame or a painting hangs on, and blocks in chunks that are
+  not loaded are left in place, and an unbreakable tool takes no damage. A block is refused before the break event
+  in or next to a chunk that is not loaded, when it is air or cannot be broken, when it holds a block entity, in
+  adventure and spectator mode, and where WorldGuard denies building.
 - TreeFeller fells logs only under the crown of a tree: natural leaves in one of the nine places right above a log
   higher than the chopped one, no log among them, and those leaves or nothing solid right on top of that log; for
   crimson and warped stems the crown is wart blocks. Leaves a player placed, leaves or wart blocks beside a log, and

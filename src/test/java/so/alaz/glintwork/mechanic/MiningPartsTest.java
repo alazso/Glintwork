@@ -165,5 +165,7 @@ class MiningPartsTest {
         assertThat(BlockView.Cell.plain("stone", false).read()).isTrue();
         assertThat(BlockView.Cell.plain("vine", true).passable()).isTrue();
         assertThat(BlockView.Cell.unread(BlockView.Access.OUTSIDE).passable()).isFalse();
+        assertThat(BlockView.Cell.plain("stone", false).hangs()).isFalse();
+        assertThat(BlockView.Cell.unread(BlockView.Access.UNLOADED).hangs()).isFalse();
     }
 }

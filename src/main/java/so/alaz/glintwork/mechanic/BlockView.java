@@ -31,19 +31,21 @@ public interface BlockView {
      * @param unbreakable whether the block type has a hardness below 0; read only for a candidate
      * @param harvestable whether the tool the view was made with harvests it; read only for a candidate
      * @param placed whether the block is leaves a player placed; read only for a candidate
+     * @param hangs whether an item frame or a painting that would drop without it hangs on it; read only for a
+     *     candidate
      * @param passable whether the block has no collision; read for every read position
      */
     record Cell(Access access, String type, boolean blockEntity, boolean supports, boolean unbreakable,
-                boolean harvestable, boolean placed, boolean passable) {
+                boolean harvestable, boolean placed, boolean hangs, boolean passable) {
 
         /** A position that could not be read for {@code access}. */
         public static Cell unread(Access access) {
-            return new Cell(access, "", false, false, false, false, false, false);
+            return new Cell(access, "", false, false, false, false, false, false, false);
         }
 
         /** A read block of {@code type} whose details other than {@code passable} were not read. */
         public static Cell plain(String type, boolean passable) {
-            return new Cell(Access.READ, type, false, false, false, false, false, passable);
+            return new Cell(Access.READ, type, false, false, false, false, false, false, passable);
         }
 
         /** Whether the position was read. */

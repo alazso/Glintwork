@@ -134,6 +134,17 @@ class MultiBreakTest {
     }
 
     @Test
+    void aBlockThatNowHoldsUpAnItemFrameIsPassedOver() {
+        world.hanging.add(new Pos(2, 64, 0));
+
+        MultiBreak.Result result = run();
+
+        assertThat(result).isEqualTo(new MultiBreak.Result(5, 4, 0, "", 0, 1, 0, MultiBreak.Stop.NONE));
+        assertThat(breaker.broken).doesNotContain(new Pos(2, 64, 0));
+        assertThat(world.type(new Pos(2, 64, 0))).isEqualTo("stone");
+    }
+
+    @Test
     void theBudgetAndThePlayersLimitEndTheRun() {
         assertThat(run(new Budget(16, 2), new MiningLimit(() -> 64, () -> 0L), Wear.PER_BLOCK))
             .isEqualTo(new MultiBreak.Result(5, 2, 0, "", 0, 0, 0, MultiBreak.Stop.BUDGET));

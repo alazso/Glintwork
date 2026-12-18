@@ -244,7 +244,8 @@ class BlockEffectTest {
     void theNotesSayWhatWasLeftAndWhyTheRunStopped() {
         BlockEffect effect = effect(AreaBreak.ID);
         Plan plan = new Plan(List.of(), Map.of(Skip.BLOCK_ENTITY, 1, Skip.SUPPORTS_BLOCK_ENTITY, 2,
-            Skip.UNBREAKABLE, 3, Skip.WRONG_TOOL, 4), 2, 1, false, true, false, new Pos(0, 64, 0), true);
+            Skip.HOLDS_HANGING, 5, Skip.UNBREAKABLE, 3, Skip.WRONG_TOOL, 4), 2, 1, false, true, false,
+            new Pos(0, 64, 0), true);
 
         assertThat(effect.notes(plan, new MultiBreak.Result(1, 0, 2, "WorldGuard denies building here", 1, 1, 1,
             MultiBreak.Stop.CANCELLED), 9)).containsExactly(
@@ -254,8 +255,8 @@ class BlockEffectTest {
                     + "), so the rest was left.",
                 "1 changed before its turn and was left.",
                 "1 lay beyond a block that did not break and was left.",
-                "Left in place: 1 holding a block entity, 2 next to a block entity, 3 that cannot be broken,"
-                    + " 4 the tool cannot harvest.",
+                "Left in place: 1 holding a block entity, 2 next to a block entity, 5 holding up an item frame or"
+                    + " painting, 3 that cannot be broken, 4 the tool cannot harvest.",
                 "2 chunks were not loaded and 1 chunk belongs to another region, so the blocks there were left.",
                 "The search stopped after 4096 blocks read.");
         Plan quiet = new Plan(List.of(), Map.of(), 1, 2, false, false, false, new Pos(0, 64, 0), false);
@@ -271,6 +272,9 @@ class BlockEffectTest {
         assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, false, new Pos(0, 64, 0), true),
             new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.BUDGET), 9)).isEmpty();
         MultiBreak.Result none = new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.NONE);
+        assertThat(effect.notes(new Plan(List.of(), Map.of(Skip.HOLDS_HANGING, 1), 0, 0, false, false, false,
+            new Pos(0, 64, 0), false), none, 9))
+            .containsExactly("Left in place: 1 holding up an item frame or painting.");
         assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, true, new Pos(0, 64, 0), true),
             none, 9)).containsExactly("No log above the mined one has a natural canopy on top of it, so the logs are"
                 + " taken for a build and only the mined log broke.");

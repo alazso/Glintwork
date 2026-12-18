@@ -113,6 +113,19 @@ class BlockPlannerTest {
     }
 
     @Test
+    void aBlockAnItemFrameHangsOnIsLeft() {
+        world.fill(new Pos(-1, 64, -1), new Pos(1, 64, 1), "stone");
+        world.hanging.add(new Pos(1, 64, 0));
+
+        Plan plan = BlockPlanner.area(world, ORIGIN, BlockFace.UP, 1, 1, STONE, 100);
+
+        assertThat(plan.blocks()).hasSize(7);
+        assertThat(positions(plan)).doesNotContain(new Pos(1, 64, 0));
+        assertThat(plan.skipped(Skip.HOLDS_HANGING)).isEqualTo(1);
+        assertThat(plan.skipped()).hasSize(1);
+    }
+
+    @Test
     void aPositionOutsideTheWorldOrInAChunkThatCannotBeReadIsLeft() {
         world.fill(new Pos(-1, FakeWorld.MIN_Y, -1), new Pos(1, FakeWorld.MIN_Y + 1, 1), "stone");
         world.fill(new Pos(14, 64, -1), new Pos(17, 64, 1), "stone");

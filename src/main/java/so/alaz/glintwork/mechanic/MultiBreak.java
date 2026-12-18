@@ -14,11 +14,12 @@ import so.alaz.glintwork.engine.Protection;
  *
  * <p>Before each block the tool is read again: the run stops when it is gone, changed or no longer carries the
  * enchantment at the level of the activation, and, with {@link Wear#PER_BLOCK}, before a block that could break it.
- * A block that changed since it was planned is passed over. Each block takes one block from the budget of the
- * activation and one from the player's {@link MiningLimit}; a block that does not break gives both back. In a
- * connected plan a block breaks only next to the mined block or a block this run broke, so the run stops at a block
- * that did not break and passes over what lies beyond it. A block the protection check refuses is passed over; a
- * break another plugin cancelled ends the run.
+ * A block that changed since it was planned, or now holds a block entity or holds up a block entity, an item frame
+ * or a painting, is passed over. Each block takes one block from the budget of the activation and one from the
+ * player's {@link MiningLimit}; a block that does not break gives both back. In a connected plan a block breaks only
+ * next to the mined block or a block this run broke, so the run stops at a block that did not break and passes over
+ * what lies beyond it. A block the protection check refuses is passed over; a break another plugin cancelled ends
+ * the run.
  */
 public final class MultiBreak {
 
@@ -96,7 +97,8 @@ public final class MultiBreak {
                 break;
             }
             BlockView.Cell cell = view.cell(planned.pos(), type -> type.equals(planned.type()));
-            if (!cell.read() || !cell.type().equals(planned.type()) || cell.blockEntity() || cell.supports()) {
+            if (!cell.read() || !cell.type().equals(planned.type()) || cell.blockEntity() || cell.supports()
+                || cell.hangs()) {
                 changed++;
                 continue;
             }

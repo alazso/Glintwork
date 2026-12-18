@@ -364,6 +364,9 @@ public final class BlockPlanner {
             if (cell.supports()) {
                 return Skip.SUPPORTS_BLOCK_ENTITY;
             }
+            if (cell.hangs()) {
+                return Skip.HOLDS_HANGING;
+            }
             if (cell.unbreakable()) {
                 return Skip.UNBREAKABLE;
             }

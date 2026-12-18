@@ -30,6 +30,7 @@ public final class FakeWorld implements BlockView, MiningServer {
     final Set<Pos> unbreakable = new HashSet<>();
     final Set<Pos> wrongTool = new HashSet<>();
     final Set<Pos> placed = new HashSet<>();
+    final Set<Pos> hanging = new HashSet<>();
     final Set<Long> unloaded = new HashSet<>();
     final Set<Long> unowned = new HashSet<>();
     final List<Pos> read = new ArrayList<>();
@@ -85,7 +86,7 @@ public final class FakeWorld implements BlockView, MiningServer {
             supports |= entities.contains(pos.offset(face.getModX(), face.getModY(), face.getModZ()));
         }
         return new Cell(Access.READ, type, entities.contains(pos), supports, unbreakable.contains(pos),
-            !wrongTool.contains(pos), placed.contains(pos), passable);
+            !wrongTool.contains(pos), placed.contains(pos), hanging.contains(pos), passable);
     }
 
     @Override

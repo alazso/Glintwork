@@ -935,18 +935,28 @@ in these cases:
 - a build of crimson or warped stems topped with wart blocks, which always count as natural;
 - leaves set by WorldEdit, commands or other plugins, which count as natural.
 
-Claims and regions keep other players from breaking a build, but not its owner or the players they trust. A tree
-whose leaves on top were cleared, a fallen tree, a huge fungus with shroomlight right on top of each of its top
-stems, and a trunk chopped below a bee nest or a stripped log lose only the chopped log. A huge fungus that
-generated with a stem three wide may keep a corner stem at the chopped level.
+A tree whose leaves on top were cleared, a fallen tree, a huge fungus with shroomlight right on top of each of its
+top stems, a tree from a datapack or plugin with a solid block other than leaves right on top of each of its top
+logs, and a trunk chopped below a bee nest, an item frame, a painting or a stripped log lose only the chopped log. A
+huge fungus that generated with a stem three wide may keep a corner stem at the chopped level. A pale oak that
+generated with a creaking heart keeps the heart and the logs right beside it, which can be left in the air when the
+rest of the tree falls.
+
+Blast and VeinMiner do not tell a build from natural blocks: VeinMiner breaks an ore display, and Blast breaks a
+build of the blocks in `blast_blocks`, such as stone, cobblestone, sandstone or terracotta. Claims and regions keep
+other players from breaking a build with any of the three enchantments, but not its owner or the players they
+trust.
 
 Each extra block is broken as if the player broke it, so Fortune, Silk Touch, XP and other drop enchantments apply
 to each block once, and each block wears the tool as a normal break does. The run stops before the tool would
 break, so the mined block still breaks with the tool. An unbreakable tool takes no damage. With
 `durability: once` only the mined block wears the tool. Blocks that hold a block entity, such as chests and
-furnaces, blocks that hold one up, such as the wall behind a sign, blocks that cannot be broken, blocks the tool
-cannot harvest and blocks in chunks that are not loaded are left in place. Plugins that react to block breaks,
-such as mcMMO, Jobs and CoreProtect, see every block.
+furnaces, blocks that hold one up, such as the wall behind a sign, blocks an item frame or a painting hangs on,
+blocks that cannot be broken, blocks the tool cannot harvest and blocks in chunks that are not loaded are left in
+place. A fixed item frame needs no block behind it, so that block breaks. An item frame or a painting is seen only
+when it lies in a chunk whose entities are loaded and, on Folia, that the region of the mined block owns. Leash
+knots and cushions are not looked for, so they drop as when the player breaks the block they hang on. Plugins that
+react to block breaks, such as mcMMO, Jobs and CoreProtect, see every block.
 
 Protection decides on each block. With WorldGuard, blocks where the player may not build are left without a
 message. Blast still breaks the rest of its area; VeinMiner and TreeFeller break a block only next to the mined
@@ -961,7 +971,7 @@ block tags under `tags`, may `include` other block groups and `exclude` blocks. 
 leaves out keeps its default. To use another block group, change both `blocks` and the `groups` of the
 `block_group` condition in the file. TreeFeller has one binding for tree logs under tree leaves and one for fungus
 stems under fungus caps, so `/glintwork explain` shows two attempts for each chop, one of them stopped by its
-`block_group` condition.
+`block_group` condition, and the Engine section of `/glintwork diagnostics` counts two `block_mined` attempts.
 
 VeinMiner conflicts with Blast, so a pickaxe holds one of the two. To switch one off, set `enabled: false` in its
 file instead of deleting it.

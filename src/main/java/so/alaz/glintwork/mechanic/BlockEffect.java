@@ -237,6 +237,7 @@ public abstract class BlockEffect implements Effect {
         List<String> left = new ArrayList<>();
         part(left, plan.skipped(Skip.BLOCK_ENTITY), "holding a block entity");
         part(left, plan.skipped(Skip.SUPPORTS_BLOCK_ENTITY), "next to a block entity");
+        part(left, plan.skipped(Skip.HOLDS_HANGING), "holding up an item frame or painting");
         part(left, plan.skipped(Skip.UNBREAKABLE), "that cannot be broken");
         part(left, plan.skipped(Skip.WRONG_TOOL), "the tool cannot harvest");
         if (!left.isEmpty()) {
