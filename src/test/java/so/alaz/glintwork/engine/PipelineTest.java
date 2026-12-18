@@ -29,6 +29,8 @@ class PipelineTest {
     private final Set<String> denied = new HashSet<>();
     private final List<String> errors = new ArrayList<>();
     private final List<String> ran = new ArrayList<>();
+    private final Set<String> tags = new HashSet<>();
+    private final long[] clock = {0};
     private final LivingEntity alex = Fakes.living("alex");
     private final LivingEntity steve = Fakes.living("steve");
     private int targets = 8;
@@ -66,6 +68,14 @@ class PipelineTest {
         }));
         types.conditions().register(Types.condition("has_attacker", "The trigger named an attacker.",
             OptionSchema.NONE, (a, o) -> a.get(Keys.ATTACKER).isPresent()));
+        types.effects().register(Types.eventEffect("shape", "Changes the event.", OptionSchema.NONE, Set.of(),
+            (activation, options) -> ran.add("shape")));
+        types.effects().register(Types.eventEffect("dodge", "Cancels the event.", OptionSchema.NONE, Set.of(),
+            (activation, options) -> activation.claimCancel()));
+        types.effects().register(Types.effect("tag", "Tags the actor.", OptionSchema.NONE,
+            (activation, options) -> tags.add(activation.actor().getName())));
+        types.conditions().register(Types.condition("tagged", "The actor is tagged.", OptionSchema.NONE,
+            (a, o) -> tags.contains(a.actor().getName())));
     }
 
     private static TypeUse use(String type) {
@@ -98,6 +108,21 @@ class PipelineTest {
 
     private List<Attempt.Outcome> outcomes(LivingEntity entity) {
         return pipeline.trace().of(entity.getUniqueId()).stream().map(Attempt::outcome).toList();
+    }
+
+    /** Fires damage_taken for {@code victim} into {@code pending}, as a trigger that holds effects does. */
+    private Pending hold(Pending pending, LivingEntity attacker, LivingEntity victim) {
+        pipeline.fire("damage_taken", victim, held(victim), pending, activation -> activation.set(Keys.ATTACKER,
+            attacker));
+        return pending;
+    }
+
+    private Pending hold(LivingEntity attacker, LivingEntity victim) {
+        return hold(pipeline.pending("hit"), attacker, victim);
+    }
+
+    private Attempt lastOf(LivingEntity entity) {
+        return pipeline.trace().of(entity.getUniqueId()).getLast();
     }
 
     @Test
@@ -481,5 +506,289 @@ class PipelineTest {
         assertThat(budget.takeBlock()).isFalse();
         assertThat(budget.takeTarget()).isFalse();
         assertThat(budget.exhausted()).isTrue();
+    }
+
+    @Test
+    void aHeldEffectWaitsForTheSettleAndRunsWhenTheEventStands() {
+        simple("both", "mark", "shape");
+        worn.put(alex, ItemState.EMPTY.with("both", 1));
+
+        Pending pending = hold(steve, alex);
+
+        assertThat(ran).containsExactly("shape");
+        assertThat(outcomes(alex)).isEmpty();
+        assertThat(pipeline.stats().totals()).isEmpty();
+        assertThat(pending.isEmpty()).isFalse();
+
+        pending.settle(false);
+
+        assertThat(ran).containsExactly("shape", "alex:both");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(lastOf(alex).notes()).isEmpty();
+        assertThat(pipeline.stats().totals().get("damage_taken")).satisfies(totals -> {
+            assertThat(totals.attempts()).isEqualTo(1);
+            assertThat(totals.fired()).isEqualTo(1);
+            assertThat(totals.cancelled()).isZero();
+        });
+        assertThat(Execution.generated()).isFalse();
+    }
+
+    @Test
+    void anEventNoEnchantmentAnsweredLeavesItsPendingEmpty() {
+        simple("both", "mark", "shape");
+
+        assertThat(hold(steve, alex).isEmpty()).isTrue();
+    }
+
+    @Test
+    void aCancelledEventRunsNoHeldEffect() {
+        simple("both", "shape", "mark");
+        worn.put(alex, ItemState.EMPTY.with("both", 1));
+
+        hold(steve, alex).settle(true);
+
+        assertThat(ran).containsExactly("shape");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(lastOf(alex).detail()).isEqualTo("the hit was cancelled");
+        assertThat(lastOf(alex).notes()).isEmpty();
+        EngineStats.Totals totals = pipeline.stats().totals().get("damage_taken");
+        assertThat(totals.attempts()).isEqualTo(1);
+        assertThat(totals.fired()).isZero();
+        assertThat(totals.cancelled()).isEqualTo(1);
+    }
+
+    private void dodgerAndStriker() {
+        define("dodger", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of(), "dodge",
+            "mark"));
+        define("striker", true, binding("melee_hit", Scaled.constant(100), Duration.ZERO, false, List.of(), "mark"));
+        worn.put(alex, ItemState.EMPTY.with("dodger", 1));
+        worn.put(steve, ItemState.EMPTY.with("striker", 1));
+    }
+
+    private Pending strike() {
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire("melee_hit", steve, held(steve), pending, activation -> activation.set(Keys.VICTIM, alex));
+        return hold(pending, steve, alex);
+    }
+
+    @Test
+    void anActivationThatClaimedTheCancelRunsItsHeldEffectsAndNamesItself() {
+        dodgerAndStriker();
+
+        strike().settle(true);
+
+        assertThat(ran).containsExactly("alex:dodger");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(lastOf(steve).detail()).isEqualTo("the hit was cancelled by dodger");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void anEventAnotherPluginUncancelsRunsEveryHeldEffect() {
+        dodgerAndStriker();
+
+        strike().settle(false);
+
+        assertThat(ran).containsExactly("steve:striker", "alex:dodger");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    private void burst(String... effects) {
+        define("burst", true, binding("damage_taken", Scaled.constant(100), Duration.ofSeconds(10), false, List.of(),
+            effects));
+        worn.put(alex, ItemState.EMPTY.with("burst", 1));
+    }
+
+    @Test
+    void aCancelledEventGivesTheCooldownBack() {
+        burst("mark");
+
+        hold(steve, alex).settle(true);
+        assertThat(lastOf(alex).notes()).containsExactly("The cooldown was given back.");
+        hold(steve, alex).settle(false);
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED);
+        assertThat(lastOf(alex).notes()).isEmpty();
+        hold(steve, alex).settle(false);
+
+        assertThat(ran).containsExactly("alex:burst");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED,
+            Attempt.Outcome.COOLDOWN);
+    }
+
+    @Test
+    void anActivationWithOnlyEventEffectsOnACancelledEventGivesItsCooldownBack() {
+        burst("shape");
+
+        hold(steve, alex).settle(true);
+        hold(steve, alex).settle(false);
+
+        assertThat(ran).containsExactly("shape", "shape");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void theAttemptsOfAHeldEventAreTracedInFiringOrderAtSettle() {
+        define("rare", true, binding("damage_taken", Scaled.constant(0), Duration.ZERO, false, List.of(), "mark"));
+        simple("sure", "mark");
+        define("picky", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of("never"),
+            "mark"));
+        worn.put(alex, ItemState.EMPTY.with("rare", 1).with("sure", 1).with("picky", 1));
+
+        Pending pending = hold(steve, alex);
+        assertThat(outcomes(alex)).isEmpty();
+        pending.settle(false);
+
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CHANCE, Attempt.Outcome.FIRED,
+            Attempt.Outcome.CONDITION);
+        assertThat(pipeline.stats().totals().get("damage_taken").attempts()).isEqualTo(3);
+    }
+
+    @Test
+    void aSecondSettleOrAnAbandonAfterASettleDoesNothing() {
+        simple("both", "mark");
+        worn.put(alex, ItemState.EMPTY.with("both", 1));
+
+        Pending pending = hold(steve, alex);
+        pending.settle(false);
+        pending.settle(true);
+        pending.abandon();
+
+        assertThat(ran).containsExactly("alex:both");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(pipeline.abandoned()).isZero();
+    }
+
+    @Test
+    void abandonRunsNothingGivesTheCooldownBackAndCounts() {
+        define("rare", true, binding("damage_taken", Scaled.constant(0), Duration.ZERO, false, List.of(), "mark"));
+        burst("mark");
+        worn.put(alex, ItemState.EMPTY.with("rare", 1).with("burst", 1));
+
+        Pending pending = hold(pipeline.pending("hit", () -> clock[0]), steve, alex);
+        clock[0] += Duration.ofSeconds(1).toNanos();
+        pending.abandon();
+
+        assertThat(ran).isEmpty();
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CHANCE, Attempt.Outcome.CANCELLED);
+        assertThat(lastOf(alex).detail()).isEqualTo("the outcome of the hit was never reported");
+        assertThat(lastOf(alex).notes()).containsExactly("The cooldown was given back.");
+        assertThat(pipeline.abandoned()).isEqualTo(1);
+        assertThat(pipeline.stats().totals().get("damage_taken").cancelled()).isEqualTo(1);
+
+        hit(steve, alex);
+        assertThat(ran).containsExactly("alex:burst");
+        assertThat(outcomes(alex).getLast()).isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void abandonAfterTheCooldownRanOutGivesNothingBack() {
+        burst("mark");
+
+        Pending pending = hold(pipeline.pending("hit", () -> clock[0]), steve, alex);
+        clock[0] += Duration.ofSeconds(11).toNanos();
+        pending.abandon();
+
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(lastOf(alex).notes()).isEmpty();
+        hit(steve, alex);
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.COOLDOWN);
+    }
+
+    @Test
+    void aRefundAfterForgetTouchesNoNewCooldown() {
+        burst("mark");
+
+        Pending pending = hold(pipeline.pending("hit", () -> clock[0]), steve, alex);
+        pipeline.forget(alex.getUniqueId());
+        hit(steve, alex);
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED);
+        clock[0] += Duration.ofSeconds(1).toNanos();
+        pending.abandon();
+        hit(steve, alex);
+
+        assertThat(ran).containsExactly("alex:burst");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.CANCELLED,
+            Attempt.Outcome.COOLDOWN);
+    }
+
+    @Test
+    void aHeldEffectRunsInsideItsFrameSoWhatItCausesIsGenerated() {
+        simple("thorns_a", "reflect");
+        simple("plain_b", "mark");
+        worn.put(alex, ItemState.EMPTY.with("thorns_a", 1));
+        worn.put(steve, ItemState.EMPTY.with("plain_b", 1));
+
+        Pending pending = hold(steve, alex);
+        assertThat(ran).isEmpty();
+        pending.settle(false);
+
+        assertThat(ran).containsExactly("alex:thorns_a");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.GENERATED);
+        assertThat(lastOf(steve).detail()).isEqualTo("the event was caused by thorns_a and on-generated is not set");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(Execution.current()).isNull();
+    }
+
+    @Test
+    void anOnGeneratedBindingUnderAHeldEffectStopsAtTheDeepestLevel() {
+        define("thorns_a", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true, List.of(),
+            "reflect"));
+        define("thorns_b", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true, List.of(),
+            "reflect"));
+        worn.put(alex, ItemState.EMPTY.with("thorns_a", 1));
+        worn.put(steve, ItemState.EMPTY.with("thorns_b", 1));
+
+        hold(steve, alex).settle(false);
+
+        assertThat(ran).containsExactly("alex:thorns_a", "steve:thorns_b");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.GENERATED, Attempt.Outcome.FIRED);
+        assertThat(pipeline.trace().of(alex.getUniqueId()).getFirst().detail()).contains("deepest level");
+    }
+
+    @Test
+    void aHeldEffectSpendsTheBudgetOfItsActivation() {
+        targets = 3;
+        simple("quake", "sweep", "mark");
+        worn.put(alex, ItemState.EMPTY.with("quake", 1));
+
+        Pending pending = hold(steve, alex);
+        assertThat(ran).isEmpty();
+        pending.settle(false);
+
+        assertThat(ran).containsExactly("target", "target", "target", "alex:quake");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(lastOf(alex).notes())
+            .containsExactly("The budget of targets or blocks ran out, so the effect stopped early.");
+    }
+
+    @Test
+    void conditionsOfOneEventAreTestedBeforeAnyHeldEffectActs() {
+        define("tagger", true,
+            binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of(), "tag"),
+            binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of("tagged"), "mark"));
+        worn.put(alex, ItemState.EMPTY.with("tagger", 1));
+
+        hold(steve, alex).settle(false);
+
+        assertThat(tags).containsExactly("alex");
+        assertThat(ran).isEmpty();
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.CONDITION);
+
+        hold(steve, alex).settle(false);
+
+        assertThat(ran).containsExactly("alex:tagger");
+    }
+
+    @Test
+    void addingToASettledPendingIsRefused() {
+        simple("both", "mark");
+        worn.put(alex, ItemState.EMPTY.with("both", 1));
+        Pending pending = pipeline.pending("hit");
+        pending.settle(false);
+
+        assertThatThrownBy(() -> hold(pending, steve, alex)).isInstanceOf(IllegalStateException.class)
+            .hasMessage("the hit is settled");
     }
 }

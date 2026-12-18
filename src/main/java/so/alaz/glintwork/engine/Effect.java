@@ -5,8 +5,21 @@ import java.util.Set;
 /** Something an activation does. Implementations hold no state of an activation. */
 public interface Effect extends EngineType {
 
+    /** When an effect runs on a trigger that holds effects until its event stands. */
+    enum Stage {
+        /**
+         * When the trigger fires: the effect changes the event, such as the damage of a hit. A later cancel voids
+         * it.
+         */
+        EVENT,
+        /** Once the event stands, and not at all when it ends cancelled. */
+        OUTCOME
+    }
+
     /**
-     * Acts for {@code activation}. Runs with the activation open, so what it causes counts as generated.
+     * Acts for {@code activation}. Runs with the activation open, so what it causes counts as generated. On a trigger
+     * that holds effects, an OUTCOME effect runs at the end of the event's dispatch, with the activation open as at
+     * the trigger.
      *
      * @param options the options of this use, read against {@link #options()}
      */
@@ -20,5 +33,10 @@ public interface Effect extends EngineType {
     /** Whether a trigger with {@code on-generated: true} may use this effect. */
     default boolean onGenerated() {
         return true;
+    }
+
+    /** When this effect runs on a trigger that holds effects until its event stands. */
+    default Stage stage() {
+        return Stage.OUTCOME;
     }
 }

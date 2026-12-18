@@ -44,16 +44,30 @@ import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DropBox;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
+import so.alaz.glintwork.engine.OpenEvents;
+import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * Turns server events into triggers. A cancelled event fires nothing. Every handler runs on the thread of its
- * event, which owns the entities it reads. The kill trigger of a killer that thread does not own runs on the
- * thread of the killer.
+ * Turns server events into triggers. A cancelled event fires nothing. On the damage triggers, the effects that act on
+ * the world are held until Glintwork's MONITOR handler and run only when the hit stands. Every handler runs on the
+ * thread of its event, which owns the entities it reads. The kill trigger of a killer that thread does not own runs on
+ * the thread of the killer.
  */
 public final class TriggerListener implements Listener {
+
+    private static final String HIT = "hit";
+    private static final String DAMAGE = "damage";
+
+    /** What the damage handler keeps for one hit until its MONITOR handler. */
+    private record Open(Pending pending, DamageBox damage) {
+
+        private void abandon() {
+            pending.abandon();
+        }
+    }
 
     private final Pipeline pipeline;
     private final EquipmentReader equipment;
@@ -61,6 +75,7 @@ public final class TriggerListener implements Listener {
     private final Scheduler scheduler;
     private final BiFunction<Player, Block, @Nullable BlockFace> digs;
     private final BukkitDrops drops;
+    private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
 
     /**
      * @param pipeline runs the enchantments
@@ -88,6 +103,30 @@ public final class TriggerListener implements Listener {
         }
     }
 
+    private void fire(String trigger, LivingEntity actor, Pending pending, Consumer<Activation> seed) {
+        if (pipeline.wants(trigger)) {
+            pipeline.fire(trigger, actor, equipment.held(actor), pending, seed);
+        }
+    }
+
+    /** The events whose held effects wait for their MONITOR handler, on every thread. */
+    public long held() {
+        return open.held();
+    }
+
+    /**
+     * The damage {@code event} lands with before shields and armor: its damage less the part an earlier hit within
+     * the hurt time already dealt.
+     */
+    @SuppressWarnings("deprecation")
+    static double landed(EntityDamageEvent event) {
+        double damage = event.getDamage();
+        if (event.isApplicable(EntityDamageEvent.DamageModifier.INVULNERABILITY_REDUCTION)) {
+            damage += event.getDamage(EntityDamageEvent.DamageModifier.INVULNERABILITY_REDUCTION);
+        }
+        return Math.max(0, damage);
+    }
+
     /** Whether {@code shooter} left the server, died or was removed after it launched a projectile. */
     static boolean gone(LivingEntity shooter) {
         return shooter instanceof Player player ? !player.isOnline() : !shooter.isValid();
@@ -98,7 +137,11 @@ public final class TriggerListener implements Listener {
             && !gone(shooter) ? shooter : null;
     }
 
-    /** The damage triggers: melee_hit and projectile_hit for the attacker, then damage_taken for the victim. */
+    /**
+     * The damage triggers: melee_hit and projectile_hit for the attacker, then damage_taken for the victim. The
+     * effects that change the hit run here and the event takes their result; the others wait for
+     * {@link #onDamageOutcome}.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
         if (event instanceof ProtectionProbe || !(event.getEntity() instanceof LivingEntity victim)) {
@@ -109,37 +152,62 @@ public final class TriggerListener implements Listener {
         Entity damager = event instanceof EntityDamageByEntityEvent by ? by.getDamager() : null;
         LivingEntity attacker = damager instanceof LivingEntity living ? living
             : damager instanceof Projectile projectile ? shooter(projectile) : null;
+        Pending pending = pipeline.pending(event instanceof EntityDamageByEntityEvent ? HIT : DAMAGE);
+        try {
+            if (attacker != null && attacker == damager
+                && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
+                fire("melee_hit", attacker, pending, activation -> activation.set(Keys.EVENT, (Event) event)
+                    .set(Keys.VICTIM, victim).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause));
+            }
+            if (attacker != null && damager instanceof Projectile projectile && pipeline.listens("projectile_hit")) {
+                List<StoredEnchant> shot = ShotData.read(projectile, registry.get());
+                if (!shot.isEmpty()) {
+                    pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot)), pending,
+                        activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, victim)
+                            .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile));
+                }
+            }
+            double finalShare = event.getDamage() <= 0 ? 1
+                : Math.max(0, Math.min(1, event.getFinalDamage() / event.getDamage()));
+            fire("damage_taken", victim, pending, activation -> {
+                activation.set(Keys.EVENT, (Event) event).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause)
+                    .set(Keys.FINAL_SHARE, finalShare);
+                if (attacker != null) {
+                    activation.set(Keys.ATTACKER, attacker);
+                }
+                if (damager != null) {
+                    activation.set(Keys.DAMAGER, damager);
+                }
+            });
 
-        if (attacker != null && attacker == damager && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
-            fire("melee_hit", attacker, activation -> activation.set(Keys.EVENT, (Event) event)
-                .set(Keys.VICTIM, victim).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause));
-        }
-        if (attacker != null && damager instanceof Projectile projectile && pipeline.listens("projectile_hit")) {
-            List<StoredEnchant> shot = ShotData.read(projectile, registry.get());
-            if (!shot.isEmpty()) {
-                pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot)),
-                    activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, victim)
-                        .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile));
+            if (damage.changed()) {
+                event.setDamage(damage.result());
+            }
+            if (damage.cancelled()) {
+                event.setCancelled(true);
+            }
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, damage));
             }
         }
-        double finalShare = event.getDamage() <= 0 ? 1
-            : Math.max(0, Math.min(1, event.getFinalDamage() / event.getDamage()));
-        fire("damage_taken", victim, activation -> {
-            activation.set(Keys.EVENT, (Event) event).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause)
-                .set(Keys.FINAL_SHARE, finalShare);
-            if (attacker != null) {
-                activation.set(Keys.ATTACKER, attacker);
-            }
-            if (damager != null) {
-                activation.set(Keys.DAMAGER, damager);
-            }
-        });
+    }
 
-        if (damage.cancelled()) {
-            event.setCancelled(true);
-        } else if (damage.changed()) {
-            event.setDamage(damage.result());
+    /**
+     * Runs or drops what the damage triggers held for this hit. MONITOR runs after every plugin that may cancel the hit
+     * and before the server applies it, and receives a cancelled hit too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDamageOutcome(EntityDamageEvent event) {
+        if (event instanceof ProtectionProbe) {
+            return;
         }
+        Open kept = open.take(event);
+        if (kept == null) {
+            return;
+        }
+        kept.damage().settle(landed(event));
+        kept.pending().settle(event.isCancelled());
     }
 
     /** projectile_launch for a bow or crossbow, and the capture of its enchantments on the projectile. */

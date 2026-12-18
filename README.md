@@ -886,7 +886,8 @@ triggers:
 - `groups` names the item sets of `groups.yml` the enchantment fits, and `categories` the tiers of
   `categories.yml` it belongs to.
 - `triggers` says what happens on an event. Each has a `chance`, an optional `cooldown`, optional `conditions`
-  that must all hold, and `effects` that run in order.
+  that must all hold, and `effects` that run in order, except that on the triggers of
+  [When effects run](#when-effects-run) the effects that change the event run first.
 - `passive` gives a potion effect or changes an attribute for as long as the item is worn.
 - A number may grow with the level: `base` is the value at level 1, `per-level` is added for each further level,
   and `max` is the most it reaches.
@@ -904,6 +905,29 @@ load.
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
 | Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp` |
 | Targets | `self`, `victim`, `attacker` |
+
+### When effects run
+
+On `melee_hit`, `projectile_hit` on an entity and `damage_taken`, other plugins can still cancel the hit after
+Glintwork has seen it, so the effects of these triggers run in two parts:
+
+- The effects that change the hit itself run when the trigger fires: `damage_multiply`, `damage_add`,
+  `damage_reduce` and `damage_cancel`. A plugin that cancels the hit later undoes them with it.
+- Every other effect waits until every plugin that may cancel the hit has run (Glintwork runs them in its own
+  MONITOR handler) and runs only when the hit was not cancelled.
+
+The conditions of every enchantment are tested when the trigger fires, before any effect of that hit acts on the
+world. A condition sees the damage the effects that change the hit left, but not a heal, a mark or a potion effect
+another enchantment gives on the same hit.
+
+When the hit ends cancelled, the enchantment does nothing else and its cooldown is not used, and
+`/glintwork explain` shows the attempt as `cancelled`. An enchantment whose own `damage_cancel` cancelled the hit
+still runs its other effects: SystemReboot heals the wearer whose hit it stops, while a hit Maneuver dodges runs none
+of the attacker's effects.
+
+`hit-percent` reads the damage the hit lands with after every plugin and enchantment changed it, before shields and
+armor. A second hit within the moment a mob or player cannot be hurt again counts only the part above the earlier
+hit. Vampire heals half of it and Insomnia deals it back with its level added.
 
 ## Mining enchantments
 
@@ -1056,11 +1080,12 @@ Effects that reach an entity other than the one an enchantment hit ask first.
 | Sets on fire | The server's own fire event from the player, which protection plugins can cancel |
 | Gives a harmful potion effect, removes a helpful one, pushes, pulls or launches | The rules below |
 
-Effects on the entity a hit or a shot struck are not asked again: the plugins that decide on a hit, WorldGuard
-among them, have answered it before Glintwork sees it. A plugin that cancels the hit later than Glintwork does so
-after those effects ran. Effects on the player who has the enchantment, healing, feeding, putting out fire,
+Effects on the entity a hit or a shot struck are not asked again: they run only after every plugin that may cancel
+the hit (any priority up to HIGHEST, before or after Glintwork), and only when the hit stands. An enchantment whose
+own `damage_cancel` cancelled the hit still runs its other effects, and asks for each of them on the entity it
+struck, as for any other entity. Effects on the player who has the enchantment, healing, feeding, putting out fire,
 helpful potion effects other than instant health, and removing potion effects none of which is helpful are never
-asked.
+asked, and they too run only when the hit stands (see [When effects run](#when-effects-run)).
 
 A harmful potion effect given, a helpful one removed, a push, a pull or a launch on another entity has no server
 event, so Glintwork checks, in order:

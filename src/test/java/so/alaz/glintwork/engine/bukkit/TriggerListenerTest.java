@@ -2,9 +2,12 @@ package so.alaz.glintwork.engine.bukkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -26,6 +29,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -33,9 +38,12 @@ import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DropBox;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
+import so.alaz.glintwork.engine.OpenEvents;
+import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
 
 class TriggerListenerTest {
@@ -153,5 +161,234 @@ class TriggerListenerTest {
         listener.onBlockDrop(event);
         verifyNoInteractions(drops);
         verify(pipeline, never()).fire(anyString(), any(), any(), any());
+    }
+
+    private final EntityDamageByEntityEvent hit = mock(EntityDamageByEntityEvent.class);
+    private final LivingEntity striker = mock(LivingEntity.class);
+    private final LivingEntity struck = mock(LivingEntity.class);
+    private final Pending pending = mock(Pending.class);
+
+    /** A melee hit of {@code damage} that melee_hit and damage_taken answer, held in {@link #pending}. */
+    private void aHit(double damage) {
+        when(hit.getEntity()).thenReturn(struck);
+        when(hit.getDamager()).thenReturn(striker);
+        when(hit.getCause()).thenReturn(EntityDamageEvent.DamageCause.ENTITY_ATTACK);
+        when(hit.getDamage()).thenReturn(damage);
+        when(hit.getFinalDamage()).thenReturn(damage);
+        when(pipeline.pending("hit")).thenReturn(pending);
+        when(pipeline.wants("melee_hit")).thenReturn(true);
+        when(pipeline.wants("damage_taken")).thenReturn(true);
+    }
+
+    /** The damage box the melee_hit seed puts on its activation. */
+    @SuppressWarnings("unchecked")
+    private DamageBox box() {
+        ArgumentCaptor<Consumer<Activation>> seed = ArgumentCaptor.forClass(Consumer.class);
+        verify(pipeline).fire(eq("melee_hit"), eq(striker), any(), eq(pending), seed.capture());
+        Activation activation = new Activation("melee_hit", striker, "sample", 1, null);
+        seed.getValue().accept(activation);
+        return activation.get(Keys.DAMAGE).orElseThrow();
+    }
+
+    @Test
+    void aHitKeepsItsPendingUntilMonitorAndSettlesWithTheStateItEndedIn() {
+        aHit(10);
+
+        listener.onDamage(hit);
+
+        verify(pipeline).fire(eq("damage_taken"), eq(struck), any(), eq(pending), any());
+        verify(pending, never()).settle(anyBoolean());
+        verify(hit, never()).setDamage(anyDouble());
+        verify(hit, never()).setCancelled(anyBoolean());
+        DamageBox box = box();
+        assertThat(box.settled()).isFalse();
+
+        when(hit.isCancelled()).thenReturn(true);
+        when(hit.getDamage()).thenReturn(7.0);
+        listener.onDamageOutcome(hit);
+
+        verify(pending).settle(true);
+        assertThat(box.result()).isEqualTo(7);
+        listener.onDamageOutcome(hit);
+        verify(pending).settle(anyBoolean());
+    }
+
+    @Test
+    void theOutcomeHandlerHearsCancelledHitsAtMonitor() throws NoSuchMethodException {
+        EventHandler handler = TriggerListener.class.getMethod("onDamageOutcome", EntityDamageEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(handler.ignoreCancelled()).isFalse();
+        assertThat(handler.priority()).isEqualTo(EventPriority.MONITOR);
+    }
+
+    @Test
+    void aHitAnEnchantmentCancelledCarriesItsDamage() {
+        aHit(10);
+        doAnswer(invocation -> {
+            Activation activation = new Activation("melee_hit", striker, "sample", 1, null);
+            invocation.<Consumer<Activation>>getArgument(4).accept(activation);
+            DamageBox box = activation.get(Keys.DAMAGE).orElseThrow();
+            box.multiply(2);
+            box.cancel();
+            return null;
+        }).when(pipeline).fire(eq("melee_hit"), any(), any(), any(Pending.class), any());
+
+        listener.onDamage(hit);
+
+        InOrder order = inOrder(hit);
+        order.verify(hit).setDamage(20.0);
+        order.verify(hit).setCancelled(true);
+
+        when(hit.isCancelled()).thenReturn(false);
+        when(hit.getDamage()).thenReturn(20.0);
+        listener.onDamageOutcome(hit);
+
+        assertThat(box().result()).isEqualTo(20);
+        verify(pending).settle(false);
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void hitPercentReadsWhatLandsAfterTheHurtTimeReduction() {
+        aHit(7);
+        when(hit.isApplicable(EntityDamageEvent.DamageModifier.INVULNERABILITY_REDUCTION)).thenReturn(true);
+        when(hit.getDamage(EntityDamageEvent.DamageModifier.INVULNERABILITY_REDUCTION)).thenReturn(-6.0);
+
+        listener.onDamage(hit);
+        listener.onDamageOutcome(hit);
+
+        assertThat(box().result()).isEqualTo(1);
+
+        when(hit.isApplicable(EntityDamageEvent.DamageModifier.INVULNERABILITY_REDUCTION)).thenReturn(false);
+        assertThat(TriggerListener.landed(hit)).isEqualTo(7);
+        when(hit.getDamage()).thenReturn(-1.0);
+        assertThat(TriggerListener.landed(hit)).isZero();
+    }
+
+    @Test
+    void aDamageEventWithoutAnEntityDamagerIsNamedDamage() {
+        EntityDamageEvent fall = mock(EntityDamageEvent.class);
+        when(fall.getEntity()).thenReturn(struck);
+        when(fall.getCause()).thenReturn(EntityDamageEvent.DamageCause.FALL);
+        when(fall.getDamage()).thenReturn(4.0);
+        when(fall.getFinalDamage()).thenReturn(4.0);
+        when(pipeline.pending("damage")).thenReturn(pending);
+        when(pipeline.wants("damage_taken")).thenReturn(true);
+
+        listener.onDamage(fall);
+
+        verify(pipeline).pending("damage");
+        verify(pipeline).fire(eq("damage_taken"), eq(struck), any(), eq(pending), any());
+
+        aHit(10);
+        listener.onDamage(hit);
+        verify(pipeline).pending("hit");
+    }
+
+    @Test
+    void aHitNoEnchantmentAnsweredKeepsNothing() {
+        aHit(10);
+        when(pending.isEmpty()).thenReturn(true);
+
+        listener.onDamage(hit);
+        listener.onDamageOutcome(hit);
+
+        assertThat(listener.held()).isZero();
+        verify(pending, never()).settle(anyBoolean());
+    }
+
+    @Test
+    void aHitKeepsWhatFiredUntilMonitorWhenALaterTriggerThrows() {
+        aHit(10);
+        IllegalStateException failure = new IllegalStateException("equipment");
+        when(equipment.held(struck)).thenThrow(failure);
+
+        Throwable thrown = null;
+        try {
+            listener.onDamage(hit);
+        } catch (IllegalStateException exception) {
+            thrown = exception;
+        }
+
+        assertThat(thrown).isSameAs(failure);
+        verify(pipeline).fire(eq("melee_hit"), eq(striker), any(), eq(pending), any());
+        verify(pending, never()).settle(anyBoolean());
+        assertThat(listener.held()).isEqualTo(1);
+
+        when(hit.isCancelled()).thenReturn(true);
+        listener.onDamageOutcome(hit);
+
+        verify(pending).settle(true);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aProbeIsNeverKeptOrSettled() {
+        ProtectionProbe probe = mock(ProtectionProbe.class);
+
+        listener.onDamage(probe);
+        listener.onDamageOutcome(probe);
+
+        verifyNoInteractions(pipeline, probe);
+    }
+
+    @Test
+    void theHeldCountIsReadThroughTheListener() {
+        aHit(10);
+
+        listener.onDamage(hit);
+        assertThat(listener.held()).isEqualTo(1);
+        listener.onDamageOutcome(hit);
+
+        assertThat(listener.held()).isZero();
+    }
+
+    /** Another melee hit of {@link #striker} on {@link #struck} for 10, answered like the hit of {@link #aHit}. */
+    private EntityDamageByEntityEvent anotherHit() {
+        EntityDamageByEntityEvent another = mock(EntityDamageByEntityEvent.class);
+        when(another.getEntity()).thenReturn(struck);
+        when(another.getDamager()).thenReturn(striker);
+        when(another.getCause()).thenReturn(EntityDamageEvent.DamageCause.ENTITY_ATTACK);
+        when(another.getDamage()).thenReturn(10.0);
+        when(another.getFinalDamage()).thenReturn(10.0);
+        return another;
+    }
+
+    @Test
+    void aHitWhoseMonitorNeverCameIsAbandonedWhenAnOlderHitSettles() {
+        aHit(10);
+        Pending lost = mock(Pending.class);
+        when(pipeline.pending("hit")).thenReturn(pending, lost);
+        EntityDamageByEntityEvent later = anotherHit();
+
+        listener.onDamage(hit);
+        listener.onDamage(later);
+        assertThat(listener.held()).isEqualTo(2);
+        listener.onDamageOutcome(hit);
+
+        verify(lost).abandon();
+        verify(pending).settle(false);
+        verify(pending, never()).abandon();
+        assertThat(listener.held()).isZero();
+        listener.onDamageOutcome(later);
+        verify(lost, never()).settle(anyBoolean());
+    }
+
+    @Test
+    void theOldestHitIsAbandonedWhenTheThreadHoldsTheMostHits() {
+        aHit(10);
+        Pending later = mock(Pending.class);
+        when(pipeline.pending("hit")).thenReturn(pending, later);
+
+        listener.onDamage(hit);
+        for (int kept = 0; kept < OpenEvents.MOST; kept++) {
+            listener.onDamage(anotherHit());
+        }
+
+        verify(pending).abandon();
+        verify(later, never()).abandon();
+        assertThat(listener.held()).isEqualTo(OpenEvents.MOST);
+        listener.onDamageOutcome(hit);
+        verify(pending, never()).settle(anyBoolean());
     }
 }

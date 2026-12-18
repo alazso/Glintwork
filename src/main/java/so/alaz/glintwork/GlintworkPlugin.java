@@ -250,6 +250,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ItemAccess items;
     private EngineTypes types;
     private Pipeline pipeline;
+    private TriggerListener triggerListener;
     private volatile Supplier<ItemGroups> groups = () -> ItemGroups.EMPTY;
     private WornState worn;
     private WornSweep wornSweep;
@@ -678,11 +679,10 @@ public final class GlintworkPlugin extends JavaPlugin {
         getLogger().info(HookStatus.summary("Relations", relations.statuses()));
         EquipmentReader equipment = equipmentReader = new EquipmentReader(items, catalog::enchantments,
             () -> settings.get().engine().mobs());
-        getServer().getPluginManager().registerEvents(
-            new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler, new MinedFaceLookup(minedFaces),
-                new BukkitDrops(furnaceRecipes, new DropTransforms(dropStats), silkTouch,
-                    getServer()::isOwnedByCurrentRegion)),
-            this);
+        triggerListener = new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler,
+            new MinedFaceLookup(minedFaces), new BukkitDrops(furnaceRecipes, new DropTransforms(dropStats), silkTouch,
+                getServer()::isOwnedByCurrentRegion));
+        getServer().getPluginManager().registerEvents(triggerListener, this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,
             scheduler, () -> ThreadLocalRandom.current().nextLong(), () -> {
@@ -865,6 +865,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                 lines.add(new DiagnosticReport.Line("Actors with a trace", Integer.toString(pipeline.trace().actors())));
                 lines.add(new DiagnosticReport.Line("Generated events passed over",
                     Long.toString(pipeline.passedOver())));
+                lines.add(new DiagnosticReport.Line("Held activations open", Long.toString(triggerListener.held())));
+                lines.add(new DiagnosticReport.Line("Held activations never settled",
+                    Long.toString(pipeline.abandoned())));
                 ScheduledTask recheck = wornRecheck;
                 lines.add(new DiagnosticReport.Line("Worn deny check", recheck != null && !recheck.isCancelled()
                     ? "every " + WornSweep.RECHECK.toSeconds() + " s" : "not running"));
@@ -875,8 +878,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                     Integer.toString(wornDenials.withheld())));
                 lines.add(new DiagnosticReport.Line("Deny changes found", Long.toString(wornDenials.found())));
                 pipeline.stats().totals().forEach((trigger, totals) -> lines.add(new DiagnosticReport.Line(trigger,
-                    totals.attempts() + " attempts, " + totals.fired() + " fired, "
-                        + totals.nanos() / 1_000_000 + " ms")));
+                    totals.attempts() + " attempts, " + totals.fired() + " fired, " + totals.cancelled()
+                        + " cancelled, " + totals.nanos() / 1_000_000 + " ms")));
                 return lines;
             })
             .build();

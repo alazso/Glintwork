@@ -24,6 +24,8 @@ public final class Activation {
     private final Map<ContextKey<?>, Object> values = new IdentityHashMap<>();
     private final List<String> notes = new ArrayList<>();
     private @Nullable Budget budget;
+    private boolean claimsCancel;
+    private boolean cancelStands;
 
     /**
      * @param trigger the id of the trigger
@@ -87,6 +89,32 @@ public final class Activation {
 
     void budget(Budget budget) {
         this.budget = budget;
+    }
+
+    /**
+     * Records that an effect of this activation cancels the event of its trigger. When the event then ends cancelled,
+     * the effects this activation holds still run.
+     */
+    public void claimCancel() {
+        claimsCancel = true;
+    }
+
+    /** Whether an effect of this activation cancels the event of its trigger. */
+    boolean claimsCancel() {
+        return claimsCancel;
+    }
+
+    /** Records that the event ended cancelled while this activation claims the cancel. */
+    void cancelStood() {
+        cancelStands = true;
+    }
+
+    /**
+     * Whether the event ended cancelled while this activation claims the cancel. No plugin decided on such an event, so
+     * the entity its trigger struck is asked about like any other.
+     */
+    boolean cancelStands() {
+        return cancelStands;
     }
 
     /** Adds a sentence to the trace of this activation, for the explain command. */

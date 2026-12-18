@@ -1,6 +1,7 @@
 package so.alaz.glintwork.engine;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -14,9 +15,11 @@ import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import org.bukkit.entity.LivingEntity;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.TriggerBinding;
@@ -33,12 +36,17 @@ import so.alaz.taffy.platform.CooldownManager;
  * activations long. While one frame is open, the attempts of one binding of one enchantment are traced once for each
  * outcome, and counted each time.
  *
+ * <p>With a {@link Pending}, the effects whose stage is OUTCOME wait in it until the trigger settles the event, and
+ * the attempts of that event are traced and counted then.
+ *
  * <p>{@link #fire} is called on the thread of the event. The other methods may be called from any thread.
  */
 public final class Pipeline {
 
     /** The deepest frame an activation may open. */
     public static final int MAX_DEPTH = 1;
+
+    private static final String BUDGET_NOTE = "The budget of targets or blocks ran out, so the effect stopped early.";
 
     private final Supplier<EnchantmentRegistry> registry;
     private final EngineTypes types;
@@ -53,6 +61,7 @@ public final class Pipeline {
     private final TraceLog trace = new TraceLog();
     private final EngineStats stats = new EngineStats();
     private final LongAdder passedOver = new LongAdder();
+    private final LongAdder abandoned = new LongAdder();
 
     /**
      * @param registry gives the enchantments in effect
@@ -110,6 +119,16 @@ public final class Pipeline {
         return standby.getAsBoolean();
     }
 
+    /** A pending event for {@link #fire}; {@code event} names it in the trace, such as {@code hit}. */
+    public Pending pending(String event) {
+        return pending(event, System::nanoTime);
+    }
+
+    /** A pending event whose cooldown refunds read {@code nanos}. */
+    Pending pending(String event, LongSupplier nanos) {
+        return new Pending(this, event, nanos);
+    }
+
     /**
      * Runs every enchantment of {@code held} that answers {@code trigger}.
      *
@@ -118,6 +137,21 @@ public final class Pipeline {
      * @param seed puts the values of the trigger on each activation before its conditions are tested
      */
     public void fire(String trigger, LivingEntity actor, Collection<Held> held, Consumer<Activation> seed) {
+        fire(trigger, actor, held, null, seed);
+    }
+
+    /**
+     * Runs every enchantment of {@code held} that answers {@code trigger}. With {@code pending}, each activation that
+     * fires runs its EVENT effects now and keeps the others in {@code pending}, and every attempt is traced and counted
+     * when {@code pending} is settled.
+     *
+     * @param actor the entity that wears, holds or shot the items
+     * @param held the items that take part
+     * @param pending holds the effects that act on the world until the event stands, or {@code null} to run them now
+     * @param seed puts the values of the trigger on each activation before its conditions are tested
+     */
+    public void fire(String trigger, LivingEntity actor, Collection<Held> held, @Nullable Pending pending,
+                     Consumer<Activation> seed) {
         if (held.isEmpty() || standby.getAsBoolean() || !listens(trigger)) {
             return;
         }
@@ -129,19 +163,69 @@ public final class Pipeline {
                 for (int index = 0; index < bindings.size(); index++) {
                     long started = System.nanoTime();
                     Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), item.slot());
-                    Attempt attempt = attempt(activation, stored, bindings.get(index), index, outer, seed);
-                    if (outer == null
-                        || outer.recorded().add(stored.id() + "#" + index + "#" + trigger + "#" + attempt.outcome())) {
-                        trace.record(actor.getUniqueId(), attempt);
+                    Pending.Entry entry = attempt(activation, stored, bindings.get(index), index, outer, seed, pending,
+                        started);
+                    Attempt ended = entry.ended();
+                    if (pending != null) {
+                        pending.add(entry);
+                    } else if (ended != null) {
+                        record(entry, ended, entry.nanos());
+                    } else {
+                        release(entry);
                     }
-                    stats.record(trigger, attempt.outcome() == Attempt.Outcome.FIRED, System.nanoTime() - started);
                 }
             }
         }
     }
 
-    private Attempt attempt(Activation activation, StoredEnchant stored, TriggerBinding binding, int index,
-                            Execution.Frame outer, Consumer<Activation> seed) {
+    private Pending.Entry attempt(Activation activation, StoredEnchant stored, TriggerBinding binding, int index,
+                                  Execution.@Nullable Frame outer, Consumer<Activation> seed,
+                                  @Nullable Pending pending, long started) {
+        UUID actor = activation.actor().getUniqueId();
+        String key = stored.id() + "#" + index + "#" + binding.trigger();
+        Duration cooldown = binding.cooldown();
+        Attempt ended = check(activation, stored, binding, outer, seed);
+        CooldownManager cooldowns = null;
+        if (ended == null && !cooldown.isZero() && !cooldown.isNegative()) {
+            cooldowns = this.cooldowns.computeIfAbsent(actor, id -> new CooldownManager());
+            if (cooldowns.isOnCooldown(key)) {
+                ended = end(activation, Attempt.Outcome.COOLDOWN, "");
+            }
+        }
+        if (ended == null) {
+            ended = roll(activation, binding.chance().at(stored.level()));
+        }
+        if (ended != null) {
+            return new Pending.Entry(actor, activation.trigger(), key, outer, activation, ended, null, List.of(), null,
+                System.nanoTime() - started);
+        }
+        Pending.Cooldown refund = null;
+        if (cooldowns != null) {
+            if (pending != null) {
+                refund = new Pending.Cooldown(cooldowns, key, cooldown, pending.now());
+            }
+            cooldowns.set(key, cooldown);
+        }
+        Budget budget = budgets.get();
+        activation.budget(budget);
+        Execution.Frame frame = new Execution.Frame(stored.id(), outer == null ? 0 : outer.depth() + 1, budget);
+        List<TypeUse> kept = new ArrayList<>();
+        Execution.run(frame, () -> {
+            for (TypeUse use : binding.effects()) {
+                if (pending == null || stage(use) == Effect.Stage.EVENT) {
+                    run(activation, use);
+                } else {
+                    kept.add(use);
+                }
+            }
+        });
+        return new Pending.Entry(actor, activation.trigger(), key, outer, activation, null, frame, List.copyOf(kept),
+            refund, System.nanoTime() - started);
+    }
+
+    /** The attempt when the activation ends before its cooldown, or {@code null} when it goes on. */
+    private @Nullable Attempt check(Activation activation, StoredEnchant stored, TriggerBinding binding,
+                                    Execution.@Nullable Frame outer, Consumer<Activation> seed) {
         if (!stored.active()) {
             return end(activation, Attempt.Outcome.INACTIVE, "the definition is disabled");
         }
@@ -163,34 +247,60 @@ public final class Pipeline {
                 return end(activation, Attempt.Outcome.CONDITION, use.type());
             }
         }
-        UUID actor = activation.actor().getUniqueId();
-        String cooldownKey = stored.id() + "#" + index + "#" + binding.trigger();
-        Duration cooldown = binding.cooldown();
-        boolean timed = !cooldown.isZero() && !cooldown.isNegative();
-        if (timed && cooldowns.computeIfAbsent(actor, id -> new CooldownManager()).isOnCooldown(cooldownKey)) {
-            return end(activation, Attempt.Outcome.COOLDOWN, "");
+        return null;
+    }
+
+    /** The attempt when the chance roll fails, or {@code null} when it passes. */
+    private @Nullable Attempt roll(Activation activation, double chance) {
+        if (chance >= 100) {
+            return null;
         }
-        double chance = binding.chance().at(stored.level());
-        if (chance < 100) {
-            double roll = chance <= 0 ? 100 : random.nextDouble() * 100;
-            if (roll >= chance) {
-                return end(activation, Attempt.Outcome.CHANCE, "chance " + OptionTypes.plain(chance));
-            }
+        double roll = chance <= 0 ? 100 : random.nextDouble() * 100;
+        return roll >= chance ? end(activation, Attempt.Outcome.CHANCE, "chance " + OptionTypes.plain(chance)) : null;
+    }
+
+    /** The stage of the effect {@code use} names; an effect that is no longer registered counts as EVENT. */
+    private Effect.Stage stage(TypeUse use) {
+        return types.effects().find(use.type()).map(Effect::stage).orElse(Effect.Stage.EVENT);
+    }
+
+    /**
+     * Runs the effects {@code entry} keeps inside its frame, then traces and counts it as fired. The budget note is
+     * added once every effect of the activation ran.
+     */
+    void release(Pending.Entry entry) {
+        long started = System.nanoTime();
+        Activation activation = entry.activation();
+        Execution.Frame frame = Objects.requireNonNull(entry.frame(), "frame");
+        if (!entry.held().isEmpty()) {
+            Execution.run(frame, () -> entry.held().forEach(use -> run(activation, use)));
         }
-        if (timed) {
-            cooldowns.get(actor).set(cooldownKey, cooldown);
+        if (frame.budget().exhausted()) {
+            activation.note(BUDGET_NOTE);
         }
-        Budget budget = budgets.get();
-        activation.budget(budget);
-        Execution.run(new Execution.Frame(stored.id(), outer == null ? 0 : outer.depth() + 1, budget), () -> {
-            for (TypeUse use : binding.effects()) {
-                run(activation, use);
-            }
-        });
-        if (budget.exhausted()) {
-            activation.note("The budget of targets or blocks ran out, so the effect stopped early.");
+        record(entry, end(activation, Attempt.Outcome.FIRED, ""), entry.nanos() + System.nanoTime() - started);
+    }
+
+    /**
+     * Traces {@code attempt} for the actor of {@code entry}, once for each outcome of a binding while one frame is
+     * open, and counts it.
+     */
+    void record(Pending.Entry entry, Attempt attempt, long nanos) {
+        Execution.Frame outer = entry.outer();
+        if (outer == null || outer.recorded().add(entry.key() + "#" + attempt.outcome())) {
+            trace.record(entry.actor(), attempt);
         }
-        return end(activation, Attempt.Outcome.FIRED, "");
+        stats.record(entry.trigger(), attempt.outcome(), nanos);
+    }
+
+    /** Counts a fired activation whose event never reported its outcome. */
+    void countAbandoned() {
+        abandoned.increment();
+    }
+
+    /** How many activations that fired were dropped because the outcome of their event was never reported. */
+    public long abandoned() {
+        return abandoned.sum();
     }
 
     private boolean passes(Condition condition, Activation activation, TypeUse use) {
@@ -223,7 +333,8 @@ public final class Pipeline {
         }
     }
 
-    private static Attempt end(Activation activation, Attempt.Outcome outcome, String detail) {
+    /** The attempt of {@code activation} ending now. It reads no entity, so it may run on any thread. */
+    static Attempt end(Activation activation, Attempt.Outcome outcome, String detail) {
         return new Attempt(System.currentTimeMillis(), activation.trigger(), activation.enchantment(),
             activation.level(), outcome, detail, activation.notes());
     }
