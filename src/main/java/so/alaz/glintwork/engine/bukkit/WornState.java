@@ -1,22 +1,30 @@
 package so.alaz.glintwork.engine.bukkit;
 
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.UUID;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Passive;
 import so.alaz.glintwork.engine.TypeRegistry;
+import so.alaz.glintwork.engine.WornDenials;
 import so.alaz.glintwork.engine.WornEffects;
 import so.alaz.glintwork.engine.WornPlan;
 import so.alaz.glintwork.item.ItemData;
@@ -30,7 +38,8 @@ import so.alaz.glintwork.item.ItemData;
  * source gives the same type. An effect of the type with another duration or amplifier stays. An attribute
  * change is a transient modifier whose key is {@code glintwork:worn_<attribute>_<operation>}.
  *
- * <p>Every method runs on the thread that owns the entity.
+ * <p>A player gets nothing from a worn enchantment whose deny permission is set. {@link #watches} may be called
+ * from any thread; every other method runs on the thread that owns the entity.
  */
 public final class WornState {
 
@@ -41,15 +50,22 @@ public final class WornState {
 
     private final EquipmentReader equipment;
     private final TypeRegistry<Passive> passives;
+    private final BiPredicate<LivingEntity, String> denied;
+    private final WornDenials denials;
     private final ThreadLocal<Boolean> busy = ThreadLocal.withInitial(() -> false);
 
     /**
      * @param equipment reads what an entity wears
      * @param passives the registry passive types are looked up in
+     * @param denied whether an entity is denied an enchantment, by its id
+     * @param denials the worn enchantments of each online player and which of them are withheld
      */
-    public WornState(EquipmentReader equipment, TypeRegistry<Passive> passives) {
+    public WornState(EquipmentReader equipment, TypeRegistry<Passive> passives,
+                     BiPredicate<LivingEntity, String> denied, WornDenials denials) {
         this.equipment = equipment;
         this.passives = passives;
+        this.denied = denied;
+        this.denials = denials;
     }
 
     /** Whether the calling thread is inside {@link #refresh} or {@link #clear}. */
@@ -86,19 +102,64 @@ public final class WornState {
         this.standby = java.util.Objects.requireNonNull(standby, "standby");
     }
 
-    /** Brings {@code entity} in line with what it wears now. On standby that is nothing. */
+    /**
+     * Brings {@code entity} in line with what it wears now. On standby that is nothing. A player gets nothing from a
+     * worn enchantment whose deny permission is set. For an online player, the worn enchantments and which of them
+     * are denied are recorded for {@link #recheck}; a player that is not online has no record.
+     */
     public void refresh(LivingEntity entity) {
-        apply(entity, standby.getAsBoolean() ? new WornEffects() : WornPlan.of(equipment.held(entity), passives));
+        if (standby.getAsBoolean()) {
+            denials.forget(entity.getUniqueId());
+            apply(entity, new WornEffects());
+            return;
+        }
+        List<Held> held = equipment.held(entity);
+        if (!(entity instanceof Player player)) {
+            apply(entity, WornPlan.of(held, passives, id -> false));
+            return;
+        }
+        SortedMap<String, Integer> giving = WornPlan.giving(held);
+        Set<String> withheld = new TreeSet<>();
+        for (String id : giving.keySet()) {
+            if (denied.test(player, id)) {
+                withheld.add(id);
+            }
+        }
+        if (!apply(player, WornPlan.of(held, passives, withheld::contains))) {
+            return;
+        }
+        if (player.isOnline()) {
+            denials.record(player.getUniqueId(), giving, withheld);
+        } else {
+            denials.forget(player.getUniqueId());
+        }
     }
 
-    /** Removes everything Glintwork gave {@code entity}. */
+    /**
+     * Refreshes {@code player} when the deny permission of an enchantment it wore at its last refresh answers
+     * otherwise now. Does nothing on standby.
+     */
+    public void recheck(Player player) {
+        if (!standby.getAsBoolean() && denials.changed(player.getUniqueId(), id -> denied.test(player, id))) {
+            refresh(player);
+        }
+    }
+
+    /** Removes everything Glintwork gave {@code entity} and drops its record. */
     public void clear(LivingEntity entity) {
+        denials.forget(entity.getUniqueId());
         apply(entity, new WornEffects());
     }
 
-    private void apply(LivingEntity entity, WornEffects wanted) {
+    /** Whether the worn enchantments of {@code entity} are recorded for {@link #recheck}. */
+    public boolean watches(UUID entity) {
+        return denials.watches(entity);
+    }
+
+    /** @return whether the entity was there to bring in line */
+    private boolean apply(LivingEntity entity, WornEffects wanted) {
         if (!entity.isValid() && !entity.isDead()) {
-            return;
+            return false;
         }
         busy.set(true);
         try {
@@ -107,6 +168,7 @@ public final class WornState {
         } finally {
             busy.set(false);
         }
+        return true;
     }
 
     private void potions(LivingEntity entity, Map<String, Integer> wanted) {

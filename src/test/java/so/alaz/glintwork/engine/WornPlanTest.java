@@ -2,13 +2,17 @@ package so.alaz.glintwork.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
@@ -37,10 +41,13 @@ class WornPlanTest {
             List.of(passives), null);
     }
 
-    private WornEffects plan(EnchantmentRegistry registry, ItemState... items) {
-        List<Held> held = java.util.Arrays.stream(items)
+    private static List<Held> held(EnchantmentRegistry registry, ItemState... items) {
+        return java.util.Arrays.stream(items)
             .map(state -> new Held(Slot.CHEST, StoredEnchant.of(state, registry))).toList();
-        return WornPlan.of(held, passives);
+    }
+
+    private WornEffects plan(EnchantmentRegistry registry, ItemState... items) {
+        return WornPlan.of(held(registry, items), passives, id -> false);
     }
 
     @Test
@@ -92,6 +99,65 @@ class WornPlanTest {
 
         assertThat(effects.isEmpty()).isTrue();
         assertThat(plan(registry).isEmpty()).isTrue();
+    }
+
+    @Test
+    void aWithheldEnchantmentGivesNothingAndTheOthersStillDo() {
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(
+            definition("swift", true, potion("speed", null)),
+            definition("glowing", true, potion("night_vision", Scaled.constant(1)))));
+
+        WornEffects effects = WornPlan.of(held(registry, ItemState.EMPTY.with("swift", 3).with("glowing", 1)),
+            passives, "swift"::equals);
+
+        assertThat(effects.potions()).containsExactly(Map.entry("night_vision", 0));
+    }
+
+    @Test
+    void aWithheldEnchantmentDoesNotWinOverAWeakerOne() {
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(
+            definition("swift", true, potion("speed", null)),
+            definition("quick", true, potion("speed", null))));
+
+        WornEffects effects = WornPlan.of(held(registry, ItemState.EMPTY.with("swift", 3),
+            ItemState.EMPTY.with("quick", 1)), passives, "swift"::equals);
+
+        assertThat(effects.potions()).containsExactly(Map.entry("speed", 0));
+    }
+
+    @Test
+    void aWithheldIdNeverAsksForAnInactiveEnchantment() {
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(
+            definition("swift", true, potion("speed", null)),
+            definition("asleep", false, potion("night_vision", null))));
+        List<String> asked = new ArrayList<>();
+        Predicate<String> withheld = id -> {
+            asked.add(id);
+            return false;
+        };
+
+        WornPlan.of(held(registry, ItemState.EMPTY.with("asleep", 2).with("gone", 1).with("swift", 1)), passives,
+            withheld);
+
+        assertThat(asked).containsExactly("swift");
+    }
+
+    @Test
+    void givingListsActiveEnchantmentsWithWornEffectsAtTheirHighestLevel() {
+        TriggerBinding hit = new TriggerBinding("melee_hit", Scaled.constant(100), Duration.ZERO, false,
+            Options.NONE, List.of(), List.of());
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(
+            definition("swift", true, potion("speed", null)),
+            definition("glowing", true, potion("night_vision", Scaled.constant(1))),
+            new EnchantmentDefinition("venom", true, 5, Set.of("armor"), Set.of(), Set.of(), Set.of(),
+                List.of(hit), List.of(), null),
+            definition("asleep", false, potion("speed", null))));
+
+        assertThat(WornPlan.giving(held(registry, ItemState.EMPTY.with("swift", 1).with("venom", 2),
+            ItemState.EMPTY.with("swift", 3).with("asleep", 4).with("gone", 1), ItemState.EMPTY.with("swift", 2))))
+            .containsExactly(Map.entry("swift", 3));
+        assertThat(WornPlan.giving(held(registry, ItemState.EMPTY.with("swift", 1).with("glowing", 1))).keySet())
+            .containsExactly("glowing", "swift");
     }
 
     @Test

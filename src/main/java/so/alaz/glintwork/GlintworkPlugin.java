@@ -3,6 +3,7 @@ package so.alaz.glintwork;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.time.Clock;
 import java.time.Duration;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -29,6 +31,7 @@ import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.inventory.ItemStack;
@@ -97,6 +100,7 @@ import so.alaz.glintwork.engine.Host;
 import so.alaz.glintwork.engine.Marks;
 import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.WornDenials;
 import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.ServerNames;
@@ -249,6 +253,8 @@ public final class GlintworkPlugin extends JavaPlugin {
     private volatile Supplier<ItemGroups> groups = () -> ItemGroups.EMPTY;
     private WornState worn;
     private WornSweep wornSweep;
+    private WornDenials wornDenials;
+    private @Nullable ScheduledTask wornRecheck;
     private Eligibility eligibility;
     private ItemEnchanter enchanter;
     private BookItems books;
@@ -658,12 +664,14 @@ public final class GlintworkPlugin extends JavaPlugin {
             item -> OwnTokens.carries(item.getPersistentDataContainer()), standby::active, this::nextTick), this);
         getServer().getPluginManager().registerEvents(new TokenFeedListener(token, this::nextTick), this);
         recipeGuard = RecipeGuard.protect(this, errors, token::test, Set.of(RecipeGuard.Station.SMITHING));
-        pipeline = new Pipeline(catalog::enchantments, types, random,
-            (actor, id) -> actor instanceof Player player && denied(player, id),
+        BiPredicate<LivingEntity, String> deny = (actor, id) -> actor instanceof Player player && denied(player, id);
+        pipeline = new Pipeline(catalog::enchantments, types, random, deny,
             () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
         pipeline.onForget(marks::forget);
         pipeline.onForget(minedFaces::forget);
         pipeline.onForget(miningLimit::forget);
+        wornDenials = new WornDenials(pipeline.trace());
+        pipeline.onForget(wornDenials::forget);
         if (protection.allowIgnoresRegions()) {
             getLogger().warning(ALLOW_WARNING);
         }
@@ -753,7 +761,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
                 blacksmith::open));
         command.register(this);
-        worn = new WornState(equipment, types.passives());
+        worn = new WornState(equipment, types.passives(), deny, wornDenials);
         wornSweep = new WornSweep(worn, scheduler, getServer());
         worn.standDown(standby::active);
         pipeline.standDown(standby::active);
@@ -772,6 +780,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         }, this);
         getServer().getPluginManager().registerEvents(new WornListener(worn, pipeline, equipment, scheduler,
             () -> settings.get().engine().mobs(), standby::active), this);
+        wornRecheck = scheduler.repeatingGlobal(wornSweep::recheck, WornSweep.RECHECK, WornSweep.RECHECK);
 
         Set<String> shipped = Catalog.shippedIds(this::getResource);
         MetricsBuilder builder = new MetricsBuilder(this, errors, settings.get().metrics())
@@ -856,6 +865,15 @@ public final class GlintworkPlugin extends JavaPlugin {
                 lines.add(new DiagnosticReport.Line("Actors with a trace", Integer.toString(pipeline.trace().actors())));
                 lines.add(new DiagnosticReport.Line("Generated events passed over",
                     Long.toString(pipeline.passedOver())));
+                ScheduledTask recheck = wornRecheck;
+                lines.add(new DiagnosticReport.Line("Worn deny check", recheck != null && !recheck.isCancelled()
+                    ? "every " + WornSweep.RECHECK.toSeconds() + " s" : "not running"));
+                lines.add(new DiagnosticReport.Line("Worn deny sweeps run", Long.toString(wornSweep.rechecks())));
+                lines.add(new DiagnosticReport.Line("Players watched for a deny change",
+                    Integer.toString(wornDenials.watched())));
+                lines.add(new DiagnosticReport.Line("Worn enchantments withheld by deny",
+                    Integer.toString(wornDenials.withheld())));
+                lines.add(new DiagnosticReport.Line("Deny changes found", Long.toString(wornDenials.found())));
                 pipeline.stats().totals().forEach((trigger, totals) -> lines.add(new DiagnosticReport.Line(trigger,
                     totals.attempts() + " attempts, " + totals.fired() + " fired, "
                         + totals.nanos() / 1_000_000 + " ms")));

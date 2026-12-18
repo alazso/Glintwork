@@ -223,7 +223,8 @@ class ShippedEnchantmentsTest {
         "insomnia | 1 | {mining_fatigue=0, nausea=0, slowness=0}",
     })
     void aPassiveGivesItsPotionEffectsWhileWorn(String id, int level, String potions) {
-        assertThat(WornPlan.of(List.of(worn(id, level)), types.passives()).potions()).hasToString(potions);
+        assertThat(WornPlan.of(List.of(worn(id, level)), types.passives(), none -> false).potions())
+            .hasToString(potions);
     }
 
     /** Fires the first trigger of {@code id} in a fight where every condition of a shipped file holds. */
@@ -295,7 +296,7 @@ class ShippedEnchantmentsTest {
         EnchantmentDefinition example = registry.find("example").orElseThrow();
         assertThat(example.enabled()).isFalse();
         assertThat(fight("example", 3, "entity_attack")).isEmpty();
-        assertThat(WornPlan.of(List.of(worn("example", 3)), types.passives()).isEmpty()).isTrue();
+        assertThat(WornPlan.of(List.of(worn("example", 3)), types.passives(), none -> false).isEmpty()).isTrue();
 
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.loadFromString(text("/enchantments/example.yml").replace("enabled: false", "enabled: true"));
@@ -319,7 +320,8 @@ class ShippedEnchantmentsTest {
                 + " {enchantment=example, level=3, player=self, target=self}");
         assertThat(live.trace().of(self.getUniqueId())).extracting(Attempt::outcome)
             .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
-        assertThat(WornPlan.of(List.of(held), types.passives()).potions()).containsExactly(Map.entry("fire_resistance", 0));
+        assertThat(WornPlan.of(List.of(held), types.passives(), none -> false).potions())
+            .containsExactly(Map.entry("fire_resistance", 0));
         assertThat(errors).isEmpty();
     }
 
@@ -519,14 +521,14 @@ class ShippedEnchantmentsTest {
 
     @Test
     void glowingGivesNightVisionWhileWorn() {
-        assertThat(WornPlan.of(List.of(worn("glowing", 1)), types.passives()).potions())
+        assertThat(WornPlan.of(List.of(worn("glowing", 1)), types.passives(), none -> false).potions())
             .containsExactly(Map.entry("night_vision", 0));
     }
 
     @Test
     void overloadGivesTheHealthBoostOfTheHighestLevelWorn() {
         assertThat(WornPlan.of(List.of(worn("overload", 2), worn("overload", 5), worn("overload", 1)),
-            types.passives()).potions()).containsExactly(Map.entry("health_boost", 4));
+            types.passives(), none -> false).potions()).containsExactly(Map.entry("health_boost", 4));
     }
 
     @Test

@@ -16,6 +16,11 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   armor, the sword, axe and bow effects on a hit, the armor effects on being hit, the mining tools Blast,
   VeinMiner and TreeFeller, and the drop tools AutoSmelt, Furnace, Experience and Telepathy. The categories of
   the mining and drop tools are Glintwork's own.
+- **Protection plugins and friends.** An effect that reaches an entity other than the one an enchantment hit asks
+  first: damage and fire go through the server's own events, and harmful potion effects, pushes and pulls follow
+  the rules of [Protection](#protection), WorldGuard regions included. Players on a scoreboard team with friendly
+  fire off are friends and spare each other (see [Friends](#friends)). The mining tools break each block as the
+  player would, so protection decides on every block.
 - **Enchantment books.** A book holds an enchantment, a level, a success percent and a destroy percent. Pick it
   up and click it on an item to apply it.
 - **The shop.** `/glintwork` opens a menu that sells one random book of a category for the price of that
@@ -180,11 +185,20 @@ permissions default to everyone, and `glintwork.player.*` grants all twelve.
 | Permission | Meaning |
 | --- | --- |
 | `glintwork.enchant.<id>` | Needed to add that enchantment when `enchanting.require-permission` is on. Where it is not set, `glintwork.enchant.*` decides |
-| `glintwork.deny.<id>` | A player with it gets nothing from that enchantment |
+| `glintwork.deny.<id>` | A player for whom it is set to true gets nothing from that enchantment: no trigger runs, and nothing it gives while worn applies. Triggers and `/glintwork inspect` read it at once; worn effects follow within two seconds, without a change of equipment |
 | `glintwork.bypass.policy` | Lets an admin command go past the enchanting rules. Each use is written to the log |
 | `glintwork.base-limit.<n>` | Raises the places every item has for this player above `enchanting.base-limit`. See [Slot limits and slot crystals](#slot-limits-and-slot-crystals) |
 | `glintwork.limit.<n>` | Raises the most enchantments an item holds for this player above `enchanting.limit` |
 | `glintwork.player.shop.<button>` | Shows that button of the shop and lets a player buy from it. The buttons are `lost-books`, `dust`, `scrolls`, `crystals` and `scrambler`. See [The shop](#the-shop) |
+
+`glintwork.deny.<id>` counts only where it is set for the player, so an operator with no such node is not denied.
+A permission plugin that resolves wildcards can set it without naming it. LuckPerms does: a group with `*` or
+`glintwork.*` sets every `glintwork.deny.<id>`, and its players get nothing from any enchantment. To keep the
+wildcard, also give that group `glintwork.deny.*` set to false, for example
+`/lp group admin permission set glintwork.deny.* false`. LuckPerms lets the more specific node win, so
+`glintwork.deny.<id>` set to true still denies that one enchantment. Another permission plugin may resolve
+wildcards the same way: `/glintwork inspect <player>` shows each enchantment a deny permission stops as denied by
+permission.
 
 ## The shop
 

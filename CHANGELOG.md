@@ -31,7 +31,11 @@ All notable changes to Glintwork are documented here. The format follows
   trigger has a `chance` and a `cooldown`, and the enchantments of a bow travel with its arrow.
 - Damage and other events that an enchantment causes activate no enchantment, so two reflecting enchantments end
   after one exchange. A trigger with `on-generated: true` answers such an event once.
-- A player with the permission `glintwork.deny.<id>` set gets nothing from that enchantment.
+- A player with the permission `glintwork.deny.<id>` set gets nothing from that enchantment: no trigger runs and
+  nothing it gives while worn applies. Triggers and `/glintwork inspect` read the permission at once; worn effects
+  follow within two seconds, without a change of equipment. `/glintwork explain` shows when the worn effects of an
+  enchantment were withheld or given again, and the Engine section of `/glintwork diagnostics` shows the check, how
+  often it ran, the players watched and the worn enchantments withheld.
 - `config.yml` has `engine.budget.targets` and `engine.budget.blocks`, the most one activation may affect, and
   `engine.mobs`, which decides whether mobs use the enchantments on their gear.
 - An enchantment gives a potion effect or changes an attribute for as long as its item is worn, with the
