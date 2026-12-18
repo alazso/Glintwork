@@ -393,6 +393,11 @@ All notable changes to Glintwork are documented here. The format follows
   before any of these effects act.
 - Haste and Oxygenate give their potion effect only for a break that stands. Experience adds its XP to the break
   when `block_break` fires, and a break another plugin cancels drops none.
+- `block_break` and `block_mined` answer no break event of a plugin's own class (a subclass of the server's break
+  event), which some plugins fire to test whether a player may break a block, so Experience adds no XP to it, the
+  Drops section of `/glintwork diagnostics` counts none, and Haste and Oxygenate give nothing. A plugin that tests
+  with the server's own break event cannot be told apart from a real break, so it fires `block_break`, and
+  `block_mined` too when it is for the block the player is digging.
 - A hit Maneuver dodges runs no other effect of that hit, the attacker's included. SystemReboot still heals the
   wearer whose hit it cancels. An enchantment that cancels a hit with `damage_cancel` asks protection for its other
   effects on the entity it struck.

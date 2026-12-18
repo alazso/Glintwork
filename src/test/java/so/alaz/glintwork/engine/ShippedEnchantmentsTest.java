@@ -3,6 +3,7 @@ package so.alaz.glintwork.engine;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,10 @@ import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.drop.PendingXp;
+import so.alaz.glintwork.drop.bukkit.BukkitDrops;
+import so.alaz.glintwork.drop.bukkit.PendingXpListener;
+import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
 import so.alaz.glintwork.hook.RegionSource;
@@ -1001,6 +1006,44 @@ class ShippedEnchantmentsTest {
         assertThat(pipeline.trace().of(miner.getUniqueId())).extracting(Attempt::outcome, Attempt::detail)
             .containsExactly(tuple(Attempt.Outcome.CANCELLED, "the break was cancelled"));
         assertThat(heldXp.size()).isEqualTo(1);
+    }
+
+    /** Sends {@code event} through the break handlers of the listener and of the held XP, as the server does. */
+    private void breakThrough(TriggerListener listener, BlockBreakEvent event) {
+        listener.onBlockBreak(event);
+        listener.onBlockBreakOutcome(event);
+        new PendingXpListener(heldXp).onBreak(event);
+        assertThat(errors).isEmpty();
+    }
+
+    private String countedXp() {
+        return dropStats.lines(() -> 0).stream().filter(line -> line.label().equals("Experience")).findFirst()
+            .orElseThrow().value();
+    }
+
+    @Test
+    void aBreakEventAPluginFiresToTestABreakGetsNoXpAndNoHaste() {
+        host.blockGroups.add("ores");
+        EquipmentReader equipment = mock(EquipmentReader.class);
+        when(equipment.held(miner))
+            .thenReturn(List.of(tool(ItemState.EMPTY.with("experience", 1).with("haste", 1))));
+        TriggerListener listener = new TriggerListener(pipeline, equipment, () -> registry, null,
+            (player, block) -> null, mock(BukkitDrops.class));
+
+        breakThrough(listener, new BlockBreakEvent(mock(Block.class), miner) { });
+
+        assertThat(xp.events).isEmpty();
+        assertThat(heldXp.size()).isZero();
+        assertThat(countedXp()).isEqualTo("0 points on 0 blocks");
+        assertThat(host.calls).isEmpty();
+        assertThat(minerOutcomes()).isEmpty();
+
+        BlockBreakEvent real = new BlockBreakEvent(mock(Block.class), miner);
+        breakThrough(listener, real);
+
+        assertThat(xp.events).containsExactly(real);
+        assertThat(countedXp()).isEqualTo("3 points on 1 blocks");
+        assertThat(host.calls).containsExactly("blockIn [ores]", "potion miner haste 0 100");
     }
 
     @Test

@@ -906,6 +906,11 @@ load.
 | Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp` |
 | Targets | `self`, `victim`, `attacker` |
 
+Some plugins fire a break event of their own class (a subclass of the server's break event) to test whether a player
+may break a block. `block_break` and `block_mined` answer no such event, so Experience adds no XP to it and Haste and
+Oxygenate give nothing. A plugin that tests with the server's own break event cannot be told apart from a real break,
+so it fires `block_break`, and `block_mined` too when it is for the block the player is digging.
+
 ### When effects run
 
 On `melee_hit`, `projectile_hit` on an entity, `damage_taken`, `block_break` and `block_drop`, other plugins can
@@ -994,10 +999,11 @@ Protection decides on each block. With WorldGuard, blocks where the player may n
 message. Blast still breaks the rest of its area; VeinMiner and TreeFeller break a block only next to the mined
 block or a block they broke, so a vein or a tree that runs into such a place stops there. Other protection plugins
 decide through the break event; the first extra block one of them cancels ends the run, so a claim border sends at
-most one message per mined block. Only a block the player digs starts a run, never a break another plugin makes; a
-dig the player stopped, a cancelled left click and a cancelled break start nothing later. One run breaks at most
-`engine.budget.blocks` extra blocks, and one player at most `engine.budget.blocks` in each 50 millisecond window; a
-block that did not break counts toward neither.
+most one message per mined block. Only a block the player digs starts a run, never a break another plugin makes,
+unless that plugin fires the server's own break event for the block the player is digging, which cannot be told
+apart from the player's break. A dig the player stopped, a cancelled left click and a cancelled break start nothing
+later. One run breaks at most `engine.budget.blocks` extra blocks, and one player at most `engine.budget.blocks` in
+each 50 millisecond window; a block that did not break counts toward neither.
 
 The blocks come from `block-groups` in `groups.yml`. A block group lists block ids under `materials` and vanilla
 block tags under `tags`, may `include` other block groups and `exclude` blocks. A shipped block group the file

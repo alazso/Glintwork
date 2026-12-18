@@ -330,6 +330,23 @@ class TriggerListenerTest {
     }
 
     @Test
+    void aBreakEventAPluginFiresToTestABreakFiresNoTriggerAndHoldsNothing() {
+        aBreak();
+        when(pipeline.wants(BuiltInTriggers.BLOCK_MINED)).thenReturn(true);
+        BlockBreakEvent test = new BlockBreakEvent(mock(Block.class), player) { };
+
+        mined.onBlockBreak(test);
+        assertThat(mined.held()).isZero();
+        mined.onBlockBreakOutcome(test);
+
+        assertThat(digs).hasValue(0);
+        verify(pipeline, never()).pending(anyString());
+        verify(pending, never()).settle(anyBoolean());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+    }
+
+    @Test
     void aBlockDropWithNothingHeldOrNoListenerIsLeftAlone() {
         when(event.getPlayer()).thenReturn(player);
         listener.onBlockDrop(event);
