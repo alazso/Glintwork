@@ -264,7 +264,7 @@ public abstract class BlockEffect implements Effect {
         switch (result.stop()) {
             case PLAYER_LIMIT -> notes.add("The player's mining limit for this moment ran out, so the rest was left.");
             case TOOL_WORN -> notes.add("It stopped so the tool keeps the durability to break the mined block.");
-            case TOOL_GONE -> notes.add("It stopped because the enchanted tool left the main hand or broke.");
+            case TOOL_GONE -> notes.add("It stopped because the enchanted tool left the main hand, changed or broke.");
             default -> {
             }
         }

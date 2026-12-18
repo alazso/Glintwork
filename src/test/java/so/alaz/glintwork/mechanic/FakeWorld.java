@@ -133,7 +133,7 @@ public final class FakeWorld implements BlockView, MiningServer {
     /** A hand whose state a test sets. */
     public static final class FakeHand implements Hand {
 
-        State state = new State("diamond_pickaxe", true, false, 1000, 1, 5);
+        State state = new State(true, true, false, 1000, 1, 5);
         int reads;
 
         @Override
@@ -144,7 +144,7 @@ public final class FakeWorld implements BlockView, MiningServer {
 
         /** Wears the tool by one break. */
         void wear() {
-            state = new State(state.type(), state.present(), state.unbreakable(),
+            state = new State(state.present(), state.same(), state.unbreakable(),
                 state.unbreakable() ? state.remaining() : state.remaining() - state.perBlock(), state.perBlock(),
                 state.level());
         }

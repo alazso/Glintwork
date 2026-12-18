@@ -268,7 +268,7 @@ class BlockEffectTest {
         assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.TOOL_WORN), 9))
             .endsWith("It stopped so the tool keeps the durability to break the mined block.");
         assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.TOOL_GONE), 9))
-            .endsWith("It stopped because the enchanted tool left the main hand or broke.");
+            .endsWith("It stopped because the enchanted tool left the main hand, changed or broke.");
         assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, false, new Pos(0, 64, 0), true),
             new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.BUDGET), 9)).isEmpty();
         MultiBreak.Result none = new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.NONE);

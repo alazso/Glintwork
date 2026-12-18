@@ -12,8 +12,9 @@ import so.alaz.glintwork.engine.Protection;
  * server's own break and drop events, drops what the tool in the main hand drops and wears that tool. Runs on the
  * thread of the activation.
  *
- * <p>Before each block the tool is read again: the run stops when it is gone, changed or no longer carries the
- * enchantment at the level of the activation, and, with {@link Wear#PER_BLOCK}, before a block that could break it.
+ * <p>Before each block the tool is read again: the run stops when it is gone, moved to another slot, changed in
+ * anything but its damage, or no longer carries the enchantment at the level of the activation, and, with
+ * {@link Wear#PER_BLOCK}, before a block that could break it.
  * A block that changed since it was planned, or now holds a block entity or holds up a block entity, an item frame
  * or a painting, is passed over. Each block takes one block from the budget of the activation and one from the
  * player's {@link MiningLimit}; a block that does not break gives both back. In a connected plan a block breaks only
@@ -36,7 +37,7 @@ public final class MultiBreak {
         PLAYER_LIMIT,
         /** The next block could have broken the tool. */
         TOOL_WORN,
-        /** The tool left the main hand, broke, or lost the enchantment. */
+        /** The tool left the main hand or its slot, changed, broke, or lost the enchantment. */
         TOOL_GONE,
         /** A plugin cancelled the break of a block. */
         CANCELLED
@@ -71,7 +72,6 @@ public final class MultiBreak {
     public static Result run(Player player, Plan plan, BlockView view, Hand hand, int level, Protection protection,
                              Budget budget, MiningLimit limit, Wear wear) {
         UUID id = player.getUniqueId();
-        String tool = hand.read().type();
         int broken = 0;
         int denied = 0;
         String firstDenial = "";
@@ -87,7 +87,7 @@ public final class MultiBreak {
                 continue;
             }
             Hand.State now = hand.read();
-            if (!now.present() || !now.type().equals(tool) || now.level() < level) {
+            if (!now.present() || !now.same() || now.level() < level) {
                 stop = Stop.TOOL_GONE;
                 break;
             }

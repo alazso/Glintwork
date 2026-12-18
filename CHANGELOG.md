@@ -410,6 +410,8 @@ All notable changes to Glintwork are documented here. The format follows
 - VeinMiner and TreeFeller break a block only next to the mined block or a block they broke, so a vein or a tree
   stops where protection refuses a block. A block that Blast, VeinMiner or TreeFeller does not break costs nothing
   from the budget of the run or the player's limit.
+- A Blast, VeinMiner or TreeFeller run stops when the enchanted tool leaves the main hand, the player picks another
+  hotbar slot, or the tool changes in anything but its damage.
 - `groups.yml` has `block-groups`: block ids and vanilla block tags for the mining enchantments, with `include` and
   `exclude`. The shipped block groups are `ores`, `tree_logs`, `fungus_stems`, `tree_leaves`, `fungus_caps` and
   `blast_blocks`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no

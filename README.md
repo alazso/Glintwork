@@ -949,7 +949,10 @@ trust.
 
 Each extra block is broken as if the player broke it, so Fortune, Silk Touch, XP and other drop enchantments apply
 to each block once, and each block wears the tool as a normal break does. The run stops before the tool would
-break, so the mined block still breaks with the tool. An unbreakable tool takes no damage. With
+break, so the mined block still breaks with the tool. It also stops when the tool leaves the main hand, when the
+player picks another hotbar slot, and when the tool changes in anything but its damage, such as another tool of the
+same kind or a new enchantment. So a plugin that changes the tool on each break, such as one that counts blocks in
+its lore, ends each run after one extra block. An unbreakable tool takes no damage. With
 `durability: once` only the mined block wears the tool. Blocks that hold a block entity, such as chests and
 furnaces, blocks that hold one up, such as the wall behind a sign, blocks an item frame or a painting hangs on,
 blocks that cannot be broken, blocks the tool cannot harvest and blocks in chunks that are not loaded are left in

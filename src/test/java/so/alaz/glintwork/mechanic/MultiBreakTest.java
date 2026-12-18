@@ -219,7 +219,7 @@ class MultiBreakTest {
 
     @Test
     void theRunStopsBeforeABlockThatCouldBreakTheTool() {
-        world.hand.state = new Hand.State("diamond_pickaxe", true, false, 3, 1, 5);
+        world.hand.state = new Hand.State(true, true, false, 3, 1, 5);
 
         MultiBreak.Result result = run();
 
@@ -230,12 +230,12 @@ class MultiBreakTest {
 
     @Test
     void anUnbreakableToolOrAToolSparedByTheRuleIsNotWornOut() {
-        world.hand.state = new Hand.State("diamond_pickaxe", true, true, Integer.MAX_VALUE, 1, 5);
+        world.hand.state = new Hand.State(true, true, true, Integer.MAX_VALUE, 1, 5);
         assertThat(run().broken()).isEqualTo(5);
 
         world.fill(new Pos(1, 64, 0), new Pos(5, 64, 0), "stone");
         breaker.spared.clear();
-        world.hand.state = new Hand.State("diamond_pickaxe", true, false, 2, 1, 5);
+        world.hand.state = new Hand.State(true, true, false, 2, 1, 5);
         MultiBreak.Result once = run(new Budget(16, 64), new MiningLimit(() -> 64, () -> 0L), Wear.ONCE);
 
         assertThat(once.broken()).isEqualTo(5);
@@ -245,17 +245,23 @@ class MultiBreakTest {
     }
 
     @Test
-    void theRunStopsWhenTheEnchantedToolLeavesTheHand() {
-        breaker.duringBreak = () -> world.hand.state = new Hand.State("stone_pickaxe", true, false, 100, 1, 5);
-        MultiBreak.Result changed = run();
-        assertThat(changed.broken()).isEqualTo(1);
-        assertThat(changed.stop()).isEqualTo(MultiBreak.Stop.TOOL_GONE);
+    void aToolThatIsNoLongerTheSameEndsTheRun() {
+        breaker.duringBreak = () -> world.hand.state = new Hand.State(true, false, false, 1000, 1, 5);
 
-        for (Hand.State gone : List.of(new Hand.State("air", false, false, 0, 0, 0),
-            new Hand.State("diamond_pickaxe", true, false, 100, 1, 4))) {
+        MultiBreak.Result result = run();
+
+        assertThat(result).isEqualTo(new MultiBreak.Result(5, 1, 0, "", 0, 0, 0, MultiBreak.Stop.TOOL_GONE));
+        assertThat(breaker.broken).containsExactly(new Pos(1, 64, 0));
+        assertThat(world.types).containsKeys(new Pos(2, 64, 0), new Pos(5, 64, 0));
+    }
+
+    @Test
+    void theRunStopsWhenTheEnchantedToolLeavesTheHand() {
+        for (Hand.State gone : List.of(new Hand.State(false, false, false, 0, 0, 0),
+            new Hand.State(true, true, false, 100, 1, 4))) {
             world.fill(new Pos(1, 64, 0), new Pos(5, 64, 0), "stone");
             breaker.duringBreak = () -> world.hand.state = gone;
-            world.hand.state = new Hand.State("diamond_pickaxe", true, false, 100, 1, 5);
+            world.hand.state = new Hand.State(true, true, false, 100, 1, 5);
             MultiBreak.Result result = run();
             assertThat(result.broken()).isEqualTo(1);
             assertThat(result.stop()).isEqualTo(MultiBreak.Stop.TOOL_GONE);
