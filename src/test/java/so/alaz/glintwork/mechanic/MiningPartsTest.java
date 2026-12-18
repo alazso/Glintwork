@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.bukkit.block.BlockFace;
@@ -53,6 +55,24 @@ class MiningPartsTest {
         assertThat(Faces.dig(BlockFace.UP)).isEqualTo(new Pos(0, -1, 0));
         assertThat(Faces.dig(BlockFace.WEST)).isEqualTo(new Pos(1, 0, 0));
         assertThatIllegalArgumentException().isThrownBy(() -> Faces.axes(BlockFace.NORTH_EAST));
+    }
+
+    @Test
+    void aPositionHasTwentySixNeighboursByYThenXThenZ() {
+        Pos pos = new Pos(4, 64, -2);
+
+        List<Pos> around = pos.around();
+
+        assertThat(around).hasSize(26).doesNotHaveDuplicates().doesNotContain(pos)
+            .allSatisfy(near -> {
+                assertThat(Math.abs(near.x() - pos.x())).isLessThanOrEqualTo(1);
+                assertThat(Math.abs(near.y() - pos.y())).isLessThanOrEqualTo(1);
+                assertThat(Math.abs(near.z() - pos.z())).isLessThanOrEqualTo(1);
+            })
+            .isSortedAccordingTo(Comparator.comparingInt(Pos::y).thenComparingInt(Pos::x).thenComparingInt(Pos::z));
+        assertThat(around.get(0)).isEqualTo(new Pos(3, 63, -3));
+        assertThat(around.get(13)).isEqualTo(new Pos(4, 64, -1));
+        assertThat(around.get(25)).isEqualTo(new Pos(5, 65, -1));
     }
 
     @Test
@@ -138,7 +158,7 @@ class MiningPartsTest {
         assertThat(pos.chunkX()).isEqualTo(-1);
         assertThat(pos.chunkZ()).isEqualTo(1);
         assertThat(pos.horizontal(new Pos(3, 100, 15))).isEqualTo(4);
-        Plan plan = new Plan(java.util.List.of(), Map.of(Skip.UNBREAKABLE, 2), 0, 0, false, false, false);
+        Plan plan = new Plan(List.of(), Map.of(Skip.UNBREAKABLE, 2), 0, 0, false, false, false, pos, true);
         assertThat(plan.skipped(Skip.UNBREAKABLE)).isEqualTo(2);
         assertThat(plan.skipped(Skip.WRONG_TOOL)).isZero();
         assertThat(BlockView.Cell.unread(BlockView.Access.UNOWNED).read()).isFalse();

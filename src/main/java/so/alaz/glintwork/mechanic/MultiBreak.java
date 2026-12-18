@@ -1,5 +1,7 @@
 package so.alaz.glintwork.mechanic;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.bukkit.entity.Player;
 import so.alaz.glintwork.engine.Budget;
@@ -13,8 +15,10 @@ import so.alaz.glintwork.engine.Protection;
  * <p>Before each block the tool is read again: the run stops when it is gone, changed or no longer carries the
  * enchantment at the level of the activation, and, with {@link Wear#PER_BLOCK}, before a block that could break it.
  * A block that changed since it was planned is passed over. Each block takes one block from the budget of the
- * activation and one from the player's {@link MiningLimit}; a block that does not break gives both back. A block the
- * protection check refuses is passed over; a break another plugin cancelled ends the run.
+ * activation and one from the player's {@link MiningLimit}; a block that does not break gives both back. In a
+ * connected plan a block breaks only next to the mined block or a block this run broke, so the run stops at a block
+ * that did not break and passes over what lies beyond it. A block the protection check refuses is passed over; a
+ * break another plugin cancelled ends the run.
  */
 public final class MultiBreak {
 
@@ -46,10 +50,11 @@ public final class MultiBreak {
      * @param firstDenial the reason of the first refusal, empty when there was none
      * @param cancelled the blocks whose break a plugin cancelled
      * @param changed the blocks that changed after they were planned and were passed over
+     * @param unreached the blocks of a connected plan passed over because none of their neighbours broke
      * @param stop why the run ended
      */
     public record Result(int planned, int broken, int denied, String firstDenial, int cancelled, int changed,
-                         Stop stop) {
+                         int unreached, Stop stop) {
     }
 
     /**
@@ -71,8 +76,15 @@ public final class MultiBreak {
         String firstDenial = "";
         int cancelled = 0;
         int changed = 0;
+        int unreached = 0;
         Stop stop = Stop.NONE;
+        Set<Pos> reached = new HashSet<>();
+        reached.add(plan.origin());
         for (Plan.Planned planned : plan.blocks()) {
+            if (plan.connected() && planned.pos().around().stream().noneMatch(reached::contains)) {
+                unreached++;
+                continue;
+            }
             Hand.State now = hand.read();
             if (!now.present() || !now.type().equals(tool) || now.level() < level) {
                 stop = Stop.TOOL_GONE;
@@ -102,6 +114,7 @@ public final class MultiBreak {
                 : protection.breakBlock(player, view.block(planned.pos()));
             if (decision.allowed()) {
                 broken++;
+                reached.add(planned.pos());
                 continue;
             }
             budget.returnBlock();
@@ -116,6 +129,6 @@ public final class MultiBreak {
             }
             denied++;
         }
-        return new Result(plan.blocks().size(), broken, denied, firstDenial, cancelled, changed, stop);
+        return new Result(plan.blocks().size(), broken, denied, firstDenial, cancelled, changed, unreached, stop);
     }
 }

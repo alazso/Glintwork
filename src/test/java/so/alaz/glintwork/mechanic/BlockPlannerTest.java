@@ -189,6 +189,27 @@ class BlockPlannerTest {
             .isEqualTo(BlockPlanner.vein(copy, ORIGIN, "iron_ore", 3, ORES, false, 40));
     }
 
+    @Test
+    void plansSayWhetherTheyAreConnected() {
+        tree();
+        world.fill(new Pos(-1, 64, 1), new Pos(1, 64, 1), "stone");
+        world.set(new Pos(1, 64, -1), "coal_ore");
+
+        Plan area = BlockPlanner.area(world, ORIGIN, BlockFace.UP, 1, 1, STONE, 100);
+        Plan vein = BlockPlanner.vein(world, ORIGIN, "coal_ore", 4, ORES, false, 100);
+        Plan tree = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 100);
+        Plan logs = BlockPlanner.tree(world, ORIGIN, LOGS, null, 100);
+
+        assertThat(List.of(area, vein, tree, logs)).allSatisfy(plan -> {
+            assertThat(plan.origin()).isEqualTo(ORIGIN);
+            assertThat(plan.blocks()).isNotEmpty();
+        });
+        assertThat(area.connected()).isFalse();
+        assertThat(vein.connected()).isTrue();
+        assertThat(tree.connected()).isTrue();
+        assertThat(logs.connected()).isTrue();
+    }
+
     /** A trunk from y 64 to 70 with leaves around its top, and logs below the mined one. */
     private void tree() {
         world.fill(new Pos(0, 60, 0), new Pos(0, 70, 0), "oak_log");

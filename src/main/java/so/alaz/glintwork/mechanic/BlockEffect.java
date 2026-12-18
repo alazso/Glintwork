@@ -229,6 +229,11 @@ public abstract class BlockEffect implements Effect {
             notes.add(result.changed() + (result.changed() == 1 ? " changed before its turn and was left."
                 : " changed before their turn and were left."));
         }
+        if (result.unreached() > 0) {
+            notes.add(result.unreached() + (result.unreached() == 1
+                ? " lay beyond a block that did not break and was left."
+                : " lay beyond a block that did not break and were left."));
+        }
         List<String> left = new ArrayList<>();
         part(left, plan.skipped(Skip.BLOCK_ENTITY), "holding a block entity");
         part(left, plan.skipped(Skip.SUPPORTS_BLOCK_ENTITY), "next to a block entity");

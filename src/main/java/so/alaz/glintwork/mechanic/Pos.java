@@ -1,5 +1,8 @@
 package so.alaz.glintwork.mechanic;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The position of a block in one world.
  *
@@ -27,5 +30,20 @@ public record Pos(int x, int y, int z) {
     /** The greater of the distances to {@code other} on x and on z. */
     public int horizontal(Pos other) {
         return Math.max(Math.abs(x - other.x), Math.abs(z - other.z));
+    }
+
+    /** The 26 positions around this one, by y, then x, then z, each from -1 to 1. */
+    public List<Pos> around() {
+        List<Pos> around = new ArrayList<>(26);
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx != 0 || dy != 0 || dz != 0) {
+                        around.add(offset(dx, dy, dz));
+                    }
+                }
+            }
+        }
+        return around;
     }
 }

@@ -14,9 +14,11 @@ import java.util.Map;
  * @param capped whether a block was left because the plan reached its limit
  * @param searchLimit whether the search stopped after {@link BlockPlanner#MAX_READS} reads
  * @param noCanopy whether a tree was taken for a build because no natural canopy block touches its logs
+ * @param origin the mined block
+ * @param connected whether a block of the plan breaks only next to the mined block or a block the run broke
  */
 public record Plan(List<Planned> blocks, Map<Skip, Integer> skipped, int unloadedChunks, int unownedChunks,
-                   boolean capped, boolean searchLimit, boolean noCanopy) {
+                   boolean capped, boolean searchLimit, boolean noCanopy, Pos origin, boolean connected) {
 
     /** Copies the list and the map. */
     public Plan {

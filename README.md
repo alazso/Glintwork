@@ -922,11 +922,12 @@ cannot harvest and blocks in chunks that are not loaded are left in place. Plugi
 such as mcMMO, Jobs and CoreProtect, see every block.
 
 Protection decides on each block. With WorldGuard, blocks where the player may not build are left without a
-message, and the rest still breaks. Other protection plugins decide through the break event; the first extra
-block one of them cancels ends the run, so a claim border sends at most one message per mined block. Only a block
-the player digs starts a run, never a break another plugin makes. One run breaks at most `engine.budget.blocks`
-extra blocks, and one player at most `engine.budget.blocks` in each 50 millisecond window; a block that did not
-break counts toward neither.
+message. Blast still breaks the rest of its area; VeinMiner and TreeFeller break a block only next to the mined
+block or a block they broke, so a vein or a tree that runs into such a place stops there. Other protection plugins
+decide through the break event; the first extra block one of them cancels ends the run, so a claim border sends at
+most one message per mined block. Only a block the player digs starts a run, never a break another plugin makes.
+One run breaks at most `engine.budget.blocks` extra blocks, and one player at most `engine.budget.blocks` in each
+50 millisecond window; a block that did not break counts toward neither.
 
 The blocks come from `block-groups` in `groups.yml`. A block group lists block ids under `materials` and vanilla
 block tags under `tags`, may `include` other block groups and `exclude` blocks. A shipped block group the file
@@ -956,8 +957,9 @@ The three effects run under the trigger `block_mined` only, and never with `on-g
 | `match` | `vein_break` | `group` | `group`: any block of `blocks`. `type`: only blocks of the type of the mined block |
 | `through` | `tree_break` | none | The block group that shows a tree, such as `canopy`. It is never broken or walked across, and without a natural block of it touching the logs only the mined log breaks |
 
-`/glintwork explain` says how many extra blocks broke and why the others were left. `/glintwork diagnostics` has
-a Mining section with the runs, the blocks broken and refused, and why runs stopped.
+`/glintwork explain` says how many extra blocks broke and why the others were left, blocks beyond one that did not
+break included. `/glintwork diagnostics` has a Mining section with the runs, the blocks broken, refused and passed
+over, and why runs stopped.
 
 ## Drop enchantments
 

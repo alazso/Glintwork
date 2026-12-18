@@ -399,15 +399,16 @@ All notable changes to Glintwork are documented here. The format follows
   unbreakable tool takes no damage. A block is refused before the break event in or next to a chunk that is not
   loaded, when it is air or cannot be broken, when it holds a block entity, in adventure and spectator mode, and
   where WorldGuard denies building.
-- A block that Blast, VeinMiner or TreeFeller does not break costs nothing from the budget of the run or the
-  player's limit.
+- VeinMiner and TreeFeller break a block only next to the mined block or a block they broke, so a vein or a tree
+  stops where protection refuses a block. A block that Blast, VeinMiner or TreeFeller does not break costs nothing
+  from the budget of the run or the player's limit.
 - `groups.yml` has `block-groups`: block ids and vanilla block tags for the mining enchantments, with `include` and
   `exclude`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no edit.
 - The `block_mined` trigger answers a block the player dug once no plugin cancelled the break, the `block_group`
   condition tests the block of the trigger, and the `area_break`, `vein_break` and `tree_break` effects break blocks
   from a block group with a cap per level and a durability rule.
-- `/glintwork explain` says how many extra blocks broke and why the others did not; `/glintwork diagnostics` has a
-  Mining section.
+- `/glintwork explain` says how many extra blocks broke and why the others did not, blocks beyond one that did not
+  break included; `/glintwork diagnostics` has a Mining section.
 - The Engine section of `/glintwork diagnostics` counts the events an enchantment caused that were passed over
   because no trigger answers them with `on-generated`.
 - AutoSmelt, Furnace, Experience and Telepathy. AutoSmelt and Furnace smelt ore drops with the server's furnace

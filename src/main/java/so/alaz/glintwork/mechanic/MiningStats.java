@@ -15,6 +15,7 @@ public final class MiningStats {
     private final LongAdder refused = new LongAdder();
     private final LongAdder cancelled = new LongAdder();
     private final LongAdder changed = new LongAdder();
+    private final LongAdder unreached = new LongAdder();
     private final LongAdder left = new LongAdder();
     private final LongAdder chunks = new LongAdder();
     private final Map<MultiBreak.Stop, LongAdder> stops = new EnumMap<>(MultiBreak.Stop.class);
@@ -34,6 +35,7 @@ public final class MiningStats {
         refused.add(result.denied());
         cancelled.add(result.cancelled());
         changed.add(result.changed());
+        unreached.add(result.unreached());
         left.add(plan.skipped().values().stream().mapToInt(Integer::intValue).sum());
         chunks.add(plan.unloadedChunks() + plan.unownedChunks());
         stops.get(result.stop()).increment();
@@ -47,6 +49,7 @@ public final class MiningStats {
             new DiagnosticReport.Line("Refused", refused.sum() + " by protection, " + cancelled.sum()
                 + " cancelled by a plugin"),
             new DiagnosticReport.Line("Changed before their turn", Long.toString(changed.sum())),
+            new DiagnosticReport.Line("Beyond a block that did not break", Long.toString(unreached.sum())),
             new DiagnosticReport.Line("Left", Long.toString(left.sum())),
             new DiagnosticReport.Line("Chunks passed over", Long.toString(chunks.sum())),
             new DiagnosticReport.Line("Stops", "budget " + count(MultiBreak.Stop.BUDGET) + ", player limit "

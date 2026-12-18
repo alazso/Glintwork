@@ -72,7 +72,7 @@ public final class BlockPlanner {
                 }
             }
         }
-        return search.plan(false);
+        return search.plan(false, false);
     }
 
     /**
@@ -94,7 +94,7 @@ public final class BlockPlanner {
             if (step.steps() >= depth) {
                 continue;
             }
-            for (Pos pos : neighbours(step.pos())) {
+            for (Pos pos : step.pos().around()) {
                 if (pos.horizontal(origin) > REACH) {
                     continue;
                 }
@@ -107,7 +107,7 @@ public final class BlockPlanner {
                 }
             }
         }
-        return search.plan(false);
+        return search.plan(true, false);
     }
 
     /**
@@ -131,7 +131,7 @@ public final class BlockPlanner {
         walk:
         while (!queue.isEmpty() && !search.done) {
             Pos at = queue.poll();
-            for (Pos pos : neighbours(at)) {
+            for (Pos pos : at.around()) {
                 if (pos.y() < origin.y() || pos.horizontal(origin) > REACH) {
                     continue;
                 }
@@ -175,31 +175,17 @@ public final class BlockPlanner {
             search.blocks.clear();
             search.capped = false;
         }
-        return search.plan(noCanopy);
+        return search.plan(true, noCanopy);
     }
 
     private record Step(Pos pos, int steps) {
-    }
-
-    /** The 26 positions around {@code pos}, by y, then x, then z, each from -1 to 1. */
-    private static List<Pos> neighbours(Pos pos) {
-        List<Pos> around = new ArrayList<>(26);
-        for (int dy = -1; dy <= 1; dy++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    if (dx != 0 || dy != 0 || dz != 0) {
-                        around.add(pos.offset(dx, dy, dz));
-                    }
-                }
-            }
-        }
-        return around;
     }
 
     /** The reads and the result of one plan. */
     private static final class Search {
 
         private final BlockView view;
+        private final Pos origin;
         private final Predicate<String> candidate;
         private final int limit;
         private final Set<Pos> visited = new HashSet<>();
@@ -214,6 +200,7 @@ public final class BlockPlanner {
 
         Search(BlockView view, Pos origin, Predicate<String> candidate, int limit) {
             this.view = view;
+            this.origin = origin;
             this.candidate = candidate;
             this.limit = limit;
             visited.add(origin);
@@ -283,8 +270,9 @@ public final class BlockPlanner {
             return cell.harvestable() ? null : Skip.WRONG_TOOL;
         }
 
-        Plan plan(boolean noCanopy) {
-            return new Plan(blocks, skipped, unloaded.size(), unowned.size(), capped, searchLimit, noCanopy);
+        Plan plan(boolean connected, boolean noCanopy) {
+            return new Plan(blocks, skipped, unloaded.size(), unowned.size(), capped, searchLimit, noCanopy, origin,
+                connected);
         }
     }
 }
