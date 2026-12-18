@@ -924,8 +924,9 @@ such as mcMMO, Jobs and CoreProtect, see every block.
 Protection decides on each block. With WorldGuard, blocks where the player may not build are left without a
 message, and the rest still breaks. Other protection plugins decide through the break event; the first extra
 block one of them cancels ends the run, so a claim border sends at most one message per mined block. Only a block
-the player digs starts a run, never a break another plugin makes. One player breaks at most
-`engine.budget.blocks` extra blocks in each 50 millisecond window.
+the player digs starts a run, never a break another plugin makes. One run breaks at most `engine.budget.blocks`
+extra blocks, and one player at most `engine.budget.blocks` in each 50 millisecond window; a block that did not
+break counts toward neither.
 
 The blocks come from `block-groups` in `groups.yml`. A block group lists block ids under `materials` and vanilla
 block tags under `tags`, may `include` other block groups and `exclude` blocks. A shipped block group the file

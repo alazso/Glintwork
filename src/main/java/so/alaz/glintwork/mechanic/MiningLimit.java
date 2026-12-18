@@ -54,6 +54,19 @@ public final class MiningLimit {
         }
     }
 
+    /** Gives back one block taken from the allowance of {@code player} in the current window, when one was taken. */
+    public void giveBack(UUID player) {
+        Window window = windows.get(player);
+        if (window == null) {
+            return;
+        }
+        synchronized (window) {
+            if (nanos.getAsLong() - window.start < WINDOW_NANOS && window.used > 0) {
+                window.used--;
+            }
+        }
+    }
+
     /** Drops the window of {@code player}. */
     public void forget(UUID player) {
         windows.remove(player);

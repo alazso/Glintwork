@@ -93,6 +93,67 @@ class MultiBreakTest {
     }
 
     @Test
+    void aRefusedBlockCostsNothing() {
+        breaker.refusals.put(new Pos(1, 64, 0), "WorldGuard denies building here");
+        breaker.refusals.put(new Pos(2, 64, 0), "WorldGuard denies building here");
+
+        MultiBreak.Result result = run(new Budget(16, 3), new MiningLimit(() -> 64, () -> 0L), Wear.PER_BLOCK);
+
+        assertThat(result).isEqualTo(new MultiBreak.Result(5, 3, 2, "WorldGuard denies building here", 0, 0,
+            MultiBreak.Stop.NONE));
+        assertThat(breaker.broken).containsExactly(new Pos(3, 64, 0), new Pos(4, 64, 0), new Pos(5, 64, 0));
+    }
+
+    @Test
+    void aRefusedBlockCostsThePlayerNothing() {
+        breaker.refusals.put(new Pos(1, 64, 0), "WorldGuard denies building here");
+        breaker.refusals.put(new Pos(2, 64, 0), "WorldGuard denies building here");
+
+        MultiBreak.Result result = run(new Budget(16, 64), new MiningLimit(() -> 3, () -> 0L), Wear.PER_BLOCK);
+
+        assertThat(result.broken()).isEqualTo(3);
+        assertThat(result.stop()).isEqualTo(MultiBreak.Stop.NONE);
+    }
+
+    @Test
+    void aCancelledBreakGivesItsBlockBack() {
+        MiningLimit shared = new MiningLimit(() -> 3, () -> 0L);
+        breaker.refusals.put(new Pos(1, 64, 0), Protection.BREAK_CANCELLED);
+        assertThat(run(new Budget(16, 64), shared, Wear.PER_BLOCK).stop()).isEqualTo(MultiBreak.Stop.CANCELLED);
+
+        breaker.refusals.clear();
+        MultiBreak.Result second = run(new Budget(16, 64), shared, Wear.PER_BLOCK);
+
+        assertThat(second.broken()).isEqualTo(3);
+        assertThat(second.stop()).isEqualTo(MultiBreak.Stop.PLAYER_LIMIT);
+
+        world.fill(new Pos(1, 64, 0), new Pos(5, 64, 0), "stone");
+        Budget budget = new Budget(16, 3);
+        breaker.refusals.put(new Pos(1, 64, 0), Protection.BREAK_CANCELLED);
+        assertThat(run(budget, new MiningLimit(() -> 64, () -> 0L), Wear.PER_BLOCK).stop())
+            .isEqualTo(MultiBreak.Stop.CANCELLED);
+
+        breaker.refusals.clear();
+        MultiBreak.Result third = run(budget, new MiningLimit(() -> 64, () -> 0L), Wear.PER_BLOCK);
+
+        assertThat(third.broken()).isEqualTo(3);
+        assertThat(third.stop()).isEqualTo(MultiBreak.Stop.BUDGET);
+    }
+
+    @Test
+    void aBlockOverThePlayersLimitCostsTheRunNothing() {
+        Budget budget = new Budget(16, 4);
+        MultiBreak.Result first = run(budget, new MiningLimit(() -> 2, () -> 0L), Wear.PER_BLOCK);
+        assertThat(first.broken()).isEqualTo(2);
+        assertThat(first.stop()).isEqualTo(MultiBreak.Stop.PLAYER_LIMIT);
+
+        MultiBreak.Result second = run(budget, new MiningLimit(() -> 64, () -> 0L), Wear.PER_BLOCK);
+
+        assertThat(second.broken()).isEqualTo(2);
+        assertThat(second.stop()).isEqualTo(MultiBreak.Stop.BUDGET);
+    }
+
+    @Test
     void theRunStopsBeforeABlockThatCouldBreakTheTool() {
         world.hand.state = new Hand.State("diamond_pickaxe", true, false, 3, 1, 5);
 

@@ -77,6 +77,39 @@ class MiningPartsTest {
     }
 
     @Test
+    void aBlockGivenBackCanBeTakenAgainInTheSameWindow() {
+        long[] now = {0};
+        MiningLimit limit = new MiningLimit(() -> 2, () -> now[0]);
+        UUID other = UUID.randomUUID();
+
+        limit.giveBack(other);
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isFalse();
+        limit.giveBack(PLAYER);
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isFalse();
+
+        now[0] = MiningLimit.WINDOW_NANOS;
+        limit.giveBack(PLAYER);
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isFalse();
+
+        now[0] = 2 * MiningLimit.WINDOW_NANOS;
+        assertThat(limit.take(PLAYER)).isTrue();
+        limit.giveBack(PLAYER);
+        limit.giveBack(PLAYER);
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isFalse();
+
+        assertThat(limit.take(other)).isTrue();
+        assertThat(limit.take(other)).isTrue();
+        assertThat(limit.take(other)).isFalse();
+    }
+
+    @Test
     void aPlayerIsSparedOnlyWhileTheTaskRuns() {
         UUID other = UUID.randomUUID();
 

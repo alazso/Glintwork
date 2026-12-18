@@ -399,6 +399,8 @@ All notable changes to Glintwork are documented here. The format follows
   unbreakable tool takes no damage. A block is refused before the break event in or next to a chunk that is not
   loaded, when it is air or cannot be broken, when it holds a block entity, in adventure and spectator mode, and
   where WorldGuard denies building.
+- A block that Blast, VeinMiner or TreeFeller does not break costs nothing from the budget of the run or the
+  player's limit.
 - `groups.yml` has `block-groups`: block ids and vanilla block tags for the mining enchantments, with `include` and
   `exclude`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no edit.
 - The `block_mined` trigger answers a block the player dug once no plugin cancelled the break, the `block_group`

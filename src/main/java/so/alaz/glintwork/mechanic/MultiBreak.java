@@ -13,8 +13,8 @@ import so.alaz.glintwork.engine.Protection;
  * <p>Before each block the tool is read again: the run stops when it is gone, changed or no longer carries the
  * enchantment at the level of the activation, and, with {@link Wear#PER_BLOCK}, before a block that could break it.
  * A block that changed since it was planned is passed over. Each block takes one block from the budget of the
- * activation and one from the player's {@link MiningLimit}. A block the protection check refuses is passed over;
- * a break another plugin cancelled ends the run.
+ * activation and one from the player's {@link MiningLimit}; a block that does not break gives both back. A block the
+ * protection check refuses is passed over; a break another plugin cancelled ends the run.
  */
 public final class MultiBreak {
 
@@ -93,6 +93,7 @@ public final class MultiBreak {
                 break;
             }
             if (!limit.take(id)) {
+                budget.returnBlock();
                 stop = Stop.PLAYER_LIMIT;
                 break;
             }
@@ -101,16 +102,19 @@ public final class MultiBreak {
                 : protection.breakBlock(player, view.block(planned.pos()));
             if (decision.allowed()) {
                 broken++;
-            } else if (decision.reason().equals(Protection.BREAK_CANCELLED)) {
+                continue;
+            }
+            budget.returnBlock();
+            limit.giveBack(id);
+            if (decision.reason().equals(Protection.BREAK_CANCELLED)) {
                 cancelled++;
                 stop = Stop.CANCELLED;
                 break;
-            } else {
-                if (denied == 0) {
-                    firstDenial = decision.reason();
-                }
-                denied++;
             }
+            if (denied == 0) {
+                firstDenial = decision.reason();
+            }
+            denied++;
         }
         return new Result(plan.blocks().size(), broken, denied, firstDenial, cancelled, changed, stop);
     }
