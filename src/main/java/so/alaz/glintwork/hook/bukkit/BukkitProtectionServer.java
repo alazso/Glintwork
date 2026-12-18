@@ -7,6 +7,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.GameRules;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -59,6 +60,28 @@ public final class BukkitProtectionServer implements ProtectionServer {
     @Override
     public boolean owned(Location place) {
         return Bukkit.isOwnedByCurrentRegion(place);
+    }
+
+    @Override
+    public boolean loaded(Block block) {
+        World world = block.getWorld();
+        int cx = block.getX() >> 4;
+        int cz = block.getZ() >> 4;
+        int dx = edge(block.getX());
+        int dz = edge(block.getZ());
+        return world.isChunkLoaded(cx, cz) && (dx == 0 || readable(world, cx + dx, cz))
+            && (dz == 0 || readable(world, cx, cz + dz));
+    }
+
+    /** -1 on the low edge of a chunk, 1 on the high edge, 0 inside. */
+    private static int edge(int coordinate) {
+        int inner = coordinate & 15;
+        return inner == 0 ? -1 : inner == 15 ? 1 : 0;
+    }
+
+    /** Whether the calling thread owns the chunk and it is loaded, asked in that order. Loads nothing. */
+    private static boolean readable(World world, int cx, int cz) {
+        return Bukkit.isOwnedByCurrentRegion(world, cx, cz) && world.isChunkLoaded(cx, cz);
     }
 
     @Override
@@ -137,8 +160,9 @@ public final class BukkitProtectionServer implements ProtectionServer {
         boolean mayBuild = player == null
             || player.getGameMode() != GameMode.ADVENTURE && player.getGameMode() != GameMode.SPECTATOR;
         boolean mobGriefing = player != null || !Boolean.FALSE.equals(world.getGameRuleValue(GameRules.MOB_GRIEFING));
+        Material type = block.getType();
         return new BlockFacts(sameWorld, inside, spawnProtected, block.isReplaceable(),
-            block.getState(false) instanceof TileState, mayBuild, mobGriefing);
+            block.getState(false) instanceof TileState, mayBuild, mobGriefing, type.isAir(), type.getHardness() < 0);
     }
 
     /**

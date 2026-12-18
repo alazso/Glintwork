@@ -3,6 +3,7 @@ package so.alaz.glintwork.definition;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.ConfigProblem;
 
 /**
  * Holds the {@link EnchantmentRegistry} in effect.
@@ -62,7 +63,8 @@ public final class DefinitionStore implements Supplier<EnchantmentRegistry> {
     }
 
     private DefinitionLoader.Result logged(DefinitionLoader.Result result) {
-        result.lines().forEach(logger::severe);
+        result.lines(ConfigProblem.Severity.ERROR).forEach(logger::severe);
+        result.lines(ConfigProblem.Severity.WARNING).forEach(logger::warning);
         int failed = result.failedFiles();
         int kept = result.kept().size();
         int left = failed - kept;

@@ -12,6 +12,7 @@ import java.util.function.Supplier;
  * @param particles the ids of the particles that need no extra data
  * @param causes the damage causes in lower case
  * @param groups the ids of the item groups
+ * @param blockGroups the ids of the block groups
  */
 public record Names(
     Supplier<? extends Collection<String>> potions,
@@ -19,5 +20,6 @@ public record Names(
     Supplier<? extends Collection<String>> sounds,
     Supplier<? extends Collection<String>> particles,
     Supplier<? extends Collection<String>> causes,
-    Supplier<? extends Collection<String>> groups) {
+    Supplier<? extends Collection<String>> groups,
+    Supplier<? extends Collection<String>> blockGroups) {
 }

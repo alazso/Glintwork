@@ -1,0 +1,48 @@
+package so.alaz.glintwork.mechanic;
+
+import java.util.List;
+import java.util.Optional;
+import org.jetbrains.annotations.Nullable;
+import so.alaz.glintwork.engine.Names;
+import so.alaz.glintwork.engine.Option;
+import so.alaz.glintwork.engine.OptionTypes;
+import so.alaz.glintwork.engine.Scaled;
+
+/**
+ * The effect {@code tree_break}: breaks the logs connected to the mined log, never below it. With {@code through},
+ * it does so only when a natural block of that group touches the logs, so a build of logs loses only the mined one.
+ */
+public final class TreeBreak extends BlockEffect {
+
+    /** The id definition files use. */
+    public static final String ID = "tree_break";
+
+    private final Option<String> through;
+
+    private TreeBreak(Names names, Context context, Option<String> through) {
+        super(ID, "Breaks the logs of the block group connected to the mined log, never below it.", names, context,
+            maxBlocks(new Scaled(5, 5, 1, 25)), List.of(through));
+        this.through = through;
+    }
+
+    /** The effect with its options. */
+    public static TreeBreak create(Names names, Context context) {
+        return new TreeBreak(names, context, Option.absent("through",
+            OptionTypes.choice("a block group", names.blockGroups()),
+            "The block group that shows a tree, such as canopy. It is never broken or walked across."));
+    }
+
+    @Override
+    protected @Nullable Plan plan(Input input) {
+        Optional<String> canopy = input.options().find(through);
+        BlockSet evidence = null;
+        if (canopy.isPresent()) {
+            evidence = set(input.activation(), input.groups(), canopy.get(), List.of());
+            if (evidence == null) {
+                return null;
+            }
+        }
+        return BlockPlanner.tree(input.view(), input.origin(), input.set(), evidence,
+            limit(input.options(), input.activation().level()));
+    }
+}

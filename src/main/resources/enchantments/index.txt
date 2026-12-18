@@ -1,6 +1,7 @@
 adrenaline.yml
 antigravity.yml
 berserk.yml
+blast.yml
 blessed.yml
 blindness.yml
 burnshield.yml
@@ -50,8 +51,10 @@ sniper.yml
 springs.yml
 systemreboot.yml
 trap.yml
+treefeller.yml
 valor.yml
 vampire.yml
+veinminer.yml
 venom.yml
 viper.yml
 voodoo.yml

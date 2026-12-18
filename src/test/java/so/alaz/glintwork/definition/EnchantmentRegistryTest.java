@@ -12,7 +12,7 @@ class EnchantmentRegistryTest {
 
     private static EnchantmentDefinition definition(String id, String... conflicts) {
         return new EnchantmentDefinition(id, true, 1, Set.of("sword"), Set.of(), Set.of(), Set.of(conflicts), List.of(), List.of(),
-            new TypeUse("vein_break", Options.NONE));
+            new TypeUse("test_mechanic", Options.NONE));
     }
 
     @Test

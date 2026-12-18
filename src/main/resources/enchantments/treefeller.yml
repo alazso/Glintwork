@@ -1,0 +1,16 @@
+# Chopping a log fells the logs of the tree above it, up to 5 logs a level with the chopped one.
+# To use another block group, change both blocks and the groups of the block_group condition.
+config-version: 1
+max-level: 5
+groups: [axe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_mined
+    conditions:
+      - {type: block_group, groups: [logs]}
+    effects:
+      - type: tree_break
+        blocks: logs
+        through: canopy
+        max-blocks: {base: 5, per-level: 5, max: 25}
+        durability: per_block

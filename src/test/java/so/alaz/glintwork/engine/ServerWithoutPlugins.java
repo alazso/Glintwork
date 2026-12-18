@@ -73,6 +73,11 @@ final class ServerWithoutPlugins implements ProtectionServer {
     }
 
     @Override
+    public boolean loaded(Block block) {
+        throw new UnsupportedOperationException("loaded");
+    }
+
+    @Override
     public BlockFacts block(Block block, Player player) {
         throw new UnsupportedOperationException("block");
     }

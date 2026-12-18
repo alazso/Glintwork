@@ -1,0 +1,62 @@
+package so.alaz.glintwork.mechanic;
+
+import java.util.function.Predicate;
+import org.bukkit.block.Block;
+
+/**
+ * The blocks of one world as the planner reads them. A view never loads a chunk and never reads a position the
+ * calling thread does not own. It belongs to the thread of one activation.
+ */
+public interface BlockView {
+
+    /** Whether a position may be read. */
+    enum Access {
+        /** The calling thread owns it and its chunk is loaded. */
+        READ,
+        /** Its chunk, or a chunk across an edge it touches, is not loaded. */
+        UNLOADED,
+        /** Another region thread owns its chunk, or a chunk across an edge it touches. */
+        UNOWNED,
+        /** It lies below or above the world. */
+        OUTSIDE
+    }
+
+    /**
+     * What is at a position.
+     *
+     * @param access whether it could be read
+     * @param type the id of the block type, empty unless {@code access} is {@link Access#READ}
+     * @param blockEntity whether the block holds a block entity; read only for a candidate
+     * @param supports whether a block on one of its six faces holds a block entity; read only for a candidate
+     * @param unbreakable whether the block type has a hardness below 0; read only for a candidate
+     * @param harvestable whether the tool the view was made with harvests it; read only for a candidate
+     * @param placed whether the block is leaves a player placed; read only for a candidate
+     */
+    record Cell(Access access, String type, boolean blockEntity, boolean supports, boolean unbreakable,
+                boolean harvestable, boolean placed) {
+
+        /** A position that could not be read for {@code access}. */
+        public static Cell unread(Access access) {
+            return new Cell(access, "", false, false, false, false, false);
+        }
+
+        /** A read block of {@code type} whose details were not read. */
+        public static Cell plain(String type) {
+            return new Cell(Access.READ, type, false, false, false, false, false);
+        }
+
+        /** Whether the position was read. */
+        public boolean read() {
+            return access == Access.READ;
+        }
+    }
+
+    /** What is at {@code pos}, reading the details only when {@code candidate} accepts the type. */
+    Cell cell(Pos pos, Predicate<String> candidate);
+
+    /**
+     * The block at {@code pos}, for a break. Call it only after {@link #cell} answered READ for it on this tick. Every
+     * {@link #cell} after this call reads the world as it is then, the break of this block included.
+     */
+    Block block(Pos pos);
+}

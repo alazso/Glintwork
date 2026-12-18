@@ -2,6 +2,7 @@ package so.alaz.glintwork.engine;
 
 import java.util.Collection;
 import java.util.Map;
+import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.Slot;
@@ -114,4 +115,10 @@ public interface Host {
 
     /** Whether the item {@code entity} has in {@code slot} belongs to one of {@code groups}. */
     boolean holds(LivingEntity entity, Slot slot, Collection<String> groups);
+
+    /**
+     * Whether the type of {@code block} is in one of the block groups {@code groups} in effect; false for an id that
+     * no longer resolves. Runs on the thread that owns the block.
+     */
+    boolean blockIn(Block block, Collection<String> groups);
 }

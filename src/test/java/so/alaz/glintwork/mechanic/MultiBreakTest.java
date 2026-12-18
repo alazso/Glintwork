@@ -1,0 +1,139 @@
+package so.alaz.glintwork.mechanic;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.engine.Budget;
+import so.alaz.glintwork.engine.Fakes;
+import so.alaz.glintwork.engine.Protection;
+
+class MultiBreakTest {
+
+    private final FakeWorld world = new FakeWorld();
+    private final FakeBreaker breaker = new FakeBreaker(world);
+    private final Player player = Fakes.player("miner");
+    private final Plan plan;
+
+    MultiBreakTest() {
+        world.fill(new Pos(1, 64, 0), new Pos(5, 64, 0), "stone");
+        plan = new Plan(IntStream.rangeClosed(1, 5).mapToObj(x -> new Plan.Planned(new Pos(x, 64, 0), "stone"))
+            .toList(), Map.of(), 0, 0, false, false, false);
+    }
+
+    private MultiBreak.Result run(Budget budget, MiningLimit limit, Wear wear) {
+        return MultiBreak.run(player, plan, world, world.hand, 5, breaker, budget, limit, wear);
+    }
+
+    private MultiBreak.Result run() {
+        return run(new Budget(16, 64), new MiningLimit(() -> 64, () -> 0L), Wear.PER_BLOCK);
+    }
+
+    @Test
+    void breaksEveryBlockOfThePlanInOrderThroughTheProtection() {
+        MultiBreak.Result result = run();
+
+        assertThat(result).isEqualTo(new MultiBreak.Result(5, 5, 0, "", 0, 0, MultiBreak.Stop.NONE));
+        assertThat(breaker.broken).containsExactlyElementsOf(plan.blocks().stream().map(Plan.Planned::pos).toList());
+        assertThat(world.hand.state.remaining()).isEqualTo(995);
+        assertThat(breaker.spared).containsOnly(false);
+    }
+
+    @Test
+    void aBlockTheProtectionRefusesIsLeftAndTheRestStillBreaks() {
+        breaker.refusals.put(new Pos(2, 64, 0), "WorldGuard denies building here");
+        breaker.refusals.put(new Pos(4, 64, 0), "the block holds a block entity");
+
+        MultiBreak.Result result = run();
+
+        assertThat(result).isEqualTo(new MultiBreak.Result(5, 3, 2, "WorldGuard denies building here", 0, 0,
+            MultiBreak.Stop.NONE));
+        assertThat(breaker.broken).containsExactly(new Pos(1, 64, 0), new Pos(3, 64, 0), new Pos(5, 64, 0));
+    }
+
+    @Test
+    void aBreakAPluginCancelledEndsTheRun() {
+        breaker.refusals.put(new Pos(3, 64, 0), Protection.BREAK_CANCELLED);
+
+        MultiBreak.Result result = run();
+
+        assertThat(result).isEqualTo(new MultiBreak.Result(5, 2, 0, "", 1, 0, MultiBreak.Stop.CANCELLED));
+    }
+
+    @Test
+    void aBlockThatChangedSinceItWasPlannedIsPassedOver() {
+        world.set(new Pos(2, 64, 0), "gravel");
+        world.types.remove(new Pos(3, 64, 0));
+        world.entities.add(new Pos(4, 65, 0));
+        world.unloaded.add(FakeWorld.chunk(0, 0));
+
+        assertThat(run().changed()).isEqualTo(5);
+
+        world.unloaded.clear();
+        MultiBreak.Result result = run(new Budget(16, 2), new MiningLimit(() -> 2, () -> 0L), Wear.PER_BLOCK);
+
+        assertThat(result.changed()).isEqualTo(3);
+        assertThat(result.stop()).isEqualTo(MultiBreak.Stop.NONE);
+        assertThat(breaker.broken).containsExactly(new Pos(1, 64, 0), new Pos(5, 64, 0));
+    }
+
+    @Test
+    void theBudgetAndThePlayersLimitEndTheRun() {
+        assertThat(run(new Budget(16, 2), new MiningLimit(() -> 64, () -> 0L), Wear.PER_BLOCK))
+            .isEqualTo(new MultiBreak.Result(5, 2, 0, "", 0, 0, MultiBreak.Stop.BUDGET));
+
+        world.fill(new Pos(1, 64, 0), new Pos(5, 64, 0), "stone");
+        MiningLimit shared = new MiningLimit(() -> 3, () -> 0L);
+        shared.take(player.getUniqueId());
+        assertThat(run(new Budget(16, 64), shared, Wear.PER_BLOCK).stop()).isEqualTo(MultiBreak.Stop.PLAYER_LIMIT);
+        assertThat(breaker.broken).hasSize(4);
+    }
+
+    @Test
+    void theRunStopsBeforeABlockThatCouldBreakTheTool() {
+        world.hand.state = new Hand.State("diamond_pickaxe", true, false, 3, 1, 5);
+
+        MultiBreak.Result result = run();
+
+        assertThat(result.broken()).isEqualTo(2);
+        assertThat(result.stop()).isEqualTo(MultiBreak.Stop.TOOL_WORN);
+        assertThat(world.hand.state.remaining()).isEqualTo(1);
+    }
+
+    @Test
+    void anUnbreakableToolOrAToolSparedByTheRuleIsNotWornOut() {
+        world.hand.state = new Hand.State("diamond_pickaxe", true, true, Integer.MAX_VALUE, 1, 5);
+        assertThat(run().broken()).isEqualTo(5);
+
+        world.fill(new Pos(1, 64, 0), new Pos(5, 64, 0), "stone");
+        breaker.spared.clear();
+        world.hand.state = new Hand.State("diamond_pickaxe", true, false, 2, 1, 5);
+        MultiBreak.Result once = run(new Budget(16, 64), new MiningLimit(() -> 64, () -> 0L), Wear.ONCE);
+
+        assertThat(once.broken()).isEqualTo(5);
+        assertThat(breaker.spared).containsOnly(true);
+        assertThat(world.hand.state.remaining()).isEqualTo(2);
+        assertThat(Spared.covers(player.getUniqueId())).isFalse();
+    }
+
+    @Test
+    void theRunStopsWhenTheEnchantedToolLeavesTheHand() {
+        breaker.duringBreak = () -> world.hand.state = new Hand.State("stone_pickaxe", true, false, 100, 1, 5);
+        MultiBreak.Result changed = run();
+        assertThat(changed.broken()).isEqualTo(1);
+        assertThat(changed.stop()).isEqualTo(MultiBreak.Stop.TOOL_GONE);
+
+        for (Hand.State gone : List.of(new Hand.State("air", false, false, 0, 0, 0),
+            new Hand.State("diamond_pickaxe", true, false, 100, 1, 4))) {
+            world.fill(new Pos(1, 64, 0), new Pos(5, 64, 0), "stone");
+            breaker.duringBreak = () -> world.hand.state = gone;
+            world.hand.state = new Hand.State("diamond_pickaxe", true, false, 100, 1, 5);
+            MultiBreak.Result result = run();
+            assertThat(result.broken()).isEqualTo(1);
+            assertThat(result.stop()).isEqualTo(MultiBreak.Stop.TOOL_GONE);
+        }
+    }
+}

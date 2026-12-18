@@ -51,6 +51,7 @@ import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
+import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.DustApply;
@@ -177,6 +178,15 @@ import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemPresenter;
 import so.alaz.glintwork.item.LoreLines;
+import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.MinedFaces;
+import so.alaz.glintwork.mechanic.MiningEffects;
+import so.alaz.glintwork.mechanic.MiningLimit;
+import so.alaz.glintwork.mechanic.MiningStats;
+import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
+import so.alaz.glintwork.mechanic.bukkit.FaceListener;
+import so.alaz.glintwork.mechanic.bukkit.MinedFaceLookup;
+import so.alaz.glintwork.mechanic.bukkit.WearGuard;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigLoader;
@@ -237,6 +247,9 @@ public final class GlintworkPlugin extends JavaPlugin {
     private RecentLog recentLog;
     private EconomyHook economy;
     private ProtectionCheck protection;
+    private volatile @Nullable EquipmentReader equipmentReader;
+    private MiningLimit miningLimit;
+    private MiningStats mining;
     private RelationProvider relations;
     private ReviewList reviews;
     private Currencies currencies;
@@ -331,7 +344,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         BuiltInPassives.register(types.passives(), ServerNames::potions, ServerNames::attributes);
         Host host = new BukkitHost(scheduler, () -> groups.get());
         Names names = new Names(ServerNames::potions, ServerNames::entityTypes, ServerNames::sounds,
-            ServerNames::particles, ServerNames::causes, () -> groups.get().ids());
+            ServerNames::particles, ServerNames::causes,
+            () -> Vocabulary.parsing().map(Vocabulary::groups).orElseGet(() -> groups.get().ids()),
+            () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElseGet(() -> groups.get().blockIds()));
         BuiltInTargets.register(types.targets());
         TaffyRegions regions = TaffyRegions.worldGuard(this, errors::report);
         getLogger().info(HookStatus.summary("Regions", List.of(regions.status())));
@@ -343,6 +358,13 @@ public final class GlintworkPlugin extends JavaPlugin {
             new ProbeCache(System::nanoTime), () -> settings.get().protection(), errors::report);
         BuiltInEffects.register(types, host, names, protection, relations);
         BuiltInConditions.register(types, host, names, relations);
+        MinedFaces minedFaces = new MinedFaces();
+        miningLimit = new MiningLimit(() -> settings.get().engine().blocks(), System::nanoTime);
+        mining = new MiningStats();
+        MiningEffects.register(types, names, new BlockEffect.Context(protection,
+            new BukkitMiningServer(() -> equipmentReader), () -> groups.get(), miningLimit, mining));
+        getServer().getPluginManager().registerEvents(new FaceListener(minedFaces), this);
+        getServer().getPluginManager().registerEvents(new WearGuard(), this);
         Marks marks = new Marks();
         BuiltInState.register(types, marks, host);
         ShippedYaml shopYaml = new ShippedYaml(getDataFolder().toPath(), ShopFile.NAME,
@@ -617,14 +639,17 @@ public final class GlintworkPlugin extends JavaPlugin {
             (actor, id) -> actor instanceof Player player && denied(player, id),
             () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
         pipeline.onForget(marks::forget);
+        pipeline.onForget(minedFaces::forget);
+        pipeline.onForget(miningLimit::forget);
         if (protection.allowIgnoresRegions()) {
             getLogger().warning(ALLOW_WARNING);
         }
         getLogger().info(HookStatus.summary("Relations", relations.statuses()));
-        EquipmentReader equipment = new EquipmentReader(items, catalog::enchantments,
+        EquipmentReader equipment = equipmentReader = new EquipmentReader(items, catalog::enchantments,
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
-            new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler), this);
+            new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler, new MinedFaceLookup(minedFaces)),
+            this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,
             scheduler, () -> ThreadLocalRandom.current().nextLong(), () -> {
@@ -795,12 +820,15 @@ public final class GlintworkPlugin extends JavaPlugin {
                 new DiagnosticReport.Line("Transactions to review", Integer.toString(reviews.open().size()))))
             .section("Protection", protection::lines)
             .section("Relations", relations::lines)
+            .section("Mining", mining::lines)
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {
                 List<DiagnosticReport.Line> lines = new ArrayList<>();
                 lines.add(new DiagnosticReport.Line("Tracked actors", Integer.toString(pipeline.tracked())));
                 lines.add(new DiagnosticReport.Line("Actors with a trace", Integer.toString(pipeline.trace().actors())));
+                lines.add(new DiagnosticReport.Line("Generated events passed over",
+                    Long.toString(pipeline.passedOver())));
                 pipeline.stats().totals().forEach((trigger, totals) -> lines.add(new DiagnosticReport.Line(trigger,
                     totals.attempts() + " attempts, " + totals.fired() + " fired, "
                         + totals.nanos() / 1_000_000 + " ms")));

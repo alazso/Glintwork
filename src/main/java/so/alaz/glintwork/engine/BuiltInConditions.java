@@ -70,6 +70,13 @@ public final class BuiltInConditions {
             OptionSchema.of(groups), (activation, options) -> activation.slot()
                 .filter(slot -> host.holds(activation.actor(), slot, options.get(groups))).isPresent()));
 
+        Option<List<String>> blockGroups = Option.required("groups",
+            OptionTypes.choices("a block group", names.blockGroups()), "The block groups, such as ores.");
+        conditions.register(Types.condition("block_group",
+            "Holds when the block of the trigger belongs to one of the listed block groups.",
+            OptionSchema.of(blockGroups), (activation, options) -> activation.get(Keys.BLOCK)
+                .filter(block -> host.blockIn(block, options.get(blockGroups))).isPresent()));
+
         conditions.register(Types.condition("friendly",
             "Holds when the target is a friend of the wearer, such as a player on a scoreboard team with them.",
             OptionSchema.of(victim), (activation, options) -> {

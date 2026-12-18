@@ -17,9 +17,10 @@ import so.alaz.taffy.config.YamlFolder;
 
 /**
  * Reads the folder of definition files into one {@link EnchantmentRegistry}. Each {@code .yml} file directly in
- * the folder is one enchantment. A file with an error is left out and the others load. A file that lists a
- * conflict with an enchantment that did not load is left out too. {@link #load(EnchantmentRegistry)} puts the
- * definition an earlier snapshot holds in the place of a file that is left out.
+ * the folder is one enchantment. A file with an error is left out and the others load. A conflict with an
+ * enchantment that did not load is a warning and is taken out of the definition, which still loads.
+ * {@link #load(EnchantmentRegistry)} puts the definition an earlier snapshot holds in the place of a file that is
+ * left out.
  *
  * <p>A load blocks the calling thread on file reads. A file of an older layout version is upgraded and saved
  * during a load, as {@link YamlFolder} describes.
@@ -46,7 +47,7 @@ public final class DefinitionLoader {
      * What one load gave.
      *
      * @param registry the enchantments that loaded, and those of {@code kept}
-     * @param problems every error, in the order of the file names, with the errors that span files last
+     * @param problems every error and warning, in the order of the file names, with those that span files last
      * @param summaries the one line the folder gave for each file it could not read; a record of
      *     {@code problems} without a path whose message is one of them is the summary record of its file
      * @param failedFiles how many files have an error
@@ -64,10 +65,24 @@ public final class DefinitionLoader {
         }
 
         /**
-         * One line for each error, starting with the name of its file. A file that failed without a detailed
-         * error, such as one that is not valid YAML, gives its one summary line.
+         * One line for each error and warning, starting with the name of its file, with {@code warning: } before
+         * the message of a warning. A file that failed without a detailed error, such as one that is not valid YAML,
+         * gives its one summary line.
          */
         public List<String> lines() {
+            return select(null);
+        }
+
+        /** One line for each problem of {@code severity}, as {@link #lines()} gives it but without a label. */
+        public List<String> lines(ConfigProblem.Severity severity) {
+            return select(severity);
+        }
+
+        /**
+         * The lines of the problems of {@code severity}, or of every problem with warnings labelled when it is
+         * {@code null}.
+         */
+        private List<String> select(@Nullable ConfigProblem.Severity severity) {
             Set<String> detailed = new TreeSet<>();
             for (ConfigProblem problem : problems) {
                 if (problem.file() != null && !summary(problem)) {
@@ -76,8 +91,13 @@ public final class DefinitionLoader {
             }
             List<String> lines = new ArrayList<>();
             for (ConfigProblem problem : problems) {
+                if (severity != null && problem.severity() != severity) {
+                    continue;
+                }
                 if (!summary(problem)) {
-                    lines.add(problem.file() == null ? problem.message() : problem.file() + ": " + problem.message());
+                    String message = severity == null && problem.severity() == ConfigProblem.Severity.WARNING
+                        ? "warning: " + problem.message() : problem.message();
+                    lines.add(problem.file() == null ? message : problem.file() + ": " + message);
                 } else if (!detailed.contains(problem.file())) {
                     lines.add(problem.message());
                 }
@@ -101,8 +121,7 @@ public final class DefinitionLoader {
 
     /**
      * Reads every file of the folder. A file with an error whose id is in {@code previous} gives the definition
-     * {@code previous} holds, unless that definition lists a conflict with an enchantment that is not in the
-     * result. A file that no longer exists gives nothing.
+     * {@code previous} holds. A file that no longer exists gives nothing.
      *
      * @param previous the snapshot that definitions of files with an error are taken from
      * @throws ConfigLoadException when the folder cannot be listed
@@ -112,49 +131,43 @@ public final class DefinitionLoader {
         Map<String, EnchantmentDefinition> loaded = new LinkedHashMap<>(report.entries());
         List<ConfigProblem> problems = new ArrayList<>(report.problems());
         int failed = report.errors().size();
-        Set<String> kept = new TreeSet<>();
+        Set<String> keptIds = new TreeSet<>();
         for (ConfigProblem problem : report.problems()) {
             String id = id(problem.file());
             if (id != null && !loaded.containsKey(id)) {
                 previous.find(id).ifPresent(definition -> {
                     loaded.put(id, definition);
-                    kept.add(id);
+                    keptIds.add(id);
                 });
             }
         }
 
-        boolean removed = true;
-        while (removed) {
-            removed = false;
-            for (EnchantmentDefinition definition : List.copyOf(loaded.values())) {
-                String id = definition.id();
-                List<String> missing = definition.conflicts().stream()
-                    .filter(other -> !loaded.containsKey(other))
-                    .sorted()
-                    .toList();
-                if (missing.isEmpty()) {
-                    continue;
-                }
-                loaded.remove(id);
-                removed = true;
-                // The file of a kept definition has its own error lines, and its text need not list the conflict.
-                if (kept.remove(id)) {
-                    continue;
-                }
-                String fix = "use the id of an enchantment that loads, or remove it";
-                for (String other : missing) {
-                    problems.add(new ConfigProblem(id + ".yml", "conflicts", ConfigProblem.Severity.ERROR,
-                        "conflicts lists " + other + ", which is not an enchantment that loaded; " + fix + ".", fix));
-                }
-                failed++;
-                previous.find(id).ifPresent(before -> {
-                    loaded.put(id, before);
-                    kept.add(id);
-                });
+        String fix = "use the id of an enchantment that loads, or remove it";
+        for (EnchantmentDefinition definition : List.copyOf(loaded.values())) {
+            String id = definition.id();
+            List<String> missing = definition.conflicts().stream()
+                .filter(other -> !loaded.containsKey(other))
+                .sorted()
+                .toList();
+            if (missing.isEmpty()) {
+                continue;
+            }
+            Set<String> kept = new TreeSet<>(definition.conflicts());
+            missing.forEach(kept::remove);
+            loaded.put(id, new EnchantmentDefinition(id, definition.enabled(), definition.maxLevel(),
+                definition.groups(), definition.slots(), definition.categories(), kept, definition.triggers(),
+                definition.passives(), definition.mechanicUse()));
+            if (keptIds.contains(id)) {
+                continue;
+            }
+            for (String other : missing) {
+                problems.add(new ConfigProblem(id + ".yml", "conflicts", ConfigProblem.Severity.WARNING,
+                    "conflicts lists " + other + ", which is not an enchantment that loaded, so the conflict does"
+                        + " not apply; " + fix + ".", fix));
             }
         }
         return new Result(EnchantmentRegistry.of(loaded.values()), problems, Set.copyOf(report.errors()), failed,
-            kept);
+            keptIds);
     }
 
     /** The id a file name gives, or {@code null} when the name does not end in {@code .yml}. */

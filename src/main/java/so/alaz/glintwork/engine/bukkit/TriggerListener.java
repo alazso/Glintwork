@@ -3,9 +3,12 @@ package so.alaz.glintwork.engine.bukkit;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Bukkit;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -35,6 +38,7 @@ import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.Activation;
+import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
@@ -53,23 +57,27 @@ public final class TriggerListener implements Listener {
     private final EquipmentReader equipment;
     private final Supplier<EnchantmentRegistry> registry;
     private final Scheduler scheduler;
+    private final BiFunction<Player, Block, @Nullable BlockFace> digs;
 
     /**
      * @param pipeline runs the enchantments
      * @param equipment reads what an entity wears
      * @param registry gives the enchantments in effect
      * @param scheduler runs the kill trigger on the thread of a killer the thread of the event does not own
+     * @param digs takes the face a player was digging a block from, or gives {@code null} when the player did not
+     *     dig it
      */
     public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
-                           Scheduler scheduler) {
+                           Scheduler scheduler, BiFunction<Player, Block, @Nullable BlockFace> digs) {
         this.pipeline = pipeline;
         this.equipment = equipment;
         this.registry = registry;
         this.scheduler = scheduler;
+        this.digs = digs;
     }
 
     private void fire(String trigger, LivingEntity actor, Consumer<Activation> seed) {
-        if (!pipeline.standingBy() && pipeline.listens(trigger)) {
+        if (pipeline.wants(trigger)) {
             pipeline.fire(trigger, actor, equipment.held(actor), seed);
         }
     }
@@ -182,6 +190,24 @@ public final class TriggerListener implements Listener {
     public void onBlockBreak(BlockBreakEvent event) {
         fire("block_break", event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
             .set(Keys.BLOCK, event.getBlock()));
+    }
+
+    /** block_mined, for a block the player dug, after every other handler of the break except those at MONITOR. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockMined(BlockBreakEvent event) {
+        // Plugins that test whether a player may break a block fire a subclass of BlockBreakEvent.
+        if (event.getClass() != BlockBreakEvent.class) {
+            return;
+        }
+        Player player = event.getPlayer();
+        Block block = event.getBlock();
+        // A break without a dig record was not dug by the player, such as one an enchantment made.
+        BlockFace face = digs.apply(player, block);
+        if (face == null) {
+            return;
+        }
+        fire(BuiltInTriggers.BLOCK_MINED, player, activation -> activation.set(Keys.EVENT, (Event) event)
+            .set(Keys.BLOCK, block).set(Keys.FACE, face));
     }
 
     /** block_drop. */

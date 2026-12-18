@@ -2,9 +2,18 @@ package so.alaz.glintwork.engine;
 
 import java.util.List;
 import java.util.Set;
+import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FakeWorld;
+import so.alaz.glintwork.mechanic.MiningEffects;
+import so.alaz.glintwork.mechanic.MiningLimit;
+import so.alaz.glintwork.mechanic.MiningStats;
 
 /** The built-in engine types, with the server names the enchantment files inside the plugin jar use. */
 public final class ShippedTypes {
+
+    /** The block groups of the shipped {@code groups.yml}. */
+    public static final Set<String> BLOCK_GROUPS = Set.of("ores", "logs", "canopy", "blast_blocks");
 
     private ShippedTypes() {
     }
@@ -21,13 +30,16 @@ public final class ShippedTypes {
             "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
             "blindness", "nausea", "wither", "hunger", "weakness"), () -> List.of("zombie"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
-            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups);
+            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups,
+            () -> BLOCK_GROUPS);
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
         BuiltInEffects.register(types, host, names, new RecordingProtection(host.calls), Relations.NONE);
         BuiltInConditions.register(types, host, names, Relations.NONE);
         BuiltInState.register(types, new Marks(() -> 0L), host);
+        MiningEffects.register(types, names, new BlockEffect.Context(new RecordingProtection(host.calls),
+            new FakeWorld(), () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
         return types;
     }
 }

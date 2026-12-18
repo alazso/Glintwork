@@ -2,6 +2,7 @@ package so.alaz.glintwork.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.Mockito.mock;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Consumer;
+import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
@@ -52,13 +54,14 @@ class BuiltInTypesTest {
         Names names = new Names(() -> List.of("poison", "speed", "wither", "instant_health"),
             () -> List.of("zombie", "player", "husk"), () -> List.of("entity.generic.explode", "block.anvil.land"),
             () -> List.of("flame", "heart"),
-            () -> List.of("fall", "entity_attack", "fire"), () -> List.of("armor", "sword", "axe"));
+            () -> List.of("fall", "entity_attack", "fire"), () -> List.of("armor", "sword", "axe"),
+            () -> List.of("ores", "logs"));
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
         BuiltInEffects.register(types, host, names, protection, relations);
         BuiltInConditions.register(types, host, names, relations);
         parser = new DefinitionParser(types,
-            () -> new Vocabulary(Set.of("armor", "sword", "axe"), Set.of("common")));
+            () -> new Vocabulary(Set.of("armor", "sword", "axe"), Set.of(), Set.of("common")));
     }
 
     private static String file(String conditions, String effects) {
@@ -416,6 +419,18 @@ class BuiltInTypesTest {
         assertThat(condition("{type: item_group, groups: [sword, axe]}", hit)).isEqualTo(Attempt.Outcome.FIRED);
     }
 
+    @Test
+    void blockGroupHoldsForTheBlockOfTheTriggerInAListedGroup() throws Exception {
+        String ores = "{type: block_group, groups: [ores, logs]}";
+        Consumer<Activation> mined = activation -> activation.set(Keys.BLOCK, mock(Block.class));
+
+        assertThat(condition(ores, activation -> { })).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition(ores, mined)).isEqualTo(Attempt.Outcome.CONDITION);
+        host.blockGroups.add("logs");
+        assertThat(condition(ores, mined)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).contains("blockIn [ores, logs]");
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
         "{type: damage_cause} | triggers[0].conditions[0].causes",
@@ -423,6 +438,8 @@ class BuiltInTypesTest {
         "{type: health_below, percent: 101} | triggers[0].conditions[0].percent",
         "{type: target_type, types: [zombi]} | triggers[0].conditions[0].types[0]",
         "{type: item_group, groups: [wand]} | triggers[0].conditions[0].groups[0]",
+        "{type: block_group, groups: [ore]} | triggers[0].conditions[0].groups[0]",
+        "{type: block_group} | triggers[0].conditions[0].groups",
         "{type: sneaking, target: bystander} | triggers[0].conditions[0].target",
         "{type: world} | triggers[0].conditions[0].worlds",
         "{type: health_at_most, health: 2000} | triggers[0].conditions[0].health",
@@ -437,10 +454,8 @@ class BuiltInTypesTest {
         assertThat(types.effects().ids()).containsExactly("cleanse", "damage", "damage_add", "damage_cancel",
             "damage_multiply", "damage_reduce", "extinguish", "feed", "heal", "ignite", "launch", "lightning",
             "message", "particle", "potion", "pull", "push", "sound");
-        assertThat(types.conditions().ids()).containsExactly("damage_cause", "friendly", "health_at_most",
-            "health_below",
-            "item_group", "lethal", "sneaking",
-            "target_type", "world");
+        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "friendly",
+            "health_at_most", "health_below", "item_group", "lethal", "sneaking", "target_type", "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.conditions().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.targets().find("victim").orElseThrow().resolve(

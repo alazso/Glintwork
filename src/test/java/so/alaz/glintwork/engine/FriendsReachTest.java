@@ -76,7 +76,8 @@ class FriendsReachTest {
                     }
                 }
             }));
-        DefinitionParser parser = new DefinitionParser(types, () -> new Vocabulary(Set.of("armor"), Set.of("common")));
+        DefinitionParser parser = new DefinitionParser(types,
+            () -> new Vocabulary(Set.of("armor"), Set.of(), Set.of("common")));
         registry = EnchantmentRegistry.of(List.of(definition(parser, "ally", "test_ally_potion"),
             definition(parser, "aura", "test_aura_potion")));
         pipeline = new Pipeline(() -> registry, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),

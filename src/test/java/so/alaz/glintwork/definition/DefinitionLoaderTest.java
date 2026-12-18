@@ -32,12 +32,15 @@ class DefinitionLoaderTest {
 
         DefinitionLoader.Result result = loader().load();
 
-        assertThat(result.registry().ids()).containsExactly("stormguard");
-        assertThat(result.failedFiles()).isEqualTo(2);
+        assertThat(result.registry().ids()).containsExactly("lonely", "stormguard");
+        assertThat(result.registry().find("lonely").orElseThrow().conflicts()).isEmpty();
+        assertThat(result.failedFiles()).isEqualTo(1);
         assertThat(result.lines()).containsExactly(
             "typo.yml: triggers[0].effects[0].type is \"hael\", which is not an effect; use heal.",
-            "lonely.yml: conflicts lists nowhere, which is not an enchantment that loaded;"
-                + " use the id of an enchantment that loads, or remove it.");
+            "lonely.yml: warning: conflicts lists nowhere, which is not an enchantment that loaded, so the conflict"
+                + " does not apply; use the id of an enchantment that loads, or remove it.");
+        assertThat(result.lines(ConfigProblem.Severity.ERROR)).singleElement().asString().startsWith("typo.yml");
+        assertThat(result.lines(ConfigProblem.Severity.WARNING)).singleElement().asString().startsWith("lonely.yml");
         assertThat(result.problems())
             .filteredOn(problem -> problem.path() != null)
             .extracting(ConfigProblem::file, ConfigProblem::path)
@@ -59,17 +62,24 @@ class DefinitionLoaderTest {
     }
 
     @Test
-    void leavesOutAFileWhoseConflictDidNotLoad() throws Exception {
+    void loadsAFileWhoseConflictDidNotLoadWithoutThatConflict() throws Exception {
         write("a", Fixtures.minimal("conflicts: [b]\n"));
-        write("b", Fixtures.minimal("conflicts: [c]\n"));
+        write("b", Fixtures.minimal("conflicts: [c, d]\n"));
         write("c", Fixtures.minimal("").replace("max-level: 1", "max-level: none"));
         write("d", Fixtures.minimal(""));
 
         DefinitionLoader.Result result = loader().load();
 
-        assertThat(result.registry().ids()).containsExactly("d");
-        assertThat(result.failedFiles()).isEqualTo(3);
-        assertThat(result.lines()).hasSize(3).anySatisfy(line -> assertThat(line).startsWith("a.yml: conflicts lists b"));
+        assertThat(result.registry().ids()).containsExactly("a", "b", "d");
+        assertThat(result.registry().conflict("a", "b")).isTrue();
+        assertThat(result.registry().conflictsOf("b")).containsExactlyInAnyOrder("a", "d");
+        assertThat(result.failedFiles()).isEqualTo(1);
+        assertThat(result.lines()).hasSize(2)
+            .anySatisfy(line -> assertThat(line).startsWith("c.yml: max-level"))
+            .anySatisfy(line -> assertThat(line)
+                .startsWith("b.yml: warning: conflicts lists c, which is not an enchantment"));
+        assertThat(result.problems()).filteredOn(problem -> "b.yml".equals(problem.file()))
+            .extracting(ConfigProblem::severity).containsExactly(ConfigProblem.Severity.WARNING);
     }
 
     @Test
@@ -121,7 +131,7 @@ class DefinitionLoaderTest {
     }
 
     @Test
-    void doesNotKeepAnEarlierDefinitionWhoseConflictIsGone() throws Exception {
+    void keepsAnEarlierDefinitionWithoutAConflictThatIsGone() throws Exception {
         write("first", Fixtures.minimal("conflicts: [second]\n"));
         write("second", Fixtures.minimal(""));
         EnchantmentRegistry previous = loader().load().registry();
@@ -131,25 +141,26 @@ class DefinitionLoaderTest {
 
         DefinitionLoader.Result result = loader().load(previous);
 
-        assertThat(result.registry().size()).isZero();
-        assertThat(result.kept()).isEmpty();
+        assertThat(result.registry().ids()).containsExactly("first");
+        assertThat(result.registry().find("first").orElseThrow().conflicts()).isEmpty();
+        assertThat(result.kept()).containsExactly("first");
         assertThat(result.failedFiles()).isEqualTo(1);
         assertThat(result.lines()).singleElement().asString().startsWith("first.yml: max-level");
     }
 
     @Test
-    void keepsTheEarlierDefinitionOfAFileWhoseNewConflictDidNotLoad() throws Exception {
+    void loadsTheNewDefinitionOfAFileWhoseNewConflictDidNotLoad() throws Exception {
         write("first", Fixtures.minimal(""));
         EnchantmentRegistry previous = loader().load().registry();
 
-        write("first", Fixtures.minimal("conflicts: [nowhere]\n"));
+        write("first", Fixtures.minimal("conflicts: [nowhere]\n").replace("max-level: 1", "max-level: 2"));
 
         DefinitionLoader.Result result = loader().load(previous);
 
-        assertThat(result.registry().find("first").orElseThrow()).isSameAs(previous.find("first").orElseThrow());
-        assertThat(result.kept()).containsExactly("first");
-        assertThat(result.failedFiles()).isEqualTo(1);
-        assertThat(result.lines()).singleElement().asString().startsWith("first.yml: conflicts lists nowhere");
+        assertThat(result.registry().find("first").orElseThrow().maxLevel()).isEqualTo(2);
+        assertThat(result.kept()).isEmpty();
+        assertThat(result.failedFiles()).isZero();
+        assertThat(result.lines()).singleElement().asString().startsWith("first.yml: warning: conflicts lists nowhere");
     }
 
     @Test

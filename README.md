@@ -12,8 +12,9 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 
 ## What works in 0.2.0
 
-- **57 enchantments** with the levels, categories and chances of CrazyEnchantments: the potion effects of worn
-  armor, the sword, axe and bow effects on a hit, and the armor effects on being hit.
+- **60 enchantments** with the levels, categories and chances of CrazyEnchantments: the potion effects of worn
+  armor, the sword, axe and bow effects on a hit, the armor effects on being hit, and the mining tools Blast,
+  VeinMiner and TreeFeller, whose categories are Glintwork's own.
 - **Enchantment books.** A book holds an enchantment, a level, a success percent and a destroy percent. Pick it
   up and click it on an item to apply it.
 - **The shop.** `/glintwork` opens a menu that sells one random book of a category for the price of that
@@ -45,15 +46,15 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.2.0: kits, the tool enchantments that break or plant blocks, and an importer for CrazyEnchantments
+Not in 0.2.0: kits, the tool enchantments that plant blocks, and an importer for CrazyEnchantments
 settings.
 
-The shipped enchantments are: adrenaline, antigravity, berserk, blessed, blindness, burnshield, cactus,
+The shipped enchantments are: adrenaline, antigravity, berserk, blast, blessed, blindness, burnshield, cactus,
 confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, famished, fastturn, feedme,
 fortify, freeze, gears, glowing, haste, hulk, icefreeze, insomnia, lifesteal, lightweight, maneuver, mermaid,
 molten, ninja, nutrition, obliterate, overload, oxygenate, paingiver, piercing, pull, rekt, rocket, savior,
-shockwave, slowmo, smokebomb, snare, sniper, springs, systemreboot, trap, valor, vampire, venom, viper, voodoo
-and wither.
+shockwave, slowmo, smokebomb, snare, sniper, springs, systemreboot, trap, treefeller, valor, vampire, veinminer,
+venom, viper, voodoo and wither.
 
 ## Install the alpha
 
@@ -74,7 +75,7 @@ Glintwork writes its files to `plugins/Glintwork`:
 | --- | --- |
 | `config.yml` | Lore, the rules for enchanting, books, languages, protection and metrics. Every key has a comment |
 | `enchantments/<id>.yml` | One enchantment each |
-| `groups.yml` | The sets of items an enchantment fits, such as `sword` or `chestplate` |
+| `groups.yml` | The sets of items an enchantment fits, such as `sword`, and the blocks mining enchantments break |
 | `categories.yml` | The tiers: Common, Rare, Legendary and Mythical, with their book rates and colors |
 | `lang/en.yml` | Messages, enchantment names and descriptions |
 
@@ -94,7 +95,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 57 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 60 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -884,10 +885,63 @@ load.
 
 | Kind | Names |
 | --- | --- |
-| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_drop`, `interact`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
-| Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark` |
+| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_mined`, `block_drop`, `interact`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
+| Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break` |
 | Targets | `self`, `victim`, `attacker` |
+
+## Mining enchantments
+
+Blast, VeinMiner and TreeFeller break more blocks when the player digs one. Blast breaks the blocks around it,
+3 by 3, one layer deeper with each level, from the face being dug. VeinMiner breaks the ores connected to it, one
+step further with each level. TreeFeller fells the logs of the tree above it, up to 5 logs a level with the
+chopped one. It follows connected logs only, and fells them only when natural leaves, wart blocks or shroomlight
+touch them, so a log cabin loses only the log that was chopped, unless natural leaves touch its logs.
+
+Each extra block is broken as if the player broke it, so Fortune, Silk Touch, XP and other drop enchantments apply
+to each block once, and each block wears the tool as a normal break does. The run stops before the tool would
+break, so the mined block still breaks with the tool. An unbreakable tool takes no damage. With
+`durability: once` only the mined block wears the tool. Blocks that hold a block entity, such as chests and
+furnaces, blocks that hold one up, such as the wall behind a sign, blocks that cannot be broken, blocks the tool
+cannot harvest and blocks in chunks that are not loaded are left in place. Plugins that react to block breaks,
+such as mcMMO, Jobs and CoreProtect, see every block.
+
+Protection decides on each block. With WorldGuard, blocks where the player may not build are left without a
+message, and the rest still breaks. Other protection plugins decide through the break event; the first extra
+block one of them cancels ends the run, so a claim border sends at most one message per mined block. Only a block
+the player digs starts a run, never a break another plugin makes. One player breaks at most
+`engine.budget.blocks` extra blocks in each 50 millisecond window.
+
+The blocks come from `block-groups` in `groups.yml`. A block group lists block ids under `materials` and vanilla
+block tags under `tags`, may `include` other block groups and `exclude` blocks. A shipped block group the file
+leaves out keeps its default. To use another block group, change both `blocks` and the `groups` of the
+`block_group` condition in the file.
+
+VeinMiner conflicts with Blast, so a pickaxe holds one of the two. To switch one off, set `enabled: false` in its
+file instead of deleting it.
+
+| Block group | Holds |
+| --- | --- |
+| `ores` | The tags `coal_ores`, `copper_ores`, `iron_ores`, `gold_ores`, `redstone_ores`, `lapis_ores`, `diamond_ores` and `emerald_ores`, and `nether_quartz_ore` |
+| `logs` | The tag `logs` |
+| `canopy` | The tags `leaves` and `wart_blocks`, and `shroomlight` |
+| `blast_blocks` | The tags `base_stone_overworld`, `base_stone_nether` and `terracotta`; `cobblestone`, `cobbled_deepslate`, `calcite`, `dripstone_block`, `smooth_basalt`, `end_stone`, `sandstone` and `red_sandstone`; and the block group `ores` |
+
+The three effects run under the trigger `block_mined` only, and never with `on-generated: true`.
+
+| Option | Effects | Default | Does |
+| --- | --- | --- | --- |
+| `blocks` | all three | required | The block group that is broken. The mined block must be in it |
+| `exclude` | all three | none | Block groups that are never broken, even when `blocks` holds them |
+| `max-blocks` | all three | the whole area; `{base: 8, per-level: 8, max: 48}` for `vein_break`; `{base: 5, per-level: 5, max: 25}` for `tree_break` | The most blocks one break takes, the mined block included, from 1 to 256, and never more than `engine.budget.blocks` beyond the mined block |
+| `durability` | all three | `per_block` | `per_block`: each block wears the tool. `once`: only the mined block does |
+| `radius` | `area_break` | `1` | How many blocks the square reaches from the mined block, from 0 to 3: 1 is 3 by 3 |
+| `depth` | `area_break`, `vein_break` | `{base: 1, per-level: 1}` | Layers deep for `area_break`, the layer of the mined block included; steps from the mined block for `vein_break`. From 1 to 16 |
+| `match` | `vein_break` | `group` | `group`: any block of `blocks`. `type`: only blocks of the type of the mined block |
+| `through` | `tree_break` | none | The block group that shows a tree, such as `canopy`. It is never broken or walked across, and without a natural block of it touching the logs only the mined log breaks |
+
+`/glintwork explain` says how many extra blocks broke and why the others were left. `/glintwork diagnostics` has
+a Mining section with the runs, the blocks broken and refused, and why runs stopped.
 
 ## Protection
 
