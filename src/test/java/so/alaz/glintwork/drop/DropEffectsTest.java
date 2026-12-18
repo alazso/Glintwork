@@ -98,6 +98,11 @@ class DropEffectsTest {
     }
 
     @Test
+    void experienceChangesTheBreakSoItRunsWhenBlockBreakFires() {
+        assertThat(effect(DropEffects.XP).stage()).isEqualTo(Effect.Stage.EVENT);
+    }
+
+    @Test
     void smeltingRollsTheBonusFromZeroToItsLevel() throws Exception {
         DropBox low = box();
         assertThat(apply(DropEffects.SMELT, "bonus: {base: 1, per-level: 1}", dropped(5, Slot.MAIN_HAND, low)))

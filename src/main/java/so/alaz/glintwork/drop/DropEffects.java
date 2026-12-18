@@ -93,7 +93,7 @@ public final class DropEffects {
 
         Option<Scaled> amount = Option.required("amount", OptionTypes.scaled(1, 1000),
             "The XP added to the block's own XP.");
-        types.effects().register(Types.effect(XP, "Adds XP to a broken block, on top of what it drops. Works only"
+        types.effects().register(Types.eventEffect(XP, "Adds XP to a broken block, on top of what it drops. Works only"
                 + " with the tool in the main hand.", OptionSchema.of(amount), Set.of(BuiltInTriggers.BLOCK_BREAK),
             (activation, options) -> {
                 if (!(activation.actor() instanceof Player player)

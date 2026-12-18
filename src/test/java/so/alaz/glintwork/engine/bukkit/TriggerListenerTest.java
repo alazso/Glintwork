@@ -122,19 +122,19 @@ class TriggerListenerTest {
         dug.setCancelled(true);
         when(pipeline.wants(BuiltInTriggers.BLOCK_MINED)).thenReturn(true);
 
-        mined.onBlockMined(dug);
+        mined.onBlockBreakOutcome(dug);
         assertThat(digs).hasValue(1);
         verify(pipeline, never()).fire(anyString(), any(), any(), any());
 
         dug.setCancelled(false);
-        mined.onBlockMined(dug);
+        mined.onBlockBreakOutcome(dug);
         assertThat(digs).hasValue(2);
         verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_MINED), eq(player), any(), any());
     }
 
     @Test
-    void blockMinedHearsCancelledBreaks() throws NoSuchMethodException {
-        EventHandler handler = TriggerListener.class.getMethod("onBlockMined", BlockBreakEvent.class)
+    void theBreakOutcomeHearsCancelledBreaksAtMonitor() throws NoSuchMethodException {
+        EventHandler handler = TriggerListener.class.getMethod("onBlockBreakOutcome", BlockBreakEvent.class)
             .getAnnotation(EventHandler.class);
         assertThat(handler.ignoreCancelled()).isFalse();
         assertThat(handler.priority()).isEqualTo(EventPriority.MONITOR);
@@ -144,10 +144,104 @@ class TriggerListenerTest {
     void aFakeBreakEventKeepsTheDigRecord() {
         when(pipeline.wants(BuiltInTriggers.BLOCK_MINED)).thenReturn(true);
 
-        mined.onBlockMined(new BlockBreakEvent(mock(Block.class), player) { });
+        mined.onBlockBreakOutcome(new BlockBreakEvent(mock(Block.class), player) { });
 
         assertThat(digs).hasValue(0);
         verify(pipeline, never()).fire(anyString(), any(), any(), any());
+    }
+
+    private final List<Held> tool = List.of(new Held(Slot.MAIN_HAND, List.of()));
+
+    /** A break by {@link #player} that block_break answers, held in {@link #pending}. */
+    private BlockBreakEvent aBreak() {
+        when(pipeline.wants(BuiltInTriggers.BLOCK_BREAK)).thenReturn(true);
+        when(pipeline.pending("break")).thenReturn(pending);
+        when(equipment.held(player)).thenReturn(tool);
+        return new BlockBreakEvent(mock(Block.class), player);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aBreakKeepsItsPendingUntilMonitorAndSettlesWithTheStateItEndedIn() {
+        BlockBreakEvent broken = aBreak();
+
+        listener.onBlockBreak(broken);
+
+        ArgumentCaptor<Consumer<Activation>> seed = ArgumentCaptor.forClass(Consumer.class);
+        verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_BREAK), eq(player), eq(tool), eq(pending), seed.capture());
+        verify(pending, never()).settle(anyBoolean());
+        assertThat(listener.held()).isEqualTo(1);
+        Activation activation = mock(Activation.class, RETURNS_SELF);
+        seed.getValue().accept(activation);
+        verify(activation).set(Keys.EVENT, broken);
+        verify(activation).set(Keys.BLOCK, broken.getBlock());
+
+        broken.setCancelled(true);
+        listener.onBlockBreakOutcome(broken);
+
+        verify(pending).settle(true);
+        assertThat(listener.held()).isZero();
+        listener.onBlockBreakOutcome(broken);
+        verify(pending).settle(anyBoolean());
+
+        BlockBreakEvent standing = aBreak();
+        listener.onBlockBreak(standing);
+        listener.onBlockBreakOutcome(standing);
+        verify(pending).settle(false);
+    }
+
+    @Test
+    void theHeldEffectsOfTheMinedBlockRunBeforeBlockMinedFires() {
+        BlockBreakEvent dug = aBreak();
+        when(pipeline.wants(BuiltInTriggers.BLOCK_MINED)).thenReturn(true);
+
+        mined.onBlockBreak(dug);
+        mined.onBlockBreakOutcome(dug);
+
+        InOrder order = inOrder(pending, pipeline);
+        order.verify(pending).settle(false);
+        order.verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_MINED), eq(player), any(), any());
+    }
+
+    @Test
+    void aBreakKeepsWhatFiredUntilMonitorWhenTheTriggerThrows() {
+        BlockBreakEvent broken = aBreak();
+        IllegalStateException failure = new IllegalStateException("effect");
+        doAnswer(invocation -> {
+            throw failure;
+        }).when(pipeline).fire(eq(BuiltInTriggers.BLOCK_BREAK), eq(player), eq(tool), eq(pending), any());
+
+        Throwable thrown = null;
+        try {
+            listener.onBlockBreak(broken);
+        } catch (IllegalStateException exception) {
+            thrown = exception;
+        }
+
+        assertThat(thrown).isSameAs(failure);
+        verify(pending, never()).settle(anyBoolean());
+        assertThat(listener.held()).isEqualTo(1);
+
+        broken.setCancelled(true);
+        listener.onBlockBreakOutcome(broken);
+
+        verify(pending).settle(true);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aBreakNoEnchantmentAnswersKeepsNothing() {
+        BlockBreakEvent broken = aBreak();
+        when(pending.isEmpty()).thenReturn(true);
+
+        listener.onBlockBreak(broken);
+        listener.onBlockBreakOutcome(broken);
+        assertThat(listener.held()).isZero();
+        verify(pending, never()).settle(anyBoolean());
+
+        when(pipeline.wants(BuiltInTriggers.BLOCK_BREAK)).thenReturn(false);
+        listener.onBlockBreak(broken);
+        verify(pipeline).pending("break");
     }
 
     @Test

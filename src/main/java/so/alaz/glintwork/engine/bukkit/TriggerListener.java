@@ -3,6 +3,7 @@ package so.alaz.glintwork.engine.bukkit;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -51,18 +52,24 @@ import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * Turns server events into triggers. A cancelled event fires nothing. On the damage triggers, the effects that act on
- * the world are held until Glintwork's MONITOR handler and run only when the hit stands. Every handler runs on the
- * thread of its event, which owns the entities it reads. The kill trigger of a killer that thread does not own runs on
- * the thread of the killer.
+ * Turns server events into triggers. A cancelled event fires nothing. On the damage triggers and block_break, the
+ * effects that act on the world are held until Glintwork's MONITOR handler and run only when the hit or the break
+ * stands. Every handler runs on the thread of its event, which owns the entities it reads. The kill trigger of a
+ * killer that thread does not own runs on the thread of the killer.
  */
 public final class TriggerListener implements Listener {
 
     private static final String HIT = "hit";
     private static final String DAMAGE = "damage";
+    private static final String BREAK = "break";
 
-    /** What the damage handler keeps for one hit until its MONITOR handler. */
-    private record Open(Pending pending, DamageBox damage) {
+    /**
+     * What a trigger handler keeps for one event until its MONITOR handler.
+     *
+     * @param pending the activations of the event
+     * @param damage the damage of a hit, or {@code null} for a break
+     */
+    private record Open(Pending pending, @Nullable DamageBox damage) {
 
         private void abandon() {
             pending.abandon();
@@ -206,7 +213,7 @@ public final class TriggerListener implements Listener {
         if (kept == null) {
             return;
         }
-        kept.damage().settle(landed(event));
+        Objects.requireNonNull(kept.damage(), "damage").settle(landed(event));
         kept.pending().settle(event.isCancelled());
     }
 
@@ -259,19 +266,39 @@ public final class TriggerListener implements Listener {
         }
     }
 
-    /** block_break. */
+    /** block_break. The effects that act on the world wait for {@link #onBlockBreakOutcome}. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
-        fire(BuiltInTriggers.BLOCK_BREAK, event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
-            .set(Keys.BLOCK, event.getBlock()));
+        if (!pipeline.wants(BuiltInTriggers.BLOCK_BREAK)) {
+            return;
+        }
+        Player player = event.getPlayer();
+        Pending pending = pipeline.pending(BREAK);
+        try {
+            pipeline.fire(BuiltInTriggers.BLOCK_BREAK, player, equipment.held(player), pending, activation -> activation
+                .set(Keys.EVENT, (Event) event).set(Keys.BLOCK, event.getBlock()));
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, null));
+            }
+        }
     }
 
     /**
-     * block_mined, for a block the player dug, after every other handler of the break except those at MONITOR. A
-     * cancelled break uses up the dig record and fires nothing.
+     * Runs or drops what block_break held for this break, then fires block_mined for a block the player dug. MONITOR
+     * runs after every plugin that may cancel the break, and receives a cancelled break too.
      */
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onBlockMined(BlockBreakEvent event) {
+    public void onBlockBreakOutcome(BlockBreakEvent event) {
+        Open kept = open.take(event);
+        if (kept != null) {
+            kept.pending().settle(event.isCancelled());
+        }
+        mined(event);
+    }
+
+    /** block_mined, for a block the player dug. A cancelled break uses up the dig record and fires nothing. */
+    private void mined(BlockBreakEvent event) {
         // Plugins that test whether a player may break a block fire a subclass of BlockBreakEvent.
         if (event.getClass() != BlockBreakEvent.class) {
             return;

@@ -908,19 +908,21 @@ load.
 
 ### When effects run
 
-On `melee_hit`, `projectile_hit` on an entity and `damage_taken`, other plugins can still cancel the hit after
-Glintwork has seen it, so the effects of these triggers run in two parts:
+On `melee_hit`, `projectile_hit` on an entity, `damage_taken` and `block_break`, other plugins can still cancel
+the hit or the break after Glintwork has seen it, so the effects of these triggers run in two parts:
 
-- The effects that change the hit itself run when the trigger fires: `damage_multiply`, `damage_add`,
-  `damage_reduce` and `damage_cancel`. A plugin that cancels the hit later undoes them with it.
-- Every other effect waits until every plugin that may cancel the hit has run (Glintwork runs them in its own
-  MONITOR handler) and runs only when the hit was not cancelled.
+- The effects that change the event itself run when the trigger fires: `damage_multiply`, `damage_add`,
+  `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break. A plugin that cancels the event later
+  undoes them with it.
+- Every other effect waits until every plugin that may cancel the event has run (Glintwork runs them in its own
+  MONITOR handler) and runs only when the event was not cancelled. So Haste and Oxygenate give their potion effect
+  only for a break that stands.
 
-The conditions of every enchantment are tested when the trigger fires, before any effect of that hit acts on the
+The conditions of every enchantment are tested when the trigger fires, before any effect of that event acts on the
 world. A condition sees the damage the effects that change the hit left, but not a heal, a mark or a potion effect
 another enchantment gives on the same hit.
 
-When the hit ends cancelled, the enchantment does nothing else and its cooldown is not used, and
+When the hit or the break ends cancelled, the enchantment does nothing else and its cooldown is not used, and
 `/glintwork explain` shows the attempt as `cancelled`. An enchantment whose own `damage_cancel` cancelled the hit
 still runs its other effects: SystemReboot heals the wearer whose hit it stops, while a hit Maneuver dodges runs none
 of the attacker's effects.

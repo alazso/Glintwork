@@ -381,23 +381,26 @@ All notable changes to Glintwork are documented here. The format follows
   players who cannot see the player when a vanish plugin marks the player as vanished, and the entities near its
   target that another region thread runs. A player in spectator mode strikes no entity nearby.
 - `/glintwork explain` names why protection stopped an effect or why a damage effect dealt nothing.
-- On the `melee_hit` and `damage_taken` triggers and `projectile_hit` on an entity, the effects that act on the
-  world (potion effects, cleansing, healing, feeding, damage, setting on fire, putting fire out, pushes, pulls,
-  launches, lightning, marks, messages, sounds and particles) run after every plugin that may cancel the hit, at any
-  priority up to HIGHEST, and not at all when it ends cancelled. An enchantment on a cancelled hit uses no cooldown.
-  The effects that change the hit itself (`damage_multiply`, `damage_add`, `damage_reduce` and `damage_cancel`)
-  still apply when the trigger fires, and a later cancel undoes them with the hit. The conditions of every
-  enchantment on one hit are tested before any of these effects act.
+- On the `melee_hit`, `damage_taken` and `block_break` triggers and `projectile_hit` on an entity, the effects that
+  act on the world (potion effects, cleansing, healing, feeding, damage, setting on fire, putting fire out, pushes,
+  pulls, launches, lightning, marks, messages, sounds and particles) run after every plugin that may cancel the hit
+  or the break, at any priority up to HIGHEST, and not at all when it ends cancelled. An enchantment on a cancelled
+  hit or break uses no cooldown. The effects that change the hit or the break itself (`damage_multiply`,
+  `damage_add`, `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break) still apply when the trigger
+  fires, and a later cancel undoes them with the event. The conditions of every enchantment on one hit or break are
+  tested before any of these effects act.
+- Haste and Oxygenate give their potion effect only for a break that stands. Experience adds its XP to the break
+  when `block_break` fires, and a break another plugin cancels drops none.
 - A hit Maneuver dodges runs no other effect of that hit, the attacker's included. SystemReboot still heals the
   wearer whose hit it cancels. An enchantment that cancels a hit with `damage_cancel` asks protection for its other
   effects on the entity it struck.
 - `hit-percent` reads the damage a hit lands with after every plugin and enchantment changed it, before shields
   and armor, so Vampire heals half of it and Insomnia deals it back. A hit an enchantment cancelled carries the
   damage the enchantments gave it, so a plugin that lets it through again deals that damage.
-- `/glintwork explain` shows an attempt whose hit was cancelled after it fired as `cancelled`, names the
+- `/glintwork explain` shows an attempt whose hit or break was cancelled after it fired as `cancelled`, names the
   enchantment that cancelled the hit when one did, and says when the cooldown was given back. The Engine section
   of `/glintwork diagnostics` counts the cancelled attempts of each trigger, the held activations open and those
-  whose hit never reported an outcome.
+  whose hit or break never reported an outcome.
 - `/glintwork diagnostics` shows whether WorldGuard is hooked, the unhooked PvP check, the probe answers held, the
   order of the damage handlers of WorldGuard and Glintwork, and how often each kind of action was allowed or
   stopped. A warning is logged at startup, and after a reload that sets it, when WorldGuard is hooked and

@@ -70,6 +70,8 @@ class ShippedEnchantmentsTest {
     private final List<String> described = new ArrayList<>();
     private final Player miner = Fakes.player("miner");
     private final FakeBreakXp xp = new FakeBreakXp();
+    private final DropStats dropStats = new DropStats();
+    private final PendingXp heldXp = new PendingXp(dropStats);
 
     ShippedEnchantmentsTest() throws Exception {
         Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
@@ -86,7 +88,6 @@ class ShippedEnchantmentsTest {
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
             () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
-        DropStats dropStats = new DropStats();
         DropEffects.register(types, new RandomGenerator() {
             @Override
             public long nextLong() {
@@ -97,7 +98,7 @@ class ShippedEnchantmentsTest {
             public int nextInt(int bound) {
                 return bound - 1;
             }
-        }, dropStats, new PendingXp(dropStats), xp);
+        }, dropStats, heldXp, xp);
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -800,10 +801,12 @@ class ShippedEnchantmentsTest {
 
     @Test
     void theStageOfEveryShippedEffectIsEventOnlyForThoseThatChangeTheEvent() {
-        Set<String> changeTheHit = Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel");
+        Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel",
+            "block_xp");
 
         assertThat(ShippedTypes.of(Set.of()).effects().all()).allSatisfy(effect -> assertThat(effect.stage())
-            .as(effect.id()).isEqualTo(changeTheHit.contains(effect.id()) ? Effect.Stage.EVENT : Effect.Stage.OUTCOME));
+            .as(effect.id())
+            .isEqualTo(changeTheEvent.contains(effect.id()) ? Effect.Stage.EVENT : Effect.Stage.OUTCOME));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -949,5 +952,54 @@ class ShippedEnchantmentsTest {
         assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED,
             Attempt.Outcome.CONDITION);
         assertThat(host.health(self)).isEqualTo(12);
+    }
+
+    /** Fires block_break for the wearer of {@code id} into a held break, as the listener does, and settles it. */
+    private List<String> heldBreak(String id, int level, boolean cancelled) {
+        host.calls.clear();
+        pipeline.forget(self.getUniqueId());
+        Pending pending = pipeline.pending("break");
+        pipeline.fire("block_break", self, List.of(worn(id, level)), pending, activation -> activation
+            .set(Keys.EVENT, mock(BlockBreakEvent.class)).set(Keys.BLOCK, mock(Block.class)));
+        assertThat(host.calls).isEmpty();
+        assertThat(outcomes()).isEmpty();
+        pending.settle(cancelled);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "haste | 3 | potion self haste 2 100",
+        "oxygenate | 1 | potion self water_breathing 5 100",
+    })
+    void hasteAndOxygenateGiveTheirPotionOnlyForABreakThatStands(String id, int level, String potion) {
+        assertThat(heldBreak(id, level, true)).isEmpty();
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(lastAttempt().detail()).isEqualTo("the break was cancelled");
+
+        assertThat(heldBreak(id, level, false)).containsExactly(potion);
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void experienceAddsItsXpWhenTheBreakFiresAndIsTracedCancelledWhenTheBreakIsCancelled() {
+        host.blockGroups.add("ores");
+        Event broken = mock(BlockBreakEvent.class);
+        Pending pending = pipeline.pending("break");
+        pipeline.fire("block_break", miner, List.of(tool(ItemState.EMPTY.with("experience", 1))), pending,
+            activation -> activation.set(Keys.EVENT, broken).set(Keys.BLOCK, mock(Block.class)));
+
+        assertThat(xp.events).containsExactly(broken);
+        assertThat(heldXp.size()).isEqualTo(1);
+        assertThat(minerOutcomes()).isEmpty();
+
+        pending.settle(true);
+
+        assertThat(errors).isEmpty();
+        assertThat(xp.events).containsExactly(broken);
+        assertThat(pipeline.trace().of(miner.getUniqueId())).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(tuple(Attempt.Outcome.CANCELLED, "the break was cancelled"));
+        assertThat(heldXp.size()).isEqualTo(1);
     }
 }
