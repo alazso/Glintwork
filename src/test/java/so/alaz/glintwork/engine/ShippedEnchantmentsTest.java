@@ -31,6 +31,7 @@ import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
@@ -362,8 +363,7 @@ class ShippedEnchantmentsTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"blast, blast_blocks, area_break, blast_blocks", "veinminer, ores, vein_break, ores",
-        "treefeller, logs, tree_break, logs"})
+    @CsvSource({"blast, blast_blocks, area_break, blast_blocks", "veinminer, ores, vein_break, ores"})
     void theMiningEnchantmentsAnswerABlockThePlayerDug(String id, String condition, String effect, String blocks) {
         EnchantmentDefinition definition = registry.find(id).orElseThrow();
 
@@ -386,12 +386,34 @@ class ShippedEnchantmentsTest {
     }
 
     @Test
-    void treeFellerFellsOnlyLogsOfTheChoppedKind() {
-        assertThat(registry.find("treefeller").orElseThrow().triggers()).isNotEmpty().allSatisfy(binding ->
+    void treeFellerAnswersTreeLogsAndFungusStems() {
+        List<TriggerBinding> bindings = registry.find("treefeller").orElseThrow().triggers();
+        String[][] pairs = {{"tree_logs", "tree_leaves"}, {"fungus_stems", "fungus_caps"}};
+
+        assertThat(bindings).hasSize(pairs.length);
+        for (int index = 0; index < pairs.length; index++) {
+            TriggerBinding binding = bindings.get(index);
+            String blocks = pairs[index][0];
+            String through = pairs[index][1];
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.BLOCK_MINED);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo("block_group");
+                assertThat(use.options().toString()).contains("[" + blocks + "]");
+            });
             assertThat(binding.effects()).singleElement().satisfies(use -> {
                 assertThat(use.type()).isEqualTo("tree_break");
-                assertThat(use.options().toString()).contains("match=type");
-            }));
+                assertThat(use.options().toString()).contains("blocks=" + blocks, "through=" + through,
+                    "match=type", "durability=per_block");
+            });
+        }
+        assertThat(fire("treefeller", 1, BuiltInTriggers.BLOCK_MINED,
+            activation -> activation.set(Keys.BLOCK, mock(Block.class))))
+            .containsExactly("blockIn [tree_logs]", "blockIn [fungus_stems]");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CONDITION, Attempt.Outcome.CONDITION);
+        assertThat(types.effects().find("tree_break").orElseThrow().options().options())
+            .filteredOn(option -> option.name().equals("through")).singleElement()
+            .satisfies(option -> assertThat(option.description()).contains("such as tree_leaves."));
     }
 
     @ParameterizedTest(name = "{0}")

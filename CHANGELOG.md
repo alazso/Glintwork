@@ -399,18 +399,21 @@ All notable changes to Glintwork are documented here. The format follows
   unbreakable tool takes no damage. A block is refused before the break event in or next to a chunk that is not
   loaded, when it is air or cannot be broken, when it holds a block entity, in adventure and spectator mode, and
   where WorldGuard denies building.
-- TreeFeller fells logs only under the crown of a tree: natural leaves, wart blocks or shroomlight, the blocks of
-  `canopy`, in one of the nine places right above a log higher than the chopped one, no log among them, and one of
-  those blocks or nothing solid right on top of that log. Leaves a player placed, and leaves, wart blocks or
-  shroomlight beside a log, do not count. At the level of the chopped log only logs with a log on top fall, and
-  only logs of the chopped kind fall. So a wall with shroomlight hidden behind it, a roofed cabin or a glazed
-  window beside a tree, a fence under the lowest leaves, the edging of a tree farm and a platform of another kind
-  of log lose at most the chopped log.
+- TreeFeller fells logs only under the crown of a tree: natural leaves in one of the nine places right above a log
+  higher than the chopped one, no log among them, and those leaves or nothing solid right on top of that log; for
+  crimson and warped stems the crown is wart blocks. Leaves a player placed, leaves or wart blocks beside a log, and
+  shroomlight never count. At the level of the chopped log only logs with a log on top fall, and only logs of the
+  chopped kind fall. So a wall with hidden shroomlight, a roofed cabin or a glazed window beside a tree, a fence
+  under the lowest leaves, the edging of a tree farm and a platform of another kind of log lose at most the chopped
+  log. Chopping a log of a tree's kind that touches its trunk, such as a fence or edging log beside it, fells the
+  tree from that level up. Stripped logs, wood and hyphae are never felled.
 - VeinMiner and TreeFeller break a block only next to the mined block or a block they broke, so a vein or a tree
   stops where protection refuses a block. A block that Blast, VeinMiner or TreeFeller does not break costs nothing
   from the budget of the run or the player's limit.
 - `groups.yml` has `block-groups`: block ids and vanilla block tags for the mining enchantments, with `include` and
-  `exclude`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no edit.
+  `exclude`. The shipped block groups are `ores`, `tree_logs`, `fungus_stems`, `tree_leaves`, `fungus_caps` and
+  `blast_blocks`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no
+  edit.
 - The `block_mined` trigger answers a block the player dug once no plugin cancelled the break, the `block_group`
   condition tests the block of the trigger, and the `area_break`, `vein_break` and `tree_break` effects break blocks
   from a block group with a cap per level and a durability rule; with `match: type`, `vein_break` and `tree_break`

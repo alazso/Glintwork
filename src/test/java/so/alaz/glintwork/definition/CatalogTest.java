@@ -26,6 +26,27 @@ import so.alaz.taffy.config.StrictYaml;
 
 class CatalogTest {
 
+    private static final String[] SHIPPED_BLOCK_GROUPS = {"ores", "tree_logs", "fungus_stems", "tree_leaves",
+        "fungus_caps", "blast_blocks"};
+
+    /** A TreeFeller file that names the block groups logs and canopy, which the plugin jar does not hold. */
+    private static final String LOGS_AND_CANOPY_TREEFELLER = """
+        config-version: 1
+        max-level: 5
+        groups: [axe]
+        categories: [common, rare, legendary]
+        triggers:
+          - trigger: block_mined
+            conditions:
+              - {type: block_group, groups: [logs]}
+            effects:
+              - type: tree_break
+                blocks: logs
+                through: canopy
+                max-blocks: {base: 5, per-level: 5, max: 25}
+                durability: per_block
+        """;
+
     @TempDir
     Path folder;
 
@@ -332,27 +353,45 @@ class CatalogTest {
         return text.substring(0, text.indexOf("\n# The blocks the mining enchantments break.")) + "\n";
     }
 
+    private Catalog shippedWithOldGroups() throws Exception {
+        return Catalog.load(folder, name -> CatalogTest.class.getResourceAsStream("/" + name),
+            ShippedTypes.of(ItemGroups.read(StrictYaml.parse(oldGroups(), "groups.yml"), "groups.yml",
+                new TestMaterials()).ids()), new TestMaterials(), logger);
+    }
+
     @Test
     void aGroupsFileWithoutBlockGroupsLoadsTheMiningEnchantmentsWithTheDefaults() throws Exception {
         Files.writeString(folder.resolve("groups.yml"), oldGroups());
 
-        Catalog catalog = Catalog.load(folder, name -> CatalogTest.class.getResourceAsStream("/" + name),
-            ShippedTypes.of(ItemGroups.read(StrictYaml.parse(oldGroups(), "groups.yml"), "groups.yml",
-                new TestMaterials()).ids()), new TestMaterials(), logger);
+        Catalog catalog = shippedWithOldGroups();
 
         assertThat(catalog.enchantments().ids()).contains("blast", "treefeller", "veinminer");
         assertThat(catalog.enchantments().conflict("veinminer", "blast")).isTrue();
-        assertThat(catalog.groups().blockIds()).containsExactly("ores", "logs", "canopy", "blast_blocks");
-        assertThat(catalog.groups().defaulted()).containsExactly("ores", "logs", "canopy", "blast_blocks");
+        assertThat(catalog.groups().blockIds()).containsExactly(SHIPPED_BLOCK_GROUPS);
+        assertThat(catalog.groups().defaulted()).containsExactly(SHIPPED_BLOCK_GROUPS);
         assertThat(Files.readString(folder.resolve("groups.yml"))).isEqualTo(oldGroups());
-        assertThat(log).containsOnlyOnce("INFO groups.yml does not define the block groups blast_blocks, canopy,"
-            + " logs, ores; the plugin's defaults are used.");
+        assertThat(log).containsOnlyOnce("INFO groups.yml does not define the block groups blast_blocks, fungus_caps,"
+            + " fungus_stems, ores, tree_leaves, tree_logs; the plugin's defaults are used.");
         assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
 
         log.clear();
         assertThat(catalog.reload()).isTrue();
         assertThat(log).noneMatch(line -> line.contains("block groups"));
         assertThat(catalog.validate()).isEmpty();
+    }
+
+    @Test
+    void aTreeFellerFileThatNamesLogsAndCanopyIsRefusedByName() throws Exception {
+        Files.writeString(folder.resolve("groups.yml"), oldGroups());
+        enchantment("treefeller", LOGS_AND_CANOPY_TREEFELLER);
+        Files.writeString(folder.resolve(Catalog.RECEIVED), "treefeller.yml\n");
+
+        Catalog catalog = shippedWithOldGroups();
+
+        assertThat(catalog.enchantments().ids()).contains("blast", "veinminer").doesNotContain("treefeller");
+        assertThat(folder.resolve("enchantments").resolve("treefeller.yml")).hasContent(LOGS_AND_CANOPY_TREEFELLER);
+        assertThat(log).anySatisfy(line -> assertThat(line).startsWith("SEVERE treefeller.yml")
+            .contains("\"logs\", which is not a block group"));
     }
 
     @Test

@@ -9,8 +9,8 @@ import java.util.stream.Collectors;
 import org.bukkit.Material;
 
 /**
- * The names of the Paper API on the test classpath as items and as blocks, with two item tags and the block tags the
- * shipped block groups name.
+ * The names of the Paper API on the test classpath as items and as blocks, with two item tags, the block tags the
+ * shipped block groups name, and the block tag logs, which also holds wood, stripped logs and stems.
  */
 public final class TestMaterials implements MaterialSource {
 
@@ -25,7 +25,7 @@ public final class TestMaterials implements MaterialSource {
             "netherite_sword"),
         "empty", Set.of());
 
-    /** The block tags the shipped block groups name, with the blocks they hold. */
+    /** The block tags, with the blocks they hold. */
     public static final Map<String, Set<String>> BLOCK_TAGS = Map.ofEntries(
         Map.entry("coal_ores", Set.of("coal_ore", "deepslate_coal_ore")),
         Map.entry("copper_ores", Set.of("copper_ore", "deepslate_copper_ore")),
@@ -35,8 +35,11 @@ public final class TestMaterials implements MaterialSource {
         Map.entry("lapis_ores", Set.of("lapis_ore", "deepslate_lapis_ore")),
         Map.entry("diamond_ores", Set.of("diamond_ore", "deepslate_diamond_ore")),
         Map.entry("emerald_ores", Set.of("emerald_ore", "deepslate_emerald_ore")),
-        Map.entry("logs", Set.of("oak_log", "birch_log", "spruce_log", "oak_wood", "crimson_stem")),
-        Map.entry("leaves", Set.of("oak_leaves", "birch_leaves", "spruce_leaves")),
+        Map.entry("logs", Set.of("oak_log", "birch_log", "spruce_log", "oak_wood", "stripped_oak_log",
+            "crimson_stem")),
+        Map.entry("overworld_natural_logs", Set.of("oak_log", "birch_log", "spruce_log", "jungle_log", "acacia_log",
+            "dark_oak_log", "pale_oak_log", "mangrove_log", "cherry_log")),
+        Map.entry("leaves", Set.of("oak_leaves", "birch_leaves", "spruce_leaves", "azalea_leaves", "mangrove_leaves")),
         Map.entry("wart_blocks", Set.of("nether_wart_block", "warped_wart_block")),
         Map.entry("base_stone_overworld", Set.of("stone", "granite", "diorite", "andesite", "tuff", "deepslate")),
         Map.entry("base_stone_nether", Set.of("netherrack", "basalt", "blackstone")),

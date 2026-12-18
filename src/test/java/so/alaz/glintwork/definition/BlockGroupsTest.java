@@ -53,17 +53,24 @@ class BlockGroupsTest {
     }
 
     @Test
-    void theShippedFileHoldsTheFourBlockGroups() throws Exception {
+    void theShippedFileHoldsTheSixBlockGroups() throws Exception {
         ItemGroups groups = read(ItemGroupsTest.shipped(), new TestMaterials(), null);
 
-        assertThat(groups.blockIds()).containsExactly("ores", "logs", "canopy", "blast_blocks");
+        assertThat(groups.blockIds()).containsExactly("ores", "tree_logs", "fungus_stems", "tree_leaves",
+            "fungus_caps", "blast_blocks");
         assertThat(groups.blocks("ores")).hasSize(18).contains("nether_gold_ore", "nether_quartz_ore",
             "deepslate_diamond_ore");
-        assertThat(groups.blocks("canopy")).contains("oak_leaves", "warped_wart_block", "shroomlight");
+        assertThat(groups.blocks("tree_logs")).contains("oak_log", "mangrove_log")
+            .doesNotContain("oak_wood", "stripped_oak_log", "crimson_stem");
+        assertThat(groups.blocks("fungus_stems")).containsExactlyInAnyOrder("crimson_stem", "warped_stem");
+        assertThat(groups.blocks("tree_leaves")).contains("oak_leaves", "azalea_leaves", "mangrove_leaves")
+            .doesNotContain("shroomlight", "nether_wart_block");
+        assertThat(groups.blocks("fungus_caps")).containsExactlyInAnyOrder("nether_wart_block", "warped_wart_block");
+        assertThat(groups.blockIds()).noneMatch(id -> groups.holdsBlock(id, "shroomlight"));
         assertThat(groups.blocks("blast_blocks")).contains("stone", "netherrack", "cobblestone", "end_stone",
             "white_terracotta", "diamond_ore").doesNotContain("oak_log");
-        assertThat(groups.holdsBlock("logs", "oak_log")).isTrue();
-        assertThat(groups.holdsBlock("logs", "stone")).isFalse();
+        assertThat(groups.holdsBlock("tree_logs", "oak_log")).isTrue();
+        assertThat(groups.holdsBlock("tree_logs", "stone")).isFalse();
         assertThat(groups.holdsBlock("nowhere", "stone")).isFalse();
         assertThat(groups.defaulted()).isEmpty();
         assertThat(groups.ids()).doesNotContain("ores");

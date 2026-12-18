@@ -33,8 +33,8 @@ public final class TreeBreak extends BlockEffect {
     public static TreeBreak create(Names names, Context context) {
         return new TreeBreak(names, context, Option.absent("through",
             OptionTypes.choice("a block group", names.blockGroups()),
-            "The block group whose natural blocks right above a log show a tree, such as canopy. It is never broken"
-                + " or walked across."),
+            "The block group whose natural blocks right above a log show a tree, such as tree_leaves. It is never"
+                + " broken or walked across."),
             Option.optional("match", OptionTypes.choice("a tree rule",
                 () -> List.of(VeinBreak.MATCH_GROUP, VeinBreak.MATCH_TYPE)), VeinBreak.MATCH_GROUP,
                 "group: any log of the block group. type: only logs of the type of the mined log."));

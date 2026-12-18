@@ -453,6 +453,23 @@ class BlockPlannerTest {
     }
 
     @Test
+    void aFenceLogBesideATrunkFellsTheTreeAboveIt() {
+        world.fill(new Pos(-2, 66, -2), new Pos(2, 67, 2), "oak_leaves");
+        world.fill(new Pos(-1, 68, -1), new Pos(1, 69, 1), "oak_leaves");
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
+        world.fill(new Pos(1, 64, 0), new Pos(6, 64, 0), "oak_log");
+
+        Plan beside = BlockPlanner.tree(world, new Pos(1, 64, 0), "oak_log", LOGS, false, LEAVES, 100);
+        Plan away = BlockPlanner.tree(world, new Pos(2, 64, 0), "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(beside.noCanopy()).isFalse();
+        assertThat(positions(beside)).containsExactly(new Pos(0, 65, 0), new Pos(0, 64, 0), new Pos(0, 66, 0),
+            new Pos(0, 67, 0), new Pos(0, 68, 0));
+        assertThat(away.noCanopy()).isTrue();
+        assertThat(away.blocks()).isEmpty();
+    }
+
+    @Test
     void aCrownMayLieOnABranch() {
         world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
         world.fill(new Pos(1, 68, 0), new Pos(2, 68, 0), "oak_log");
