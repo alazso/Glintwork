@@ -63,7 +63,15 @@ class ProtectionCheckTest {
     }
 
     private static ProtectionServer.BlockFacts facts(boolean replaceable, boolean blockEntity) {
-        return new ProtectionServer.BlockFacts(true, true, false, replaceable, blockEntity, true, true);
+        return facts(true, true, false, replaceable, blockEntity, true, true);
+    }
+
+    /** Facts of a block that is neither air nor unbreakable. */
+    private static ProtectionServer.BlockFacts facts(boolean sameWorld, boolean insideBorder, boolean spawnProtected,
+                                                     boolean replaceable, boolean blockEntity, boolean mayBuild,
+                                                     boolean mobGriefing) {
+        return new ProtectionServer.BlockFacts(sameWorld, insideBorder, spawnProtected, replaceable, blockEntity,
+            mayBuild, mobGriefing, false, false);
     }
 
     private Decision denied(Action action, String reason) {
@@ -342,20 +350,43 @@ class ProtectionCheckTest {
         server.blockOwned = false;
         assertThat(check.breakBlock(player, block)).isEqualTo(denied(action, ProtectionCheck.THREAD));
         server.blockOwned = true;
-        server.blockFacts = new ProtectionServer.BlockFacts(false, true, false, true, false, true, true);
+        server.blockFacts = facts(false, true, false, true, false, true, true);
         assertThat(check.breakBlock(player, block)).isEqualTo(denied(action, "the block is in another world"));
-        server.blockFacts = new ProtectionServer.BlockFacts(true, false, false, true, false, true, true);
+        server.blockFacts = facts(true, false, false, true, false, true, true);
         assertThat(check.breakBlock(player, block)).isEqualTo(denied(action, "the block is outside the world border"));
-        server.blockFacts = new ProtectionServer.BlockFacts(true, true, true, true, false, true, true);
+        server.blockFacts = facts(true, true, true, true, false, true, true);
         assertThat(check.breakBlock(player, block)).isEqualTo(denied(action, "the block is under spawn protection"));
         assertThat(server.calls).containsExactly("block player", "block player", "block player");
 
-        server.blockFacts = facts(false, true);
+        server.blockFacts = facts(false, false);
         assertThat(check.breakBlock(player, block)).isEqualTo(Decision.allow(action));
         server.changes = false;
-        assertThat(check.breakBlock(player, block))
-            .isEqualTo(denied(action, "a plugin cancelled the break or the block cannot be broken here"));
+        assertThat(check.breakBlock(player, block)).isEqualTo(denied(action, Protection.BREAK_CANCELLED));
         assertThat(server.calls).endsWith("block player", "break player", "block player", "break player");
+    }
+
+    @Test
+    void aBreakIsRefusedBeforeItsEventInAnUnloadedChunkAndForABlockThatCannotBreak() {
+        Action action = Action.BREAK_BLOCK;
+        server.loaded = false;
+        assertThat(check.breakBlock(player, block))
+            .isEqualTo(denied(action, "the chunk of the block, or one next to it, is not loaded"));
+        assertThat(server.calls).isEmpty();
+        server.loaded = true;
+        server.blockFacts = new ProtectionServer.BlockFacts(true, true, false, true, false, true, true, true, false);
+        assertThat(check.breakBlock(player, block)).isEqualTo(denied(action, "there is no block"));
+        server.blockFacts = new ProtectionServer.BlockFacts(true, true, false, false, false, true, true, false, true);
+        assertThat(check.breakBlock(player, block)).isEqualTo(denied(action, "the block cannot be broken"));
+        server.blockFacts = facts(false, true);
+        assertThat(check.breakBlock(player, block)).isEqualTo(denied(action, "the block holds a block entity"));
+        server.blockFacts = facts(true, true, false, false, false, false, true);
+        assertThat(check.breakBlock(player, block))
+            .isEqualTo(denied(action, "the player cannot build in this game mode"));
+        server.blockFacts = facts(false, false);
+        regions.build = RegionSource.Answer.DENY;
+        assertThat(check.breakBlock(player, block)).isEqualTo(denied(action, "WorldGuard denies building here"));
+        assertThat(regions.asked).containsExactly("build player");
+        assertThat(server.calls).noneMatch(call -> call.startsWith("break"));
     }
 
     @Test
@@ -365,7 +396,7 @@ class ProtectionCheckTest {
         assertThat(check.placeBlock(player, block, data)).isEqualTo(denied(action, "the block holds a block entity"));
         server.blockFacts = facts(false, false);
         assertThat(check.placeBlock(player, block, data)).isEqualTo(denied(action, "the block is not replaceable"));
-        server.blockFacts = new ProtectionServer.BlockFacts(true, false, false, true, false, true, true);
+        server.blockFacts = facts(true, false, false, true, false, true, true);
         assertThat(check.placeBlock(player, block, data))
             .isEqualTo(denied(action, "the block is outside the world border"));
         assertThat(regions.asked).isEmpty();
@@ -404,7 +435,7 @@ class ProtectionCheckTest {
 
     @Test
     void aPlayerWhoseGameModeForbidsBuildingNeitherPlacesNorChanges() {
-        server.blockFacts = new ProtectionServer.BlockFacts(true, true, false, true, false, false, true);
+        server.blockFacts = facts(true, true, false, true, false, false, true);
         String reason = "the player cannot build in this game mode";
 
         assertThat(check.placeBlock(player, block, data)).isEqualTo(denied(Action.PLACE_BLOCK, reason));
@@ -417,7 +448,7 @@ class ProtectionCheckTest {
 
     @Test
     void aMobNeitherPlacesNorChangesWhileMobGriefingIsOff() {
-        server.blockFacts = new ProtectionServer.BlockFacts(true, true, false, true, false, true, false);
+        server.blockFacts = facts(true, true, false, true, false, true, false);
         String reason = "mob griefing is off in this world";
 
         assertThat(check.placeBlock(mob, block, data)).isEqualTo(denied(Action.PLACE_BLOCK, reason));
@@ -453,7 +484,7 @@ class ProtectionCheckTest {
 
     @Test
     void spawnProtectionReachesThePlaceEventAndStopsGrowth() {
-        server.blockFacts = new ProtectionServer.BlockFacts(true, true, true, true, false, true, true);
+        server.blockFacts = facts(true, true, true, true, false, true, true);
 
         assertThat(check.placeBlock(player, block, data)).isEqualTo(Decision.allow(Action.PLACE_BLOCK));
         assertThat(check.modifyBlock(player, block, data, Change.ITEM_USE)).isEqualTo(
@@ -604,6 +635,7 @@ class ProtectionCheckTest {
         final Set<Entity> foreign = new HashSet<>();
         final Set<LivingEntity> gone = new HashSet<>();
         boolean blockOwned = true;
+        boolean loaded = true;
         boolean placeOwned = true;
         VanillaRules.Facts facts = VanillaRules.Facts.clear("world");
         boolean probeAnswer = true;
@@ -631,6 +663,11 @@ class ProtectionCheckTest {
         @Override
         public boolean owned(Location place) {
             return placeOwned;
+        }
+
+        @Override
+        public boolean loaded(Block block) {
+            return loaded;
         }
 
         @Override

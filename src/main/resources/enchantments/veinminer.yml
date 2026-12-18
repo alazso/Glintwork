@@ -1,0 +1,19 @@
+# Mining an ore also breaks the ores connected to it, one step further with each level.
+# To use another block group, change both blocks and the groups of the block_group condition.
+# It conflicts with Blast, so a pickaxe holds one of the two. To switch one off, set enabled: false in its
+# file instead of deleting it.
+config-version: 1
+max-level: 6
+groups: [pickaxe]
+categories: [common, rare, legendary]
+conflicts: [blast]
+triggers:
+  - trigger: block_mined
+    conditions:
+      - {type: block_group, groups: [ores]}
+    effects:
+      - type: vein_break
+        blocks: ores
+        depth: {base: 1, per-level: 1}
+        max-blocks: {base: 8, per-level: 8, max: 48}
+        durability: per_block

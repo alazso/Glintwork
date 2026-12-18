@@ -7,6 +7,8 @@ public final class BuiltInTriggers {
     public static final String MELEE_HIT = "melee_hit";
     /** A projectile the holder launched hits an entity or a block. */
     public static final String PROJECTILE_HIT = "projectile_hit";
+    /** The holder digs a block and no plugin cancelled the break. */
+    public static final String BLOCK_MINED = "block_mined";
 
     private BuiltInTriggers() {
     }
@@ -19,6 +21,7 @@ public final class BuiltInTriggers {
         triggers.register(TypeSpec.of(PROJECTILE_HIT, "A projectile the holder launched hits an entity or a block."));
         triggers.register(TypeSpec.of("block_break", "The holder breaks a block."));
         triggers.register(TypeSpec.of("block_drop", "A block the holder broke drops its items."));
+        triggers.register(TypeSpec.of(BLOCK_MINED, "The holder digs a block and no plugin cancelled the break."));
         triggers.register(TypeSpec.of("interact", "The holder uses the item on a block or in the air."));
         triggers.register(TypeSpec.of("kill", "The holder kills an entity."));
         triggers.register(TypeSpec.of("death", "The wearer dies."));

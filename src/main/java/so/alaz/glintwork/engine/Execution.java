@@ -2,6 +2,8 @@ package so.alaz.glintwork.engine;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -21,8 +23,15 @@ public final class Execution {
      * @param enchantment the id of the enchantment
      * @param depth 0 for an activation a server event started, 1 for one that an activation started
      * @param budget what it may still affect
+     * @param recorded the keys of the attempts already traced as generated while it is open; confined to the thread
+     *     of the frame
      */
-    public record Frame(String enchantment, int depth, Budget budget) {
+    public record Frame(String enchantment, int depth, Budget budget, Set<String> recorded) {
+
+        /** A frame that has traced nothing yet. */
+        public Frame(String enchantment, int depth, Budget budget) {
+            this(enchantment, depth, budget, new HashSet<>());
+        }
     }
 
     /** The innermost open activation on this thread, or {@code null} when none is open. */

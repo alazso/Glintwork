@@ -8,13 +8,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.Option;
+import so.alaz.glintwork.engine.OptionSchema;
+import so.alaz.glintwork.engine.OptionTypes;
+import so.alaz.glintwork.engine.ShippedTypes;
+import so.alaz.glintwork.engine.Types;
 import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.StrictYaml;
 
 class CatalogTest {
 
@@ -125,7 +133,7 @@ class CatalogTest {
             ? new java.io.ByteArrayInputStream("viper.yml\n\n  rekt.yml \nnotes.txt\n".getBytes()) : null))
             .containsExactly("rekt", "viper");
         assertThat(Catalog.shippedIds(name -> null)).isEmpty();
-        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(58)
+        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(61)
             .contains("example", "viper");
         assertThat(Catalog.shippedIds(name -> new InputStream() {
             @Override
@@ -317,5 +325,78 @@ class CatalogTest {
         assertThat(catalog.reload()).isFalse();
         assertThat(catalog.enchantments().ids()).containsExactly("bash");
         assertThat(log).anyMatch(line -> line.startsWith("SEVERE bash.yml: groups[1] is \"mace\""));
+    }
+
+    private static String oldGroups() throws Exception {
+        String text = ItemGroupsTest.shipped();
+        return text.substring(0, text.indexOf("\n# The blocks the mining enchantments break.")) + "\n";
+    }
+
+    @Test
+    void aGroupsFileWithoutBlockGroupsLoadsTheMiningEnchantmentsWithTheDefaults() throws Exception {
+        Files.writeString(folder.resolve("groups.yml"), oldGroups());
+
+        Catalog catalog = Catalog.load(folder, name -> CatalogTest.class.getResourceAsStream("/" + name),
+            ShippedTypes.of(ItemGroups.read(StrictYaml.parse(oldGroups(), "groups.yml"), "groups.yml",
+                new TestMaterials()).ids()), new TestMaterials(), logger);
+
+        assertThat(catalog.enchantments().ids()).contains("blast", "treefeller", "veinminer");
+        assertThat(catalog.enchantments().conflict("veinminer", "blast")).isTrue();
+        assertThat(catalog.groups().blockIds()).containsExactly("ores", "logs", "canopy", "blast_blocks");
+        assertThat(catalog.groups().defaulted()).containsExactly("ores", "logs", "canopy", "blast_blocks");
+        assertThat(Files.readString(folder.resolve("groups.yml"))).isEqualTo(oldGroups());
+        assertThat(log).containsOnlyOnce("INFO groups.yml does not define the block groups blast_blocks, canopy,"
+            + " logs, ores; the plugin's defaults are used.");
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+
+        log.clear();
+        assertThat(catalog.reload()).isTrue();
+        assertThat(log).noneMatch(line -> line.contains("block groups"));
+        assertThat(catalog.validate()).isEmpty();
+    }
+
+    @Test
+    void aGroupsFileThatDefinesEveryBlockGroupUsesNoDefault() throws Exception {
+        catalog();
+
+        assertThat(log).noneMatch(line -> line.contains("block groups"));
+    }
+
+    @Test
+    void aConflictWithAnEnchantmentThatDidNotLoadIsAWarning() throws Exception {
+        enchantment("stormguard", Fixtures.VALID);
+        enchantment("lonely", Fixtures.minimal("conflicts: [stormguard]\n"));
+        enchantment("typo", Fixtures.minimal("conflicts: [nowhere]\n").replace("max-level: 1", "max-level: x"));
+        replaceIn(folder.resolve("enchantments").resolve("stormguard.yml"), "max-level: 3", "max-level: three");
+
+        Catalog catalog = catalog();
+
+        assertThat(catalog.enchantments().ids()).containsExactly("lonely");
+        assertThat(log).anyMatch(line -> line.startsWith("WARNING lonely.yml: conflicts lists stormguard"));
+        assertThat(log).anyMatch(line -> line.startsWith("SEVERE stormguard.yml: max-level"));
+        assertThat(catalog.validate())
+            .anyMatch(line -> line.startsWith("lonely.yml: warning: conflicts lists stormguard"));
+    }
+
+    @Test
+    void validateChecksABlockGroupAgainstTheGroupsFileAsItNowReads() throws Exception {
+        EngineTypes types = Fixtures.types();
+        Option<List<String>> groups = Option.required("groups", OptionTypes.choices("a block group",
+            () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElse(Set.of())), "The block groups.");
+        types.conditions().register(Types.condition("block_group", "The block is in a group.",
+            OptionSchema.of(groups), (activation, options) -> true));
+        enchantment("digger", Fixtures.minimal("").replace("    effects:",
+            "    conditions:\n      - {type: block_group, groups: [gems]}\n    effects:"));
+        Files.writeString(folder.resolve("groups.yml"), oldGroups());
+        Catalog catalog = Catalog.load(folder, CatalogTest::shipped, types, new TestMaterials(), logger);
+        assertThat(catalog.enchantments().ids()).isEmpty();
+        assertThat(log).anyMatch(line -> line.startsWith("SEVERE digger.yml: triggers[0].conditions[0].groups[0]"));
+
+        Files.writeString(folder.resolve("groups.yml"), oldGroups() + "block-groups:\n  gems: {materials: [stone]}\n");
+
+        assertThat(catalog.validate()).isEmpty();
+        assertThat(catalog.reload()).isTrue();
+        assertThat(catalog.enchantments().ids()).containsExactly("digger");
+        assertThat(catalog.groups().blocks("gems")).containsExactly("stone");
     }
 }

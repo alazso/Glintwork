@@ -1,7 +1,9 @@
-# The item groups enchantments refer to. A group holds item types:
+# The item groups enchantments refer to and the block groups the mining enchantments break.
+#
+# An item group, under groups, holds item types:
 #   materials: item ids, such as diamond_sword
 #   tags:      vanilla item tags, such as swords
-#   include:   other groups of this file
+#   include:   other item groups of this file
 #   exclude:   item ids taken out again
 config-version: 1
 
@@ -57,3 +59,29 @@ groups:
   # Everything that loses durability.
   damaged_items:
     include: [armor, tool, sword, bow, crossbow, trident, mace, spear, shield, elytra, fishing_rod]
+
+# The blocks the mining enchantments break. A block group holds block types:
+#   materials: block ids, such as stone
+#   tags:      vanilla block tags, such as logs
+#   include:   other block groups of this section
+#   exclude:   block ids taken out again
+# A block group listed here that this file leaves out keeps the plugin's default.
+block-groups:
+  # The 18 ores: stone and deepslate coal, copper, iron, gold, redstone, lapis, diamond and emerald ore, nether gold
+  # ore and nether quartz ore.
+  ores:
+    tags: [coal_ores, copper_ores, iron_ores, gold_ores, redstone_ores, lapis_ores, diamond_ores, emerald_ores]
+    materials: [nether_quartz_ore]
+  # Logs, wood and stems of every tree and huge fungus.
+  logs:
+    tags: [logs]
+  # Leaves, wart blocks and shroomlight: what TreeFeller looks for around logs to tell a tree from a build.
+  canopy:
+    tags: [leaves, wart_blocks]
+    materials: [shroomlight]
+  # What Blast breaks: natural stone of the three dimensions, terracotta and the ores.
+  blast_blocks:
+    tags: [base_stone_overworld, base_stone_nether, terracotta]
+    materials: [cobblestone, cobbled_deepslate, calcite, dripstone_block, smooth_basalt, end_stone, sandstone,
+                red_sandstone]
+    include: [ores]

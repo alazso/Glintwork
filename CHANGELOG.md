@@ -9,6 +9,7 @@ All notable changes to Glintwork are documented here. The format follows
 ### Added
 - Enchantments are read from `plugins/Glintwork/enchantments`, one `<id>.yml` file each. A file with a mistake
   is not loaded, and the console names the file, the key and a fix for each mistake. The other files still load.
+- A conflict that names an enchantment that did not load is a warning, and the file that lists it still loads.
 - `groups.yml` names the sets of items enchantments apply to. A group lists item ids and vanilla item tags, may
   include other groups and may exclude items. The defaults cover the ten CrazyEnchantments item types and add
   crossbow, trident, mace, spear, shield, elytra, fishing rod and copper gear.
@@ -25,9 +26,9 @@ All notable changes to Glintwork are documented here. The format follows
   is hidden (`lore.hide-level-at-max-one`) and the glint (`lore.glint`).
 - `lang/en.yml` holds the lore line templates and the names of enchantments and categories. Renaming an
   enchantment there changes how it is shown and never which enchantment an item holds.
-- Enchantments act on thirteen triggers: melee hit, damage taken, projectile launch and hit, block break and drop,
-  interact, kill, death, equipment change, sneak, moving to another block and fishing. Each trigger has a
-  `chance` and a `cooldown`, and the enchantments of a bow travel with its arrow.
+- Enchantments act on fourteen triggers: melee hit, damage taken, projectile launch and hit, block break, block
+  mined and block drop, interact, kill, death, equipment change, sneak, moving to another block and fishing. Each
+  trigger has a `chance` and a `cooldown`, and the enchantments of a bow travel with its arrow.
 - Damage and other events that an enchantment causes activate no enchantment, so two reflecting enchantments end
   after one exchange. A trigger with `on-generated: true` answers such an event once.
 - A player with the permission `glintwork.deny.<id>` set gets nothing from that enchantment.
@@ -43,10 +44,11 @@ All notable changes to Glintwork are documented here. The format follows
   `item_group`.
 - A value outside the range of its option, such as a potion longer than one hour or more than 1024 damage, is an
   error when the file is read, with the range in the message.
-- 57 enchantments ship in the `enchantments` folder, with the levels, categories and chances of
-  CrazyEnchantments: the potion effects of worn armor, the sword, axe and bow effects on a hit, and the armor
-  effects on being hit. Each file is written once. `received-enchantments.txt` lists the files a server already
-  got, so a deleted file stays deleted and a later version adds only its new files.
+- 60 enchantments ship in the `enchantments` folder, with the levels, categories and chances of
+  CrazyEnchantments: the potion effects of worn armor, the sword, axe and bow effects on a hit, the armor effects
+  on being hit, and the mining tools Blast, VeinMiner and TreeFeller, whose categories are Glintwork's own. Each
+  file is written once. `received-enchantments.txt` lists the files a server already got, so a deleted file stays
+  deleted and a later version adds only its new files.
 - The effect `mark` and the condition `marked` let an enchantment remember something for a time, as Rocket does
   for its eight seconds without fall damage. The condition `health_at_most` compares with a number of half
   hearts, and `push` and `pull` take `from` to name who the movement is measured from.
@@ -384,3 +386,20 @@ All notable changes to Glintwork are documented here. The format follows
 - The `friendly` condition holds when its target is a friend of the player with the enchantment.
 - `/glintwork diagnostics` has a Relations section: whether scoreboard teams are read, failed reads, and how often
   each relation was answered.
+- Blast, VeinMiner and TreeFeller break more blocks when a player digs a block: Blast a 3 by 3 area one layer
+  deeper with each level, VeinMiner the connected ores, TreeFeller the logs of the tree above, up to 5 a level with
+  the chopped one. Each block is broken as the player breaks it, so protection plugins decide on each block, and
+  Fortune, Silk Touch, XP and tool wear apply to each block once. Blocks that hold or hold up a block entity, such
+  as chests and the wall behind a sign, and blocks in chunks that are not loaded are left in place, and an
+  unbreakable tool takes no damage. A block is refused before the break event in or next to a chunk that is not
+  loaded, when it is air or cannot be broken, when it holds a block entity, in adventure and spectator mode, and
+  where WorldGuard denies building.
+- `groups.yml` has `block-groups`: block ids and vanilla block tags for the mining enchantments, with `include` and
+  `exclude`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no edit.
+- The `block_mined` trigger answers a block the player dug once no plugin cancelled the break, the `block_group`
+  condition tests the block of the trigger, and the `area_break`, `vein_break` and `tree_break` effects break blocks
+  from a block group with a cap per level and a durability rule.
+- `/glintwork explain` says how many extra blocks broke and why the others did not; `/glintwork diagnostics` has a
+  Mining section.
+- The Engine section of `/glintwork diagnostics` counts the events an enchantment caused that were passed over
+  because no trigger answers them with `on-generated`.

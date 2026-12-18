@@ -144,16 +144,43 @@ public final class ProtectionCheck implements Protection {
         if (!server.owned(actor) || !server.owned(block)) {
             return count(Decision.deny(action, THREAD));
         }
-        ProtectionServer.BlockFacts facts = server.block(block, player);
-        String where = where(facts);
-        if (where != null) {
-            return count(Decision.deny(action, where));
+        if (!server.loaded(block)) {
+            return count(Decision.deny(action, "the chunk of the block, or one next to it, is not loaded"));
         }
-        if (facts.spawnProtected()) {
-            return count(Decision.deny(action, "the block is under spawn protection"));
+        ProtectionServer.BlockFacts facts = server.block(block, player);
+        String denial = breaking(facts);
+        if (denial == null) {
+            denial = building(player, block.getLocation());
+        }
+        if (denial != null) {
+            return count(Decision.deny(action, denial));
         }
         return count(server.breakBlock(player, block) ? Decision.allow(action)
-            : Decision.deny(action, "a plugin cancelled the break or the block cannot be broken here"));
+            : Decision.deny(action, BREAK_CANCELLED));
+    }
+
+    /** The reason a block may not be broken without asking the region plugin, or {@code null}. */
+    private static @Nullable String breaking(ProtectionServer.BlockFacts facts) {
+        String where = where(facts);
+        if (where != null) {
+            return where;
+        }
+        if (facts.spawnProtected()) {
+            return "the block is under spawn protection";
+        }
+        if (facts.air()) {
+            return "there is no block";
+        }
+        if (facts.unbreakable()) {
+            return "the block cannot be broken";
+        }
+        if (facts.blockEntity()) {
+            return "the block holds a block entity";
+        }
+        if (!facts.mayBuild()) {
+            return "the player cannot build in this game mode";
+        }
+        return null;
     }
 
     @Override

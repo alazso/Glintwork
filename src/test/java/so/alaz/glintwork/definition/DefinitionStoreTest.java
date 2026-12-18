@@ -57,12 +57,12 @@ class DefinitionStoreTest {
 
         DefinitionStore store = store();
 
-        assertThat(store.get().ids()).containsExactly("stormguard");
+        assertThat(store.get().ids()).containsExactly("lonely", "stormguard");
         assertThat(log).containsExactly(
             "SEVERE typo.yml: triggers[0].effects[0].type is \"hael\", which is not an effect; use heal.",
-            "SEVERE lonely.yml: conflicts lists nowhere, which is not an enchantment that loaded;"
-                + " use the id of an enchantment that loads, or remove it.",
-            "INFO Loaded 1 enchantment; 2 files have errors and were not loaded.");
+            "WARNING lonely.yml: conflicts lists nowhere, which is not an enchantment that loaded, so the conflict"
+                + " does not apply; use the id of an enchantment that loads, or remove it.",
+            "INFO Loaded 2 enchantments; 1 file has errors and was not loaded.");
     }
 
     @Test

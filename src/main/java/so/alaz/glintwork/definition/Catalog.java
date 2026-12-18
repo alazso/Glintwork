@@ -9,18 +9,24 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.StrictYaml;
 
 /**
  * The item groups, the categories and the enchantments in effect, read from {@code groups.yml},
  * {@code categories.yml} and the {@code enchantments} folder of the data folder.
+ *
+ * <p>A block group the server's {@code groups.yml} does not define keeps the default of the plugin jar, and the
+ * logger is told which ones.
  *
  * <p>The getters may be called from any thread. {@link #load} and {@link #reload()} block the calling thread on
  * file reads, and need the thread the {@link MaterialSource} asks for.
@@ -84,8 +90,10 @@ public final class Catalog {
             ItemGroups.VERSION_KEY, VERSION, logger);
         ShippedYaml categoriesFile = new ShippedYaml(dataFolder, "categories.yml",
             () -> shipped.apply("categories.yml"), Categories.VERSION_KEY, VERSION, logger);
+        AtomicReference<Set<String>> announced = new AtomicReference<>(Set.of());
         ConfigHolder<ItemGroups> groups = ConfigHolder.load(
-            () -> logged(groupsFile, logger, () -> ItemGroups.read(groupsFile.load(), groupsFile.name(), materials)),
+            () -> logged(groupsFile, logger, () -> announce(ItemGroups.read(groupsFile.load(), groupsFile.name(),
+                materials, defaults(shipped)), groupsFile.name(), announced, logger)),
             logger::warning);
         groupsLoaded.accept(groups::get);
         ConfigHolder<Categories> categories = ConfigHolder.load(
@@ -107,7 +115,7 @@ public final class Catalog {
             ItemGroups readGroups = groups.get();
             Categories readCategories = categories.get();
             try {
-                readGroups = ItemGroups.read(groupsFile.load(), groupsFile.name(), materials);
+                readGroups = ItemGroups.read(groupsFile.load(), groupsFile.name(), materials, defaults(shipped));
             } catch (ConfigLoadException failure) {
                 Strict.lines(failure, groupsFile.name(), lines::add);
             }
@@ -178,6 +186,31 @@ public final class Catalog {
         }
     }
 
+    /** The {@code groups.yml} of the plugin jar, or {@code null} when the jar holds none that reads. */
+    private static @Nullable YamlConfiguration defaults(Function<String, @Nullable InputStream> shipped) {
+        try (InputStream stream = shipped.apply("groups.yml")) {
+            return stream == null ? null
+                : StrictYaml.parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8), "groups.yml");
+        } catch (IOException | ConfigLoadException unreadable) {
+            return null;
+        }
+    }
+
+    /**
+     * Logs which block groups come from the defaults of the plugin jar, when there are any and they differ from
+     * those of the load before.
+     */
+    private static ItemGroups announce(ItemGroups groups, String fileName, AtomicReference<Set<String>> announced,
+                                       Logger logger) {
+        Set<String> defaulted = new TreeSet<>(groups.defaulted());
+        if (!defaulted.isEmpty() && !defaulted.equals(announced.get())) {
+            logger.info(fileName + " does not define the block groups " + String.join(", ", defaulted)
+                + "; the plugin's defaults are used.");
+        }
+        announced.set(defaulted);
+        return groups;
+    }
+
     /** The item groups in effect. */
     public ItemGroups groups() {
         return groups.get();
@@ -244,7 +277,8 @@ public final class Catalog {
      * Reads the three sources as {@link #reload()} would, and puts nothing in effect. The enchantment files are
      * checked against the groups and categories as the files now hold them.
      *
-     * @return one line for each error, starting with the name of its file; empty when a reload would succeed
+     * @return one line for each error and each warning of an enchantment file, starting with the name of its file,
+     *     with {@code warning: } before the message of a warning; holds no error line when a reload would succeed
      */
     public List<String> validate() {
         return validator.lines();

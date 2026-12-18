@@ -61,7 +61,7 @@ class EngineTypesTest {
         EngineTypes types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
 
-        assertThat(types.triggers().ids()).hasSize(13).contains("melee_hit", "damage_taken", "fish");
+        assertThat(types.triggers().ids()).hasSize(14).contains("melee_hit", "damage_taken", "fish", "block_mined");
         assertThat(types.triggers().all()).allSatisfy(trigger -> {
             assertThat(trigger.description()).endsWith(".");
             assertThat(trigger.options()).isEqualTo(OptionSchema.NONE);

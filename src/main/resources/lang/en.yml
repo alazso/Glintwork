@@ -86,6 +86,7 @@ info:
     projectile_hit: "a shot that lands"
     block_break: "breaking a block"
     block_drop: "a block drop"
+    block_mined: "mining a block"
     interact: "a use"
     kill: "a kill"
     death: "death"
@@ -769,6 +770,9 @@ enchant:
   berserk:
     name: "Berserk"
     description: "A hit may give the attacker Strength and Mining Fatigue II, longer with each level."
+  blast:
+    name: "Blast"
+    description: "Mining a block also breaks the blocks around it, 3 by 3 and one layer deeper with each level."
   blessed:
     name: "Blessed"
     description: "A hit may clear eight harmful effects from the attacker."
@@ -916,12 +920,18 @@ enchant:
   trap:
     name: "Trap"
     description: "A hit may give the victim Slowness III for 3 seconds."
+  treefeller:
+    name: "TreeFeller"
+    description: "Chopping a log fells the logs of the tree above it, up to 5 logs a level with the chopped one."
   valor:
     name: "Valor"
     description: "Resistance while worn."
   vampire:
     name: "Vampire"
     description: "A hit may heal the attacker by half its damage."
+  veinminer:
+    name: "VeinMiner"
+    description: "Mining an ore also breaks the ores connected to it, reaching further with each level."
   venom:
     name: "Venom"
     description: "An arrow may poison who it hits for 2 seconds."

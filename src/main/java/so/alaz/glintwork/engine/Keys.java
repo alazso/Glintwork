@@ -2,6 +2,7 @@ package so.alaz.glintwork.engine;
 
 import java.util.List;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
@@ -33,6 +34,8 @@ public final class Keys {
     public static final ContextKey<List<Item>> DROPS = ContextKey.of("drops");
     /** Whether the state the trigger reports was entered ({@code true}) or left: sneaking, an item put on. */
     public static final ContextKey<Boolean> ENTERED = ContextKey.of("entered");
+    /** The face of the mined block the player was digging, one of the six faces. */
+    public static final ContextKey<BlockFace> FACE = ContextKey.of("face");
 
     private Keys() {
     }

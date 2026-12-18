@@ -7,9 +7,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
+import so.alaz.glintwork.engine.Effect;
 import so.alaz.glintwork.engine.EngineType;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Ids;
@@ -31,6 +33,10 @@ import so.alaz.taffy.config.YamlFolder;
  * error gives no definition: every value that is not accepted, every key the format does not have and every
  * unknown engine type, group, category or slot is an error with the path of the key and a fix. The keys beside a
  * type that is not known are not checked, because their names depend on the type.
+ *
+ * <p>An effect that names the triggers it acts under is an error under any other trigger, and an effect that
+ * refuses generated events is an error under a trigger with {@code on-generated: true}. Each parse runs with its
+ * vocabulary as the one {@link Vocabulary#parsing()} gives.
  *
  * <p>Thread-safe when the registries and the vocabulary supplier are.
  */
@@ -82,7 +88,9 @@ public final class DefinitionParser {
      */
     public YamlFolder.Parsed<EnchantmentDefinition> parse(String id, String fileName, YamlConfiguration yaml)
         throws ConfigLoadException {
-        return new Run(id, new ConfigReader(yaml, fileName, line -> { })).parse();
+        Vocabulary names = vocabulary.get();
+        ConfigReader reader = new ConfigReader(yaml, fileName, line -> { });
+        return Vocabulary.during(names, () -> new Run(id, reader, names).parse());
     }
 
     private record Scope(ConfigReader reader, Collection<String> keys) {
@@ -92,13 +100,14 @@ public final class DefinitionParser {
 
         private final String id;
         private final ConfigReader reader;
-        private final Vocabulary names = vocabulary.get();
+        private final Vocabulary names;
         private final List<Scope> scopes = new ArrayList<>();
         private final List<String> unresolved = new ArrayList<>();
 
-        Run(String id, ConfigReader reader) {
+        Run(String id, ConfigReader reader, Vocabulary names) {
             this.id = id;
             this.reader = reader;
+            this.names = names;
         }
 
         YamlFolder.Parsed<EnchantmentDefinition> parse() throws ConfigLoadException {
@@ -217,8 +226,26 @@ public final class DefinitionParser {
                     keys.addAll(trigger.options().names());
                     options = trigger.options().read(entry, "");
                 }
-                List<TypeUse> conditions = uses(entry, "conditions", types.conditions());
-                List<TypeUse> effects = uses(entry, "effects", types.effects());
+                List<TypeUse> conditions = uses(entry, "conditions", types.conditions(), (use, type) -> { });
+                boolean generated = common.get(ON_GENERATED);
+                boolean[] refused = {false};
+                List<TypeUse> effects = uses(entry, "effects", types.effects(), (use, type) -> {
+                    if (!(type instanceof Effect effect)) {
+                        return;
+                    }
+                    if (trigger != null && !effect.triggers().isEmpty() && !effect.triggers().contains(trigger.id())) {
+                        List<String> allowed = effect.triggers().stream().sorted().toList();
+                        use.error("type", "is " + type.id() + ", which acts only under the "
+                                + (allowed.size() == 1 ? "trigger " : "triggers ") + String.join(", ", allowed),
+                            allowed.size() == 1 ? "move it under trigger: " + allowed.getFirst()
+                                : "move it under one of the triggers " + String.join(", ", allowed));
+                    }
+                    if (generated && !effect.onGenerated() && !refused[0]) {
+                        refused[0] = true;
+                        entry.error("on-generated", "is true, but " + type.id()
+                            + " never runs on an event an enchantment caused", "remove on-generated");
+                    }
+                });
                 if (effects.isEmpty() && !(entry.value("effects") instanceof List<?> list && !list.isEmpty())) {
                     entry.error("effects", entry.value("effects") == null ? "is missing" : "has no entry",
                         "add at least one effect with its type");
@@ -232,14 +259,20 @@ public final class DefinitionParser {
         }
 
         private List<TypeUse> passives() {
-            List<TypeUse> passives = uses(reader, "passive", types.passives());
+            List<TypeUse> passives = uses(reader, "passive", types.passives(), (use, type) -> { });
             if (passives.isEmpty() && !(reader.value("passive") instanceof List<?> list && !list.isEmpty())) {
                 reader.error("passive", "has no entry", "add an entry with its type");
             }
             return passives;
         }
 
-        private List<TypeUse> uses(ConfigReader owner, String path, TypeRegistry<? extends EngineType> registry) {
+        /**
+         * The uses in the list at {@code path}.
+         *
+         * @param check runs for each use whose type is known, with the reader of its entry
+         */
+        private List<TypeUse> uses(ConfigReader owner, String path, TypeRegistry<? extends EngineType> registry,
+                                   BiConsumer<ConfigReader, EngineType> check) {
             List<TypeUse> uses = new ArrayList<>();
             for (ConfigReader entry : owner.sections(path)) {
                 List<String> keys = new ArrayList<>(List.of("type"));
@@ -248,6 +281,7 @@ public final class DefinitionParser {
                 if (type != null) {
                     keys.addAll(type.options().names());
                     uses.add(new TypeUse(type.id(), type.options().read(entry, "")));
+                    check.accept(entry, type);
                 }
             }
             return uses;

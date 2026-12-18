@@ -32,6 +32,16 @@ final class InfoFixtures {
         public Optional<Set<String>> tag(String name) {
             return Optional.empty();
         }
+
+        @Override
+        public Set<String> blocks() {
+            return Set.of();
+        }
+
+        @Override
+        public Optional<Set<String>> blockTag(String name) {
+            return Optional.empty();
+        }
     };
 
     private InfoFixtures() {

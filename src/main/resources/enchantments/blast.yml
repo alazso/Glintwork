@@ -1,0 +1,17 @@
+# Mining a block also breaks the blocks around it, 3 by 3, one layer deeper with each level.
+# To use another block group, change both blocks and the groups of the block_group condition.
+# VeinMiner conflicts with Blast. To switch Blast off, set enabled: false here instead of deleting this file.
+config-version: 1
+max-level: 3
+groups: [pickaxe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_mined
+    conditions:
+      - {type: block_group, groups: [blast_blocks]}
+    effects:
+      - type: area_break
+        blocks: blast_blocks
+        radius: 1
+        depth: {base: 1, per-level: 1}
+        durability: per_block

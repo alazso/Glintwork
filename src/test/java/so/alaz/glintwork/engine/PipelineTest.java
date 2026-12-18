@@ -53,6 +53,12 @@ class PipelineTest {
                     ran.add("target");
                 }
             }));
+        types.effects().register(Types.effect("volley", "Hits the attacker back three times.", OptionSchema.NONE,
+            (activation, options) -> {
+                for (int shot = 0; shot < 3; shot++) {
+                    hit(activation.actor(), activation.get(Keys.ATTACKER).orElseThrow());
+                }
+            }));
         types.conditions().register(Types.condition("never", "Never holds.", OptionSchema.NONE, (a, o) -> false));
         types.conditions().register(Types.condition("always", "Always holds.", OptionSchema.NONE, (a, o) -> true));
         types.conditions().register(Types.condition("broken", "Throws.", OptionSchema.NONE, (a, o) -> {
@@ -177,6 +183,44 @@ class PipelineTest {
         assertThat(ran).containsExactly("alex:thorns_a", "steve:thorns_b");
         assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.GENERATED, Attempt.Outcome.FIRED);
         assertThat(pipeline.trace().of(alex.getUniqueId()).getFirst().detail()).contains("deepest level");
+    }
+
+    @Test
+    void aGeneratedEventIsWantedOnlyWhenATriggerAnswersItWithOnGenerated() {
+        assertThat(pipeline.wants("damage_taken")).isFalse();
+        simple("plain", "mark");
+        assertThat(pipeline.wants("damage_taken")).isTrue();
+        assertThat(pipeline.wants("melee_hit")).isFalse();
+        boolean[] inside = new boolean[2];
+        Execution.run(new Execution.Frame("plain", 0, new Budget(1, 1)), () -> inside[0] = pipeline.wants(
+            "damage_taken"));
+        assertThat(inside[0]).isFalse();
+        assertThat(pipeline.passedOver()).isEqualTo(1);
+
+        define("answering", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true, List.of(),
+            "mark"));
+        Execution.run(new Execution.Frame("plain", 0, new Budget(1, 1)), () -> inside[1] = pipeline.wants(
+            "damage_taken"));
+        assertThat(inside[1]).isTrue();
+        define("answering", false, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true, List.of(),
+            "mark"));
+        pipeline.standDown(() -> true);
+        assertThat(pipeline.wants("damage_taken")).isFalse();
+        assertThat(pipeline.passedOver()).isEqualTo(1);
+    }
+
+    @Test
+    void anActivationTracesEachGeneratedAttemptOnceAndCountsEvery() {
+        simple("volley_a", "volley");
+        simple("thorns_b", "reflect");
+        worn.put(alex, ItemState.EMPTY.with("volley_a", 1));
+        worn.put(steve, ItemState.EMPTY.with("thorns_b", 1));
+
+        hit(steve, alex);
+        hit(steve, alex);
+
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.GENERATED, Attempt.Outcome.GENERATED);
+        assertThat(pipeline.stats().totals().get("damage_taken").attempts()).isEqualTo(8);
     }
 
     @Test

@@ -1,0 +1,117 @@
+package so.alaz.glintwork.mechanic;
+
+import java.util.UUID;
+import org.bukkit.entity.Player;
+import so.alaz.glintwork.engine.Budget;
+import so.alaz.glintwork.engine.Protection;
+
+/**
+ * Breaks the blocks of a plan through {@link Protection#breakBlock}, in plan order, so that each block fires the
+ * server's own break and drop events, drops what the tool in the main hand drops and wears that tool. Runs on the
+ * thread of the activation.
+ *
+ * <p>Before each block the tool is read again: the run stops when it is gone, changed or no longer carries the
+ * enchantment at the level of the activation, and, with {@link Wear#PER_BLOCK}, before a block that could break it.
+ * A block that changed since it was planned is passed over. Each block takes one block from the budget of the
+ * activation and one from the player's {@link MiningLimit}. A block the protection check refuses is passed over;
+ * a break another plugin cancelled ends the run.
+ */
+public final class MultiBreak {
+
+    private MultiBreak() {
+    }
+
+    /** Why a run ended before the end of its plan. */
+    public enum Stop {
+        /** It broke or passed over every block of the plan. */
+        NONE,
+        /** The budget of the activation ran out. */
+        BUDGET,
+        /** The player's mining limit for the moment ran out. */
+        PLAYER_LIMIT,
+        /** The next block could have broken the tool. */
+        TOOL_WORN,
+        /** The tool left the main hand, broke, or lost the enchantment. */
+        TOOL_GONE,
+        /** A plugin cancelled the break of a block. */
+        CANCELLED
+    }
+
+    /**
+     * What a run did.
+     *
+     * @param planned the blocks of the plan
+     * @param broken the blocks that broke
+     * @param denied the blocks the protection check refused before any event
+     * @param firstDenial the reason of the first refusal, empty when there was none
+     * @param cancelled the blocks whose break a plugin cancelled
+     * @param changed the blocks that changed after they were planned and were passed over
+     * @param stop why the run ended
+     */
+    public record Result(int planned, int broken, int denied, String firstDenial, int cancelled, int changed,
+                         Stop stop) {
+    }
+
+    /**
+     * Breaks the blocks of {@code plan} as {@code player}.
+     *
+     * @param view the view the plan was made with
+     * @param hand reads the tool before each block
+     * @param level the level of the activation
+     * @param budget the budget of the activation
+     * @param limit the player's allowance across activations
+     * @param wear how the blocks wear the tool
+     */
+    public static Result run(Player player, Plan plan, BlockView view, Hand hand, int level, Protection protection,
+                             Budget budget, MiningLimit limit, Wear wear) {
+        UUID id = player.getUniqueId();
+        String tool = hand.read().type();
+        int broken = 0;
+        int denied = 0;
+        String firstDenial = "";
+        int cancelled = 0;
+        int changed = 0;
+        Stop stop = Stop.NONE;
+        for (Plan.Planned planned : plan.blocks()) {
+            Hand.State now = hand.read();
+            if (!now.present() || !now.type().equals(tool) || now.level() < level) {
+                stop = Stop.TOOL_GONE;
+                break;
+            }
+            if (wear == Wear.PER_BLOCK && !now.unbreakable() && now.perBlock() > 0
+                && now.remaining() <= now.perBlock()) {
+                stop = Stop.TOOL_WORN;
+                break;
+            }
+            BlockView.Cell cell = view.cell(planned.pos(), type -> type.equals(planned.type()));
+            if (!cell.read() || !cell.type().equals(planned.type()) || cell.blockEntity() || cell.supports()) {
+                changed++;
+                continue;
+            }
+            if (!budget.takeBlock()) {
+                stop = Stop.BUDGET;
+                break;
+            }
+            if (!limit.take(id)) {
+                stop = Stop.PLAYER_LIMIT;
+                break;
+            }
+            Protection.Decision decision = wear == Wear.ONCE
+                ? Spared.during(id, () -> protection.breakBlock(player, view.block(planned.pos())))
+                : protection.breakBlock(player, view.block(planned.pos()));
+            if (decision.allowed()) {
+                broken++;
+            } else if (decision.reason().equals(Protection.BREAK_CANCELLED)) {
+                cancelled++;
+                stop = Stop.CANCELLED;
+                break;
+            } else {
+                if (denied == 0) {
+                    firstDenial = decision.reason();
+                }
+                denied++;
+            }
+        }
+        return new Result(plan.blocks().size(), broken, denied, firstDenial, cancelled, changed, stop);
+    }
+}

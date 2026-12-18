@@ -18,6 +18,7 @@ import org.bukkit.Particle;
 import org.bukkit.Registry;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EntityEquipment;
@@ -254,6 +255,13 @@ public final class BukkitHost implements Host {
         }
         ItemStack item = equipment.getItem(EquipmentReader.bukkit(slot));
         return !item.isEmpty() && groups.get().matches(names, ServerMaterials.id(item.getType()));
+    }
+
+    @Override
+    public boolean blockIn(Block block, Collection<String> names) {
+        ItemGroups current = groups.get();
+        String type = ServerMaterials.id(block.getType());
+        return names.stream().anyMatch(group -> current.holdsBlock(group, type));
     }
 
     /** An entity found nearby and its squared distance from the center. */

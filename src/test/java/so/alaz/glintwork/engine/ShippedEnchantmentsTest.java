@@ -24,6 +24,7 @@ import so.alaz.glintwork.config.ProtectionSettings;
 import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.hook.ProbeCache;
@@ -32,6 +33,11 @@ import so.alaz.glintwork.hook.RegionSource;
 import so.alaz.glintwork.hook.VanillaRules;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
+import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FakeWorld;
+import so.alaz.glintwork.mechanic.MiningEffects;
+import so.alaz.glintwork.mechanic.MiningLimit;
+import so.alaz.glintwork.mechanic.MiningStats;
 
 /** The enchantment files inside the plugin jar, read with the built-in types. */
 class ShippedEnchantmentsTest {
@@ -53,15 +59,18 @@ class ShippedEnchantmentsTest {
             "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
             "blindness", "nausea", "wither", "hunger", "weakness"), () -> List.of("zombie"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
-            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups());
+            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups(),
+            () -> ShippedTypes.BLOCK_GROUPS);
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
         BuiltInEffects.register(types, host, names, protection, Relations.NONE);
         BuiltInConditions.register(types, host, names, Relations.NONE);
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
+        MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
+            () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
         DefinitionParser parser = new DefinitionParser(types,
-            () -> new Vocabulary(groups(), Set.of("common", "rare", "legendary", "mythical")));
+            () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
         for (String file : index()) {
             YamlConfiguration yaml = new YamlConfiguration();
@@ -136,6 +145,7 @@ class ShippedEnchantmentsTest {
         "overload, 5, armor, CRL, ,", "ninja, 2, armor, CRL, ,", "hulk, 2, armor, CRL, ,", "drunk, 3, armor, CRL, ,",
         "valor, 2, armor, CRL, ,", "cyborg, 1, armor, L, ,", "springs, 5, boots, CRL, ,", "gears, 3, boots, CRL, ,",
         "antigravity, 3, boots, CRL, ,", "haste, 3, tool, CRL, 100, 100", "oxygenate, 1, tool, CRL, 100, 100",
+        "blast, 3, pickaxe, CRL, 100, 100", "veinminer, 6, pickaxe, CRL, 100, 100", "treefeller, 5, axe, CRL, 100, 100",
         "slowmo, 3, sword, CRL, 5, 15", "blindness, 2, sword, CRL, 5, 6", "viper, 3, sword, CRL, 10, 20",
         "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
@@ -265,7 +275,7 @@ class ShippedEnchantmentsTest {
 
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.loadFromString(text("/enchantments/example.yml").replace("enabled: false", "enabled: true"));
-        EnchantmentDefinition on = new DefinitionParser(types, () -> new Vocabulary(groups(),
+        EnchantmentDefinition on = new DefinitionParser(types, () -> new Vocabulary(groups(), Set.of(),
             Set.of("common", "rare", "legendary", "mythical"))).parse("example", "example.yml", yaml).entry();
         EnchantmentRegistry enabled = EnchantmentRegistry.of(List.of(on));
         Pipeline live = new Pipeline(() -> enabled, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
@@ -321,8 +331,39 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(57).containsExactlyElementsOf(
+        assertThat(listed).hasSize(60).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"blast, blast_blocks, area_break, blast_blocks", "veinminer, ores, vein_break, ores",
+        "treefeller, logs, tree_break, logs"})
+    void theMiningEnchantmentsAnswerABlockThePlayerDug(String id, String condition, String effect, String blocks) {
+        EnchantmentDefinition definition = registry.find(id).orElseThrow();
+
+        assertThat(definition.triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.BLOCK_MINED);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo("block_group");
+                assertThat(use.options().toString()).contains(condition);
+            });
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo(effect);
+                assertThat(use.options().toString()).contains("blocks=" + blocks, "durability=per_block");
+            });
+        });
+        assertThat(fire(id, 1, BuiltInTriggers.BLOCK_MINED,
+            activation -> activation.set(Keys.BLOCK, org.mockito.Mockito.mock(org.bukkit.block.Block.class))))
+            .containsExactly("blockIn [" + condition + "]");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void veinMinerConflictsWithBlast() {
+        assertThat(registry.conflict("veinminer", "blast")).isTrue();
+        assertThat(registry.conflictsOf("blast")).containsExactly("veinminer");
+        assertThat(registry.conflictsOf("treefeller")).isEmpty();
     }
 
     @Test

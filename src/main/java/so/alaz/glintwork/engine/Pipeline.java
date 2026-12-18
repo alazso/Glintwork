@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
@@ -29,7 +30,8 @@ import so.alaz.taffy.platform.CooldownManager;
  *
  * <p>An event that arrives while a frame is open on the thread was caused by Glintwork. It activates only
  * triggers with {@code on-generated: true}, and only from a frame of depth 0, so a chain is at most two
- * activations long.
+ * activations long. While one frame is open, a generated attempt of one binding of one enchantment is traced once,
+ * and counted each time.
  *
  * <p>{@link #fire} is called on the thread of the event. The other methods may be called from any thread.
  */
@@ -50,6 +52,7 @@ public final class Pipeline {
     private final Set<String> reported = ConcurrentHashMap.newKeySet();
     private final TraceLog trace = new TraceLog();
     private final EngineStats stats = new EngineStats();
+    private final LongAdder passedOver = new LongAdder();
 
     /**
      * @param registry gives the enchantments in effect
@@ -73,6 +76,28 @@ public final class Pipeline {
     /** Whether any enchantment in effect answers {@code trigger}. */
     public boolean listens(String trigger) {
         return registry.get().uses(trigger);
+    }
+
+    /**
+     * Whether an event of {@code trigger} on this thread may activate anything: nothing stands by, an enchantment in
+     * effect answers the trigger, and, for an event caused inside an open activation, one of its triggers of that
+     * id has {@code on-generated: true}. A refusal for the last reason is counted in {@link #passedOver()}. Call it
+     * on the thread of the event, before reading equipment.
+     */
+    public boolean wants(String trigger) {
+        if (standingBy() || !listens(trigger)) {
+            return false;
+        }
+        if (Execution.current() != null && !registry.get().answersGenerated(trigger)) {
+            passedOver.increment();
+            return false;
+        }
+        return true;
+    }
+
+    /** How many events caused inside an activation {@link #wants} refused because no trigger answers them. */
+    public long passedOver() {
+        return passedOver.sum();
     }
 
     /** Sets the check that stops every enchantment while it answers {@code true}. */
@@ -105,7 +130,10 @@ public final class Pipeline {
                     long started = System.nanoTime();
                     Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), item.slot());
                     Attempt attempt = attempt(activation, stored, bindings.get(index), index, outer, seed);
-                    trace.record(actor.getUniqueId(), attempt);
+                    if (outer == null || attempt.outcome() != Attempt.Outcome.GENERATED
+                        || outer.recorded().add(stored.id() + "#" + index + "#" + trigger)) {
+                        trace.record(actor.getUniqueId(), attempt);
+                    }
                     stats.record(trigger, attempt.outcome() == Attempt.Outcome.FIRED, System.nanoTime() - started);
                 }
             }

@@ -8,8 +8,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.bukkit.Material;
 
-/** The item names of the Paper API on the test classpath, with two item tags. */
-final class TestMaterials implements MaterialSource {
+/**
+ * The names of the Paper API on the test classpath as items and as blocks, with two item tags and the block tags the
+ * shipped block groups name.
+ */
+public final class TestMaterials implements MaterialSource {
 
     private static final Set<String> ITEMS = Arrays.stream(Material.values())
         .map(Material::name)
@@ -22,6 +25,23 @@ final class TestMaterials implements MaterialSource {
             "netherite_sword"),
         "empty", Set.of());
 
+    /** The block tags the shipped block groups name, with the blocks they hold. */
+    public static final Map<String, Set<String>> BLOCK_TAGS = Map.ofEntries(
+        Map.entry("coal_ores", Set.of("coal_ore", "deepslate_coal_ore")),
+        Map.entry("copper_ores", Set.of("copper_ore", "deepslate_copper_ore")),
+        Map.entry("iron_ores", Set.of("iron_ore", "deepslate_iron_ore")),
+        Map.entry("gold_ores", Set.of("gold_ore", "deepslate_gold_ore", "nether_gold_ore")),
+        Map.entry("redstone_ores", Set.of("redstone_ore", "deepslate_redstone_ore")),
+        Map.entry("lapis_ores", Set.of("lapis_ore", "deepslate_lapis_ore")),
+        Map.entry("diamond_ores", Set.of("diamond_ore", "deepslate_diamond_ore")),
+        Map.entry("emerald_ores", Set.of("emerald_ore", "deepslate_emerald_ore")),
+        Map.entry("logs", Set.of("oak_log", "birch_log", "spruce_log", "oak_wood", "crimson_stem")),
+        Map.entry("leaves", Set.of("oak_leaves", "birch_leaves", "spruce_leaves")),
+        Map.entry("wart_blocks", Set.of("nether_wart_block", "warped_wart_block")),
+        Map.entry("base_stone_overworld", Set.of("stone", "granite", "diorite", "andesite", "tuff", "deepslate")),
+        Map.entry("base_stone_nether", Set.of("netherrack", "basalt", "blackstone")),
+        Map.entry("terracotta", Set.of("terracotta", "white_terracotta")));
+
     @Override
     public Set<String> items() {
         return ITEMS;
@@ -30,5 +50,15 @@ final class TestMaterials implements MaterialSource {
     @Override
     public Optional<Set<String>> tag(String name) {
         return Optional.ofNullable(TAGS.get(name));
+    }
+
+    @Override
+    public Set<String> blocks() {
+        return ITEMS;
+    }
+
+    @Override
+    public Optional<Set<String>> blockTag(String name) {
+        return Optional.ofNullable(BLOCK_TAGS.get(name));
     }
 }

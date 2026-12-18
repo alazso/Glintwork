@@ -7,19 +7,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.logging.Logger;
-import java.util.stream.Collectors;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
-import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,6 +24,7 @@ import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.MaterialSource;
+import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.taffy.platform.Messages;
 
@@ -59,18 +56,7 @@ class ShippedInfoTest {
 
     private Catalog catalog() throws Exception {
         Set<String> groups = yaml("groups.yml").getConfigurationSection("groups").getKeys(false);
-        MaterialSource materials = new MaterialSource() {
-            @Override
-            public Set<String> items() {
-                return Arrays.stream(Material.values()).map(Material::name).filter(name -> !name.startsWith("LEGACY_"))
-                    .map(name -> name.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
-            }
-
-            @Override
-            public Optional<Set<String>> tag(String name) {
-                return Optional.empty();
-            }
-        };
+        MaterialSource materials = new TestMaterials();
         return Catalog.load(folder.resolve("data"), ShippedInfoTest::shipped, ShippedTypes.of(groups), materials,
             quiet());
     }

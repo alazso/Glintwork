@@ -128,9 +128,9 @@ class ItemGroupsTest {
                 "groups.sword.tags[0] is \"sords\", which is not an item tag of this server;"
                     + " use the id of an item tag, such as swords."),
             Arguments.of("groups:\n  sword: {materials: [bow]}\n  blade: {include: [swrod]}\n",
-                "groups.blade.include[0] is \"swrod\", which is not another group of this file; use sword."),
+                "groups.blade.include[0] is \"swrod\", which is not another item group of this file; use sword."),
             Arguments.of("groups:\n  sword: {include: [sword]}\n",
-                "groups.sword.include[0] is \"sword\", which is not another group of this file"),
+                "groups.sword.include[0] is \"sword\", which is not another item group of this file"),
             Arguments.of("groups:\n  a: {include: [b]}\n  b: {include: [a]}\n",
                 "groups.a.include includes itself through a, b; remove one of these includes."),
             Arguments.of("groups:\n  Sword: {materials: [bow]}\n", "groups.Sword is not a group id; rename it to"),

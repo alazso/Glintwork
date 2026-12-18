@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
 import so.alaz.glintwork.definition.Slot;
 
@@ -19,6 +20,7 @@ final class RecordingHost implements Host {
     final Map<String, Double> points = new HashMap<>();
     final Set<String> sneaking = new HashSet<>();
     final Map<String, String> types = new HashMap<>();
+    final Set<String> blockGroups = new HashSet<>();
     final List<LivingEntity> nearby = new ArrayList<>();
     final Set<String> heldGroups = new HashSet<>();
     final Set<String> foreign = new HashSet<>();
@@ -155,5 +157,11 @@ final class RecordingHost implements Host {
     @Override
     public boolean holds(LivingEntity entity, Slot slot, Collection<String> groups) {
         return groups.stream().anyMatch(heldGroups::contains);
+    }
+
+    @Override
+    public boolean blockIn(Block block, Collection<String> groups) {
+        calls.add("blockIn " + groups);
+        return groups.stream().anyMatch(blockGroups::contains);
     }
 }

@@ -38,9 +38,11 @@ public interface ProtectionServer {
      * @param mayBuild whether the game mode of the player lets it place and change blocks, which adventure and
      *     spectator mode do not; true without a player
      * @param mobGriefing whether the mob griefing game rule of the world of the block is on; true with a player
+     * @param air whether there is no block, only air
+     * @param unbreakable whether the block type has a hardness below 0, as bedrock has
      */
     record BlockFacts(boolean sameWorld, boolean insideBorder, boolean spawnProtected, boolean replaceable,
-                      boolean blockEntity, boolean mayBuild, boolean mobGriefing) {
+                      boolean blockEntity, boolean mayBuild, boolean mobGriefing, boolean air, boolean unbreakable) {
     }
 
     /** Whether the calling thread owns {@code entity}. Callable from any thread. */
@@ -51,6 +53,13 @@ public interface ProtectionServer {
 
     /** Whether the calling thread owns {@code place}. Callable from any thread. */
     boolean owned(Location place);
+
+    /**
+     * Whether the chunk of {@code block} is loaded and, when the block lies on the edge of its chunk, the chunk across
+     * each such edge is owned by the calling thread and loaded, since a break updates the blocks around it. Loads
+     * nothing. Runs on the thread that owns the block.
+     */
+    boolean loaded(Block block);
 
     /** Whether {@code entity} is dead or no longer valid. */
     boolean gone(LivingEntity entity);

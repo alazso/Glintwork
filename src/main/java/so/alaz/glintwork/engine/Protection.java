@@ -21,6 +21,9 @@ import so.alaz.taffy.platform.WorldMatcher;
  */
 public interface Protection {
 
+    /** The reason {@link #breakBlock} gives when the server's break did not break the block. */
+    String BREAK_CANCELLED = "a plugin cancelled the break or the block cannot be broken here";
+
     /** What an effect does to a block or to an entity other than the direct target. */
     enum Action {
         /** Breaks a block. */
@@ -146,7 +149,12 @@ public interface Protection {
     Decision ignite(LivingEntity actor, LivingEntity target, int ticks);
 
     /**
-     * Breaks {@code block} through the break path of the player. Only a player breaks blocks.
+     * Breaks {@code block} through the break path of the player. Only a player breaks blocks. A block in a chunk
+     * that is not loaded, a block on the edge of its chunk next to a chunk that is not loaded or that another thread
+     * owns, air, a block that cannot be broken, a block that holds a block entity, a player in
+     * adventure or spectator mode, and a place where the region plugin denies building are refused before any
+     * event. Every other block is broken through the server's own break, which fires the break and drop events
+     * that other plugins can cancel; that refusal has the reason {@link #BREAK_CANCELLED}.
      *
      * @return allowed only when the block broke
      */

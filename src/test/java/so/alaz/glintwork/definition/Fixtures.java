@@ -64,7 +64,7 @@ final class Fixtures {
             (activation, options) -> { }));
         types.conditions().register(Types.condition("damage_cause", "The damage has one of the causes.",
             OptionSchema.of(VALUES), (activation, options) -> true));
-        types.mechanics().register(new TypeSpec("vein_break", "Breaks connected blocks.",
+        types.mechanics().register(new TypeSpec("test_mechanic", "Breaks connected blocks.",
             OptionSchema.of(MAX_BLOCKS, DURABILITY)));
         return types;
     }
@@ -74,7 +74,7 @@ final class Fixtures {
     }
 
     static Vocabulary vocabulary() {
-        return new Vocabulary(Set.of("armor", "sword", "pickaxe", "mace"),
+        return new Vocabulary(Set.of("armor", "sword", "pickaxe", "mace"), Set.of(),
             Set.of("common", "rare", "legendary", "mythical"));
     }
 

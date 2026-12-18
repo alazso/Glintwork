@@ -24,7 +24,9 @@ lore:
   glint: true
 
 engine:
-  # What one activation of an enchantment may affect before it stops.
+  # What one activation of an enchantment may affect before it stops. blocks is the most blocks one Blast,
+  # VeinMiner or TreeFeller break takes beyond the block the player mined, and also the most such blocks one
+  # player breaks in each 50 millisecond window.
   budget:
     targets: 16
     blocks: 64

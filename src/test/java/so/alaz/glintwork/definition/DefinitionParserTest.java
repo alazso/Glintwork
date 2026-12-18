@@ -77,7 +77,7 @@ class DefinitionParserTest {
         assertThat(problems("overload", "config-version: 1\nmax-level: 5\ngroups: [armor]\npassive: []\n"))
             .singleElement().extracting(ConfigProblem::message)
             .isEqualTo("passive has no entry; add an entry with its type.");
-        assertThat(problems("overload", PASSIVE + "mechanic:\n  type: vein_break\n  max-blocks: 8\n"))
+        assertThat(problems("overload", PASSIVE + "mechanic:\n  type: test_mechanic\n  max-blocks: 8\n"))
             .extracting(ConfigProblem::message)
             .contains("mechanic cannot be set together with passive; remove one of the two.");
     }
@@ -125,7 +125,7 @@ class DefinitionParserTest {
             categories: mythical
             conflicts: [blast]
             mechanic:
-              type: vein_break
+              type: test_mechanic
               max-blocks: {base: 6, per-level: 6}
             """);
 
@@ -133,7 +133,7 @@ class DefinitionParserTest {
         assertThat(definition.categories()).containsExactly("mythical");
         assertThat(definition.conflicts()).containsExactly("blast");
         TypeUse mechanic = definition.mechanic().orElseThrow();
-        assertThat(mechanic.type()).isEqualTo("vein_break");
+        assertThat(mechanic.type()).isEqualTo("test_mechanic");
         assertThat(mechanic.options().get(Fixtures.MAX_BLOCKS).at(6)).isEqualTo(36);
         assertThat(mechanic.options().get(Fixtures.MAX_BLOCKS).at(60)).isEqualTo(64);
         assertThat(mechanic.options().find(Fixtures.DURABILITY)).isEmpty();
@@ -214,18 +214,18 @@ class DefinitionParserTest {
             Arguments.of("neither triggers nor a mechanic", head,
                 "triggers", "triggers is missing; add triggers, passive, or a mechanic with its type."),
             Arguments.of("triggers and a mechanic",
-                Fixtures.minimal("mechanic:\n  type: vein_break\n  max-blocks: 4\n"),
+                Fixtures.minimal("mechanic:\n  type: test_mechanic\n  max-blocks: 4\n"),
                 "mechanic", "cannot be set together with triggers; remove one of the two."),
-            Arguments.of("a mechanic that is no group of keys", head + "mechanic: vein_break\n",
+            Arguments.of("a mechanic that is no group of keys", head + "mechanic: test_mechanic\n",
                 "mechanic", "which is not a group of keys; put type and the options of the mechanic beneath it."),
             Arguments.of("a mechanic without a type", head + "mechanic:\n  max-blocks: 4\n",
                 "mechanic.type", "is missing; add a mechanic."),
-            Arguments.of("an unknown mechanic", head + "mechanic:\n  type: vein_brake\n",
-                "mechanic.type", "which is not a mechanic; use vein_break."),
-            Arguments.of("a mechanic without its required option", head + "mechanic:\n  type: vein_break\n",
+            Arguments.of("an unknown mechanic", head + "mechanic:\n  type: test_mechnic\n",
+                "mechanic.type", "which is not a mechanic; use test_mechanic."),
+            Arguments.of("a mechanic without its required option", head + "mechanic:\n  type: test_mechanic\n",
                 "mechanic.max-blocks", "is missing; add a number from 1 to 64"),
             Arguments.of("an unknown key in a mechanic",
-                head + "mechanic:\n  type: vein_break\n  max-blocks: 4\n  max-block: 5\n",
+                head + "mechanic:\n  type: test_mechanic\n  max-blocks: 4\n  max-block: 5\n",
                 "mechanic.max-block", "rename it to max-blocks, or remove it."),
             Arguments.of("an id that differs from the file name", Fixtures.minimal("id: other\n"),
                 "id", "is \"other\", which differs from the file name; set it to sample or remove it."),
@@ -289,7 +289,7 @@ class DefinitionParserTest {
     void readsTheVocabularyAtEachParse() throws Exception {
         Set<String> groups = new java.util.HashSet<>(Set.of("sword"));
         DefinitionParser changing =
-            new DefinitionParser(Fixtures.types(), () -> new Vocabulary(groups, Set.of()));
+            new DefinitionParser(Fixtures.types(), () -> new Vocabulary(groups, Set.of(), Set.of()));
         String text = Fixtures.minimal("").replace("[sword]", "[wand]");
         YamlConfiguration yaml = yaml(text);
 
