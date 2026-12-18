@@ -344,8 +344,9 @@ All notable changes to Glintwork are documented here. The format follows
 - Not covered: a server crash in the middle of an exchange is not recovered, and an economy that reports
   success without charging is not detected.
 - Items from CrazyEnchantments are read where they are: enchantments, white scroll and crystal protection, the
-  slot count and the rates of a book. No item is scanned or converted, and an item Glintwork only reads is not
-  changed. An enchantment Glintwork does not have stays on the item and `/glintwork inspect` names it.
+  slot count and the rates of a book, where a rate above 100 or below 0 counts as 100 or 0. No item is scanned or
+  converted, and an item Glintwork only reads is not changed. An enchantment Glintwork does not have stays on the
+  item and `/glintwork inspect` names it.
 - From the first start that finds a `plugins/CrazyEnchantments` folder, every change Glintwork makes to an item
   is also written in the CrazyEnchantments form, so putting CrazyEnchantments back shows the current state.
   `/glintwork diagnostics` says whether this is on. An item CrazyEnchantments changed in between is read from

@@ -1,5 +1,8 @@
 package so.alaz.glintwork.ce;
 
+import org.jetbrains.annotations.Nullable;
+import so.alaz.glintwork.item.Book;
+
 /**
  * An item CrazyEnchantments uses up: a book, a dust, a scroll, a crystal or a bottle.
  *
@@ -37,11 +40,16 @@ public record CeToken(Kind kind, String name, int value, int first, int second) 
         return new CeToken(kind, name, 0, 0, 0);
     }
 
-    /** One sentence that says what the item is. */
-    public String describe() {
+    /**
+     * One sentence that says what the item is.
+     *
+     * @param read for a book, the book Glintwork reads from the item, whose rates the sentence names where they
+     *     differ from the stored ones; {@code null} for a book Glintwork does not read and for any other token
+     */
+    public String describe(@Nullable Book read) {
         String what = switch (kind) {
             case BOOK -> "book of " + name + " at level " + value + " (" + first + " percent success, " + second
-                + " percent destroy if it fails)";
+                + " percent destroy if it fails" + counted(read) + ")";
             case DUST -> "dust " + name + " at " + value + " percent";
             case SCROLL -> "scroll " + name;
             case LOST_BOOK -> "lost book of the category " + name;
@@ -51,5 +59,10 @@ public record CeToken(Kind kind, String name, int value, int first, int second) 
             case EXPERIENCE_BOTTLE -> "experience bottle of " + value + " points";
         };
         return "The item is a CrazyEnchantments " + what + ".";
+    }
+
+    private String counted(@Nullable Book read) {
+        return read == null || read.success() == first && read.destroy() == second ? ""
+            : ", counted as " + read.success() + " and " + read.destroy();
     }
 }

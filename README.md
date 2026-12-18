@@ -136,7 +136,8 @@ off, and so are the extra slots an older CrazyEnchantments stored after a slot c
 
 A book keeps its two rates, and Glintwork rolls them in the order CrazyEnchantments does: success first, and only
 a book that fails can destroy, with its destroy percent. A book with 90 success and 10 destroy adds its enchantment
-on 90 of 100 uses and destroys the item on 1.
+on 90 of 100 uses and destroys the item on 1. A rate stored above 100 or below 0 counts as 100 or 0, and the stored
+value stays until Glintwork changes the book.
 
 The lore lines CrazyEnchantments wrote are replaced by Glintwork's when Glintwork first changes an item: the
 enchantment lines, and the protection line of a white scroll or a protection crystal. Glintwork reads the names
