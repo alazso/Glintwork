@@ -416,7 +416,8 @@ All notable changes to Glintwork are documented here. The format follows
   `exclude`. The shipped block groups are `ores`, `tree_logs`, `fungus_stems`, `tree_leaves`, `fungus_caps` and
   `blast_blocks`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no
   edit.
-- The `block_mined` trigger answers a block the player dug once no plugin cancelled the break, the `block_group`
+- The `block_mined` trigger answers a block the player dug once no plugin cancelled the break; a dig the player
+  stopped, a cancelled left click and a cancelled break leave nothing a later break could answer. The `block_group`
   condition tests the block of the trigger, and the `area_break`, `vein_break` and `tree_break` effects break blocks
   from a block group with a cap per level and a durability rule; with `match: type`, `vein_break` and `tree_break`
   take only blocks of the mined block's type.

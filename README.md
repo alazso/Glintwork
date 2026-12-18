@@ -965,9 +965,10 @@ Protection decides on each block. With WorldGuard, blocks where the player may n
 message. Blast still breaks the rest of its area; VeinMiner and TreeFeller break a block only next to the mined
 block or a block they broke, so a vein or a tree that runs into such a place stops there. Other protection plugins
 decide through the break event; the first extra block one of them cancels ends the run, so a claim border sends at
-most one message per mined block. Only a block the player digs starts a run, never a break another plugin makes.
-One run breaks at most `engine.budget.blocks` extra blocks, and one player at most `engine.budget.blocks` in each
-50 millisecond window; a block that did not break counts toward neither.
+most one message per mined block. Only a block the player digs starts a run, never a break another plugin makes; a
+dig the player stopped, a cancelled left click and a cancelled break start nothing later. One run breaks at most
+`engine.budget.blocks` extra blocks, and one player at most `engine.budget.blocks` in each 50 millisecond window; a
+block that did not break counts toward neither.
 
 The blocks come from `block-groups` in `groups.yml`. A block group lists block ids under `materials` and vanilla
 block tags under `tags`, may `include` other block groups and `exclude` blocks. A shipped block group the file

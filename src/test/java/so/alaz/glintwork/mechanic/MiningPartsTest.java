@@ -37,6 +37,26 @@ class MiningPartsTest {
     }
 
     @Test
+    void aDigRecordIsForgottenOnlyForItsBlock() {
+        MinedFaces faces = new MinedFaces();
+        UUID other = UUID.randomUUID();
+        faces.record(PLAYER, WORLD, 1, 2, 3, BlockFace.NORTH);
+        faces.record(other, WORLD, 1, 2, 3, BlockFace.UP);
+
+        faces.forget(PLAYER, WORLD, 1, 2, 4);
+        faces.forget(PLAYER, UUID.randomUUID(), 1, 2, 3);
+        assertThat(faces.take(PLAYER, WORLD, 1, 2, 3)).contains(BlockFace.NORTH);
+
+        faces.record(PLAYER, WORLD, 1, 2, 3, BlockFace.NORTH);
+        faces.forget(PLAYER, WORLD, 1, 2, 3);
+        assertThat(faces.take(PLAYER, WORLD, 1, 2, 3)).isEmpty();
+        assertThat(faces.take(other, WORLD, 1, 2, 3)).contains(BlockFace.UP);
+
+        faces.forget(PLAYER, WORLD, 1, 2, 3);
+        assertThat(faces.take(PLAYER, WORLD, 1, 2, 3)).isEmpty();
+    }
+
+    @Test
     void theFaceAPlayerLooksAtFollowsPitchThenYaw() {
         assertThat(Faces.looking(60, 0)).isEqualTo(BlockFace.UP);
         assertThat(Faces.looking(-60, 0)).isEqualTo(BlockFace.DOWN);

@@ -15,11 +15,16 @@ import static org.mockito.Mockito.when;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -65,6 +70,13 @@ class TriggerListenerTest {
     private final TriggerListener listener = new TriggerListener(pipeline, equipment, () -> null, null,
         (digger, block) -> null, drops);
 
+    private final AtomicInteger digs = new AtomicInteger();
+    private final TriggerListener mined = new TriggerListener(pipeline, equipment, () -> null, null,
+        (digger, block) -> {
+            digs.incrementAndGet();
+            return BlockFace.UP;
+        }, drops);
+
     @Test
     @SuppressWarnings("unchecked")
     void aBlockDropFiresWithItsBoxThenAppliesIt() {
@@ -94,6 +106,40 @@ class TriggerListenerTest {
         verify(activation).set(Keys.DROPS, items);
         verify(activation).set(Keys.BROKEN, "iron_ore");
         verify(activation).set(Keys.DROP_BOX, box);
+    }
+
+    @Test
+    void aCancelledBreakUsesUpTheDigRecordAndFiresNothing() {
+        BlockBreakEvent dug = new BlockBreakEvent(mock(Block.class), player);
+        dug.setCancelled(true);
+        when(pipeline.wants(BuiltInTriggers.BLOCK_MINED)).thenReturn(true);
+
+        mined.onBlockMined(dug);
+        assertThat(digs).hasValue(1);
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
+
+        dug.setCancelled(false);
+        mined.onBlockMined(dug);
+        assertThat(digs).hasValue(2);
+        verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_MINED), eq(player), any(), any());
+    }
+
+    @Test
+    void blockMinedHearsCancelledBreaks() throws NoSuchMethodException {
+        EventHandler handler = TriggerListener.class.getMethod("onBlockMined", BlockBreakEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(handler.ignoreCancelled()).isFalse();
+        assertThat(handler.priority()).isEqualTo(EventPriority.MONITOR);
+    }
+
+    @Test
+    void aFakeBreakEventKeepsTheDigRecord() {
+        when(pipeline.wants(BuiltInTriggers.BLOCK_MINED)).thenReturn(true);
+
+        mined.onBlockMined(new BlockBreakEvent(mock(Block.class), player) { });
+
+        assertThat(digs).hasValue(0);
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
     }
 
     @Test

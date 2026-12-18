@@ -198,8 +198,11 @@ public final class TriggerListener implements Listener {
             .set(Keys.BLOCK, event.getBlock()));
     }
 
-    /** block_mined, for a block the player dug, after every other handler of the break except those at MONITOR. */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    /**
+     * block_mined, for a block the player dug, after every other handler of the break except those at MONITOR. A
+     * cancelled break uses up the dig record and fires nothing.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onBlockMined(BlockBreakEvent event) {
         // Plugins that test whether a player may break a block fire a subclass of BlockBreakEvent.
         if (event.getClass() != BlockBreakEvent.class) {
@@ -209,7 +212,7 @@ public final class TriggerListener implements Listener {
         Block block = event.getBlock();
         // A break without a dig record was not dug by the player, such as one an enchantment made.
         BlockFace face = digs.apply(player, block);
-        if (face == null) {
+        if (face == null || event.isCancelled()) {
             return;
         }
         fire(BuiltInTriggers.BLOCK_MINED, player, activation -> activation.set(Keys.EVENT, (Event) event)
