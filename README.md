@@ -910,7 +910,7 @@ load.
 Blast, VeinMiner and TreeFeller break more blocks when the player digs one. Blast breaks the blocks around it,
 3 by 3, one layer deeper with each level, from the face being dug. VeinMiner breaks the ores connected to it, one
 step further with each level. TreeFeller fells the logs of the tree above it, up to 5 logs a level with the
-chopped one. It follows connected logs only, and fells them only under the crown of a tree.
+chopped one. It follows connected logs of the chopped kind only, and fells them only under the crown of a tree.
 
 TreeFeller tells a tree from a build by its crown. A log above the chopped one carries the crown of a tree when
 natural leaves, wart blocks or shroomlight, the blocks of `canopy`, lie in one of the nine places right above it,
@@ -918,7 +918,7 @@ no log lies in any of them, and the place right on top of it holds one of those 
 crown only the chopped log breaks. Leaves a player placed never count, and neither do leaves, wart blocks or
 shroomlight beside a log. At the level of the chopped log only logs with a log on top of them fall, so a single row
 of logs that touches a trunk at its foot, such as a fence or the edging of a tree farm, stays when the tree is
-felled.
+felled. Only logs of the chopped kind fall, so a platform of another kind of log joined to a tree stays too.
 
 A build loses only the chopped log as long as each of its logs with nothing solid on top lies away from natural
 leaves, wart blocks and shroomlight. A roof, a slab, glass or a door right on top of a log is enough. TreeFeller
@@ -926,7 +926,8 @@ cannot tell a build from a tree in these cases:
 
 - logs with nothing solid on top under or beside the natural leaves of a tree, such as an open wall, a palisade, a
   log roof, or the sill of an open window or a doorway;
-- logs joined to the tree above the level where it is chopped, or at that level in two or more courses;
+- logs of the tree's kind joined to the tree above the level where it is chopped, or at that level in two or more
+  courses;
 - logs or stems topped with wart blocks or shroomlight, which always count as natural;
 - leaves set by WorldEdit, commands or other plugins, which count as natural.
 
@@ -975,7 +976,7 @@ The three effects run under the trigger `block_mined` only, and never with `on-g
 | `durability` | all three | `per_block` | `per_block`: each block wears the tool. `once`: only the mined block does |
 | `radius` | `area_break` | `1` | How many blocks the square reaches from the mined block, from 0 to 3: 1 is 3 by 3 |
 | `depth` | `area_break`, `vein_break` | `{base: 1, per-level: 1}` | Layers deep for `area_break`, the layer of the mined block included; steps from the mined block for `vein_break`. From 1 to 16 |
-| `match` | `vein_break` | `group` | `group`: any block of `blocks`. `type`: only blocks of the type of the mined block |
+| `match` | `vein_break`, `tree_break` | `group` | `group`: any block of `blocks`. `type`: only blocks of the type of the mined block. For `tree_break`, logs of other types still count as logs right above a crown and on top of a log at the chopped level |
 | `through` | `tree_break` | none | The block group whose natural blocks right above a log show a tree, such as `canopy`. It is never broken or walked across. A log above the mined one carries a crown when a natural block of it lies in one of the nine places right above, no log of `blocks` lies there, and the place right on top holds a natural block of it or nothing solid. Without a crown only the mined log breaks, and at the level of the mined log only logs with a log on top are taken |
 
 `/glintwork explain` says how many extra blocks broke and why the others were left, blocks beyond one that did not

@@ -42,6 +42,7 @@ class BlockEffectTest {
           ores: {materials: [coal_ore, iron_ore]}
           logs: {materials: [oak_log]}
           canopy: {materials: [oak_leaves]}
+          mixed_logs: {materials: [oak_log, spruce_log]}
         """;
 
     private final AtomicReference<ItemGroups> groups = new AtomicReference<>();
@@ -111,7 +112,7 @@ class BlockEffectTest {
         }
         assertThat(effect(AreaBreak.ID).options().names()).contains("radius", "depth");
         assertThat(effect(VeinBreak.ID).options().names()).contains("depth", "match");
-        assertThat(effect(TreeBreak.ID).options().names()).contains("through");
+        assertThat(effect(TreeBreak.ID).options().names()).contains("through", "match");
     }
 
     @Test
@@ -176,6 +177,23 @@ class BlockEffectTest {
             "No log above the mined one has a natural canopy on top of it, so the logs are taken for a build and"
                 + " only the mined log broke.");
         assertThat(world.type(new Pos(5, 65, 0))).isEqualTo("oak_log");
+    }
+
+    @Test
+    void aTreeOfMatchTypeLeavesTheLogsOfAnotherKind() throws Exception {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
+        world.set(new Pos(0, 69, 0), "oak_leaves");
+        world.fill(new Pos(1, 66, -1), new Pos(3, 66, 1), "spruce_log");
+
+        assertThat(apply(TreeBreak.ID, "blocks: mixed_logs\nthrough: canopy\nmatch: type", 2))
+            .containsExactly("tree_break broke 4 of 4 more blocks.");
+        assertThat(breaker.broken).containsExactly(new Pos(0, 65, 0), new Pos(0, 66, 0), new Pos(0, 67, 0),
+            new Pos(0, 68, 0));
+
+        world.fill(new Pos(0, 65, 0), new Pos(0, 68, 0), "oak_log");
+        assertThat(apply(TreeBreak.ID, "blocks: mixed_logs\nthrough: canopy", 3))
+            .containsExactly("tree_break broke 13 of 13 more blocks.");
+        assertThat(world.type(new Pos(3, 66, 1))).isEqualTo("air");
     }
 
     @Test

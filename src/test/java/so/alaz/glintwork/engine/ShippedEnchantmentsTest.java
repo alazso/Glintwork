@@ -385,6 +385,15 @@ class ShippedEnchantmentsTest {
         assertThat(outcomes()).containsExactly(Attempt.Outcome.CONDITION);
     }
 
+    @Test
+    void treeFellerFellsOnlyLogsOfTheChoppedKind() {
+        assertThat(registry.find("treefeller").orElseThrow().triggers()).isNotEmpty().allSatisfy(binding ->
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo("tree_break");
+                assertThat(use.options().toString()).contains("match=type");
+            }));
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
         "autosmelt | block_drop | ores | smelt_drops | bonus=Scaled[base=1.0, perLevel=1.0",

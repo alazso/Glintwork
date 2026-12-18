@@ -402,9 +402,10 @@ All notable changes to Glintwork are documented here. The format follows
 - TreeFeller fells logs only under the crown of a tree: natural leaves, wart blocks or shroomlight, the blocks of
   `canopy`, in one of the nine places right above a log higher than the chopped one, no log among them, and one of
   those blocks or nothing solid right on top of that log. Leaves a player placed, and leaves, wart blocks or
-  shroomlight beside a log, do not count. At the level of the chopped log only logs with a log on top fall. So a
-  wall with shroomlight hidden behind it, a roofed cabin or a glazed window beside a tree, a fence under the lowest
-  leaves and the edging of a tree farm lose at most the chopped log.
+  shroomlight beside a log, do not count. At the level of the chopped log only logs with a log on top fall, and
+  only logs of the chopped kind fall. So a wall with shroomlight hidden behind it, a roofed cabin or a glazed
+  window beside a tree, a fence under the lowest leaves, the edging of a tree farm and a platform of another kind
+  of log lose at most the chopped log.
 - VeinMiner and TreeFeller break a block only next to the mined block or a block they broke, so a vein or a tree
   stops where protection refuses a block. A block that Blast, VeinMiner or TreeFeller does not break costs nothing
   from the budget of the run or the player's limit.
@@ -412,7 +413,8 @@ All notable changes to Glintwork are documented here. The format follows
   `exclude`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no edit.
 - The `block_mined` trigger answers a block the player dug once no plugin cancelled the break, the `block_group`
   condition tests the block of the trigger, and the `area_break`, `vein_break` and `tree_break` effects break blocks
-  from a block group with a cap per level and a durability rule.
+  from a block group with a cap per level and a durability rule; with `match: type`, `vein_break` and `tree_break`
+  take only blocks of the mined block's type.
 - `/glintwork explain` says how many extra blocks broke and why the others did not, blocks beyond one that did not
   break included; `/glintwork diagnostics` has a Mining section.
 - The Engine section of `/glintwork diagnostics` counts the events an enchantment caused that were passed over

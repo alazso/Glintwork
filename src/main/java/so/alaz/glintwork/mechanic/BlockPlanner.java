@@ -112,22 +112,28 @@ public final class BlockPlanner {
     }
 
     /**
-     * The logs connected to {@code origin} through faces, edges and corners, never below it, nearest first. Blocks
-     * of {@code through} are never taken. With {@code through}, a walked log higher than {@code origin} carries a
-     * crown when one of the nine places right above it holds a block of {@code through} that a player did not
-     * place, none of them holds a log, each of them was read, and the place right on top of it holds such a block
-     * or one without collision. When no walked log carries a crown, the plan is empty, since the logs are taken for
-     * a build. With {@code through}, a log at the level of {@code origin} is walked only when a log lies right on
-     * top of it. When the plan reaches {@code limit} before a crown is found, the walk goes on over logs, neither
-     * taking them nor counting them as left, until it finds one.
+     * The logs connected to {@code origin} through faces, edges and corners, never below it, nearest first, walking
+     * only logs that {@code sameType} allows. Blocks of {@code through} are never taken. With {@code through}, a
+     * walked log higher than {@code origin} carries a crown when one of the nine places right above it holds a
+     * block of {@code through} that a player did not place, none of them holds a log, each of them was read, and
+     * the place right on top of it holds such a block or one without collision. When no walked log carries a
+     * crown, the plan is empty, since the logs are taken for a build. With {@code through}, a log at the level of
+     * {@code origin} is walked only when a log lies right on top of it. When the plan reaches {@code limit} before a
+     * crown is found, the walk goes on over logs, neither taking them nor counting them as left, until it finds
+     * one.
      *
-     * @param logs the blocks that are taken
+     * @param mined the type of the mined log
+     * @param logs the logs; those walked are taken, and one of any type counts as a log right above a crown and on
+     *     top of a log at the level of {@code origin}
+     * @param sameType whether only logs of the type of the mined log are walked
      * @param through the blocks that show a tree, or {@code null} to take connected logs without evidence
      * @param limit the most blocks the plan holds
      */
-    public static Plan tree(BlockView view, Pos origin, BlockSet logs, @Nullable BlockSet through, int limit) {
+    public static Plan tree(BlockView view, Pos origin, String mined, BlockSet logs, boolean sameType,
+                            @Nullable BlockSet through, int limit) {
+        Predicate<String> walked = type -> logs.takes(type) && (!sameType || type.equals(mined));
         Search search = new Search(view, origin,
-            type -> logs.takes(type) || (through != null && through.takes(type)), Integer.MAX_VALUE);
+            type -> walked.test(type) || (through != null && through.takes(type)), Integer.MAX_VALUE);
         Walk walk = new Walk(search, through != null, limit);
         Map<Pos, Top> tops = new HashMap<>();
         walk.queue.add(origin);
@@ -146,11 +152,10 @@ public final class BlockPlanner {
                 if (read == null) {
                     continue;
                 }
-                boolean log = logs.takes(read.type());
                 if (through != null) {
-                    tops.put(pos, top(read, log, through));
+                    tops.put(pos, top(read, logs.takes(read.type()), through));
                 }
-                if (!log) {
+                if (!walked.test(read.type())) {
                     continue;
                 }
                 if (through != null && pos.y() == origin.y()) {
