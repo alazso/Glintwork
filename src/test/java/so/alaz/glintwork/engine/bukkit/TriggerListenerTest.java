@@ -1,6 +1,7 @@
 package so.alaz.glintwork.engine.bukkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -22,7 +23,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -85,35 +85,120 @@ class TriggerListenerTest {
             return BlockFace.UP;
         }, drops);
 
+    private final List<Held> drill = List.of(new Held(Slot.MAIN_HAND, List.of()));
+    private final DropBox dropBox = new DropBox("iron_ore", false, false, true, true);
+    private final BukkitDrops.Shaped shaped = BukkitDrops.Shaped.untouched(dropBox);
+
+    /** A drop of {@link #player} that block_drop answers, held in {@link #pending}. */
+    private void aDrop() {
+        when(event.getPlayer()).thenReturn(player);
+        when(event.getBlock()).thenReturn(mock(Block.class));
+        when(event.getItems()).thenReturn(new ArrayList<>());
+        when(pipeline.wants(BuiltInTriggers.BLOCK_DROP)).thenReturn(true);
+        when(pipeline.pending("drop")).thenReturn(pending);
+        when(equipment.held(player)).thenReturn(drill);
+        when(drops.box(event)).thenReturn(dropBox);
+        when(drops.transform(event, dropBox)).thenReturn(shaped);
+    }
+
     @Test
     @SuppressWarnings("unchecked")
-    void aBlockDropFiresWithItsBoxThenAppliesIt() {
-        List<Held> held = List.of(new Held(Slot.MAIN_HAND, List.of()));
-        DropBox box = new DropBox("iron_ore", false, false, true, true);
-        Block block = mock(Block.class);
-        List<Item> items = new ArrayList<>();
-        when(event.getPlayer()).thenReturn(player);
-        when(event.getBlock()).thenReturn(block);
-        when(event.getItems()).thenReturn(items);
-        when(pipeline.wants(BuiltInTriggers.BLOCK_DROP)).thenReturn(true);
-        when(equipment.held(player)).thenReturn(held);
-        when(drops.box(event)).thenReturn(box);
+    void aBlockDropShapesItsDropsAtHighestAndSettlesOnlyWhenItStands() {
+        aDrop();
 
         listener.onBlockDrop(event);
 
         ArgumentCaptor<Consumer<Activation>> seed = ArgumentCaptor.forClass(Consumer.class);
         InOrder order = inOrder(drops, pipeline);
         order.verify(drops).box(event);
-        order.verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_DROP), eq(player), eq(held), seed.capture());
-        order.verify(drops).apply(event, box);
+        order.verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_DROP), eq(player), eq(drill), eq(pending),
+            seed.capture());
+        order.verify(drops).transform(event, dropBox);
+        verify(drops, never()).settle(any(), any());
+        verify(pending, never()).settle(anyBoolean());
+        assertThat(listener.held()).isEqualTo(1);
 
         Activation activation = mock(Activation.class, RETURNS_SELF);
         seed.getValue().accept(activation);
         verify(activation).set(Keys.EVENT, event);
-        verify(activation).set(Keys.BLOCK, block);
-        verify(activation).set(Keys.DROPS, items);
+        verify(activation).set(Keys.BLOCK, event.getBlock());
+        verify(activation).set(Keys.DROPS, event.getItems());
         verify(activation).set(Keys.BROKEN, "iron_ore");
-        verify(activation).set(Keys.DROP_BOX, box);
+        verify(activation).set(Keys.DROP_BOX, dropBox);
+
+        listener.onBlockDropOutcome(event);
+
+        InOrder settled = inOrder(drops, pending);
+        settled.verify(drops).settle(event, shaped);
+        settled.verify(pending).settle(false);
+        assertThat(listener.held()).isZero();
+        listener.onBlockDropOutcome(event);
+        verify(pending).settle(anyBoolean());
+    }
+
+    @Test
+    void aCancelledDropIsNeitherCountedNorPickedUp() {
+        aDrop();
+
+        listener.onBlockDrop(event);
+        when(event.isCancelled()).thenReturn(true);
+        listener.onBlockDropOutcome(event);
+
+        verify(drops, never()).settle(any(), any());
+        verify(pending).settle(true);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void theHeldEffectsOfADropAreSettledWhenCountingThePickupFails() {
+        aDrop();
+        doAnswer(invocation -> {
+            throw new IllegalStateException("inventory");
+        }).when(drops).settle(event, shaped);
+
+        listener.onBlockDrop(event);
+
+        assertThatThrownBy(() -> listener.onBlockDropOutcome(event)).hasMessage("inventory");
+        verify(pending).settle(false);
+    }
+
+    @Test
+    void aDropThatTransformsCannotShapeIsKeptUntouched() {
+        aDrop();
+        when(drops.transform(event, dropBox)).thenThrow(new IllegalStateException("recipes"));
+
+        assertThatThrownBy(() -> listener.onBlockDrop(event)).hasMessage("recipes");
+        listener.onBlockDropOutcome(event);
+
+        ArgumentCaptor<BukkitDrops.Shaped> kept = ArgumentCaptor.forClass(BukkitDrops.Shaped.class);
+        verify(drops).settle(eq(event), kept.capture());
+        assertThat(kept.getValue()).isEqualTo(BukkitDrops.Shaped.untouched(dropBox));
+        verify(pending).settle(false);
+    }
+
+    @Test
+    void aDropNoEnchantmentAnswersKeepsNothing() {
+        aDrop();
+        when(pending.isEmpty()).thenReturn(true);
+
+        listener.onBlockDrop(event);
+        listener.onBlockDropOutcome(event);
+
+        assertThat(listener.held()).isZero();
+        verify(drops, never()).settle(any(), any());
+        verify(pending, never()).settle(anyBoolean());
+    }
+
+    @Test
+    void theDropOutcomeHearsCancelledDropsAtMonitor() throws NoSuchMethodException {
+        EventHandler handler = TriggerListener.class.getMethod("onBlockDropOutcome", BlockDropItemEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(handler.ignoreCancelled()).isFalse();
+        assertThat(handler.priority()).isEqualTo(EventPriority.MONITOR);
+        EventHandler shaping = TriggerListener.class.getMethod("onBlockDrop", BlockDropItemEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(shaping.ignoreCancelled()).isTrue();
+        assertThat(shaping.priority()).isEqualTo(EventPriority.HIGHEST);
     }
 
     @Test
@@ -255,6 +340,8 @@ class TriggerListenerTest {
         listener.onBlockDrop(event);
         verifyNoInteractions(drops);
         verify(pipeline, never()).fire(anyString(), any(), any(), any());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+        verify(pipeline, never()).pending(anyString());
     }
 
     private final EntityDamageByEntityEvent hit = mock(EntityDamageByEntityEvent.class);

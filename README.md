@@ -908,24 +908,27 @@ load.
 
 ### When effects run
 
-On `melee_hit`, `projectile_hit` on an entity, `damage_taken` and `block_break`, other plugins can still cancel
-the hit or the break after Glintwork has seen it, so the effects of these triggers run in two parts:
+On `melee_hit`, `projectile_hit` on an entity, `damage_taken`, `block_break` and `block_drop`, other plugins can
+still cancel the hit, the break or the drop after Glintwork has seen it, so the effects of these triggers run in two
+parts:
 
 - The effects that change the event itself run when the trigger fires: `damage_multiply`, `damage_add`,
-  `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break. A plugin that cancels the event later
-  undoes them with it.
+  `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break, `smelt_drops` and `pickup_drops` on a drop.
+  A plugin that cancels the event later undoes them with it.
 - Every other effect waits until every plugin that may cancel the event has run (Glintwork runs them in its own
-  MONITOR handler) and runs only when the event was not cancelled. So Haste and Oxygenate give their potion effect
-  only for a break that stands.
+  MONITOR handler) and runs only when the event was not cancelled. The drops `pickup_drops` asked for go into the
+  inventory at that point too. So Haste and Oxygenate give their potion effect only for a break that stands, and
+  Telepathy picks up only a drop that stands.
 
 The conditions of every enchantment are tested when the trigger fires, before any effect of that event acts on the
 world. A condition sees the damage the effects that change the hit left, but not a heal, a mark or a potion effect
 another enchantment gives on the same hit.
 
-When the hit or the break ends cancelled, the enchantment does nothing else and its cooldown is not used, and
-`/glintwork explain` shows the attempt as `cancelled`. An enchantment whose own `damage_cancel` cancelled the hit
-still runs its other effects: SystemReboot heals the wearer whose hit it stops, while a hit Maneuver dodges runs none
-of the attacker's effects.
+When the hit, the break or the drop ends cancelled, the enchantment does nothing else and its cooldown is not used,
+and `/glintwork explain` shows the attempt as `cancelled`. An enchantment whose own `damage_cancel` cancelled the
+hit counts as fired: it still runs its other effects, its cooldown is used and `/glintwork explain` shows the attempt
+as `fired`. SystemReboot heals the wearer whose hit it stops, while a hit Maneuver dodges runs none of the attacker's
+effects.
 
 `hit-percent` reads the damage the hit lands with after every plugin and enchantment changed it, before shields and
 armor. A second hit within the moment a mob or player cannot be hurt again counts only the part above the earlier
@@ -1060,6 +1063,9 @@ The four work on every block Blast, VeinMiner and TreeFeller break, once per blo
 `on-generated: true`. The drops change in a fixed order whatever the order of the enchantments on the item:
 smelt, bonus items, then into the inventory. The `block_drop` trigger runs after other plugins have handled the
 drop at the normal priorities, and its `block_group` condition tests the block as it was before it broke.
+Smelting and bonus items apply when `block_drop` runs. The drops go into the inventory only after every plugin that
+may cancel the drop has run, and stay out of it when a plugin cancels the drop; items another plugin adds to the drop
+after Glintwork stay at the block. The Drops section of `/glintwork diagnostics` counts a drop only when it stands.
 
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
@@ -1087,7 +1093,8 @@ the hit (any priority up to HIGHEST, before or after Glintwork), and only when t
 own `damage_cancel` cancelled the hit still runs its other effects, and asks for each of them on the entity it
 struck, as for any other entity. Effects on the player who has the enchantment, healing, feeding, putting out fire,
 helpful potion effects other than instant health, and removing potion effects none of which is helpful are never
-asked, and they too run only when the hit stands (see [When effects run](#when-effects-run)).
+asked, and they too run only when the hit stands or when the enchantment's own `damage_cancel` cancelled it (see
+[When effects run](#when-effects-run)).
 
 A harmful potion effect given, a helpful one removed, a push, a pull or a launch on another entity has no server
 event, so Glintwork checks, in order:

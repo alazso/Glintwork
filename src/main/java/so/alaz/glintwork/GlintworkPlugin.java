@@ -865,7 +865,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 lines.add(new DiagnosticReport.Line("Actors with a trace", Integer.toString(pipeline.trace().actors())));
                 lines.add(new DiagnosticReport.Line("Generated events passed over",
                     Long.toString(pipeline.passedOver())));
-                lines.add(new DiagnosticReport.Line("Held activations open", Long.toString(triggerListener.held())));
+                lines.add(new DiagnosticReport.Line("Held events open", Long.toString(triggerListener.held())));
                 lines.add(new DiagnosticReport.Line("Held activations never settled",
                     Long.toString(pipeline.abandoned())));
                 ScheduledTask recheck = wornRecheck;

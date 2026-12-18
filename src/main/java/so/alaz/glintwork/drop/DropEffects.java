@@ -18,8 +18,9 @@ import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.Types;
 
 /**
- * Registers the drop and XP effects. The drop effects only write requests into the {@link DropBox} of the
- * activation; the trigger applies them after every enchantment ran.
+ * Registers the drop and XP effects. They change the event of their trigger, so they run when it fires. The drop
+ * effects only write requests into the {@link DropBox} of the activation; the trigger smelts and adds bonus items
+ * after every enchantment ran, and moves the drops into the inventory once the drop stands.
  */
 public final class DropEffects {
 
@@ -45,7 +46,7 @@ public final class DropEffects {
                                 BreakXp xp) {
         Option<Scaled> bonus = Option.optional("bonus", OptionTypes.scaled(0, 64), Scaled.constant(0),
             "The most bonus items of the result one block adds, rolled from 0, only when a drop smelts.");
-        types.effects().register(Types.effect(SMELT, "Smelts the drops of the block as a furnace would, with"
+        types.effects().register(Types.eventEffect(SMELT, "Smelts the drops of the block as a furnace would, with"
                 + " optional bonus items of the result. Works only with the tool in the main hand.",
             OptionSchema.of(bonus), Set.of(BuiltInTriggers.BLOCK_DROP), (activation, options) -> {
                 if (activation.slot().orElse(null) != Slot.MAIN_HAND) {
@@ -70,9 +71,9 @@ public final class DropEffects {
                 }
             }));
 
-        types.effects().register(Types.effect(PICKUP, "Moves the drops of the block into the inventory. What does"
-                + " not fit stays at the block.", OptionSchema.NONE, Set.of(BuiltInTriggers.BLOCK_DROP),
-            (activation, options) -> {
+        types.effects().register(Types.eventEffect(PICKUP, "Moves the drops of the block into the inventory once no"
+                + " plugin cancelled the drop. What does not fit stays at the block.", OptionSchema.NONE,
+            Set.of(BuiltInTriggers.BLOCK_DROP), (activation, options) -> {
                 DropBox box = box(activation, "There are no block drops to pick up.");
                 if (box == null) {
                     return;

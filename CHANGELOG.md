@@ -381,14 +381,16 @@ All notable changes to Glintwork are documented here. The format follows
   players who cannot see the player when a vanish plugin marks the player as vanished, and the entities near its
   target that another region thread runs. A player in spectator mode strikes no entity nearby.
 - `/glintwork explain` names why protection stopped an effect or why a damage effect dealt nothing.
-- On the `melee_hit`, `damage_taken` and `block_break` triggers and `projectile_hit` on an entity, the effects that
-  act on the world (potion effects, cleansing, healing, feeding, damage, setting on fire, putting fire out, pushes,
-  pulls, launches, lightning, marks, messages, sounds and particles) run after every plugin that may cancel the hit
-  or the break, at any priority up to HIGHEST, and not at all when it ends cancelled. An enchantment on a cancelled
-  hit or break uses no cooldown. The effects that change the hit or the break itself (`damage_multiply`,
-  `damage_add`, `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break) still apply when the trigger
-  fires, and a later cancel undoes them with the event. The conditions of every enchantment on one hit or break are
-  tested before any of these effects act.
+- On the `melee_hit`, `damage_taken`, `block_break` and `block_drop` triggers and `projectile_hit` on an entity, the
+  effects that act on the world (potion effects, cleansing, healing, feeding, damage, setting on fire, putting fire
+  out, pushes, pulls, launches, lightning, marks, messages, sounds and particles) run after every plugin that may
+  cancel the hit, the break or the drop, at any priority up to HIGHEST, and not at all when it ends cancelled. An
+  enchantment on a cancelled hit, break or drop uses no cooldown, unless its own `damage_cancel` cancelled the hit.
+  The effects that change the event itself (`damage_multiply`, `damage_add`, `damage_reduce` and `damage_cancel` on
+  a hit, `block_xp` on a break, `smelt_drops` on a drop) still apply when the trigger fires, and a later cancel
+  undoes them with the event. `pickup_drops` marks the drops when the trigger fires and moves them into the
+  inventory only once the drop stands. The conditions of every enchantment on one hit, break or drop are tested
+  before any of these effects act.
 - Haste and Oxygenate give their potion effect only for a break that stands. Experience adds its XP to the break
   when `block_break` fires, and a break another plugin cancels drops none.
 - A hit Maneuver dodges runs no other effect of that hit, the attacker's included. SystemReboot still heals the
@@ -397,10 +399,10 @@ All notable changes to Glintwork are documented here. The format follows
 - `hit-percent` reads the damage a hit lands with after every plugin and enchantment changed it, before shields
   and armor, so Vampire heals half of it and Insomnia deals it back. A hit an enchantment cancelled carries the
   damage the enchantments gave it, so a plugin that lets it through again deals that damage.
-- `/glintwork explain` shows an attempt whose hit or break was cancelled after it fired as `cancelled`, names the
-  enchantment that cancelled the hit when one did, and says when the cooldown was given back. The Engine section
-  of `/glintwork diagnostics` counts the cancelled attempts of each trigger, the held activations open and those
-  whose hit or break never reported an outcome.
+- `/glintwork explain` shows an attempt whose hit, break or drop was cancelled after it fired as `cancelled`, names
+  the enchantment that cancelled the hit when one did, and says when the cooldown was given back. The Engine section
+  of `/glintwork diagnostics` counts the cancelled attempts of each trigger, the held events open and the held
+  activations whose hit, break or drop never reported an outcome.
 - `/glintwork diagnostics` shows whether WorldGuard is hooked, the unhooked PvP check, the probe answers held, the
   order of the damage handlers of WorldGuard and Glintwork, and how often each kind of action was allowed or
   stopped. A warning is logged at startup, and after a reload that sets it, when WorldGuard is hooked and
@@ -454,8 +456,12 @@ All notable changes to Glintwork are documented here. The format follows
   adds no XP.
 - The `smelt_drops`, `pickup_drops` and `block_xp` effects. The drops change in the order smelt, bonus, inventory,
   whatever the order of the enchantments on the item.
-- The `block_drop` trigger runs after other plugins have handled the drop, and the `block_group` condition under
-  it tests the block as it was before it broke. `/glintwork info` names it "breaking a block"; a `lang/en.yml`
-  already on the server keeps its old line until it is changed or removed.
+- The `block_drop` trigger runs after other plugins have handled the drop at the normal priorities, and the
+  `block_group` condition under it tests the block as it was before it broke. `/glintwork info` names it "breaking a
+  block"; a `lang/en.yml` already on the server keeps its old line until it is changed or removed.
+- Telepathy moves drops into the inventory only after every plugin that may cancel the drop has run, so a plugin
+  that cancels the drop after Glintwork keeps them out of the inventory; it takes only the items that were in the
+  drop when `block_drop` fired and are still in it. Smelting and bonus items still apply when `block_drop` fires.
+  The Drops section of `/glintwork diagnostics` counts a drop only when it stands.
 - `/glintwork explain` lists the answers of one enchantment to the events of one run, such as each block of a
   Blast, once for each outcome. `/glintwork diagnostics` has a Drops section.

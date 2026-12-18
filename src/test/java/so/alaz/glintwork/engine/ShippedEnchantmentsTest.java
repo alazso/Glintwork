@@ -802,7 +802,7 @@ class ShippedEnchantmentsTest {
     @Test
     void theStageOfEveryShippedEffectIsEventOnlyForThoseThatChangeTheEvent() {
         Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel",
-            "block_xp");
+            "block_xp", "smelt_drops", "pickup_drops");
 
         assertThat(ShippedTypes.of(Set.of()).effects().all()).allSatisfy(effect -> assertThat(effect.stage())
             .as(effect.id())
@@ -1001,5 +1001,34 @@ class ShippedEnchantmentsTest {
         assertThat(pipeline.trace().of(miner.getUniqueId())).extracting(Attempt::outcome, Attempt::detail)
             .containsExactly(tuple(Attempt.Outcome.CANCELLED, "the break was cancelled"));
         assertThat(heldXp.size()).isEqualTo(1);
+    }
+
+    @Test
+    void autoSmeltAndTelepathyAskForTheirTransformsWhenTheDropFiresAndAreTracedCancelledWhenTheDropIsCancelled() {
+        host.typeGroups.put("iron_ore", Set.of("ores"));
+        ItemState pickaxe = ItemState.EMPTY.with("telepathy", 1).with("autosmelt", 1);
+        DropBox cancelled = new DropBox("iron_ore", false, false, true, true);
+        Pending pending = pipeline.pending("drop");
+        pipeline.fire("block_drop", miner, List.of(tool(pickaxe)), pending, drop("iron_ore", cancelled));
+
+        assertThat(cancelled.smelts()).isTrue();
+        assertThat(cancelled.picksUp()).isTrue();
+        assertThat(minerOutcomes()).isEmpty();
+
+        pending.settle(true);
+
+        assertThat(errors).isEmpty();
+        assertThat(pipeline.trace().of(miner.getUniqueId())).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(tuple(Attempt.Outcome.CANCELLED, "the drop was cancelled"),
+                tuple(Attempt.Outcome.CANCELLED, "the drop was cancelled"));
+
+        DropBox standing = new DropBox("iron_ore", false, false, true, true);
+        Pending stands = pipeline.pending("drop");
+        pipeline.fire("block_drop", miner, List.of(tool(pickaxe)), stands, drop("iron_ore", standing));
+        stands.settle(false);
+
+        assertThat(standing.smelts()).isTrue();
+        assertThat(standing.picksUp()).isTrue();
+        assertThat(minerOutcomes().subList(2, 4)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
     }
 }

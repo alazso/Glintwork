@@ -52,24 +52,26 @@ import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * Turns server events into triggers. A cancelled event fires nothing. On the damage triggers and block_break, the
- * effects that act on the world are held until Glintwork's MONITOR handler and run only when the hit or the break
- * stands. Every handler runs on the thread of its event, which owns the entities it reads. The kill trigger of a
- * killer that thread does not own runs on the thread of the killer.
+ * Turns server events into triggers. A cancelled event fires nothing. On the damage triggers, block_break and
+ * block_drop, the effects that act on the world are held until Glintwork's MONITOR handler and run only when the hit,
+ * the break or the drop stands. Every handler runs on the thread of its event, which owns the entities it reads. The
+ * kill trigger of a killer that thread does not own runs on the thread of the killer.
  */
 public final class TriggerListener implements Listener {
 
     private static final String HIT = "hit";
     private static final String DAMAGE = "damage";
     private static final String BREAK = "break";
+    private static final String DROP = "drop";
 
     /**
      * What a trigger handler keeps for one event until its MONITOR handler.
      *
      * @param pending the activations of the event
-     * @param damage the damage of a hit, or {@code null} for a break
+     * @param damage the damage of a hit, or {@code null} for another event
+     * @param drops what block_drop did to the drops, or {@code null} for another event
      */
-    private record Open(Pending pending, @Nullable DamageBox damage) {
+    private record Open(Pending pending, @Nullable DamageBox damage, BukkitDrops.@Nullable Shaped drops) {
 
         private void abandon() {
             pending.abandon();
@@ -91,7 +93,7 @@ public final class TriggerListener implements Listener {
      * @param scheduler runs the kill trigger on the thread of a killer the thread of the event does not own
      * @param digs takes the face a player was digging a block from, or gives {@code null} when the player did not
      *     dig it
-     * @param drops reads the facts of a block drop and applies the drop transforms
+     * @param drops reads the facts of a block drop, applies the drop transforms and counts them
      */
     public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
                            Scheduler scheduler, BiFunction<Player, Block, @Nullable BlockFace> digs,
@@ -195,7 +197,7 @@ public final class TriggerListener implements Listener {
             }
         } finally {
             if (!pending.isEmpty()) {
-                open.keep(event, new Open(pending, damage));
+                open.keep(event, new Open(pending, damage, null));
             }
         }
     }
@@ -279,7 +281,7 @@ public final class TriggerListener implements Listener {
                 .set(Keys.EVENT, (Event) event).set(Keys.BLOCK, event.getBlock()));
         } finally {
             if (!pending.isEmpty()) {
-                open.keep(event, new Open(pending, null));
+                open.keep(event, new Open(pending, null, null));
             }
         }
     }
@@ -315,8 +317,8 @@ public final class TriggerListener implements Listener {
     }
 
     /**
-     * block_drop, after the other handlers at normal priorities, then the drop transforms its effects asked for, in
-     * the order smelt, bonus, pickup.
+     * block_drop, after the other handlers at normal priorities, then the smelting and bonus items its effects asked
+     * for. The counters, the pickup and the effects that act on the world wait for {@link #onBlockDropOutcome}.
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBlockDrop(BlockDropItemEvent event) {
@@ -329,10 +331,38 @@ public final class TriggerListener implements Listener {
             return;
         }
         DropBox box = drops.box(event);
-        pipeline.fire(BuiltInTriggers.BLOCK_DROP, player, held, activation -> activation
-            .set(Keys.EVENT, (Event) event).set(Keys.BLOCK, event.getBlock()).set(Keys.DROPS, event.getItems())
-            .set(Keys.BROKEN, box.broken()).set(Keys.DROP_BOX, box));
-        drops.apply(event, box);
+        Pending pending = pipeline.pending(DROP);
+        BukkitDrops.Shaped shaped = BukkitDrops.Shaped.untouched(box);
+        try {
+            pipeline.fire(BuiltInTriggers.BLOCK_DROP, player, held, pending, activation -> activation
+                .set(Keys.EVENT, (Event) event).set(Keys.BLOCK, event.getBlock()).set(Keys.DROPS, event.getItems())
+                .set(Keys.BROKEN, box.broken()).set(Keys.DROP_BOX, box));
+            shaped = drops.transform(event, box);
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, null, shaped));
+            }
+        }
+    }
+
+    /**
+     * Counts what block_drop did and moves the drops it asked for into the inventory when the drop stands, then runs
+     * or drops what it held. MONITOR runs after every plugin that may cancel the drop, and receives a cancelled drop
+     * too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBlockDropOutcome(BlockDropItemEvent event) {
+        Open kept = open.take(event);
+        if (kept == null) {
+            return;
+        }
+        try {
+            if (!event.isCancelled()) {
+                drops.settle(event, Objects.requireNonNull(kept.drops(), "drops"));
+            }
+        } finally {
+            kept.pending().settle(event.isCancelled());
+        }
     }
 
     /** interact, for the item in the hand that was used. */
