@@ -355,6 +355,17 @@ class LanguageFileTest {
             .anySatisfy(line -> assertThat(line).contains("unless it raises a level"));
     }
 
+    @Test
+    void theWhiteScrollTextsNameTheEnchantmentOfARaise() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        String lore = String.join(" ", ((List<?>) english.get("scroll.white.lore")).stream()
+            .map(line -> String.valueOf(line).replaceAll("<[^>]*>", "")).toList());
+
+        assertThat(lore).contains("take an enchantment off it");
+        assertThat(String.valueOf(english.get(ScrollNotice.APPLIED + "white"))).contains("take an enchantment off it");
+        assertThat(placeholders(english.get("book.protected-enchant"))).containsExactly("enchantment");
+    }
+
     private Messages messages(String fallback, boolean perPlayer) {
         Logger logger = Logger.getAnonymousLogger();
         logger.setUseParentHandlers(false);

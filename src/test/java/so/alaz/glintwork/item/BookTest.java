@@ -334,6 +334,22 @@ class BookTest {
     }
 
     @Test
+    void aRaiseThatAWhiteScrollSavesSaysTheEnchantmentWasAtStake() {
+        ItemState state = ItemState.EMPTY.with("viper", 1).with("rekt", 1).withWhiteScroll(true);
+
+        Plan enchantment = plan(VIPER, state, Verdict.ALLOWED, DEFAULTS, 70, UNASKED);
+        Plan item = plan(VIPER, state, Verdict.ALLOWED, new BookSettings(true, false, true, false), 70, UNASKED);
+
+        assertThat(enchantment.kind()).isEqualTo(Kind.PROTECTED);
+        assertThat(enchantment.message()).isEqualTo("book.protected-enchant");
+        assertThat(enchantment.details()).containsEntry("enchantment", "viper").doesNotContainKey("free");
+        assertThat(enchantment.next()).isEqualTo(state.withWhiteScroll(false));
+        assertThat(enchantment.next().level("viper")).isEqualTo(1);
+        assertThat(enchantment.next().whiteScroll()).isFalse();
+        assertThat(item).extracting(Plan::kind, Plan::message).containsExactly(Kind.PROTECTED, "book.protected");
+    }
+
+    @Test
     void aBookThatNeverFailsNeverUsesTheProtection() {
         ItemState state = ItemState.EMPTY.with("rekt", 1).withWhiteScroll(true);
 

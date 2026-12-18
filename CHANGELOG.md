@@ -155,8 +155,9 @@ All notable changes to Glintwork are documented here. The format follows
   Glintwork dust cannot be placed, thrown or used up in any station, and no book is applied to a dust, a lost
   book or another CrazyEnchantments item.
 - Scrolls: a player picks a scroll up and clicks it on a single item in their own inventory, and one scroll is
-  used up. A white scroll protects an item that can hold enchantments: the next book that would destroy it uses up
-  the protection instead, and the item shows one protection line until then, which replaces the line of
+  used up. A white scroll protects an item that can hold enchantments: the next book that would destroy it or
+  take an enchantment off it uses up the protection instead, and the chat line says which. The item shows one
+  protection line until then, which replaces the line of
   CrazyEnchantments, also when the two read the same. A black scroll takes one random enchantment that is known
   and enabled off an item and gives it back as a book at its level, and needs one free slot for the book. A
   transmog scroll puts the enchantment lines of an item in order, leaves the lore of other plugins in its place,

@@ -124,9 +124,9 @@ dust:
     lowest: 1
 
 # Scrolls. Pick a scroll up and click it on a single item in your inventory.
-# A white scroll protects the item from the next book that would destroy it. A black scroll takes one random
-# enchantment off the item and gives it back as a book, which needs one free slot. A transmog scroll puts the
-# enchantment lines of the item in order and shows how many it holds after its name.
+# A white scroll protects the item from the next book that would destroy it or take an enchantment off it. A black
+# scroll takes one random enchantment off the item and gives it back as a book, which needs one free slot. A
+# transmog scroll puts the enchantment lines of the item in order and shows how many it holds after its name.
 scrolls:
   black:
     # The ranges the success and destroy percents of the book a black scroll gives are drawn from, 0 to 100.

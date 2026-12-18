@@ -135,6 +135,7 @@ book:
   failed-slot: "<red>The book failed and is used up, and the item lost one place for an enchantment. Free places left: <free>."
   destroyed: "<red>The book destroyed the item."
   protected: "<yellow>The book would have destroyed the item. Its protection is used up."
+  protected-enchant: "<yellow>The book would have taken <enchantment> off the item. Its protection is used up."
   enchant-lost: "<red>The book failed and took <enchantment> off the item."
   stacked-book: "<red>Apply one book at a time."
   stacked-item: "<red>A book goes on a single item, not a stack."
@@ -206,7 +207,8 @@ scroll:
     name: "<!italic><white>White scroll"
     lore:
       - "<!italic><gray>Protects one item from the next book"
-      - "<!italic><gray>that would destroy it."
+      - "<!italic><gray>that would destroy it or take an"
+      - "<!italic><gray>enchantment off it."
       - "<!italic><dark_gray>Pick it up and click it on an item."
   black:
     name: "<!italic><dark_gray>Black scroll"
@@ -221,7 +223,7 @@ scroll:
       - "<!italic><gray>and shows their number after its name."
       - "<!italic><dark_gray>Pick it up and click it on an item."
   applied:
-    white: "<green>The item is protected. The next book that would destroy it uses up the protection instead."
+    white: "<green>The item is protected. The next book that would destroy it or take an enchantment off it uses up the protection instead."
     black: "<green>Took <enchantment> <level> off the item as a book. <gray>Success <success>%, destroy <destroy>% if it fails."
     transmog: "<green>The enchantments of the item are in order, and its name shows that it holds <count>."
     transmog-cleared: "<green>The item holds no enchantment, so the number after its name is gone."

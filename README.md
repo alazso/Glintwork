@@ -32,8 +32,9 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   book of that category.
 - **Dust.** Success dust raises the success percent of a book and destroy dust lowers its destroy percent.
   Mystery dust turns into one of the two, or into failed dust, on a right click.
-- **Scrolls.** A white scroll protects an item from the next book that would destroy it, a black scroll takes
-  one enchantment off an item as a book, and a transmog scroll puts the enchantments of an item in order.
+- **Scrolls.** A white scroll protects an item from the next book that would destroy it or take an enchantment
+  off it, a black scroll takes one enchantment off an item as a book, and a transmog scroll puts the enchantments
+  of an item in order.
 - **The scrambler.** It gives an enchantment book a new success and destroy percent from the ranges of its
   category, in the click. A short animation follows, which changes nothing.
 - **Slot limits and slot crystals.** Each item holds a limited number of enchantments, set in `config.yml` or by
@@ -219,7 +220,7 @@ default), a book for a new enchantment that fails without destroying also takes 
 | The book succeeds | The enchantment at the level of the book, or that level on an item that holds it lower. The book is used up |
 | A fail that does not destroy, of a book for a new enchantment, with `books.fail-takes-slot` on (the default) | The book is used up and the item loses one place for an enchantment. The chat line says so and how many places are free |
 | Any other fail that does not destroy, such as a failed raise | The book is used up and the item keeps everything |
-| A fail that destroys, on an item with a white scroll | The protection is used up and the item stays as it was |
+| A fail that destroys, on an item with a white scroll | The protection is used up and the item stays as it was. The chat line says whether the book would have destroyed the item or taken the enchantment it raises |
 | A fail that destroys a raise, with `books.upgrade-destroy: enchantment` (the default) | The item stays without that enchantment |
 | A fail that destroys otherwise | The item is gone |
 | A stack of books or items, creative mode while `books.creative` is off, or a book the rules refuse: a conflict, no free place, a level not above the one the item holds, a raise while `books.upgrade` is off, a level above the highest, or a missing `glintwork.enchant.<id>` while `enchanting.require-permission` is on | A chat line saying why. Nothing is used up |
@@ -414,7 +415,7 @@ A scroll changes the item it is dropped on. There are three kinds:
 
 | Kind | Item | Does |
 | --- | --- | --- |
-| White scroll | Paper | Protects the item: the next book that would destroy it uses up the protection and leaves the item |
+| White scroll | Paper | Protects the item: the next book that would destroy it or take an enchantment off it uses up the protection and leaves the item as it was |
 | Black scroll | Black dye | Takes one random enchantment off the item and gives it back as a book at its level |
 | Transmog scroll | Amethyst shard | Puts the enchantment lines of the item in order and shows their number after its name |
 
@@ -424,8 +425,9 @@ scroll leaves the stack on the cursor and the item changes in its slot.
 - A white scroll goes on an item that some group of `groups.yml` holds, or that has a Glintwork enchantment.
   The item shows the line `lore.white-scroll` of `lang/en.yml` while it is protected, and only that one: the
   protection line CrazyEnchantments wrote goes when Glintwork writes the item. The protection works once: the next
-  book that fails and whose fail destroys takes the protection and the line away instead, and the item stays as
-  it was. A book that succeeds, or fails without destroying, leaves the protection in place.
+  book that fails and whose fail would destroy the item, or would take off the enchantment it raises, takes the
+  protection and the line away instead, and the item stays as it was. A book that succeeds, or fails without
+  destroying, leaves the protection in place.
 - A black scroll draws one of the Glintwork enchantments of the item that are known and enabled, each as likely
   as the others, takes it off the item and gives a book of it at the level the item had. The success and destroy
   percents of the book are drawn from `scrolls.black` in `config.yml`. The book needs one free slot in the

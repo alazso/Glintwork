@@ -26,7 +26,10 @@ public final class BookApply {
         UPGRADED,
         /** The book is used up and the item keeps what it has, less one place when the settings say so. */
         FAILED,
-        /** The item lost its white-scroll protection in place of being destroyed. */
+        /**
+         * The item lost its white-scroll protection in place of being destroyed, or of losing the enchantment a
+         * raise was for.
+         */
         PROTECTED,
         /** The item kept everything but the enchantment the book was to raise. */
         ENCHANT_LOST,
@@ -104,10 +107,12 @@ public final class BookApply {
                 yield new Plan(Kind.FAILED, next, "book.failed-slot", details);
             }
             case DESTROY -> {
+                boolean enchantmentOnly = upgrade && settings.upgradeBreaksEnchantment();
                 if (state.whiteScroll()) {
-                    yield new Plan(Kind.PROTECTED, state.withWhiteScroll(false), "book.protected", details);
+                    yield new Plan(Kind.PROTECTED, state.withWhiteScroll(false),
+                        enchantmentOnly ? "book.protected-enchant" : "book.protected", details);
                 }
-                if (upgrade && settings.upgradeBreaksEnchantment()) {
+                if (enchantmentOnly) {
                     yield new Plan(Kind.ENCHANT_LOST, state.without(book.enchantment()), "book.enchant-lost", details);
                 }
                 yield new Plan(Kind.DESTROYED, null, "book.destroyed", details);
