@@ -47,8 +47,9 @@ final class BukkitBlockView implements BlockView {
         }
         Block block = at(pos);
         String type = ServerMaterials.id(block.getType());
+        boolean passable = block.isPassable();
         if (!candidate.test(type)) {
-            return Cell.plain(type);
+            return Cell.plain(type, passable);
         }
         boolean supports = false;
         for (BlockFace face : Faces.SIX) {
@@ -59,7 +60,8 @@ final class BukkitBlockView implements BlockView {
             }
         }
         return new Cell(Access.READ, type, entity(pos), supports, block.getType().getHardness() < 0,
-            block.isPreferredTool(tool), block.getBlockData() instanceof Leaves leaves && leaves.isPersistent());
+            block.isPreferredTool(tool), block.getBlockData() instanceof Leaves leaves && leaves.isPersistent(),
+            passable);
     }
 
     @Override

@@ -268,8 +268,11 @@ public abstract class BlockEffect implements Effect {
             }
         }
         if (plan.noCanopy()) {
-            notes.add("No natural leaves touch these logs, so they are taken for a build and only the mined log"
-                + " broke.");
+            notes.add(plan.searchLimit()
+                ? "No log above the mined one with a natural canopy on top of it was found before the search stopped,"
+                    + " so only the mined log broke."
+                : "No log above the mined one has a natural canopy on top of it, so the logs are taken for a build"
+                    + " and only the mined log broke.");
         }
         return notes;
     }

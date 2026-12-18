@@ -162,6 +162,8 @@ class MiningPartsTest {
         assertThat(plan.skipped(Skip.UNBREAKABLE)).isEqualTo(2);
         assertThat(plan.skipped(Skip.WRONG_TOOL)).isZero();
         assertThat(BlockView.Cell.unread(BlockView.Access.UNOWNED).read()).isFalse();
-        assertThat(BlockView.Cell.plain("stone").read()).isTrue();
+        assertThat(BlockView.Cell.plain("stone", false).read()).isTrue();
+        assertThat(BlockView.Cell.plain("vine", true).passable()).isTrue();
+        assertThat(BlockView.Cell.unread(BlockView.Access.OUTSIDE).passable()).isFalse();
     }
 }

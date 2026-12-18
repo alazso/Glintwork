@@ -75,7 +75,7 @@ block-groups:
   # Logs, wood and stems of every tree and huge fungus.
   logs:
     tags: [logs]
-  # Leaves, wart blocks and shroomlight: what TreeFeller looks for around logs to tell a tree from a build.
+  # Leaves, wart blocks and shroomlight: what TreeFeller looks for right above logs to tell a tree from a build.
   canopy:
     tags: [leaves, wart_blocks]
     materials: [shroomlight]

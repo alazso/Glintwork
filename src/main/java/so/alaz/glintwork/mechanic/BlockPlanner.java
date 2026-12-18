@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -111,11 +112,14 @@ public final class BlockPlanner {
     }
 
     /**
-     * The logs connected to {@code origin} through faces, edges and corners, never below it, nearest first. Only
-     * logs are walked; a block of {@code through} that a player did not place is the evidence of a tree and is
-     * never taken. When {@code through} is set and no such block touches the logs walked, the plan is empty, since
-     * the logs are taken for a build. When the plan reaches {@code limit} before the evidence is met, the walk goes
-     * on over logs, neither taking them nor counting them as left, until it is met.
+     * The logs connected to {@code origin} through faces, edges and corners, never below it, nearest first. Blocks
+     * of {@code through} are never taken. With {@code through}, a walked log higher than {@code origin} carries a
+     * crown when one of the nine places right above it holds a block of {@code through} that a player did not
+     * place, none of them holds a log, each of them was read, and the place right on top of it holds such a block
+     * or one without collision. When no walked log carries a crown, the plan is empty, since the logs are taken for
+     * a build. With {@code through}, a log at the level of {@code origin} is walked only when a log lies right on
+     * top of it. When the plan reaches {@code limit} before a crown is found, the walk goes on over logs, neither
+     * taking them nor counting them as left, until it finds one.
      *
      * @param logs the blocks that are taken
      * @param through the blocks that show a tree, or {@code null} to take connected logs without evidence
@@ -124,53 +128,51 @@ public final class BlockPlanner {
     public static Plan tree(BlockView view, Pos origin, BlockSet logs, @Nullable BlockSet through, int limit) {
         Search search = new Search(view, origin,
             type -> logs.takes(type) || (through != null && through.takes(type)), Integer.MAX_VALUE);
-        boolean canopy = false;
-        boolean full = false;
-        Deque<Pos> queue = new ArrayDeque<>();
-        queue.add(origin);
-        walk:
-        while (!queue.isEmpty() && !search.done) {
-            Pos at = queue.poll();
+        Walk walk = new Walk(search, through != null, limit);
+        Map<Pos, Top> tops = new HashMap<>();
+        walk.queue.add(origin);
+        walking:
+        while (!walk.queue.isEmpty() && !search.done) {
+            Pos at = walk.queue.poll();
+            List<Map.Entry<Pos, BlockView.Cell>> level = new ArrayList<>();
             for (Pos pos : at.around()) {
                 if (pos.y() < origin.y() || pos.horizontal(origin) > REACH) {
                     continue;
                 }
                 BlockView.Cell read = search.read(pos);
                 if (search.done) {
-                    break walk;
+                    break walking;
                 }
                 if (read == null) {
                     continue;
                 }
-                if (logs.takes(read.type())) {
-                    Skip skip = Search.skip(read);
-                    if (skip != null) {
-                        if (!full) {
-                            search.left(skip);
-                        }
-                    } else if (full) {
-                        queue.add(pos);
-                    } else if (search.blocks.size() >= limit) {
-                        full = true;
-                        if (through == null || canopy) {
-                            search.capped = true;
-                            break walk;
-                        }
-                        queue.add(pos);
-                    } else {
-                        search.blocks.add(new Plan.Planned(pos, read.type()));
-                        queue.add(pos);
-                    }
-                } else if (through != null && through.takes(read.type()) && !read.placed()) {
-                    canopy = true;
-                    if (full) {
-                        search.capped = true;
-                        break walk;
-                    }
+                boolean log = logs.takes(read.type());
+                if (through != null) {
+                    tops.put(pos, top(read, log, through));
+                }
+                if (!log) {
+                    continue;
+                }
+                if (through != null && pos.y() == origin.y()) {
+                    level.add(Map.entry(pos, read));
+                } else if (walk.log(pos, read)) {
+                    break walking;
+                }
+            }
+            for (Map.Entry<Pos, BlockView.Cell> entry : level) {
+                if (tops.get(entry.getKey().offset(0, 1, 0)) == Top.LOG && walk.log(entry.getKey(), entry.getValue())) {
+                    break walking;
+                }
+            }
+            if (through != null && !walk.canopy && at.y() > origin.y() && crowned(at, tops)) {
+                walk.canopy = true;
+                if (walk.full) {
+                    search.capped = true;
+                    break walking;
                 }
             }
         }
-        boolean noCanopy = through != null && !canopy;
+        boolean noCanopy = through != null && !walk.canopy;
         if (noCanopy) {
             search.blocks.clear();
             search.capped = false;
@@ -178,7 +180,100 @@ public final class BlockPlanner {
         return search.plan(true, noCanopy);
     }
 
+    /** What {@code read} holds for the crown and level rules. */
+    private static Top top(BlockView.Cell read, boolean log, BlockSet through) {
+        if (log) {
+            return Top.LOG;
+        }
+        if (through.takes(read.type()) && !read.placed()) {
+            return Top.CANOPY;
+        }
+        return read.passable() ? Top.OPEN : Top.SHUT;
+    }
+
+    /**
+     * Whether {@code at} carries a crown: each of the nine places right above it was read, none holds a log, one
+     * holds a natural block of the canopy, and the place right on top of it holds one or nothing with collision.
+     */
+    private static boolean crowned(Pos at, Map<Pos, Top> tops) {
+        Top centre = tops.get(at.offset(0, 1, 0));
+        if (centre != Top.CANOPY && centre != Top.OPEN) {
+            return false;
+        }
+        boolean canopy = false;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                Top top = tops.get(at.offset(dx, 1, dz));
+                if (top == null || top == Top.LOG) {
+                    return false;
+                }
+                canopy |= top == Top.CANOPY;
+            }
+        }
+        return canopy;
+    }
+
     private record Step(Pos pos, int steps) {
+    }
+
+    /** What a read place holds, for the crown and level rules. */
+    private enum Top {
+        /** A log of the block group, of any type. */
+        LOG,
+        /** A block of the canopy that a player did not place. */
+        CANOPY,
+        /** Any other block without collision. */
+        OPEN,
+        /** Any other block with collision. */
+        SHUT
+    }
+
+    /** The walk of a tree over its logs. */
+    private static final class Walk {
+
+        private final Search search;
+        private final boolean evidence;
+        private final int limit;
+        private final Deque<Pos> queue = new ArrayDeque<>();
+        private boolean canopy;
+        private boolean full;
+
+        /**
+         * @param evidence whether the logs are taken only under a crown
+         * @param limit the most blocks the plan holds
+         */
+        Walk(Search search, boolean evidence, int limit) {
+            this.search = search;
+            this.evidence = evidence;
+            this.limit = limit;
+        }
+
+        /** Takes the log at {@code pos} into the plan or walks past it; whether the walk ends. */
+        boolean log(Pos pos, BlockView.Cell read) {
+            Skip skip = Search.skip(read);
+            if (skip != null) {
+                if (!full) {
+                    search.left(skip);
+                }
+                return false;
+            }
+            if (full) {
+                queue.add(pos);
+                return false;
+            }
+            if (search.blocks.size() >= limit) {
+                full = true;
+                if (!evidence || canopy) {
+                    search.capped = true;
+                    return true;
+                }
+                queue.add(pos);
+                return false;
+            }
+            search.blocks.add(new Plan.Planned(pos, read.type()));
+            queue.add(pos);
+            return false;
+        }
     }
 
     /** The reads and the result of one plan. */

@@ -162,17 +162,19 @@ class BlockEffectTest {
     }
 
     @Test
-    void aTreeFallsOnlyWithItsCanopy() throws Exception {
+    void aTreeFallsOnlyUnderItsCanopy() throws Exception {
         world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
-        world.set(new Pos(1, 68, 0), "oak_leaves");
+        world.set(new Pos(0, 69, 0), "oak_leaves");
         world.fill(new Pos(5, 64, 0), new Pos(5, 68, 0), "oak_log");
+        world.set(new Pos(6, 68, 0), "oak_leaves");
 
         assertThat(apply(TreeBreak.ID, "blocks: logs\nthrough: canopy", 1))
             .containsExactly("tree_break broke 4 of 4 more blocks.");
 
         Activation cabin = activation(player, 1, Slot.MAIN_HAND).set(Keys.BLOCK, FakeWorld.block(5, 64, 0));
         assertThat(apply(TreeBreak.ID, "blocks: logs\nthrough: canopy", cabin)).containsExactly(
-            "No natural leaves touch these logs, so they are taken for a build and only the mined log broke.");
+            "No log above the mined one has a natural canopy on top of it, so the logs are taken for a build and"
+                + " only the mined log broke.");
         assertThat(world.type(new Pos(5, 65, 0))).isEqualTo("oak_log");
     }
 
@@ -250,6 +252,14 @@ class BlockEffectTest {
             .endsWith("It stopped because the enchanted tool left the main hand or broke.");
         assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, false, new Pos(0, 64, 0), true),
             new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.BUDGET), 9)).isEmpty();
+        MultiBreak.Result none = new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.NONE);
+        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, true, new Pos(0, 64, 0), true),
+            none, 9)).containsExactly("No log above the mined one has a natural canopy on top of it, so the logs are"
+                + " taken for a build and only the mined log broke.");
+        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, true, true, new Pos(0, 64, 0), true),
+            none, 9)).containsExactly("The search stopped after 4096 blocks read.",
+                "No log above the mined one with a natural canopy on top of it was found before the search stopped,"
+                    + " so only the mined log broke.");
     }
 
     @Test

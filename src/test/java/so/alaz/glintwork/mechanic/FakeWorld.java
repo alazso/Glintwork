@@ -22,6 +22,8 @@ public final class FakeWorld implements BlockView, MiningServer {
     public static final int MIN_Y = -64;
     /** The first y above the world. */
     public static final int MAX_Y = 320;
+    /** The block types without collision. */
+    static final Set<String> PASSABLE = Set.of("air", "vine", "torch");
 
     final Map<Pos, String> types = new HashMap<>();
     final Set<Pos> entities = new HashSet<>();
@@ -74,15 +76,16 @@ public final class FakeWorld implements BlockView, MiningServer {
             return Cell.unread(Access.UNLOADED);
         }
         String type = type(pos);
+        boolean passable = PASSABLE.contains(type);
         if (!candidate.test(type)) {
-            return Cell.plain(type);
+            return Cell.plain(type, passable);
         }
         boolean supports = false;
         for (BlockFace face : Faces.SIX) {
             supports |= entities.contains(pos.offset(face.getModX(), face.getModY(), face.getModZ()));
         }
         return new Cell(Access.READ, type, entities.contains(pos), supports, unbreakable.contains(pos),
-            !wrongTool.contains(pos), placed.contains(pos));
+            !wrongTool.contains(pos), placed.contains(pos), passable);
     }
 
     @Override

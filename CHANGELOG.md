@@ -399,6 +399,12 @@ All notable changes to Glintwork are documented here. The format follows
   unbreakable tool takes no damage. A block is refused before the break event in or next to a chunk that is not
   loaded, when it is air or cannot be broken, when it holds a block entity, in adventure and spectator mode, and
   where WorldGuard denies building.
+- TreeFeller fells logs only under the crown of a tree: natural leaves, wart blocks or shroomlight, the blocks of
+  `canopy`, in one of the nine places right above a log higher than the chopped one, no log among them, and one of
+  those blocks or nothing solid right on top of that log. Leaves a player placed, and leaves, wart blocks or
+  shroomlight beside a log, do not count. At the level of the chopped log only logs with a log on top fall. So a
+  wall with shroomlight hidden behind it, a roofed cabin or a glazed window beside a tree, a fence under the lowest
+  leaves and the edging of a tree farm lose at most the chopped log.
 - VeinMiner and TreeFeller break a block only next to the mined block or a block they broke, so a vein or a tree
   stops where protection refuses a block. A block that Blast, VeinMiner or TreeFeller does not break costs nothing
   from the budget of the run or the player's limit.

@@ -10,7 +10,8 @@ import so.alaz.glintwork.engine.Scaled;
 
 /**
  * The effect {@code tree_break}: breaks the logs connected to the mined log, never below it. With {@code through},
- * it does so only when a natural block of that group touches the logs, so a build of logs loses only the mined one.
+ * it does so only when a log above the mined one carries a crown of that group, and at the level of the mined log it
+ * takes only logs that another log stands on, so a build of logs loses only the mined one.
  */
 public final class TreeBreak extends BlockEffect {
 
@@ -29,7 +30,8 @@ public final class TreeBreak extends BlockEffect {
     public static TreeBreak create(Names names, Context context) {
         return new TreeBreak(names, context, Option.absent("through",
             OptionTypes.choice("a block group", names.blockGroups()),
-            "The block group that shows a tree, such as canopy. It is never broken or walked across."));
+            "The block group whose natural blocks right above a log show a tree, such as canopy. It is never broken"
+                + " or walked across."));
     }
 
     @Override

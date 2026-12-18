@@ -13,7 +13,7 @@ import java.util.Map;
  * @param unownedChunks the chunks that were not read because another region thread owns them
  * @param capped whether a block was left because the plan reached its limit
  * @param searchLimit whether the search stopped after {@link BlockPlanner#MAX_READS} reads
- * @param noCanopy whether a tree was taken for a build because no natural canopy block touches its logs
+ * @param noCanopy whether the logs were taken for a build because no log above the mined one carries a crown
  * @param origin the mined block
  * @param connected whether a block of the plan breaks only next to the mined block or a block the run broke
  */
