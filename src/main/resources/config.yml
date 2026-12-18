@@ -94,7 +94,7 @@ books:
   # What a raise loses when it destroys: enchantment (the item stays, without that enchantment) or item.
   upgrade-destroy: enchantment
   # Whether a fail that does not destroy takes one place of the item's limit, for a book of a new enchantment.
-  # A raise that fails never takes a place.
+  # The player is told, with the places left. A raise that fails never takes a place.
   fail-takes-slot: true
   # Whether a player in creative mode may apply a book.
   creative: false

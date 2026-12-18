@@ -120,10 +120,11 @@ public final class BookItems {
         if (!view.writable() || bookData.read(target.getPersistentDataContainer()).isPresent()) {
             return pass(view, target);
         }
+        int vanilla = target.getEnchantments().size();
         Verdict verdict = eligibility.check(new Eligibility.Request(book.enchantment(), book.level(), view.state(),
-            ServerMaterials.id(target.getType()), target.getEnchantments().size(), applicant));
+            ServerMaterials.id(target.getType()), vanilla, applicant));
         BookApply.Plan plan = BookApply.plan(book, bookAmount, view.state(), target.getAmount(), verdict, creative,
-            settings.get(), roll);
+            settings.get(), roll, after -> eligibility.free(after, vanilla, applicant));
         if (!plan.consumesBook()) {
             return new Applied(plan, target);
         }

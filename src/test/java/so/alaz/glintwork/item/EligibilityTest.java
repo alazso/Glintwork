@@ -215,6 +215,19 @@ class EligibilityTest {
     }
 
     @Test
+    void theFreePlacesAreTheLimitLessThePlacesInUse() {
+        settings = EnchantSettings.DEFAULTS;
+        ItemState three = holding("rekt blindness viper").withSlots(-1);
+
+        assertThat(eligibility.free(three, 2, PLAYER)).isEqualTo(4);
+        assertThat(eligibility.free(holding("a b c d e f g").withSlots(-2), 0, PLAYER)).isZero();
+        assertThat(eligibility.free(three, 2, granted("Kai", "glintwork.base-limit.10", "glintwork.limit.12")))
+            .isEqualTo(6);
+        settings = new EnchantSettings(8, 10, true, false, false);
+        assertThat(eligibility.free(three, 2, PLAYER)).isEqualTo(2);
+    }
+
+    @Test
     void theLimitPermissionRaisesTheMaximumThatSlotCrystalsReach() {
         settings = EnchantSettings.DEFAULTS;
         ItemState crystallized = holding("a b c d e f g h i j").withSlots(4);
@@ -289,7 +302,7 @@ class EligibilityTest {
 
         Verdict command = eligibility.check(request, true);
         BookApply.Plan book = BookApply.plan(new Book(added, 1, 100, 0), 1, holding(held), 1,
-            eligibility.check(request), false, so.alaz.glintwork.config.BookSettings.DEFAULTS, () -> 0);
+            eligibility.check(request), false, so.alaz.glintwork.config.BookSettings.DEFAULTS, () -> 0, state -> 0);
 
         assertThat(command.allowed()).isFalse();
         assertThat(command.messageKey()).isEqualTo("policy.conflict");

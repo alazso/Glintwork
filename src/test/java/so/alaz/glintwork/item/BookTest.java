@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.ToIntFunction;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
@@ -24,14 +27,26 @@ class BookTest {
 
     private static final BookSettings DEFAULTS = BookSettings.DEFAULTS;
     private static final Book VIPER = new Book("viper", 2, 60, 30);
+    private static final ToIntFunction<ItemState> UNASKED = state -> {
+        throw new AssertionError("asked for the free places");
+    };
 
     private final AtomicInteger rolls = new AtomicInteger();
+    private final List<ItemState> asked = new ArrayList<>();
 
     private Plan plan(Book book, ItemState state, Verdict verdict, BookSettings settings, double roll) {
+        return plan(book, state, verdict, settings, roll, after -> {
+            asked.add(after);
+            return 6;
+        });
+    }
+
+    private Plan plan(Book book, ItemState state, Verdict verdict, BookSettings settings, double roll,
+                      ToIntFunction<ItemState> free) {
         return BookApply.plan(book, 1, state, 1, verdict, false, settings, () -> {
             rolls.incrementAndGet();
             return roll;
-        });
+        }, free);
     }
 
     private static Verdict refused(Reason reason) {
@@ -155,7 +170,7 @@ class BookTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource({"UNKNOWN", "DISABLED", "ITEM"})
     void aBookThatDoesNotConcernTheItemLeavesTheClickAlone(Reason reason) {
-        Plan plan = BookApply.plan(VIPER, 5, ItemState.EMPTY, 9, refused(reason), true, DEFAULTS, () -> 0);
+        Plan plan = BookApply.plan(VIPER, 5, ItemState.EMPTY, 9, refused(reason), true, DEFAULTS, () -> 0, UNASKED);
 
         assertThat(plan.kind()).isEqualTo(Kind.PASS);
         assertThat(plan.message()).isNull();
@@ -168,7 +183,7 @@ class BookTest {
     void aRefusalOfThePolicyUsesNothingAndRollsNothing(Reason reason, String message) {
         ItemState state = ItemState.EMPTY.with("wither", 1);
 
-        Plan plan = plan(VIPER, state, refused(reason), DEFAULTS, 0);
+        Plan plan = plan(VIPER, state, refused(reason), DEFAULTS, 0, UNASKED);
 
         assertThat(plan.kind()).isEqualTo(Kind.REFUSED);
         assertThat(plan.next()).isSameAs(state);
@@ -186,14 +201,14 @@ class BookTest {
             throw new AssertionError("rolled");
         };
 
-        assertThat(BookApply.plan(VIPER, 2, state, 1, Verdict.ALLOWED, false, DEFAULTS, never))
+        assertThat(BookApply.plan(VIPER, 2, state, 1, Verdict.ALLOWED, false, DEFAULTS, never, UNASKED))
             .extracting(Plan::kind, Plan::message).containsExactly(Kind.REFUSED, "book.stacked-book");
-        assertThat(BookApply.plan(VIPER, 1, state, 2, Verdict.ALLOWED, false, DEFAULTS, never))
+        assertThat(BookApply.plan(VIPER, 1, state, 2, Verdict.ALLOWED, false, DEFAULTS, never, UNASKED))
             .extracting(Plan::kind, Plan::message).containsExactly(Kind.REFUSED, "book.stacked-item");
-        assertThat(BookApply.plan(VIPER, 1, state, 1, Verdict.ALLOWED, true, DEFAULTS, never))
+        assertThat(BookApply.plan(VIPER, 1, state, 1, Verdict.ALLOWED, true, DEFAULTS, never, UNASKED))
             .extracting(Plan::kind, Plan::message).containsExactly(Kind.REFUSED, "book.creative");
         assertThat(BookApply.plan(VIPER, 1, state, 1, Verdict.ALLOWED, true,
-            new BookSettings(true, true, true, true), () -> 0).kind()).isEqualTo(Kind.ADDED);
+            new BookSettings(true, true, true, true), () -> 0, UNASKED).kind()).isEqualTo(Kind.ADDED);
     }
 
     @Test
@@ -219,6 +234,47 @@ class BookTest {
         assertThat(taken.consumesBook()).isTrue();
         assertThat(kept.next()).isEqualTo(state);
         assertThat(plan(VIPER, state.withSlots(-1), Verdict.ALLOWED, DEFAULTS, 90).next().slots()).isEqualTo(-2);
+    }
+
+    @Test
+    void aFailThatTakesAPlaceSaysSoAndNamesTheFreePlaces() {
+        ItemState state = ItemState.EMPTY.with("rekt", 1);
+
+        Plan plan = plan(VIPER, state, Verdict.ALLOWED, DEFAULTS, 90);
+
+        assertThat(plan.kind()).isEqualTo(Kind.FAILED);
+        assertThat(plan.next().slots()).isEqualTo(-1);
+        assertThat(plan.message()).isEqualTo("book.failed-slot");
+        assertThat(plan.details()).containsEntry("free", "6").containsEntry("enchantment", "viper");
+        assertThat(asked).containsExactly(state.withSlots(-1));
+    }
+
+    @Test
+    void aFailThatTakesNoPlaceKeepsThePlainMessageAndAsksNothing() {
+        ItemState state = ItemState.EMPTY.with("rekt", 1);
+        BookSettings keep = new BookSettings(true, true, false, false);
+
+        assertThat(List.of(plan(VIPER, state, Verdict.ALLOWED, keep, 90, UNASKED),
+            plan(VIPER, state.with("viper", 1), Verdict.ALLOWED, DEFAULTS, 95, UNASKED),
+            plan(VIPER, state.withSlots(-Integer.MAX_VALUE), Verdict.ALLOWED, DEFAULTS, 90, UNASKED),
+            plan(VIPER, state.withSlots(Integer.MIN_VALUE), Verdict.ALLOWED, DEFAULTS, 90, UNASKED)))
+            .allSatisfy(plan -> {
+                assertThat(plan.kind()).isEqualTo(Kind.FAILED);
+                assertThat(plan.message()).isEqualTo("book.failed");
+                assertThat(plan.details()).doesNotContainKey("free");
+            });
+    }
+
+    @Test
+    void aDestroyThatAWhiteScrollStopsTakesNoPlace() {
+        ItemState state = ItemState.EMPTY.with("rekt", 1).withSlots(-2).withWhiteScroll(true);
+
+        Plan plan = plan(VIPER, state, Verdict.ALLOWED, DEFAULTS, 60, UNASKED);
+
+        assertThat(plan.kind()).isEqualTo(Kind.PROTECTED);
+        assertThat(plan.next().slots()).isEqualTo(-2);
+        assertThat(plan.message()).isEqualTo("book.protected");
+        assertThat(plan.details()).doesNotContainKey("free");
     }
 
     @Test

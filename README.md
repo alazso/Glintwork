@@ -217,7 +217,7 @@ default), a book for a new enchantment that fails without destroying also takes 
 | What happens | What the player gets |
 | --- | --- |
 | The book succeeds | The enchantment at the level of the book, or that level on an item that holds it lower. The book is used up |
-| A fail that does not destroy, of a book for a new enchantment, with `books.fail-takes-slot` on (the default) | The book is used up and the item loses one place for an enchantment |
+| A fail that does not destroy, of a book for a new enchantment, with `books.fail-takes-slot` on (the default) | The book is used up and the item loses one place for an enchantment. The chat line says so and how many places are free |
 | Any other fail that does not destroy, such as a failed raise | The book is used up and the item keeps everything |
 | A fail that destroys, on an item with a white scroll | The protection is used up and the item stays as it was |
 | A fail that destroys a raise, with `books.upgrade-destroy: enchantment` (the default) | The item stays without that enchantment |

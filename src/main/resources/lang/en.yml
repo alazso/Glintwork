@@ -120,6 +120,8 @@ policy:
 
 # An enchantment book. <name> is the enchantment, <level> its level, <success> the chance that the book succeeds
 # and <destroy> the chance that a book that fails destroys, in percent, and <description> what the enchantment does.
+# In the messages, <enchantment> is the enchantment of the book, and in failed-slot <free> is the number of places
+# for enchantments the item has free after the one it lost.
 book:
   name: "<!italic><yellow><name> <level>"
   lore:
@@ -130,6 +132,7 @@ book:
   added: "<green><enchantment> <level> is on the item."
   upgraded: "<green><enchantment> rose to level <level>."
   failed: "<red>The book failed and is used up."
+  failed-slot: "<red>The book failed and is used up, and the item lost one place for an enchantment. Free places left: <free>."
   destroyed: "<red>The book destroyed the item."
   protected: "<yellow>The book would have destroyed the item. Its protection is used up."
   enchant-lost: "<red>The book failed and took <enchantment> off the item."

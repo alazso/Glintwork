@@ -100,6 +100,14 @@ public final class Eligibility {
             (long) state.enchants().size() + (settings.get().countVanilla() ? Math.max(0, vanilla) : 0));
     }
 
+    /**
+     * The places of the limit the item of {@code state} with {@code vanilla} vanilla enchantments has free for
+     * {@code applicant}: its limit less the places it uses, and 0 when it uses as many or more.
+     */
+    public int free(ItemState state, int vanilla, Applicant applicant) {
+        return slots(state, applicant).free(used(state, vanilla));
+    }
+
     /** Answers {@code request} by the rules alone. */
     public Verdict check(Request request) {
         return check(request, false);

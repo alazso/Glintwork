@@ -119,7 +119,7 @@ class ScrollExchangeTest {
     /** What a book whose roll destroys does to the item in the sword slot. */
     private BookApply.Plan destroyingBook() {
         return BookApply.plan(new Book("wither", 1, 0, 100), 1, state(slots.get(SWORD)), 1, Verdict.ALLOWED, false,
-            BookSettings.DEFAULTS, () -> 50);
+            BookSettings.DEFAULTS, () -> 50, state -> 0);
     }
 
     @Test

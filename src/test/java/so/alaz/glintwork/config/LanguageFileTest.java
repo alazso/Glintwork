@@ -329,6 +329,7 @@ class LanguageFileTest {
         assertThat(placeholders(english.get(SlotCrystalNotice.STILL_NONE))).containsExactlyInAnyOrder("needed");
         assertThat(placeholders(english.get("command.limit.max.base"))).containsExactlyInAnyOrder("max");
         assertThat(placeholders(english.get("command.limit.newer"))).containsExactlyInAnyOrder("item", "player");
+        assertThat(placeholders(english.get("book.failed-slot"))).containsExactlyInAnyOrder("free");
     }
 
     @Test

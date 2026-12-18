@@ -73,7 +73,7 @@ All notable changes to Glintwork are documented here. The format follows
   The lore of a book and every line that names both of its rates say "destroy if it fails". A refused book is
   not used up. The `books` section of `config.yml` sets whether a book may raise a level, what a destroyed raise
   loses, whether a fail of a new enchantment that does not destroy takes a place of the limit, and whether
-  creative mode may apply one.
+  creative mode may apply one. A fail that takes a place tells the player, with the places left.
 - `/glintwork` (alias `/gw`): `add` and `remove` change the held item, `book` gives enchantment books, `give`
   hands out an item with an enchantment, `reload` reads every file again, `validate` lists the errors of the
   files without putting anything in effect, and `help` lists what the sender may use. The player comes last and

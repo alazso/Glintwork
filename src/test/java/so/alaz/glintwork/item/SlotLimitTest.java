@@ -43,6 +43,16 @@ class SlotLimitTest {
     }
 
     @Test
+    void theFreePlacesNeverGoBelowZero() {
+        SlotLimit slots = new SlotLimit(8, SlotLimit.BASE_KEY, -1, 10, SlotLimit.MAXIMUM_KEY);
+
+        assertThat(slots.free(3)).isEqualTo(4);
+        assertThat(slots.free(7)).isZero();
+        assertThat(slots.free(9)).isZero();
+        assertThat(new SlotLimit(8, SlotLimit.BASE_KEY, 5, 10, SlotLimit.MAXIMUM_KEY).free(0)).isEqualTo(10);
+    }
+
+    @Test
     void aPermissionAtOrBelowTheSettingChangesNothing() {
         SlotLimit slots = SlotLimit.of(SETTINGS, 0, List.of("glintwork.limit.5", "glintwork.limit.0",
             "glintwork.limit.10", "glintwork.base-limit.3", "glintwork.base-limit.1"));

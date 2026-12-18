@@ -3,6 +3,7 @@ package so.alaz.glintwork.item;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.DoubleSupplier;
+import java.util.function.ToIntFunction;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.config.BookSettings;
 import so.alaz.glintwork.item.Verdict.Reason;
@@ -60,9 +61,12 @@ public final class BookApply {
      * @param verdict what the policy says about the enchantment of the book at its level on the item
      * @param creative whether the player is in creative mode
      * @param roll gives a number from 0 inclusive to 100 exclusive; asked once, and only when nothing refuses
+     * @param free gives the places of the limit the item of a state has free for the applicant; asked only when a
+     *     fail takes a place, with the state after it
      */
     public static Plan plan(Book book, int bookAmount, ItemState state, int itemAmount, Verdict verdict,
-                            boolean creative, BookSettings settings, DoubleSupplier roll) {
+                            boolean creative, BookSettings settings, DoubleSupplier roll,
+                            ToIntFunction<ItemState> free) {
         Map<String, String> details = new LinkedHashMap<>(verdict.details());
         details.put("enchantment", book.enchantment());
         details.put("level", Integer.toString(book.level()));
@@ -91,9 +95,14 @@ public final class BookApply {
         return switch (book.band(roll.getAsDouble())) {
             case SUCCESS -> new Plan(upgrade ? Kind.UPGRADED : Kind.ADDED,
                 state.with(book.enchantment(), book.level()), upgrade ? "book.upgraded" : "book.added", details);
-            case FAIL -> new Plan(Kind.FAILED,
-                !upgrade && settings.failTakesSlot() ? state.withSlots(oneLess(state.slots())) : state, "book.failed",
-                details);
+            case FAIL -> {
+                ItemState next = !upgrade && settings.failTakesSlot() ? state.withSlots(oneLess(state.slots())) : state;
+                if (next.slots() >= state.slots()) {
+                    yield new Plan(Kind.FAILED, next, "book.failed", details);
+                }
+                details.put("free", Integer.toString(free.applyAsInt(next)));
+                yield new Plan(Kind.FAILED, next, "book.failed-slot", details);
+            }
             case DESTROY -> {
                 if (state.whiteScroll()) {
                     yield new Plan(Kind.PROTECTED, state.withWhiteScroll(false), "book.protected", details);
