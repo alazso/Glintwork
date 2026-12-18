@@ -409,6 +409,8 @@ gui:
   error: "<red>The menu could not be shown. Tell an admin."
   shop:
     title: "Enchantment shop"
+    # A line that buys is green and starts with "Click to buy". A line that opens a page or a menu is yellow
+    # and reads "Click to open.".
     # The button of a category that sells books. <category> is its name, <cost> the price of one book,
     # <currency> the name of the currency, and the other values are the ends of the ranges of categories.yml.
     # lore-fail-slot is shown in place of lore while books.fail-takes-slot is on.
@@ -422,7 +424,7 @@ gui:
         - "Destroy if it fails: <white><destroy_min>% to <destroy_max>%"
         - "Level: <white><level_min> to <level_max>"
         - ""
-        - "<yellow>Click to buy one book."
+        - "<green>Click to buy one book."
       lore-fail-slot:
         - "One random book of this category."
         - ""
@@ -435,7 +437,7 @@ gui:
         - "<gray>takes one place for an enchantment"
         - "<gray>from the item, unless it raises a level."
         - ""
-        - "<yellow>Click to buy one book."
+        - "<green>Click to buy one book."
     # The button of a category while none of its enchantments is enabled. It takes the same values.
     unavailable:
       name: "<category>"
@@ -449,25 +451,25 @@ gui:
         - "A lost book of each category, which"
         - "opens into one random book of it."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
     dust:
       name: "<yellow>Dust"
       lore:
         - "Success, destroy and mystery dust."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
     scrolls:
       name: "<yellow>Scrolls"
       lore:
         - "White, black and transmog scrolls."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
     crystals:
       name: "<yellow>Crystals"
       lore:
         - "Slot crystals and protection crystals."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
     # The button that buys one scrambler. <cost> is its price and <currency> the name of the currency.
     scrambler:
       name: "<yellow>Scrambler"
@@ -477,7 +479,7 @@ gui:
         - ""
         - "Price: <white><cost> <currency>"
         - ""
-        - "<yellow>Click to buy one."
+        - "<green>Click to buy one scrambler."
     # The button that opens the blacksmith.
     blacksmith:
       name: "<yellow>Blacksmith"
@@ -501,7 +503,7 @@ gui:
         - "Every enchantment, what it does,"
         - "its levels and its chances."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
   # The page of the items one shop button sells. Each item shows its own name and lore, then the lines of price.
   # <cost> is the price of one item, <currency> the name of the currency, and <category> the name of the category
   # of a lost book.
@@ -517,7 +519,7 @@ gui:
       title: "Shop: crystals"
     price:
       - "Price: <white><cost> <currency>"
-      - "<yellow>Click to buy one."
+      - "<green>Click to buy one."
     # The lost book of a category while none of its enchantments is enabled.
     lost-book-unavailable:
       name: "Lost <category> book"

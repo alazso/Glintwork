@@ -26,8 +26,9 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   item, with its destroy percent, in the order CrazyEnchantments rolls them. See
   [Enchantment books](#enchantment-books).
 - **The shop.** `/glintwork` opens a menu that sells one random book of a category for the price of that
-  category, and lost books, dust, scrolls, crystals and the scrambler on pages of their own. A purchase that cannot be finished is refunded, and the rare one that cannot be refunded is listed
-  for an admin in `/glintwork transactions`.
+  category, lost books, dust, scrolls and crystals on pages of their own, and a scrambler, which a click on its
+  button buys at once. A purchase that cannot be finished is refunded, and the rare one that cannot be refunded is
+  listed for an admin in `/glintwork transactions`.
 - **Lost books.** A lost book names a category. A right click with it in the hand turns it into one random
   book of that category.
 - **Dust.** Success dust raises the success percent of a book and destroy dust lowers its destroy percent.
@@ -268,7 +269,9 @@ tinkerer and the info menu. The blacksmith button opens the blacksmith and shows
 The lost books, dust, scrolls and crystals buttons each open a page that lists what the shop sells of that kind,
 one item at a time, with its price under it: a lost book of each category, success dust, destroy dust and mystery
 dust, the white, black and transmog scrolls, and the slot and protection crystals. A click on an item buys one,
-exactly as a book is bought. The scrambler button buys one scrambler at once, and shows its price in its lore.
+exactly as a book is bought. The scrambler button has no page: a click buys one scrambler at once, and its lore
+shows the price. A button that buys ends its lore with a green "Click to buy" line under its price, and a button
+that opens a page or a menu ends with a yellow "Click to open." line.
 Each of these five buttons needs `glintwork.player.shop.<button>` (`lost-books`, `dust`, `scrolls`, `crystals`
 or `scrambler`), which every player has; without it the slot shows the filler and a click does nothing. A page
 has a Back button to the shop, and pages of its own when it holds more than seven items.

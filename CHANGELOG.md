@@ -363,8 +363,9 @@ All notable changes to Glintwork are documented here. The format follows
 - The shop sells more than books. Its lost books, dust, scrolls and crystals buttons each open a page that lists
   a lost book of each category, success, destroy and mystery dust, the white, black and transmog scrolls, or the
   slot and protection crystals, each with its price. A click buys one. The scrambler button buys one scrambler at
-  once. A purchase is refused, refunded or kept for an admin exactly as a book is, and an item switched off or
-  repriced by a reload after the page drew it charges nothing.
+  once. A button that buys ends its lore with a green "Click to buy" line, and a button that opens a page or a
+  menu with a yellow "Click to open." line. A purchase is refused, refunded or kept for an admin exactly as a book
+  is, and an item switched off or repriced by a reload after the page drew it charges nothing.
 - `shop.items` in `config.yml` sets `enabled`, `cost` and `currency` for each item, and the `percent` of each
   dust. An item that is switched off is left out of its page. An unknown item is left out with a warning that
   names the closest one when there is one, a `lost-book` entry gets a warning that its price is in

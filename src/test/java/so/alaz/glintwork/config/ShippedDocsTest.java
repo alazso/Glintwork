@@ -19,6 +19,12 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysTheScramblerButtonBuysAtOnce() throws IOException {
+        assertThat(read("README.md")).contains("The scrambler button has no page")
+            .doesNotContain("the scrambler on pages of their own");
+    }
+
+    @Test
     void theConfigSaysTheDestroyPercentCountsOnlyForAFail() throws IOException {
         assertThat(read("src/main/resources/config.yml")).contains("the chance that the fail destroys the item")
             .doesNotContain("up to success plus destroy");

@@ -303,6 +303,26 @@ class LanguageFileTest {
     }
 
     @Test
+    void everyShopButtonSaysWhetherAClickBuysOrOpens() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        Map<String, String> lastLines = new TreeMap<>();
+        lastLines.put(ShopKind.CATEGORY_TEXT + ".lore", "<green>Click to buy one book.");
+        lastLines.put(ShopKind.CATEGORY_FAIL_SLOT_LORE, "<green>Click to buy one book.");
+        lastLines.put(ShopKind.SCRAMBLER_TEXT + ".lore", "<green>Click to buy one scrambler.");
+        lastLines.put(ShopItemsKind.PRICE, "<green>Click to buy one.");
+        Stream.concat(ShopKind.PAGES.stream(), Stream.of("blacksmith", ShopKind.TINKERER, ShopKind.INFO))
+            .forEach(button -> lastLines.put("gui.shop." + button + ".lore", "<yellow>Click to open."));
+
+        assertThat(english.keySet()).filteredOn(key -> key.startsWith("gui.shop.") && key.contains(".lore")
+            && !key.startsWith(ShopKind.UNAVAILABLE_TEXT + ".")).containsExactlyInAnyOrderElementsOf(
+                lastLines.keySet().stream().filter(key -> !key.equals(ShopItemsKind.PRICE)).toList());
+        assertThat(lastLines).allSatisfy((key, last) -> {
+            assertThat(english.get(key)).as(key).isInstanceOf(List.class);
+            assertThat(String.valueOf(((List<?>) english.get(key)).getLast())).as(key).isEqualTo(last);
+        });
+    }
+
+    @Test
     void everyLanguageKeepsTheKeysAndPlaceholdersOfEnglish() throws Exception {
         Map<String, Object> english = entries(LANG.resolve("en.yml"));
         assertThat(english).isNotEmpty().allSatisfy((key, value) ->
