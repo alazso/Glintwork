@@ -41,7 +41,7 @@ public record CeToken(Kind kind, String name, int value, int first, int second) 
     public String describe() {
         String what = switch (kind) {
             case BOOK -> "book of " + name + " at level " + value + " (" + first + " percent success, " + second
-                + " percent destroy)";
+                + " percent destroy if it fails)";
             case DUST -> "dust " + name + " at " + value + " percent";
             case SCROLL -> "scroll " + name;
             case LOST_BOOK -> "lost book of the category " + name;

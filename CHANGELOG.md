@@ -66,9 +66,14 @@ All notable changes to Glintwork are documented here. The format follows
   the permission `glintwork.enchant.<id>`. `enchanting.count-vanilla` makes vanilla enchantments count toward
   the limit. `glintwork.bypass.policy` lets an admin command go past the rules, and each use is written to the log.
 - Enchantment books: a book holds an enchantment, a level, a success percent and a destroy percent, and is
-  applied by picking it up and clicking it on an item. One roll decides between success, destroy and a plain
-  fail. A refused book is not used up. The `books` section of `config.yml` sets whether a book may raise a level,
-  what a destroyed raise loses, whether a fail takes a place of the limit, and whether creative mode may apply one.
+  applied by picking it up and clicking it on an item. The success percent is the chance that the enchantment
+  goes on, and the destroy percent is the chance that a book that fails destroys the item, rolled in the order
+  of CrazyEnchantments: success first, destroy only for a book that fails. Any other fail uses up the book
+  without destroying the item.
+  The lore of a book and every line that names both of its rates say "destroy if it fails". A refused book is
+  not used up. The `books` section of `config.yml` sets whether a book may raise a level, what a destroyed raise
+  loses, whether a fail of a new enchantment that does not destroy takes a place of the limit, and whether
+  creative mode may apply one.
 - `/glintwork` (alias `/gw`): `add` and `remove` change the held item, `book` gives enchantment books, `give`
   hands out an item with an enchantment, `reload` reads every file again, `validate` lists the errors of the
   files without putting anything in effect, and `help` lists what the sender may use. The player comes last and

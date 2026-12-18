@@ -65,8 +65,9 @@ relations:
 # The rules for putting an enchantment on an item. Books, commands and every other way follow them.
 enchanting:
   # The places for enchantments every item has, 0 to 1000. A slot crystal gives an item one more place, and a
-  # failed book takes one when books.fail-takes-slot is on. A player with the permission glintwork.base-limit.<n>
-  # has the highest such n when it is higher than this number. Without this key the base is enchanting.limit.
+  # book for a new enchantment that fails without destroying takes one when books.fail-takes-slot is on. A player
+  # with the permission glintwork.base-limit.<n> has the highest such n when it is higher than this number.
+  # Without this key the base is enchanting.limit.
   base-limit: 8
   # The most enchantments one item holds, 0 to 1000, whatever slot crystals gave it. A player with the permission
   # glintwork.limit.<n> has the highest such n when it is higher than this number, and a base above the maximum
@@ -81,15 +82,19 @@ enchanting:
   grindstone-removes: false
 
 # Enchantment books. A book is applied by picking it up and clicking it on an item in an inventory.
-# One roll from 0 to 100 decides: under the success percent of the book the enchantment goes on the item,
-# from there up to success plus destroy the item is destroyed, and any other roll only uses up the book.
+# The success percent of the book is the chance that the enchantment goes on the item. A book that does not
+# succeed fails, and its destroy percent is the chance that the fail destroys the item. Any other fail uses up the
+# book without destroying the item, and while books.fail-takes-slot is on, it also takes one place of the item
+# when the book is for a new enchantment. A book with 90 success and 10 destroy adds on 90 of 100 uses, destroys
+# the item on 1 and fails without destroying it on 9.
 books:
   # Whether a book of a higher level raises an enchantment the item already holds. The blacksmith follows it
   # when it merges two items.
   upgrade: true
   # What a raise loses when it destroys: enchantment (the item stays, without that enchantment) or item.
   upgrade-destroy: enchantment
-  # Whether a failed book for a new enchantment takes one place of the item's limit.
+  # Whether a fail that does not destroy takes one place of the item's limit, for a book of a new enchantment.
+  # A raise that fails never takes a place.
   fail-takes-slot: true
   # Whether a player in creative mode may apply a book.
   creative: false

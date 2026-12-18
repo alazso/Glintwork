@@ -22,7 +22,9 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
   fire off are friends and spare each other (see [Friends](#friends)). The mining tools break each block as the
   player would, so protection decides on every block.
 - **Enchantment books.** A book holds an enchantment, a level, a success percent and a destroy percent. Pick it
-  up and click it on an item to apply it.
+  up and click it on an item to apply it. Success is rolled first, and only a book that fails can destroy the
+  item, with its destroy percent, in the order CrazyEnchantments rolls them. See
+  [Enchantment books](#enchantment-books).
 - **The shop.** `/glintwork` opens a menu that sells one random book of a category for the price of that
   category, and lost books, dust, scrolls, crystals and the scrambler on pages of their own. A purchase that cannot be finished is refunded, and the rare one that cannot be refunded is listed
   for an admin in `/glintwork transactions`.
@@ -132,8 +134,9 @@ What this build does with items that CrazyEnchantments enchanted:
 Lost slots that CrazyEnchantments stored on an item are counted, also where its `Enable-SlotCrystal` setting was
 off, and so are the extra slots an older CrazyEnchantments stored after a slot crystal.
 
-A book keeps its two rates, and Glintwork applies them as shares of all uses: a book with 90 success and 10 destroy
-destroys on 10 of 100 uses. CrazyEnchantments rolled destroy only after the success roll failed.
+A book keeps its two rates, and Glintwork rolls them in the order CrazyEnchantments does: success first, and only
+a book that fails can destroy, with its destroy percent. A book with 90 success and 10 destroy adds its enchantment
+on 90 of 100 uses and destroys the item on 1.
 
 The lore lines CrazyEnchantments wrote are replaced by Glintwork's when Glintwork first changes an item: the
 enchantment lines, and the protection line of a white scroll or a protection crystal. Glintwork reads the names
@@ -199,6 +202,30 @@ wildcard, also give that group `glintwork.deny.*` set to false, for example
 `glintwork.deny.<id>` set to true still denies that one enchantment. Another permission plugin may resolve
 wildcards the same way: `/glintwork inspect <player>` shows each enchantment a deny permission stops as denied by
 permission.
+
+## Enchantment books
+
+A book holds an enchantment, a level, a success percent and a destroy percent. A player picks it up and clicks it
+on a single item in an inventory. The success percent is the chance that the enchantment goes on the item. A book
+that does not succeed fails, and its destroy percent is the chance that the fail destroys the item; any other fail
+uses up the book without destroying the item. CrazyEnchantments rolls them in the same order. A book with 90
+success and 10 destroy adds its enchantment on 90 of 100 uses, destroys the item on 1 and fails without destroying
+it on 9. Its lore reads "90% success" and "10% destroy if it fails". While `books.fail-takes-slot` is on (the
+default), a book for a new enchantment that fails without destroying also takes one place of the item.
+
+| What happens | What the player gets |
+| --- | --- |
+| The book succeeds | The enchantment at the level of the book, or that level on an item that holds it lower. The book is used up |
+| A fail that does not destroy, of a book for a new enchantment, with `books.fail-takes-slot` on (the default) | The book is used up and the item loses one place for an enchantment |
+| Any other fail that does not destroy, such as a failed raise | The book is used up and the item keeps everything |
+| A fail that destroys, on an item with a white scroll | The protection is used up and the item stays as it was |
+| A fail that destroys a raise, with `books.upgrade-destroy: enchantment` (the default) | The item stays without that enchantment |
+| A fail that destroys otherwise | The item is gone |
+| A stack of books or items, creative mode while `books.creative` is off, or a book the rules refuse: a conflict, no free place, a level not above the one the item holds, a raise while `books.upgrade` is off, a level above the highest, or a missing `glintwork.enchant.<id>` while `enchanting.require-permission` is on | A chat line saying why. Nothing is used up |
+
+The `books` section of `config.yml` sets `upgrade`, `upgrade-destroy`, `fail-takes-slot` and `creative`, and
+`/glintwork reload` applies it. A slot crystal gives a lost place back; see
+[Slot limits and slot crystals](#slot-limits-and-slot-crystals).
 
 ## The shop
 
@@ -393,9 +420,9 @@ scroll leaves the stack on the cursor and the item changes in its slot.
 
 - A white scroll goes on an item that some group of `groups.yml` holds, or that has a Glintwork enchantment.
   The item shows the line `lore.white-scroll` of `lang/en.yml` while it is protected, and only that one: the
-  protection line CrazyEnchantments wrote goes when Glintwork writes the item. The protection works once: a book
-  whose roll destroys takes the protection and the line away and the item stays, and the next destroy destroys
-  it. A book that fails or succeeds leaves the protection in place.
+  protection line CrazyEnchantments wrote goes when Glintwork writes the item. The protection works once: the next
+  book that fails and whose fail destroys takes the protection and the line away instead, and the item stays as
+  it was. A book that succeeds, or fails without destroying, leaves the protection in place.
 - A black scroll draws one of the Glintwork enchantments of the item that are known and enabled, each as likely
   as the others, takes it off the item and gives a book of it at the level the item had. The success and destroy
   percents of the book are drawn from `scrolls.black` in `config.yml`. The book needs one free slot in the
@@ -629,7 +656,7 @@ Each item holds a limited number of enchantments. Three numbers make the limit:
 | Number | Where it comes from | Default |
 | --- | --- | --- |
 | Base | The places every item has: `enchanting.base-limit`, or the highest `glintwork.base-limit.<n>` the player has when that is higher | 8 |
-| Item value | Stored on the item: one up for each slot crystal, one down for each failed book while `books.fail-takes-slot` is on | 0 |
+| Item value | Stored on the item: one up for each slot crystal, one down for each fail of a book for a new enchantment that did not destroy, while `books.fail-takes-slot` is on | 0 |
 | Maximum | The most an item ever holds: `enchanting.limit`, or the highest `glintwork.limit.<n>` the player has when that is higher, and at least the base | 10 |
 
 The limit is the base plus the item value, but never more than the maximum and never below 0. With the defaults

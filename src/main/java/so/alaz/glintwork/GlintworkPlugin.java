@@ -541,8 +541,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         TinkererReader tinkererReader = new TinkererReader(books::read, token, items);
         stackText = item -> {
             List<String> data = new ArrayList<>();
-            books.read(item).ifPresent(book -> data.add("success " + book.success() + "%, destroy "
-                + book.destroy() + "%"));
+            books.read(item).ifPresent(book -> data.add(StackText.rates(book.success(), book.destroy())));
             bottles.read(item).ifPresent(points -> data.add(points + " points"));
             Component name = item.getData(DataComponentTypes.CUSTOM_NAME);
             return StackText.of(item.getAmount(), item.getType().getKey().getKey(),

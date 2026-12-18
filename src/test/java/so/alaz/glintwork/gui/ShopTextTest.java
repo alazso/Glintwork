@@ -78,7 +78,7 @@ class ShopTextTest {
 
         assertThat(PLAIN.serialize(name)).isEqualTo("Mythical");
         assertThat(lore).extracting(PLAIN::serialize).containsExactly("One random book of this category.", "",
-            "Price: 120 levels", "Success: 1% to 15%", "Destroy: 20% to 95%", "Level: 1 to 10", "",
+            "Price: 120 levels", "Success: 1% to 15%", "Destroy if it fails: 20% to 95%", "Level: 1 to 10", "",
             "Click to buy one book.");
     }
 

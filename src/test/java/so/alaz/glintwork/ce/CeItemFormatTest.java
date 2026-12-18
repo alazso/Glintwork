@@ -86,6 +86,12 @@ class CeItemFormatTest {
         assertThat(format.ceToken(book)).contains(new CeToken(CeToken.Kind.BOOK, "Viper", 3, 90, 10));
     }
 
+    @Test
+    void theInspectNoteOfACrazyEnchantmentsBookSaysDestroyIfItFails() throws IOException {
+        assertThat(format.token(fixture("items/book"))).contains("The item is a CrazyEnchantments book of Viper at"
+            + " level 3 (90 percent success, 10 percent destroy if it fails).");
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource({
         "dust-success, DUST, SuccessDust, 25, 2, 30",

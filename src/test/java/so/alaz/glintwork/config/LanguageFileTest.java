@@ -331,6 +331,16 @@ class LanguageFileTest {
         assertThat(placeholders(english.get("command.limit.newer"))).containsExactlyInAnyOrder("item", "player");
     }
 
+    @Test
+    void everyLineThatNamesTheRatesOfABookSaysDestroyIfItFails() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+
+        assertThat(List.of("book.lore", "lost-book.opened", "scroll.applied.black", "scrambler.applied",
+            "blacksmith.done.book", "blacksmith.done.book-free", ShopNotices.BOUGHT, BlacksmithKind.RATES_LINE,
+            ShopKind.CATEGORY_TEXT + ".lore")).allSatisfy(key ->
+                assertThat(String.valueOf(english.get(key))).as(key).contains("if it fails"));
+    }
+
     private Messages messages(String fallback, boolean perPlayer) {
         Logger logger = Logger.getAnonymousLogger();
         logger.setUseParentHandlers(false);

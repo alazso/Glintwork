@@ -2,8 +2,10 @@ package so.alaz.glintwork.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import java.util.Map;
+import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
@@ -38,12 +40,15 @@ class BookTest {
 
     @ParameterizedTest(name = "{0}% success, {1}% destroy, roll {2}: {3}")
     @CsvSource({
-        "60, 30, 0, SUCCESS", "60, 30, 59.999, SUCCESS", "60, 30, 60, DESTROY", "60, 30, 89.999, DESTROY",
-        "60, 30, 90, FAIL", "60, 30, 99.999, FAIL",
-        "100, 100, 0, SUCCESS", "100, 100, 99.999, SUCCESS",
+        "60, 30, 0, SUCCESS", "60, 30, 59.999, SUCCESS", "60, 30, 60, DESTROY", "60, 30, 71.999, DESTROY",
+        "60, 30, 72, FAIL", "60, 30, 89.999, FAIL", "60, 30, 99.999, FAIL",
+        "100, 100, 0, SUCCESS", "100, 100, 99.999, SUCCESS", "100, 0, 99.999, SUCCESS",
         "0, 100, 0, DESTROY", "0, 100, 99.999, DESTROY", "0, 0, 0, FAIL", "0, 0, 99.999, FAIL",
-        "90, 30, 89.999, SUCCESS", "90, 30, 90, DESTROY", "90, 30, 99.999, DESTROY",
-        "100, 0, 99.999, SUCCESS", "0, 1, 0.999, DESTROY", "0, 1, 1, FAIL", "1, 0, 0.999, SUCCESS", "1, 0, 1, FAIL",
+        "90, 30, 89.999, SUCCESS", "90, 30, 90, DESTROY", "90, 30, 92.999, DESTROY", "90, 30, 93, FAIL",
+        "90, 30, 99.999, FAIL", "90, 10, 90.999, DESTROY", "90, 10, 91, FAIL", "25, 35, 51.249, DESTROY",
+        "25, 35, 51.25, FAIL", "15, 95, 95.749, DESTROY", "15, 95, 95.75, FAIL", "98, 50, 98.999, DESTROY",
+        "98, 50, 99, FAIL", "99, 100, 99, DESTROY", "99, 100, 99.999, DESTROY", "50, 100, 99.999, DESTROY",
+        "0, 1, 0.999, DESTROY", "0, 1, 1, FAIL", "1, 0, 0.999, SUCCESS", "1, 0, 1, FAIL",
     })
     void oneRollFallsInExactlyOneBand(int success, int destroy, double roll, Band band) {
         assertThat(new Book("viper", 1, success, destroy).band(roll)).isEqualTo(band);
@@ -55,7 +60,41 @@ class BookTest {
         for (int thousandth = 0; thousandth < 100_000; thousandth++) {
             counts[VIPER.band(thousandth / 1000.0).ordinal()]++;
         }
-        assertThat(counts).containsExactly(60_000, 30_000, 10_000);
+        assertThat(counts).containsExactly(60_000, 12_000, 28_000);
+    }
+
+    @Test
+    void everyPairOfPercentsCutsTheRollsAtTheOddsOfCrazyEnchantments() {
+        for (int success = 0; success <= 100; success++) {
+            for (int destroy = 0; destroy <= 100; destroy++) {
+                Book book = new Book("viper", 1, success, destroy);
+                int[] counts = new int[3];
+                for (int hundredth = 0; hundredth < 10_000; hundredth++) {
+                    counts[book.band((hundredth + 0.5) / 100).ordinal()]++;
+                }
+                assertThat(counts).as("%d success, %d destroy", success, destroy)
+                    .containsExactly(100 * success, destroy * (100 - success), (100 - success) * (100 - destroy));
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "{0}% success, {1}% destroy")
+    @CsvSource({"90, 10", "25, 35", "60, 30", "15, 95", "40, 0", "0, 100", "1, 20", "99, 99"})
+    void aMillionSeededRollsLandWithinFiveStandardErrorsOfTheOdds(int success, int destroy) {
+        Book book = new Book("viper", 1, success, destroy);
+        SplittableRandom random = new SplittableRandom(20_261_218L);
+        int n = 1_000_000;
+        int[] counts = new int[3];
+        for (int i = 0; i < n; i++) {
+            counts[book.band(random.nextDouble(100)).ordinal()]++;
+        }
+        double[] odds = {success / 100.0, (100 - success) * destroy / 10_000.0,
+            (100 - success) * (100 - destroy) / 10_000.0};
+        for (Band band : Band.values()) {
+            double p = odds[band.ordinal()];
+            assertThat((double) counts[band.ordinal()]).as(band.name())
+                .isCloseTo(n * p, within(5 * Math.sqrt(n * p * (1 - p)) + 1));
+        }
     }
 
     @Test
@@ -236,6 +275,17 @@ class BookTest {
         assertThat(saved.kind()).isEqualTo(Kind.PROTECTED);
         assertThat(saved.next()).isEqualTo(state);
         assertThat(saved.message()).isEqualTo("book.protected");
+    }
+
+    @Test
+    void aBookThatNeverFailsNeverUsesTheProtection() {
+        ItemState state = ItemState.EMPTY.with("rekt", 1).withWhiteScroll(true);
+
+        Plan plan = plan(new Book("viper", 2, 100, 100), state, Verdict.ALLOWED, DEFAULTS, 99.999);
+
+        assertThat(plan.kind()).isEqualTo(Kind.ADDED);
+        assertThat(plan.next()).isEqualTo(state.with("viper", 2));
+        assertThat(plan.next().whiteScroll()).isTrue();
     }
 
     @Test
