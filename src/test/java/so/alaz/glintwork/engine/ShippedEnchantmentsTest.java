@@ -35,6 +35,7 @@ import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
+import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
 import so.alaz.glintwork.hook.RegionSource;
@@ -79,6 +80,7 @@ class ShippedEnchantmentsTest {
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
             () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
+        DropStats dropStats = new DropStats();
         DropEffects.register(types, new RandomGenerator() {
             @Override
             public long nextLong() {
@@ -89,7 +91,7 @@ class ShippedEnchantmentsTest {
             public int nextInt(int bound) {
                 return bound - 1;
             }
-        }, new DropStats(), xp);
+        }, dropStats, new PendingXp(dropStats), xp);
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();

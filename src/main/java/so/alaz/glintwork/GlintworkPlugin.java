@@ -56,9 +56,11 @@ import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.DropTransforms;
+import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.drop.bukkit.BukkitBreakXp;
 import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.drop.bukkit.FurnaceRecipes;
+import so.alaz.glintwork.drop.bukkit.PendingXpListener;
 import so.alaz.glintwork.drop.bukkit.RecipeListener;
 import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
@@ -377,12 +379,14 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new FaceListener(minedFaces), this);
         Predicate<ItemStack> silkTouch = tool -> tool.containsEnchantment(Enchantment.SILK_TOUCH);
         dropStats = new DropStats();
-        DropEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), dropStats,
+        PendingXp pendingXp = new PendingXp(dropStats);
+        DropEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), dropStats, pendingXp,
             new BukkitBreakXp(silkTouch));
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);
         getServer().getPluginManager().registerEvents(recipeListener, this);
+        getServer().getPluginManager().registerEvents(new PendingXpListener(pendingXp), this);
         getServer().getPluginManager().registerEvents(new WearGuard(), this);
         Marks marks = new Marks();
         BuiltInState.register(types, marks, host);

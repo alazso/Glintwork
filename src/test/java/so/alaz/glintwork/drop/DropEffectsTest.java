@@ -29,6 +29,7 @@ class DropEffectsTest {
 
     private final EngineTypes types = EngineTypes.empty();
     private final DropStats stats = new DropStats();
+    private final PendingXp pending = new PendingXp(stats);
     private final FakeBreakXp xp = new FakeBreakXp();
     private final Player player = Fakes.player("miner");
     private boolean highest;
@@ -44,7 +45,7 @@ class DropEffectsTest {
             public int nextInt(int bound) {
                 return highest ? bound - 1 : 0;
             }
-        }, stats, xp);
+        }, stats, pending, xp);
     }
 
     private Effect effect(String id) {
@@ -174,20 +175,44 @@ class DropEffectsTest {
     @Test
     void experienceAddsItsAmountToWhatTheBlockDrops() throws Exception {
         String amount = "amount: {base: 3, per-level: 1}";
-        BlockBreakEvent event = Mockito.mock(BlockBreakEvent.class);
+        BlockBreakEvent first = Mockito.mock(BlockBreakEvent.class);
+        BlockBreakEvent second = Mockito.mock(BlockBreakEvent.class);
+        BlockBreakEvent third = Mockito.mock(BlockBreakEvent.class);
         xp.base = 4;
 
-        assertThat(apply(DropEffects.XP, amount, broken(1, Slot.MAIN_HAND, event)))
+        assertThat(apply(DropEffects.XP, amount, broken(1, Slot.MAIN_HAND, first)))
             .containsExactly("Added 3 XP to the 4 the block drops.");
-        assertThat(apply(DropEffects.XP, amount, broken(3, Slot.MAIN_HAND, event)))
+        assertThat(apply(DropEffects.XP, amount, broken(3, Slot.MAIN_HAND, second)))
             .containsExactly("Added 5 XP to the 4 the block drops.");
         xp.base = 0;
-        assertThat(apply(DropEffects.XP, amount, broken(1, Slot.MAIN_HAND, event)))
+        assertThat(apply(DropEffects.XP, amount, broken(1, Slot.MAIN_HAND, third)))
             .containsExactly("Added 3 XP to the 0 the block drops.");
 
         assertThat(xp.amounts).containsExactly(3, 5, 3);
-        assertThat(xp.events).containsOnly(event);
+        assertThat(xp.events).containsExactly(first, second, third);
+        for (BlockBreakEvent event : List.of(first, second, third)) {
+            pending.settle(event, false);
+        }
         assertThat(line("Experience")).isEqualTo("11 points on 3 blocks");
+    }
+
+    @Test
+    void experienceIsCountedOnlyOnceTheBreakStands() throws Exception {
+        String amount = "amount: 3";
+        BlockBreakEvent cancelled = Mockito.mock(BlockBreakEvent.class);
+        BlockBreakEvent stands = Mockito.mock(BlockBreakEvent.class);
+
+        apply(DropEffects.XP, amount, broken(1, Slot.MAIN_HAND, cancelled));
+        apply(DropEffects.XP, amount, broken(1, Slot.MAIN_HAND, stands));
+        apply(DropEffects.XP, "amount: 4", broken(1, Slot.MAIN_HAND, stands));
+        assertThat(xp.amounts).containsExactly(3, 3, 4);
+        assertThat(line("Experience")).isEqualTo("0 points on 0 blocks");
+
+        pending.settle(cancelled, true);
+        assertThat(line("Experience")).isEqualTo("0 points on 0 blocks");
+        pending.settle(stands, false);
+        assertThat(line("Experience")).isEqualTo("7 points on 1 blocks");
+        assertThat(pending.size()).isZero();
     }
 
     @Test
@@ -216,6 +241,7 @@ class DropEffectsTest {
             + " hand.");
 
         assertThat(xp.amounts).isEmpty();
+        assertThat(pending.size()).isZero();
         assertThat(line("No XP added")).isEqualTo("1 in creative, 1 with the wrong tool, 1 with Silk Touch");
     }
 }

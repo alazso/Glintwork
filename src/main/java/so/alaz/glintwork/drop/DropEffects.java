@@ -37,10 +37,12 @@ public final class DropEffects {
      * Registers {@code smelt_drops}, {@code pickup_drops} and {@code block_xp} in {@code types}.
      *
      * @param random rolls the bonus items
-     * @param stats counts the XP added and refused
+     * @param stats counts the XP refused
+     * @param pending holds the XP added until the break stands
      * @param xp reads and changes the XP of a break
      */
-    public static void register(EngineTypes types, RandomGenerator random, DropStats stats, BreakXp xp) {
+    public static void register(EngineTypes types, RandomGenerator random, DropStats stats, PendingXp pending,
+                                BreakXp xp) {
         Option<Scaled> bonus = Option.optional("bonus", OptionTypes.scaled(0, 64), Scaled.constant(0),
             "The most bonus items of the result one block adds, rolled from 0, only when a drop smelts.");
         types.effects().register(Types.effect(SMELT, "Smelts the drops of the block as a furnace would, with"
@@ -111,7 +113,7 @@ public final class DropEffects {
                 }
                 int added = (int) Math.round(options.get(amount).at(activation.level()));
                 int base = xp.add(event, added);
-                stats.xp(added);
+                pending.hold(event, added);
                 activation.note("Added " + added + " XP to the " + base + " the block drops.");
             }));
     }
