@@ -173,8 +173,8 @@ public record BlacksmithPlan(Kind kind, @Nullable String message, Map<String, St
      *
      * <p>Each must be a single item and no token. Two books combine when they hold the same enchantment at the same
      * level, the enchantment is known and switched on and that level is under its highest: the result has the
-     * next level, the lower success percent and the higher destroy percent of the two. A book and an item do not
-     * combine.
+     * next level, the lower success percent of the two and the higher destroy percent of those that can fail. A
+     * book and an item do not combine.
      *
      * <p>Two items combine when they are of one kind and Glintwork may write both. Each enchantment of the second
      * item, in its order, goes on the first at the higher of the two levels, or at the next level when both hold
@@ -246,11 +246,24 @@ public record BlacksmithPlan(Kind kind, @Nullable String message, Map<String, St
             return refusal(HIGHEST, details, List.of(), currency);
         }
         Book next = new Book(first.enchantment(), first.level() + 1, Math.min(first.success(), second.success()),
-            Math.max(first.destroy(), second.destroy()));
+            mergedDestroy(first, second));
         long cost = rules.prices().level();
         return new BlacksmithPlan(Kind.BOOKS, null, Map.of(),
             List.of(new Change(first.enchantment(), first.level(), next.level(), cost)), List.of(), next, null, cost,
             currency, Lost.NONE);
+    }
+
+    /**
+     * The higher destroy percent of the books that can fail. A book of success 100 never fails, so its destroy
+     * percent counts only when both books have success 100.
+     */
+    private static int mergedDestroy(Book first, Book second) {
+        boolean firstFails = first.success() < 100;
+        boolean secondFails = second.success() < 100;
+        if (firstFails != secondFails) {
+            return firstFails ? first.destroy() : second.destroy();
+        }
+        return Math.max(first.destroy(), second.destroy());
     }
 
     private static BlacksmithPlan items(Piece first, Piece second, Rules rules) {

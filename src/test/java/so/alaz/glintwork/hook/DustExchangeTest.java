@@ -138,9 +138,9 @@ class DustExchangeTest {
         assertThat(slots.get(BOOK)).isEqualTo("book_viper_1_100_5*1");
         assertThat(slots.get(Slots.CURSOR)).isEqualTo("dust_success_25*1");
 
-        click(DESTROY, 2, new Book("viper", 1, 100, 5), 1);
+        click(DESTROY, 2, new Book("viper", 1, 90, 5), 1);
 
-        assertThat(slots.get(BOOK)).isEqualTo("book_viper_1_100_0*1");
+        assertThat(slots.get(BOOK)).isEqualTo("book_viper_1_90_0*1");
         assertThat(slots.get(Slots.CURSOR)).isEqualTo("dust_destroy_10*1");
     }
 
@@ -158,6 +158,13 @@ class DustExchangeTest {
         assertThat(empty.done()).isFalse();
         assertThat(empty.key()).isEqualTo("dust.refused.destroy-empty");
         assertThat(slots.get(BOOK)).isEqualTo("book_viper_3_40_0*1");
+        assertThat(slots.get(Slots.CURSOR)).isEqualTo("dust_destroy_10*3");
+
+        DustNotice sure = click(DESTROY, 3, new Book("viper", 3, 100, 25), 1);
+
+        assertThat(sure.done()).isFalse();
+        assertThat(sure.key()).isEqualTo("dust.refused.never-fails");
+        assertThat(slots.get(BOOK)).isEqualTo("book_viper_3_100_25*1");
         assertThat(slots.get(Slots.CURSOR)).isEqualTo("dust_destroy_10*3");
     }
 

@@ -194,6 +194,7 @@ dust:
     stacked-book: "<red>Dust goes on a single book, not a stack. Nothing was taken."
     success-full: "<red>The success rate of this book is 100% already. Nothing was taken."
     destroy-empty: "<red>The destroy rate of this book is 0% already. Nothing was taken."
+    never-fails: "<red>This book always succeeds, so its destroy rate never counts. Nothing was taken."
 
 # Scrolls. In the messages, <enchantment> is the name of the enchantment of the book a black scroll gave, <level>
 # its level, <success> and <destroy> its percents, and <count> the number of enchantments of the item.

@@ -110,9 +110,9 @@ public final class DustApply<I> {
      * What a click with {@code dust} on the cursor does to {@code target}. A dust clicked on a dust passes, and
      * so does a failed or mystery dust clicked on an item that is no book. A success or destroy dust clicked on
      * another item misses. On a book, a failed and a mystery dust are refused, and a success or destroy dust is
-     * refused in the creative inventory, outside the inventory of the player, on a stack of books, and on a book
-     * whose rate is at its limit: a success percent of 100 or a destroy percent of 0. Any other book gets the new
-     * rate, which stays within 0 to 100.
+     * refused in the creative inventory, outside the inventory of the player and on a stack of books. A success
+     * dust is also refused on a book of success 100, and a destroy dust on a book of success 100, which never
+     * fails, or of destroy 0. Any other book gets the new rate, which stays within 0 to 100.
      *
      * @param creativeClick whether the click was made in the creative inventory
      */
@@ -141,6 +141,9 @@ public final class DustApply<I> {
             return book.success() >= 100 ? refused("dust.refused.success-full")
                 : applied(new Book(book.enchantment(), book.level(), Math.min(100, book.success() + dust.percent()),
                     book.destroy()));
+        }
+        if (book.success() >= 100) {
+            return refused("dust.refused.never-fails");
         }
         return book.destroy() <= 0 ? refused("dust.refused.destroy-empty")
             : applied(new Book(book.enchantment(), book.level(), book.success(),

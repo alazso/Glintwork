@@ -139,8 +139,9 @@ All notable changes to Glintwork are documented here. The format follows
   lost book cannot be used as a plain book in any station, the same as an enchantment book.
 - Dust: success dust raises the success percent of an enchantment book and destroy dust lowers its destroy
   percent, each by the percent of the dust and within 0 to 100. A player picks the dust up and clicks it on a
-  single book in their own inventory, and one dust is used up. A book already at 100 success or 0 destroy, a
-  stack of books, and failed or mystery dust on a book use up nothing and tell the player why.
+  single book in their own inventory, and one dust is used up. Success dust on a book at 100 success, destroy
+  dust on a book at 0 destroy or at 100 success, which never fails, a stack of books, and failed or mystery dust
+  on a book use up nothing and tell the player why.
 - Mystery dust turns into success, destroy or failed dust on a right click with it in the main hand or the off
   hand. A single mystery dust is replaced in its own slot, so it opens with a full inventory. A stack loses one
   and needs one free slot. Every failed dust is the same item, so failed dust stacks.
@@ -302,7 +303,8 @@ All notable changes to Glintwork are documented here. The format follows
   clicks two items in their own inventory. A click selects or unselects an item and never moves it. The menu
   shows copies of both, the result, each change with its price, each enchantment left out with the reason, and
   the total. Two equal books (one enchantment, one level) make one book of the next level with the lower success
-  and the higher destroy percent of the two. Two items of one kind give the first item each enchantment of the
+  of the two and the higher destroy percent of those that can fail (a book of 100 success never fails, so its
+  destroy percent is left out). Two items of one kind give the first item each enchantment of the
   second at the higher of the two levels, or at the next level when both hold the same level, as far as the
   enchanting rules allow, and with `books.upgrade: false` without raising an enchantment the first item holds. The
   limit of the first item is that of the player who combines: the base, the item value of the first item and the

@@ -223,9 +223,10 @@ default), a book for a new enchantment that fails without destroying also takes 
 | A fail that destroys otherwise | The item is gone |
 | A stack of books or items, creative mode while `books.creative` is off, or a book the rules refuse: a conflict, no free place, a level not above the one the item holds, a raise while `books.upgrade` is off, a level above the highest, or a missing `glintwork.enchant.<id>` while `enchanting.require-permission` is on | A chat line saying why. Nothing is used up |
 
-The `books` section of `config.yml` sets `upgrade`, `upgrade-destroy`, `fail-takes-slot` and `creative`, and
-`/glintwork reload` applies it. A slot crystal gives a lost place back; see
-[Slot limits and slot crystals](#slot-limits-and-slot-crystals).
+A book of 100 success never fails, so its destroy percent never counts: destroy dust is not used on it, and the
+blacksmith leaves it out when it merges such a book with one that can fail. The `books` section of `config.yml`
+sets `upgrade`, `upgrade-destroy`, `fail-takes-slot` and `creative`, and `/glintwork reload` applies it. A slot
+crystal gives a lost place back; see [Slot limits and slot crystals](#slot-limits-and-slot-crystals).
 
 ## The shop
 
@@ -372,8 +373,8 @@ message are in `lang/en.yml` under `dust`.
 | What happens | What the player gets |
 | --- | --- |
 | Success dust on a book under 100% success | The new success percent. One dust is used up |
-| Destroy dust on a book above 0% destroy | The new destroy percent. One dust is used up |
-| Success dust on a book at 100%, or destroy dust on a book at 0% | A chat line saying so. Nothing is taken |
+| Destroy dust on a book under 100% success and above 0% destroy | The new destroy percent. One dust is used up |
+| Success dust on a book at 100% success, or destroy dust on a book at 0% destroy or at 100% success, which never fails | A chat line saying so. Nothing is taken |
 | Dust on a stack of books | A chat line asking for a single book. Nothing is taken |
 | Dust on a book in a chest or another inventory | A chat line asking to move the book. Nothing is taken |
 | Failed or mystery dust on a book | A chat line saying why. Nothing is taken |
@@ -797,7 +798,7 @@ with it, and the total price. Confirm combines, and cancel closes the menu.
 
 | What is selected | What the blacksmith makes |
 | --- | --- |
-| Two books of one enchantment at one level | One book of the next level, with the lower success and the higher destroy percent of the two |
+| Two books of one enchantment at one level | One book of the next level, with the lower success of the two and the higher destroy percent of those that can fail (a book of 100% success never fails, so its destroy percent is left out) |
 | A stack of two or more equal books, clicked while nothing is selected | One book of the next level made of two books of the stack. A stack of exactly two becomes the new book in its slot; from a larger stack two books are taken and the new book goes to a free slot, and without room nothing is taken |
 | Two items of one kind, such as two diamond swords | The first item gets each enchantment of the second: at the higher of the two levels, or at the next level when both hold it at the same level |
 | A book and an item, two items of different kinds, books of different enchantments or levels | Nothing. The menu says why |

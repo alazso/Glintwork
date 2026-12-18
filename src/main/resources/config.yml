@@ -111,6 +111,7 @@ lost-books:
 # Dust. Success dust raises the success percent of an enchantment book and destroy dust lowers its destroy
 # percent, each by the percent of the dust. Pick the dust up and click it on a single book in your inventory.
 # A right click with mystery dust in the hand turns it into a success, destroy or failed dust.
+# Destroy dust is not used on a book of 100 success, which never fails.
 dust:
   mystery:
     # How often a mystery dust becomes each dust, as shares of the sum of the three numbers.
