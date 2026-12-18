@@ -431,6 +431,18 @@ class BuiltInTypesTest {
         assertThat(host.calls).contains("blockIn [ores, logs]");
     }
 
+    @Test
+    void blockGroupTestsTheTypeABrokenBlockHadBeforeItBroke() throws Exception {
+        String ores = "{type: block_group, groups: [ores, logs]}";
+        Consumer<Activation> dropped = activation -> activation.set(Keys.BROKEN, "iron_ore")
+            .set(Keys.BLOCK, mock(Block.class));
+
+        assertThat(condition(ores, dropped)).isEqualTo(Attempt.Outcome.CONDITION);
+        host.typeGroups.put("iron_ore", Set.of("ores"));
+        assertThat(condition(ores, dropped)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).contains("typeIn iron_ore [ores, logs]").noneMatch(call -> call.startsWith("blockIn"));
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
         "{type: damage_cause} | triggers[0].conditions[0].causes",

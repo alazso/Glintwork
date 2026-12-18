@@ -37,9 +37,11 @@ import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.DamageBox;
+import so.alaz.glintwork.engine.DropBox;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.Pipeline;
@@ -58,6 +60,7 @@ public final class TriggerListener implements Listener {
     private final Supplier<EnchantmentRegistry> registry;
     private final Scheduler scheduler;
     private final BiFunction<Player, Block, @Nullable BlockFace> digs;
+    private final BukkitDrops drops;
 
     /**
      * @param pipeline runs the enchantments
@@ -66,14 +69,17 @@ public final class TriggerListener implements Listener {
      * @param scheduler runs the kill trigger on the thread of a killer the thread of the event does not own
      * @param digs takes the face a player was digging a block from, or gives {@code null} when the player did not
      *     dig it
+     * @param drops reads the facts of a block drop and applies the drop transforms
      */
     public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
-                           Scheduler scheduler, BiFunction<Player, Block, @Nullable BlockFace> digs) {
+                           Scheduler scheduler, BiFunction<Player, Block, @Nullable BlockFace> digs,
+                           BukkitDrops drops) {
         this.pipeline = pipeline;
         this.equipment = equipment;
         this.registry = registry;
         this.scheduler = scheduler;
         this.digs = digs;
+        this.drops = drops;
     }
 
     private void fire(String trigger, LivingEntity actor, Consumer<Activation> seed) {
@@ -188,7 +194,7 @@ public final class TriggerListener implements Listener {
     /** block_break. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
-        fire("block_break", event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
+        fire(BuiltInTriggers.BLOCK_BREAK, event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
             .set(Keys.BLOCK, event.getBlock()));
     }
 
@@ -210,11 +216,25 @@ public final class TriggerListener implements Listener {
             .set(Keys.BLOCK, block).set(Keys.FACE, face));
     }
 
-    /** block_drop. */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /**
+     * block_drop, after the other handlers at normal priorities, then the drop transforms its effects asked for, in
+     * the order smelt, bonus, pickup.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBlockDrop(BlockDropItemEvent event) {
-        fire("block_drop", event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
-            .set(Keys.BLOCK, event.getBlock()).set(Keys.DROPS, event.getItems()));
+        Player player = event.getPlayer();
+        if (!pipeline.wants(BuiltInTriggers.BLOCK_DROP)) {
+            return;
+        }
+        List<Held> held = equipment.held(player);
+        if (held.isEmpty()) {
+            return;
+        }
+        DropBox box = drops.box(event);
+        pipeline.fire(BuiltInTriggers.BLOCK_DROP, player, held, activation -> activation
+            .set(Keys.EVENT, (Event) event).set(Keys.BLOCK, event.getBlock()).set(Keys.DROPS, event.getItems())
+            .set(Keys.BROKEN, box.broken()).set(Keys.DROP_BOX, box));
+        drops.apply(event, box);
     }
 
     /** interact, for the item in the hand that was used. */

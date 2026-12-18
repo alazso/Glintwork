@@ -121,4 +121,10 @@ public interface Host {
      * no longer resolves. Runs on the thread that owns the block.
      */
     boolean blockIn(Block block, Collection<String> groups);
+
+    /**
+     * Whether the block type {@code type}, an id such as {@code iron_ore}, is in one of the block groups
+     * {@code groups} in effect. Callable from any thread.
+     */
+    boolean typeIn(String type, Collection<String> groups);
 }

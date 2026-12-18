@@ -1,6 +1,7 @@
 package so.alaz.glintwork.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -15,8 +16,12 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
+import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -27,6 +32,9 @@ import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.DropEffects;
+import so.alaz.glintwork.drop.DropStats;
+import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
 import so.alaz.glintwork.hook.RegionSource;
@@ -53,6 +61,8 @@ class ShippedEnchantmentsTest {
     private final EnchantmentRegistry registry;
     private final Pipeline pipeline;
     private final List<String> described = new ArrayList<>();
+    private final Player miner = Fakes.player("miner");
+    private final FakeBreakXp xp = new FakeBreakXp();
 
     ShippedEnchantmentsTest() throws Exception {
         Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
@@ -69,6 +79,17 @@ class ShippedEnchantmentsTest {
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
             () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
+        DropEffects.register(types, new RandomGenerator() {
+            @Override
+            public long nextLong() {
+                return 0;
+            }
+
+            @Override
+            public int nextInt(int bound) {
+                return bound - 1;
+            }
+        }, new DropStats(), xp);
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -160,7 +181,8 @@ class ShippedEnchantmentsTest {
         "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
         "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow, CRL, 25, 45", "shockwave, 3, armor, M, 10, 20",
-        "rocket, 3, boots, CRL, 15, 25",
+        "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
+        "experience, 3, pickaxe, CRL, 25, 75", "telepathy, 1, tool, CRL, 100, 100",
     })
     void eachFileCarriesTheDefaultLevelGroupCategoriesAndChance(String id, int max, String group, String categories,
                                                                 Double atOne, Double atMax) {
@@ -331,7 +353,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(60).containsExactlyElementsOf(
+        assertThat(listed).hasSize(64).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -354,9 +376,136 @@ class ShippedEnchantmentsTest {
             });
         });
         assertThat(fire(id, 1, BuiltInTriggers.BLOCK_MINED,
-            activation -> activation.set(Keys.BLOCK, org.mockito.Mockito.mock(org.bukkit.block.Block.class))))
+            activation -> activation.set(Keys.BLOCK, mock(Block.class))))
             .containsExactly("blockIn [" + condition + "]");
         assertThat(outcomes()).containsExactly(Attempt.Outcome.CONDITION);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "autosmelt | block_drop | ores | smelt_drops | bonus=Scaled[base=1.0, perLevel=1.0",
+        "furnace | block_drop | ores | smelt_drops | {}",
+        "experience | block_break | ores | block_xp | amount=Scaled[base=3.0, perLevel=1.0",
+        "telepathy | block_drop | | pickup_drops | {}",
+    })
+    void theDropEnchantmentsAnswerEveryBlockOfABreak(String id, String trigger, String group, String effect,
+                                                     String options) {
+        assertThat(registry.find(id).orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(trigger);
+            assertThat(binding.onGenerated()).isTrue();
+            if (group == null) {
+                assertThat(binding.conditions()).isEmpty();
+            } else {
+                assertThat(binding.conditions()).singleElement().satisfies(use -> {
+                    assertThat(use.type()).isEqualTo("block_group");
+                    assertThat(use.options().toString()).contains("[" + group + "]");
+                });
+            }
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo(effect);
+                assertThat(use.options().toString()).contains(options);
+            });
+        });
+        assertThat(types.effects().find(effect).orElseThrow().onGenerated()).isTrue();
+    }
+
+    private Held tool(ItemState state) {
+        return new Held(Slot.MAIN_HAND, StoredEnchant.of(state, registry));
+    }
+
+    /** Fires {@code trigger} for the miner holding {@code state} in the main hand. */
+    private void mine(ItemState state, String trigger, Consumer<Activation> seed) {
+        pipeline.fire(trigger, miner, List.of(tool(state)), seed);
+        assertThat(errors).isEmpty();
+    }
+
+    private List<Attempt.Outcome> minerOutcomes() {
+        return pipeline.trace().of(miner.getUniqueId()).stream().map(Attempt::outcome).toList();
+    }
+
+    private static Consumer<Activation> drop(String broken, DropBox box) {
+        return activation -> activation.set(Keys.BROKEN, broken).set(Keys.DROP_BOX, box);
+    }
+
+    @Test
+    void autoSmeltAsksForTheDropsOfAnOreToBeSmeltedWithBonusItemsUpToItsLevel() {
+        host.typeGroups.put("iron_ore", Set.of("ores"));
+        DropBox box = new DropBox("iron_ore", false, false, true, true);
+        mine(ItemState.EMPTY.with("autosmelt", 2), "block_drop", drop("iron_ore", box));
+
+        assertThat(box.smelts()).isTrue();
+        assertThat(box.bonus()).isEqualTo(2);
+        assertThat(box.picksUp()).isFalse();
+        assertThat(host.calls).contains("typeIn iron_ore [ores]");
+
+        DropBox held = new DropBox("iron_ore", true, false, true, true);
+        mine(ItemState.EMPTY.with("autosmelt", 2), "block_drop", drop("iron_ore", held));
+        assertThat(held.requested()).isFalse();
+        assertThat(held.left()).containsExactly(DropBox.Left.HELD_ITEMS);
+
+        DropBox stone = new DropBox("stone", false, false, true, true);
+        mine(ItemState.EMPTY.with("autosmelt", 2), "block_drop", drop("stone", stone));
+        assertThat(stone.requested()).isFalse();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED,
+            Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void furnaceSmeltsWithoutBonusAndTelepathyPicksUpTheDropsOfAnyBlock() {
+        host.typeGroups.put("coal_ore", Set.of("ores"));
+        DropBox ore = new DropBox("coal_ore", false, false, true, true);
+        mine(ItemState.EMPTY.with("furnace", 1), "block_drop", drop("coal_ore", ore));
+        DropBox stone = new DropBox("stone", false, false, true, true);
+        mine(ItemState.EMPTY.with("telepathy", 1), "block_drop", drop("stone", stone));
+
+        assertThat(ore.smelts()).isTrue();
+        assertThat(ore.bonus()).isZero();
+        assertThat(stone.picksUp()).isTrue();
+        assertThat(stone.smelts()).isFalse();
+    }
+
+    @Test
+    void theDropEnchantmentsAnswerTheExtraBlocksOfARunAndTheMinedBlock() {
+        host.typeGroups.put("iron_ore", Set.of("ores"));
+        ItemState pickaxe = ItemState.EMPTY.with("telepathy", 1).with("autosmelt", 1);
+        DropBox extra = new DropBox("iron_ore", false, false, true, true);
+        Execution.run(new Execution.Frame("blast", 0, new Budget(8, 8)),
+            () -> mine(pickaxe, "block_drop", drop("iron_ore", extra)));
+        DropBox mined = new DropBox("iron_ore", false, false, true, true);
+        mine(pickaxe, "block_drop", drop("iron_ore", mined));
+
+        for (DropBox box : List.of(extra, mined)) {
+            assertThat(box.smelts()).isTrue();
+            assertThat(box.picksUp()).isTrue();
+        }
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED,
+            Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void aThreeByThreeBreakPaysExperienceOncePerBlock() {
+        host.blockGroups.add("ores");
+        ItemState pickaxe = ItemState.EMPTY.with("experience", 1);
+        List<Event> events = new ArrayList<>();
+        for (int block = 0; block < 9; block++) {
+            events.add(mock(BlockBreakEvent.class));
+        }
+        Consumer<Event> broken = event -> mine(pickaxe, "block_break", activation -> activation
+            .set(Keys.EVENT, event).set(Keys.BLOCK, mock(Block.class)));
+
+        Execution.run(new Execution.Frame("blast", 0, new Budget(8, 8)),
+            () -> events.subList(0, 8).forEach(broken));
+        broken.accept(events.get(8));
+
+        assertThat(xp.events).containsExactlyElementsOf(events);
+        assertThat(xp.amounts).hasSize(9).containsOnly(3);
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
+        assertThat(pipeline.stats().totals().get("block_break").fired()).isEqualTo(9);
+
+        host.blockGroups.clear();
+        broken.accept(mock(BlockBreakEvent.class));
+        assertThat(xp.events).hasSize(9);
+        assertThat(minerOutcomes().getLast()).isEqualTo(Attempt.Outcome.CONDITION);
     }
 
     @Test

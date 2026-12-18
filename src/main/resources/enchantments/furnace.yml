@@ -1,0 +1,14 @@
+# Mining an ore smelts its drops as a furnace would. Silk Touch keeps the ore, and a block that held items drops
+# as usual. Works with the pickaxe in the main hand. To smelt the drops of other blocks, change the groups of the
+# block_group condition.
+config-version: 1
+max-level: 1
+groups: [pickaxe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_drop
+    on-generated: true
+    conditions:
+      - {type: block_group, groups: [ores]}
+    effects:
+      - {type: smelt_drops}

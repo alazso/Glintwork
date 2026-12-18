@@ -1,0 +1,15 @@
+# Mining an ore may drop more XP: 3 at level 1 and 1 more with each level, on top of what the ore drops, also for
+# ores that drop none of their own, such as iron. Nothing is added in creative mode, with Silk Touch, or with a
+# tool that cannot harvest the block. To add XP for other blocks, change the groups of the block_group condition.
+config-version: 1
+max-level: 3
+groups: [pickaxe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_break
+    chance: {base: 25, per-level: 25}
+    on-generated: true
+    conditions:
+      - {type: block_group, groups: [ores]}
+    effects:
+      - {type: block_xp, amount: {base: 3, per-level: 1}}

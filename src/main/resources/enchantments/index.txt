@@ -1,5 +1,6 @@
 adrenaline.yml
 antigravity.yml
+autosmelt.yml
 berserk.yml
 blast.yml
 blessed.yml
@@ -16,11 +17,13 @@ drunk.yml
 enlightened.yml
 example.yml
 execute.yml
+experience.yml
 famished.yml
 fastturn.yml
 feedme.yml
 fortify.yml
 freeze.yml
+furnace.yml
 gears.yml
 glowing.yml
 haste.yml
@@ -50,6 +53,7 @@ snare.yml
 sniper.yml
 springs.yml
 systemreboot.yml
+telepathy.yml
 trap.yml
 treefeller.yml
 valor.yml

@@ -259,8 +259,12 @@ public final class BukkitHost implements Host {
 
     @Override
     public boolean blockIn(Block block, Collection<String> names) {
+        return typeIn(ServerMaterials.id(block.getType()), names);
+    }
+
+    @Override
+    public boolean typeIn(String type, Collection<String> names) {
         ItemGroups current = groups.get();
-        String type = ServerMaterials.id(block.getType());
         return names.stream().anyMatch(group -> current.holdsBlock(group, type));
     }
 

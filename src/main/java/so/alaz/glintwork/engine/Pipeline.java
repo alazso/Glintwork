@@ -30,8 +30,8 @@ import so.alaz.taffy.platform.CooldownManager;
  *
  * <p>An event that arrives while a frame is open on the thread was caused by Glintwork. It activates only
  * triggers with {@code on-generated: true}, and only from a frame of depth 0, so a chain is at most two
- * activations long. While one frame is open, a generated attempt of one binding of one enchantment is traced once,
- * and counted each time.
+ * activations long. While one frame is open, the attempts of one binding of one enchantment are traced once for each
+ * outcome, and counted each time.
  *
  * <p>{@link #fire} is called on the thread of the event. The other methods may be called from any thread.
  */
@@ -130,8 +130,8 @@ public final class Pipeline {
                     long started = System.nanoTime();
                     Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), item.slot());
                     Attempt attempt = attempt(activation, stored, bindings.get(index), index, outer, seed);
-                    if (outer == null || attempt.outcome() != Attempt.Outcome.GENERATED
-                        || outer.recorded().add(stored.id() + "#" + index + "#" + trigger)) {
+                    if (outer == null
+                        || outer.recorded().add(stored.id() + "#" + index + "#" + trigger + "#" + attempt.outcome())) {
                         trace.record(actor.getUniqueId(), attempt);
                     }
                     stats.record(trigger, attempt.outcome() == Attempt.Outcome.FIRED, System.nanoTime() - started);

@@ -28,6 +28,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.inventory.ItemStack;
@@ -52,6 +53,13 @@ import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.DropEffects;
+import so.alaz.glintwork.drop.DropStats;
+import so.alaz.glintwork.drop.DropTransforms;
+import so.alaz.glintwork.drop.bukkit.BukkitBreakXp;
+import so.alaz.glintwork.drop.bukkit.BukkitDrops;
+import so.alaz.glintwork.drop.bukkit.FurnaceRecipes;
+import so.alaz.glintwork.drop.bukkit.RecipeListener;
 import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.DustApply;
@@ -250,6 +258,9 @@ public final class GlintworkPlugin extends JavaPlugin {
     private volatile @Nullable EquipmentReader equipmentReader;
     private MiningLimit miningLimit;
     private MiningStats mining;
+    private DropStats dropStats;
+    private FurnaceRecipes furnaceRecipes;
+    private RecipeListener recipeListener;
     private RelationProvider relations;
     private ReviewList reviews;
     private Currencies currencies;
@@ -364,6 +375,14 @@ public final class GlintworkPlugin extends JavaPlugin {
         MiningEffects.register(types, names, new BlockEffect.Context(protection,
             new BukkitMiningServer(() -> equipmentReader), () -> groups.get(), miningLimit, mining));
         getServer().getPluginManager().registerEvents(new FaceListener(minedFaces), this);
+        Predicate<ItemStack> silkTouch = tool -> tool.containsEnchantment(Enchantment.SILK_TOUCH);
+        dropStats = new DropStats();
+        DropEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), dropStats,
+            new BukkitBreakXp(silkTouch));
+        furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
+        furnaceRecipes.rebuild();
+        recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);
+        getServer().getPluginManager().registerEvents(recipeListener, this);
         getServer().getPluginManager().registerEvents(new WearGuard(), this);
         Marks marks = new Marks();
         BuiltInState.register(types, marks, host);
@@ -648,7 +667,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         EquipmentReader equipment = equipmentReader = new EquipmentReader(items, catalog::enchantments,
             () -> settings.get().engine().mobs());
         getServer().getPluginManager().registerEvents(
-            new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler, new MinedFaceLookup(minedFaces)),
+            new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler, new MinedFaceLookup(minedFaces),
+                new BukkitDrops(furnaceRecipes, new DropTransforms(dropStats), silkTouch,
+                    getServer()::isOwnedByCurrentRegion)),
             this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,
@@ -718,6 +739,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 getServer().getOnlinePlayers().forEach(player ->
                     shopMenus.session(player.getUniqueId()).ifPresent(shopMenus::rerenderLater));
                 wornSweep.run();
+                recipeListener.request();
                 if (!settings.get().economy().equals(money)) {
                     getLogger().warning("The economy settings are read when the server starts. Restart the server to"
                         + " put the new ones in effect.");
@@ -821,6 +843,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             .section("Protection", protection::lines)
             .section("Relations", relations::lines)
             .section("Mining", mining::lines)
+            .section("Drops", () -> dropStats.lines(furnaceRecipes::size))
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {
