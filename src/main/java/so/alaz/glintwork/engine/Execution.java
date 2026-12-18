@@ -23,8 +23,8 @@ public final class Execution {
      * @param enchantment the id of the enchantment
      * @param depth 0 for an activation a server event started, 1 for one that an activation started
      * @param budget what it may still affect
-     * @param recorded the keys of the attempts already traced as generated while it is open; confined to the thread
-     *     of the frame
+     * @param recorded the keys of the attempts already traced while it is open, one for each binding and outcome;
+     *     confined to the thread of the frame
      */
     public record Frame(String enchantment, int depth, Budget budget, Set<String> recorded) {
 

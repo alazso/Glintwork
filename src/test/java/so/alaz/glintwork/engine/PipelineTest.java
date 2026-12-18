@@ -224,6 +224,38 @@ class PipelineTest {
     }
 
     @Test
+    void insideOneFrameEachOutcomeOfABindingIsTracedOnceAndEveryAttemptCounted() {
+        define("drops", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true,
+            List.of("has_attacker"), "mark"));
+        worn.put(alex, ItemState.EMPTY.with("drops", 1));
+
+        Execution.run(new Execution.Frame("blast", 0, new Budget(8, 8)), () -> {
+            hit(steve, alex);
+            hit(steve, alex);
+            pipeline.fire("damage_taken", alex, held(alex), activation -> { });
+            hit(steve, alex);
+        });
+
+        assertThat(ran).hasSize(3);
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.CONDITION);
+        assertThat(pipeline.stats().totals().get("damage_taken").attempts()).isEqualTo(4);
+        assertThat(pipeline.stats().totals().get("damage_taken").fired()).isEqualTo(3);
+    }
+
+    @Test
+    void outsideAFrameEveryAttemptIsTraced() {
+        simple("plain", "mark");
+        worn.put(alex, ItemState.EMPTY.with("plain", 1));
+
+        hit(steve, alex);
+        hit(steve, alex);
+        hit(steve, alex);
+
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED,
+            Attempt.Outcome.FIRED);
+    }
+
+    @Test
     void anEffectThatExhaustsItsBudgetStopsAndTheTraceSaysSo() {
         targets = 3;
         simple("quake", "sweep", "mark");

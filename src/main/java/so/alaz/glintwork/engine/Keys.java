@@ -32,6 +32,10 @@ public final class Keys {
     public static final ContextKey<Block> BLOCK = ContextKey.of("block");
     /** The items a broken block dropped. */
     public static final ContextKey<List<Item>> DROPS = ContextKey.of("drops");
+    /** The id of the type a broken block had before it broke, such as {@code iron_ore}. */
+    public static final ContextKey<String> BROKEN = ContextKey.of("broken");
+    /** The drop transforms the effects of one block drop ask for. */
+    public static final ContextKey<DropBox> DROP_BOX = ContextKey.of("drop-box");
     /** Whether the state the trigger reports was entered ({@code true}) or left: sneaking, an item put on. */
     public static final ContextKey<Boolean> ENTERED = ContextKey.of("entered");
     /** The face of the mined block the player was digging, one of the six faces. */

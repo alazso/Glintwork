@@ -1,0 +1,12 @@
+# The drops of a broken block go into the inventory. What does not fit stays on the ground at the block.
+# A block that held items, such as a filled chest, drops everything on the ground as usual; a shulker box goes
+# into the inventory with its contents inside.
+config-version: 1
+max-level: 1
+groups: [tool]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_drop
+    on-generated: true
+    effects:
+      - {type: pickup_drops}

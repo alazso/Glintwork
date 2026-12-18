@@ -21,6 +21,8 @@ final class RecordingHost implements Host {
     final Set<String> sneaking = new HashSet<>();
     final Map<String, String> types = new HashMap<>();
     final Set<String> blockGroups = new HashSet<>();
+    /** The block groups each block type id is in, for {@link #typeIn}. */
+    final Map<String, Set<String>> typeGroups = new HashMap<>();
     final List<LivingEntity> nearby = new ArrayList<>();
     final Set<String> heldGroups = new HashSet<>();
     final Set<String> foreign = new HashSet<>();
@@ -163,5 +165,11 @@ final class RecordingHost implements Host {
     public boolean blockIn(Block block, Collection<String> groups) {
         calls.add("blockIn " + groups);
         return groups.stream().anyMatch(blockGroups::contains);
+    }
+
+    @Override
+    public boolean typeIn(String type, Collection<String> groups) {
+        calls.add("typeIn " + type + " " + groups);
+        return groups.stream().anyMatch(typeGroups.getOrDefault(type, Set.of())::contains);
     }
 }

@@ -12,9 +12,10 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 
 ## What works in 0.2.0
 
-- **60 enchantments** with the levels, categories and chances of CrazyEnchantments: the potion effects of worn
-  armor, the sword, axe and bow effects on a hit, the armor effects on being hit, and the mining tools Blast,
-  VeinMiner and TreeFeller, whose categories are Glintwork's own.
+- **64 enchantments** with the levels, categories and chances of CrazyEnchantments: the potion effects of worn
+  armor, the sword, axe and bow effects on a hit, the armor effects on being hit, the mining tools Blast,
+  VeinMiner and TreeFeller, and the drop tools AutoSmelt, Furnace, Experience and Telepathy. The categories of
+  the mining and drop tools are Glintwork's own.
 - **Enchantment books.** A book holds an enchantment, a level, a success percent and a destroy percent. Pick it
   up and click it on an item to apply it.
 - **The shop.** `/glintwork` opens a menu that sells one random book of a category for the price of that
@@ -49,12 +50,12 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 Not in 0.2.0: kits, the tool enchantments that plant blocks, and an importer for CrazyEnchantments
 settings.
 
-The shipped enchantments are: adrenaline, antigravity, berserk, blast, blessed, blindness, burnshield, cactus,
-confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, famished, fastturn, feedme,
-fortify, freeze, gears, glowing, haste, hulk, icefreeze, insomnia, lifesteal, lightweight, maneuver, mermaid,
-molten, ninja, nutrition, obliterate, overload, oxygenate, paingiver, piercing, pull, rekt, rocket, savior,
-shockwave, slowmo, smokebomb, snare, sniper, springs, systemreboot, trap, treefeller, valor, vampire, veinminer,
-venom, viper, voodoo and wither.
+The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
+cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
+fastturn, feedme, fortify, freeze, furnace, gears, glowing, haste, hulk, icefreeze, insomnia, lifesteal,
+lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate, paingiver, piercing,
+pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs, systemreboot, telepathy, trap,
+treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
 
 ## Install the alpha
 
@@ -95,7 +96,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 60 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 64 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -887,7 +888,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_mined`, `block_drop`, `interact`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp` |
 | Targets | `self`, `victim`, `attacker` |
 
 ## Mining enchantments
@@ -942,6 +943,46 @@ The three effects run under the trigger `block_mined` only, and never with `on-g
 
 `/glintwork explain` says how many extra blocks broke and why the others were left. `/glintwork diagnostics` has
 a Mining section with the runs, the blocks broken and refused, and why runs stopped.
+
+## Drop enchantments
+
+AutoSmelt and Furnace smelt the drops of a mined ore as a furnace would. They use the furnace recipes of the
+server, datapack and plugin recipes included, so a raw iron becomes an iron ingot that stacks with one from a
+furnace. AutoSmelt works by chance and may add bonus items of the result, up to one more with each level; Furnace
+always smelts. With both on one pickaxe, the drops smelt once and AutoSmelt's bonus still counts. Silk Touch keeps
+the ore block. Both work with the pickaxe in the main hand. The blocks come from the `block_group` condition of
+each file (`ores`); to smelt ancient debris, add it to a block group and name that group. Glintwork reads the
+furnace recipes at start, when a plugin is enabled or disabled, after `/minecraft:reload` and after
+`/glintwork reload`; a recipe another plugin adds or removes at any other time applies after `/glintwork reload`.
+
+Telepathy puts the drops of a broken block into the inventory, after any smelting. What does not fit stays on
+the ground at the block. A block that held items, such as a filled chest, a furnace with items or a loot chest
+that was never opened, drops everything on the ground as usual. A shulker box goes into the inventory with its
+contents inside it. Items another plugin has already dropped on the ground stay there, and so do the drops of a
+player who left the server or died during the break. Telepathy works with the tool in the main hand, like the
+others, unless a `slots` list in its file names other slots.
+
+Experience may add 3 XP, and 1 more with each further level, to an ore it mines (a chance of 25 percent at level 1
+and 25 more with each level), on top of the ore's own XP. It also pays on ores that drop no XP of their own, such
+as iron, copper and gold ore. A break in creative mode, with Silk
+Touch, or with a tool that cannot harvest the block gets none. To add XP for other blocks, change the groups of
+the `block_group` condition in `experience.yml`.
+
+The four work on every block Blast, VeinMiner and TreeFeller break, once per block, because their files set
+`on-generated: true`. The drops change in a fixed order whatever the order of the enchantments on the item:
+smelt, bonus items, then into the inventory. The `block_drop` trigger runs after other plugins have handled the
+drop at the normal priorities, and its `block_group` condition tests the block as it was before it broke.
+
+| Option | Effect | Default | Does |
+| --- | --- | --- | --- |
+| `bonus` | `smelt_drops` | `0` | The most bonus items, 0 to 64, rolled from 0 for each block where a drop smelts |
+| `amount` | `block_xp` | required | The XP added to the block's own XP, from 1 to 1000 |
+
+`smelt_drops` and `pickup_drops` run under `block_drop` only, `block_xp` under `block_break` only.
+`smelt_drops` and `block_xp` work only with the tool in the main hand. `/glintwork explain` says when a block's
+drops were left as they were, or no XP was added, and why. Inside one Blast, VeinMiner or TreeFeller run it shows
+each outcome of an enchantment once. `/glintwork diagnostics` has a Drops section with the furnace recipes read,
+the items smelted and picked up, and the XP added.
 
 ## Protection
 

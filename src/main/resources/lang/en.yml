@@ -85,7 +85,7 @@ info:
     projectile_launch: "a shot"
     projectile_hit: "a shot that lands"
     block_break: "breaking a block"
-    block_drop: "a block drop"
+    block_drop: "breaking a block"
     block_mined: "mining a block"
     interact: "a use"
     kill: "a kill"
@@ -767,6 +767,9 @@ enchant:
   antigravity:
     name: "AntiGravity"
     description: "A high Jump Boost while worn, two levels above the enchantment."
+  autosmelt:
+    name: "AutoSmelt"
+    description: "Mining an ore may smelt its drops, with up to one bonus item more with each level."
   berserk:
     name: "Berserk"
     description: "A hit may give the attacker Strength and Mining Fatigue II, longer with each level."
@@ -815,6 +818,9 @@ enchant:
   execute:
     name: "Execute"
     description: "A hit on a victim under a quarter of its health gives the attacker Strength IV, longer with each level."
+  experience:
+    name: "Experience"
+    description: "Mining an ore may drop 3 more XP at level 1, and 1 more with each further level."
   famished:
     name: "Famished"
     description: "A hit may give the victim Hunger II for 10 seconds."
@@ -830,6 +836,9 @@ enchant:
   freeze:
     name: "Freeze"
     description: "Being hit may slow the attacker for 3 seconds."
+  furnace:
+    name: "Furnace"
+    description: "Mining an ore smelts its drops as a furnace would."
   gears:
     name: "Gears"
     description: "Speed while worn."
@@ -917,6 +926,9 @@ enchant:
   systemreboot:
     name: "SystemReboot"
     description: "A hit that would kill may be cancelled and the wearer healed in full."
+  telepathy:
+    name: "Telepathy"
+    description: "The drops of a broken block go into the inventory. What does not fit stays at the block."
   trap:
     name: "Trap"
     description: "A hit may give the victim Slowness III for 3 seconds."

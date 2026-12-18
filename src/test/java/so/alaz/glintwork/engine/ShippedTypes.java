@@ -2,7 +2,12 @@ package so.alaz.glintwork.engine;
 
 import java.util.List;
 import java.util.Set;
+import java.util.random.RandomGenerator;
 import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.drop.DropEffects;
+import so.alaz.glintwork.drop.DropStats;
+import so.alaz.glintwork.drop.FakeBreakXp;
+import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeWorld;
 import so.alaz.glintwork.mechanic.MiningEffects;
@@ -40,6 +45,18 @@ public final class ShippedTypes {
         BuiltInState.register(types, new Marks(() -> 0L), host);
         MiningEffects.register(types, names, new BlockEffect.Context(new RecordingProtection(host.calls),
             new FakeWorld(), () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
+        DropStats dropStats = new DropStats();
+        DropEffects.register(types, new RandomGenerator() {
+            @Override
+            public long nextLong() {
+                return 0;
+            }
+
+            @Override
+            public int nextInt(int bound) {
+                return bound - 1;
+            }
+        }, dropStats, new PendingXp(dropStats), new FakeBreakXp());
         return types;
     }
 }

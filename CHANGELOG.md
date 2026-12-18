@@ -44,9 +44,10 @@ All notable changes to Glintwork are documented here. The format follows
   `item_group`.
 - A value outside the range of its option, such as a potion longer than one hour or more than 1024 damage, is an
   error when the file is read, with the range in the message.
-- 60 enchantments ship in the `enchantments` folder, with the levels, categories and chances of
+- 64 enchantments ship in the `enchantments` folder, with the levels, categories and chances of
   CrazyEnchantments: the potion effects of worn armor, the sword, axe and bow effects on a hit, the armor effects
-  on being hit, and the mining tools Blast, VeinMiner and TreeFeller, whose categories are Glintwork's own. Each
+  on being hit, the mining tools Blast, VeinMiner and TreeFeller, and the drop tools AutoSmelt, Furnace,
+  Experience and Telepathy. The categories of the mining and drop tools are Glintwork's own. Each
   file is written once. `received-enchantments.txt` lists the files a server already got, so a deleted file stays
   deleted and a later version adds only its new files.
 - The effect `mark` and the condition `marked` let an enchantment remember something for a time, as Rocket does
@@ -403,3 +404,17 @@ All notable changes to Glintwork are documented here. The format follows
   Mining section.
 - The Engine section of `/glintwork diagnostics` counts the events an enchantment caused that were passed over
   because no trigger answers them with `on-generated`.
+- AutoSmelt, Furnace, Experience and Telepathy. AutoSmelt and Furnace smelt ore drops with the server's furnace
+  recipes, AutoSmelt with bonus items; Telepathy puts drops into the inventory and leaves what does not fit at the
+  block; Experience may add XP to a mined ore, also ores that drop none of their own. They work on every block
+  Blast, VeinMiner and TreeFeller break.
+- Items made by smelting carry no plugin data and stack with items from a furnace. A block that held items, such
+  as a filled chest, drops as usual; a shulker box goes into the inventory whole. Silk Touch keeps the ore block and
+  adds no XP.
+- The `smelt_drops`, `pickup_drops` and `block_xp` effects. The drops change in the order smelt, bonus, inventory,
+  whatever the order of the enchantments on the item.
+- The `block_drop` trigger runs after other plugins have handled the drop, and the `block_group` condition under
+  it tests the block as it was before it broke. `/glintwork info` names it "breaking a block"; a `lang/en.yml`
+  already on the server keeps its old line until it is changed or removed.
+- `/glintwork explain` lists the answers of one enchantment to the events of one run, such as each block of a
+  Blast, once for each outcome. `/glintwork diagnostics` has a Drops section.

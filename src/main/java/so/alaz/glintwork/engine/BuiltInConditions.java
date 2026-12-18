@@ -73,9 +73,12 @@ public final class BuiltInConditions {
         Option<List<String>> blockGroups = Option.required("groups",
             OptionTypes.choices("a block group", names.blockGroups()), "The block groups, such as ores.");
         conditions.register(Types.condition("block_group",
-            "Holds when the block of the trigger belongs to one of the listed block groups.",
-            OptionSchema.of(blockGroups), (activation, options) -> activation.get(Keys.BLOCK)
-                .filter(block -> host.blockIn(block, options.get(blockGroups))).isPresent()));
+            "Holds when the block of the trigger belongs to one of the listed block groups. Under block_drop it"
+                + " tests the block as it was before it broke.",
+            OptionSchema.of(blockGroups), (activation, options) -> activation.get(Keys.BROKEN)
+                .map(type -> host.typeIn(type, options.get(blockGroups)))
+                .orElseGet(() -> activation.get(Keys.BLOCK)
+                    .filter(block -> host.blockIn(block, options.get(blockGroups))).isPresent())));
 
         conditions.register(Types.condition("friendly",
             "Holds when the target is a friend of the wearer, such as a player on a scoreboard team with them.",

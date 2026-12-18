@@ -1,5 +1,6 @@
 package so.alaz.glintwork.engine;
 
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -15,7 +16,17 @@ public final class Types {
     /** An effect that runs {@code apply}. */
     public static Effect effect(String id, String description, OptionSchema options,
                                 BiConsumer<Activation, Options> apply) {
+        return effect(id, description, options, Set.of(), apply);
+    }
+
+    /**
+     * An effect that runs {@code apply} and may be used only under the triggers {@code triggers}, or under any
+     * trigger when {@code triggers} is empty.
+     */
+    public static Effect effect(String id, String description, OptionSchema options, Set<String> triggers,
+                                BiConsumer<Activation, Options> apply) {
         TypeSpec spec = new TypeSpec(id, description, options);
+        Set<String> allowed = Set.copyOf(triggers);
         return new Effect() {
             @Override
             public String id() {
@@ -35,6 +46,11 @@ public final class Types {
             @Override
             public void apply(Activation activation, Options values) {
                 apply.accept(activation, values);
+            }
+
+            @Override
+            public Set<String> triggers() {
+                return allowed;
             }
         };
     }
