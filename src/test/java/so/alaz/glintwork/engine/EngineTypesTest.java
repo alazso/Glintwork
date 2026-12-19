@@ -61,7 +61,12 @@ class EngineTypesTest {
         EngineTypes types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
 
-        assertThat(types.triggers().ids()).hasSize(14).contains("melee_hit", "damage_taken", "fish", "block_mined");
+        assertThat(types.triggers().ids()).hasSize(15)
+            .contains("melee_hit", "damage_taken", "fish", "block_mined", "block_use");
+        assertThat(BuiltInTriggers.BLOCK_USE).isEqualTo("block_use");
+        assertThat(types.triggers().find("block_use")).get().extracting(EngineType::description)
+            .isEqualTo("The holder right-clicks a block with the item, including a block that answers the click such"
+                + " as a chest or a door, and no plugin denied the use.");
         assertThat(types.triggers().all()).allSatisfy(trigger -> {
             assertThat(trigger.description()).endsWith(".");
             assertThat(trigger.options()).isEqualTo(OptionSchema.NONE);

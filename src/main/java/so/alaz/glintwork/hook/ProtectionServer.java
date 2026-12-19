@@ -27,6 +27,16 @@ public interface ProtectionServer {
         REFUSED
     }
 
+    /** What became of a place or a change of a block. */
+    enum Outcome {
+        /** The change stood. */
+        CHANGED,
+        /** A plugin cancelled the event, or turned a place event that went in buildable unbuildable. */
+        CANCELLED,
+        /** A place event that went in unbuildable came out unbuildable, and no plugin cancelled it. */
+        NOT_BUILDABLE
+    }
+
     /**
      * What the check reads about a block before it changes it.
      *
@@ -84,19 +94,26 @@ public interface ProtectionServer {
 
     /**
      * Places {@code data} into {@code block} through the place event for a player, or the change event of the entity
-     * for another actor; {@code false} when it was cancelled.
+     * for another actor. An allowed block is the block the listeners left.
      *
+     * @param use what the place event names; {@code null} for an item of the placed block in the main hand, placed
+     *     against the block below
      * @param canBuild what the server would pass into the place event
      */
-    boolean placeBlock(LivingEntity actor, Block block, BlockData data, boolean canBuild);
+    Outcome placeBlock(LivingEntity actor, Block block, BlockData data, Protection.@Nullable Use use,
+                       boolean canBuild);
 
     /**
      * Changes {@code block} to {@code data} through the event of {@code change} for a player, or the change event of
-     * the entity for another actor; {@code false} when it was cancelled.
+     * the entity for another actor. An item use goes as {@link #placeBlock}. A growth fires the grow event and then
+     * the fertilize event with one state, and applies the states the fertilize event leaves.
      *
+     * @param use what the place event of an item use names; {@code null} for an item of the new block in the main
+     *     hand, placed against the block below
      * @param canBuild what the server would pass into the place event
      */
-    boolean modifyBlock(LivingEntity actor, Block block, BlockData data, Protection.Change change, boolean canBuild);
+    Outcome modifyBlock(LivingEntity actor, Block block, BlockData data, Protection.Change change,
+                        Protection.@Nullable Use use, boolean canBuild);
 
     /** Spawns an entity of {@code type}; {@code null} when the spawn was cancelled. */
     <T extends LivingEntity> @Nullable T spawn(Location place, Class<T> type, Consumer<? super T> setup);

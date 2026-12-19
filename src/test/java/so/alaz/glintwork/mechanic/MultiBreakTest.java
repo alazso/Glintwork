@@ -28,7 +28,16 @@ class MultiBreakTest {
     }
 
     private static Plan plan(List<Plan.Planned> blocks, boolean connected) {
-        return new Plan(blocks, Map.of(), 0, 0, false, false, false, new Pos(0, 64, 0), connected);
+        return new Plan(blocks, Map.of(), 0, 0, false, false, false, new Pos(0, 64, 0), connected, false);
+    }
+
+    /** A plan of crops over a row of {@code type} at x 1 to 4, each set at {@code age} out of {@code maximum}. */
+    private Plan crops(String type, int age, int maximum) {
+        List<Plan.Planned> row = IntStream.rangeClosed(1, 4).mapToObj(x -> {
+            world.crop(new Pos(x, 64, 0), type, age, maximum);
+            return new Plan.Planned(new Pos(x, 64, 0), type);
+        }).toList();
+        return new Plan(row, Map.of(), 0, 0, false, false, false, new Pos(0, 64, 0), false, true);
     }
 
     private MultiBreak.Result run(Plan plan, Budget budget, MiningLimit limit, Wear wear) {
@@ -266,5 +275,67 @@ class MultiBreakTest {
             assertThat(result.broken()).isEqualTo(1);
             assertThat(result.stop()).isEqualTo(MultiBreak.Stop.TOOL_GONE);
         }
+    }
+
+    @Test
+    void inAPlanOfCropsACropThatIsNoLongerGrownOrNoLongerThereIsPassedOver() {
+        Plan field = crops("wheat", 7, 7);
+        world.crop(new Pos(2, 64, 0), "wheat", 3, 7);
+        world.crop(new Pos(3, 64, 0), "carrots", 7, 7);
+
+        MultiBreak.Result result = run(field);
+
+        assertThat(result).isEqualTo(new MultiBreak.Result(4, 2, 0, "", 0, 2, 0, MultiBreak.Stop.NONE));
+        assertThat(breaker.broken).containsExactly(new Pos(1, 64, 0), new Pos(4, 64, 0));
+        assertThat(world.type(new Pos(2, 64, 0))).isEqualTo("wheat");
+        assertThat(world.type(new Pos(3, 64, 0))).isEqualTo("carrots");
+
+        world.unloaded.add(FakeWorld.chunk(0, 0));
+        assertThat(run(crops("wheat", 7, 7)).changed()).isEqualTo(4);
+    }
+
+    @Test
+    void nothingAroundAGrownCropKeepsItFromBreaking() {
+        Plan field = crops("wheat", 7, 7);
+        world.set(new Pos(1, 64, 1), "chest");
+        world.entities.add(new Pos(1, 64, 1));
+        world.entities.add(new Pos(2, 65, 0));
+        world.hanging.add(new Pos(3, 64, 0));
+
+        MultiBreak.Result result = run(field);
+
+        assertThat(result).isEqualTo(new MultiBreak.Result(4, 4, 0, "", 0, 0, 0, MultiBreak.Stop.NONE));
+        assertThat(world.type(new Pos(1, 64, 1))).isEqualTo("chest");
+    }
+
+    @Test
+    void aHoeWithOneDurabilityLeftBreaksEveryCropThatBreaksAtOnce() {
+        world.hand.state = new Hand.State(true, true, false, 1, 1, 5);
+
+        MultiBreak.Result result = run(crops("wheat", 7, 7));
+
+        assertThat(result).isEqualTo(new MultiBreak.Result(4, 4, 0, "", 0, 0, 0, MultiBreak.Stop.NONE));
+        assertThat(world.hand.state.remaining()).isEqualTo(1);
+    }
+
+    @Test
+    void aToolWithOneDurabilityLeftStillStopsBeforeABlockThatWearsIt() {
+        world.hand.state = new Hand.State(true, true, false, 1, 1, 5);
+        assertThat(run()).isEqualTo(new MultiBreak.Result(5, 0, 0, "", 0, 0, 0, MultiBreak.Stop.TOOL_WORN));
+
+        world.hand.state = new Hand.State(true, true, false, 2, 1, 5);
+        MultiBreak.Result pods = run(crops("cocoa", 2, 2));
+
+        assertThat(pods).isEqualTo(new MultiBreak.Result(4, 1, 0, "", 0, 0, 0, MultiBreak.Stop.TOOL_WORN));
+        assertThat(breaker.broken).containsExactly(new Pos(1, 64, 0));
+        assertThat(world.hand.state.remaining()).isEqualTo(1);
+    }
+
+    @Test
+    void aBlockThatChangedIsPassedOverBeforeTheWornToolStopsTheRun() {
+        world.hand.state = new Hand.State(true, true, false, 1, 1, 5);
+        world.set(new Pos(1, 64, 0), "dirt");
+
+        assertThat(run()).isEqualTo(new MultiBreak.Result(5, 0, 0, "", 0, 1, 0, MultiBreak.Stop.TOOL_WORN));
     }
 }

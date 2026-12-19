@@ -178,7 +178,7 @@ class MiningPartsTest {
         assertThat(pos.chunkX()).isEqualTo(-1);
         assertThat(pos.chunkZ()).isEqualTo(1);
         assertThat(pos.horizontal(new Pos(3, 100, 15))).isEqualTo(4);
-        Plan plan = new Plan(List.of(), Map.of(Skip.UNBREAKABLE, 2), 0, 0, false, false, false, pos, true);
+        Plan plan = new Plan(List.of(), Map.of(Skip.UNBREAKABLE, 2), 0, 0, false, false, false, pos, true, false);
         assertThat(plan.skipped(Skip.UNBREAKABLE)).isEqualTo(2);
         assertThat(plan.skipped(Skip.WRONG_TOOL)).isZero();
         assertThat(BlockView.Cell.unread(BlockView.Access.UNOWNED).read()).isFalse();

@@ -13,6 +13,11 @@ public final class BuiltInTriggers {
     public static final String BLOCK_BREAK = "block_break";
     /** A block the holder broke drops its items. */
     public static final String BLOCK_DROP = "block_drop";
+    /**
+     * The holder right-clicks a block with the item, including a block that answers the click such as a chest or a
+     * door, and no plugin denied the use.
+     */
+    public static final String BLOCK_USE = "block_use";
 
     private BuiltInTriggers() {
     }
@@ -27,6 +32,8 @@ public final class BuiltInTriggers {
         triggers.register(TypeSpec.of(BLOCK_DROP, "A block the holder broke drops its items."));
         triggers.register(TypeSpec.of(BLOCK_MINED, "The holder digs a block and no plugin cancelled the break."));
         triggers.register(TypeSpec.of("interact", "The holder uses the item on a block or in the air."));
+        triggers.register(TypeSpec.of(BLOCK_USE, "The holder right-clicks a block with the item, including a block that"
+            + " answers the click such as a chest or a door, and no plugin denied the use."));
         triggers.register(TypeSpec.of("kill", "The holder kills an entity."));
         triggers.register(TypeSpec.of("death", "The wearer dies."));
         triggers.register(TypeSpec.of("equip_change", "The item enters or leaves a slot it is active in."));

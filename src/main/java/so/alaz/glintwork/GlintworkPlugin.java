@@ -193,10 +193,14 @@ import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemPresenter;
 import so.alaz.glintwork.item.LoreLines;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FarmEffect;
+import so.alaz.glintwork.mechanic.FarmEffects;
+import so.alaz.glintwork.mechanic.FarmStats;
 import so.alaz.glintwork.mechanic.MinedFaces;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
+import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
 import so.alaz.glintwork.mechanic.bukkit.FaceListener;
 import so.alaz.glintwork.mechanic.bukkit.MinedFaceLookup;
@@ -267,6 +271,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private volatile @Nullable EquipmentReader equipmentReader;
     private MiningLimit miningLimit;
     private MiningStats mining;
+    private FarmStats farming;
     private DropStats dropStats;
     private FurnaceRecipes furnaceRecipes;
     private RecipeListener recipeListener;
@@ -381,8 +386,13 @@ public final class GlintworkPlugin extends JavaPlugin {
         MinedFaces minedFaces = new MinedFaces();
         miningLimit = new MiningLimit(() -> settings.get().engine().blocks(), System::nanoTime);
         mining = new MiningStats();
-        MiningEffects.register(types, names, new BlockEffect.Context(protection,
-            new BukkitMiningServer(() -> equipmentReader), () -> groups.get(), miningLimit, mining));
+        farming = new FarmStats();
+        BukkitMiningServer miningServer = new BukkitMiningServer(() -> equipmentReader);
+        MiningEffects.register(types, names, new BlockEffect.Context(protection, miningServer, () -> groups.get(),
+            miningLimit, mining));
+        FarmEffects.register(types, names, new FarmEffect.Context(protection, miningServer,
+            new BukkitFarmServer(getServer().getMinecraftVersion()), () -> groups.get(), miningLimit, farming),
+            new BlockEffect.Context(protection, miningServer, () -> groups.get(), miningLimit, farming.harvests()));
         getServer().getPluginManager().registerEvents(new FaceListener(minedFaces), this);
         Predicate<ItemStack> silkTouch = tool -> tool.containsEnchantment(Enchantment.SILK_TOUCH);
         dropStats = new DropStats();
@@ -857,6 +867,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             .section("Relations", relations::lines)
             .section("Mining", mining::lines)
             .section("Drops", () -> dropStats.lines(furnaceRecipes::size))
+            .section("Farming", farming::lines)
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {

@@ -14,13 +14,15 @@ import so.alaz.glintwork.engine.Protection;
  *
  * <p>Before each block the tool is read again: the run stops when it is gone, moved to another slot, changed in
  * anything but its damage, or no longer carries the enchantment at the level of the activation, and, with
- * {@link Wear#PER_BLOCK}, before a block that could break it.
+ * {@link Wear#PER_BLOCK}, before a block that could break it. A block of hardness 0, such as wheat, wears no tool,
+ * so it never stops the run.
  * A block that changed since it was planned, or now holds a block entity or holds up a block entity, an item frame
- * or a painting, is passed over. Each block takes one block from the budget of the activation and one from the
- * player's {@link MiningLimit}; a block that does not break gives both back. In a connected plan a block breaks only
- * next to the mined block or a block this run broke, so the run stops at a block that did not break and passes over
- * what lies beyond it. A block the protection check refuses is passed over; a break another plugin cancelled ends
- * the run.
+ * or a painting, is passed over. In a plan of crops, a crop that changed since it was planned or is no longer grown
+ * is passed over, and nothing around it is looked at. Each block takes one block from the budget of the activation
+ * and one from the player's {@link MiningLimit}; a block that does not break gives both back. In a connected plan a
+ * block breaks only next to the mined block or a block this run broke, so the run stops at a block that did not
+ * break and passes over what lies beyond it. A block the protection check refuses is passed over; a break another
+ * plugin cancelled ends the run.
  */
 public final class MultiBreak {
 
@@ -91,16 +93,14 @@ public final class MultiBreak {
                 stop = Stop.TOOL_GONE;
                 break;
             }
-            if (wear == Wear.PER_BLOCK && !now.unbreakable() && now.perBlock() > 0
-                && now.remaining() <= now.perBlock()) {
-                stop = Stop.TOOL_WORN;
-                break;
-            }
-            BlockView.Cell cell = view.cell(planned.pos(), type -> type.equals(planned.type()));
-            if (!cell.read() || !cell.type().equals(planned.type()) || cell.blockEntity() || cell.supports()
-                || cell.hangs()) {
+            if (!unchanged(view, plan.crops(), planned)) {
                 changed++;
                 continue;
+            }
+            if (wear == Wear.PER_BLOCK && !now.unbreakable() && now.perBlock() > 0
+                && now.remaining() <= now.perBlock() && !view.instant(planned.pos())) {
+                stop = Stop.TOOL_WORN;
+                break;
             }
             if (!budget.takeBlock()) {
                 stop = Stop.BUDGET;
@@ -132,5 +132,19 @@ public final class MultiBreak {
             denied++;
         }
         return new Result(plan.blocks().size(), broken, denied, firstDenial, cancelled, changed, unreached, stop);
+    }
+
+    /**
+     * Whether {@code planned} is as it was planned: of its type and, for a crop, grown; for any other block, holding
+     * no block entity and holding up no block entity, item frame or painting.
+     */
+    private static boolean unchanged(BlockView view, boolean crops, Plan.Planned planned) {
+        if (crops) {
+            BlockView.Cell cell = view.cell(planned.pos(), type -> false);
+            return cell.read() && cell.type().equals(planned.type()) && Crops.grown(view.crop(planned.pos()));
+        }
+        BlockView.Cell cell = view.cell(planned.pos(), type -> type.equals(planned.type()));
+        return cell.read() && cell.type().equals(planned.type()) && !cell.blockEntity() && !cell.supports()
+            && !cell.hangs();
     }
 }

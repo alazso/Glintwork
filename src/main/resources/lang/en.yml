@@ -88,6 +88,7 @@ info:
     block_drop: "breaking a block"
     block_mined: "mining a block"
     interact: "a use"
+    block_use: "a use on a block"
     kill: "a kill"
     death: "death"
     equip_change: "putting the item on or off"
@@ -867,6 +868,12 @@ enchant:
   glowing:
     name: "Glowing"
     description: "Night Vision while worn."
+  greenthumb:
+    name: "GreenThumb"
+    description: "Using the hoe on a crop may grow it 3 stages, more often with each level, for 1 durability."
+  harvester:
+    name: "Harvester"
+    description: "Breaking a grown crop also breaks the grown crops around it, 3 by 3."
   haste:
     name: "Haste"
     description: "Breaking a block gives Haste for 5 seconds."
@@ -915,6 +922,9 @@ enchant:
   piercing:
     name: "Piercing"
     description: "An arrow may deal double damage."
+  planter:
+    name: "Planter"
+    description: "Using the hoe on farmland or soul sand plants seeds 3 by 3 around it, off hand first, then the hotbar."
   pull:
     name: "Pull"
     description: "An arrow may pull who it hits toward the shooter."
@@ -951,6 +961,9 @@ enchant:
   telepathy:
     name: "Telepathy"
     description: "The drops of a broken block go into the inventory. What does not fit stays at the block."
+  tiller:
+    name: "Tiller"
+    description: "Using the hoe on grass or dirt also tills the grass and dirt around it, 3 by 3."
   trap:
     name: "Trap"
     description: "A hit may give the victim Slowness III for 3 seconds."

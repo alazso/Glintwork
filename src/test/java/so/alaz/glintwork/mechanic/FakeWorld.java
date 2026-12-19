@@ -11,10 +11,13 @@ import java.util.function.Predicate;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A world of block types held in a map, for tests without a server. Every position the map does not hold is air.
- * It is also the mining server of the effects, with one hand for every player.
+ * It is also the mining server of the effects, with one hand for every player. A crop holds the age a test gave
+ * it while its type stays, and a block hangs on a side of another as {@link Faces#attached} decides from the
+ * facing, faces and occlusion a test gave it.
  */
 public final class FakeWorld implements BlockView, MiningServer {
 
@@ -24,6 +27,9 @@ public final class FakeWorld implements BlockView, MiningServer {
     public static final int MAX_Y = 320;
     /** The block types without collision. */
     static final Set<String> PASSABLE = Set.of("air", "vine", "torch");
+    /** The block types of hardness 0. */
+    static final Set<String> INSTANT = Set.of("wheat", "carrots", "potatoes", "beetroots", "nether_wart",
+        "melon_stem", "pumpkin_stem", "sweet_berry_bush", "torchflower_crop", "pitcher_crop", "torch", "wall_torch");
 
     final Map<Pos, String> types = new HashMap<>();
     final Set<Pos> entities = new HashSet<>();
@@ -33,7 +39,16 @@ public final class FakeWorld implements BlockView, MiningServer {
     final Set<Pos> hanging = new HashSet<>();
     final Set<Long> unloaded = new HashSet<>();
     final Set<Long> unowned = new HashSet<>();
+    final Map<Pos, Crops.Crop> crops = new HashMap<>();
+    final Map<Pos, BlockFace> facing = new HashMap<>();
+    final Map<Pos, Set<BlockFace>> faces = new HashMap<>();
+    final Set<Pos> occluding = new HashSet<>();
     final List<Pos> read = new ArrayList<>();
+    /**
+     * Whether a position on the edge of its chunk is read only when the chunk across that edge may be read too, as a
+     * server's view reads it. Off, only the chunk of the position counts.
+     */
+    boolean edges;
     FakeHand hand = new FakeHand();
 
     /** Sets the type at {@code pos}. */
@@ -54,6 +69,32 @@ public final class FakeWorld implements BlockView, MiningServer {
         return this;
     }
 
+    /** Sets a crop of {@code type} at {@code pos}, of {@code age} out of {@code maximum}, as a lower half. */
+    public FakeWorld crop(Pos pos, String type, int age, int maximum) {
+        return crop(pos, type, age, maximum, false);
+    }
+
+    /** Sets a crop of {@code type} at {@code pos}, of {@code age} out of {@code maximum}. */
+    public FakeWorld crop(Pos pos, String type, int age, int maximum, boolean upper) {
+        types.put(pos, type);
+        crops.put(pos, new Crops.Crop(type, age, maximum, upper));
+        return this;
+    }
+
+    /** Sets a block of {@code type} at {@code pos} that faces {@code direction}. */
+    public FakeWorld facing(Pos pos, String type, BlockFace direction) {
+        types.put(pos, type);
+        facing.put(pos, direction);
+        return this;
+    }
+
+    /** Sets a block of {@code type} at {@code pos} that grows on {@code on}. */
+    public FakeWorld faces(Pos pos, String type, BlockFace... on) {
+        types.put(pos, type);
+        faces.put(pos, Set.of(on));
+        return this;
+    }
+
     /** The type at {@code pos}. */
     public String type(Pos pos) {
         return types.getOrDefault(pos, "air");
@@ -63,18 +104,33 @@ public final class FakeWorld implements BlockView, MiningServer {
         return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
     }
 
+    /** The access of the chunk at {@code cx}, {@code cz}. */
+    private Access access(int cx, int cz) {
+        long chunk = chunk(cx, cz);
+        return unowned.contains(chunk) ? Access.UNOWNED : unloaded.contains(chunk) ? Access.UNLOADED : Access.READ;
+    }
+
+    /** -1 on the low edge of a chunk, 1 on the high edge, 0 inside. */
+    private static int edge(int coordinate) {
+        int inner = coordinate & 15;
+        return inner == 0 ? -1 : inner == 15 ? 1 : 0;
+    }
+
     @Override
     public Cell cell(Pos pos, Predicate<String> candidate) {
         read.add(pos);
         if (pos.y() < MIN_Y || pos.y() >= MAX_Y) {
             return Cell.unread(Access.OUTSIDE);
         }
-        long chunk = chunk(pos.chunkX(), pos.chunkZ());
-        if (unowned.contains(chunk)) {
-            return Cell.unread(Access.UNOWNED);
+        Access access = access(pos.chunkX(), pos.chunkZ());
+        if (edges && access == Access.READ && edge(pos.x()) != 0) {
+            access = access(pos.chunkX() + edge(pos.x()), pos.chunkZ());
         }
-        if (unloaded.contains(chunk)) {
-            return Cell.unread(Access.UNLOADED);
+        if (edges && access == Access.READ && edge(pos.z()) != 0) {
+            access = access(pos.chunkX(), pos.chunkZ() + edge(pos.z()));
+        }
+        if (access != Access.READ) {
+            return Cell.unread(access);
         }
         String type = type(pos);
         boolean passable = PASSABLE.contains(type);
@@ -87,6 +143,31 @@ public final class FakeWorld implements BlockView, MiningServer {
         }
         return new Cell(Access.READ, type, entities.contains(pos), supports, unbreakable.contains(pos),
             !wrongTool.contains(pos), placed.contains(pos), hanging.contains(pos), passable);
+    }
+
+    @Override
+    public @Nullable Crops.Crop crop(Pos pos) {
+        Crops.Crop crop = crops.get(pos);
+        return crop != null && crop.type().equals(type(pos)) ? crop : null;
+    }
+
+    @Override
+    public boolean instant(Pos pos) {
+        return INSTANT.contains(type(pos));
+    }
+
+    @Override
+    public boolean attached(Pos pos) {
+        for (BlockFace side : Faces.SIDES) {
+            Pos next = pos.offset(side.getModX(), 0, side.getModZ());
+            long chunk = chunk(next.chunkX(), next.chunkZ());
+            boolean toward = faces.getOrDefault(next, Set.of()).contains(side.getOppositeFace());
+            if (unowned.contains(chunk) || unloaded.contains(chunk)
+                || Faces.attached(side, occluding.contains(next), facing.get(next), toward)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

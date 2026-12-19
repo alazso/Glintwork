@@ -7,8 +7,8 @@ import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 
 /**
- * How many extra blocks each player may break in a window of {@link #WINDOW_NANOS}, across activations. Safe to use
- * from any thread.
+ * How many extra blocks each player may break, till, plant or grow in a window of {@link #WINDOW_NANOS}, across
+ * activations. Safe to use from any thread.
  */
 public final class MiningLimit {
 
@@ -20,7 +20,7 @@ public final class MiningLimit {
     private final Map<UUID, Window> windows = new ConcurrentHashMap<>();
 
     /**
-     * @param perWindow the extra blocks one player may break in one window, read at each take
+     * @param perWindow the extra blocks one player may break, till, plant or grow in one window, read at each take
      * @param nanos the clock, in nanoseconds
      */
     public MiningLimit(IntSupplier perWindow, LongSupplier nanos) {

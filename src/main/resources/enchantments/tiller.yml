@@ -1,0 +1,16 @@
+# Using the hoe on grass or dirt also tills the grass and dirt around it, 3 by 3 at its level, where a hoe could
+# till: with nothing on top and nothing hanging on a side. Each block tilled takes 1 durability from the hoe. It
+# works only on a hoe. To use another block group, change both blocks and the groups of the block_group condition.
+config-version: 1
+max-level: 1
+groups: [hoe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_use
+    conditions:
+      - {type: block_group, groups: [tillable]}
+    effects:
+      - type: soil_till
+        blocks: tillable
+        radius: 1
+        durability: per_block

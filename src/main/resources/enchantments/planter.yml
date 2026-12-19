@@ -1,0 +1,18 @@
+# Using the hoe on farmland or soul sand plants it and the soil around it, 3 by 3 at its level, with seeds,
+# carrots, potatoes or nether wart from the off hand first, then the hotbar from left to right. The seeds it uses
+# are those whose crop is in the block group named by crops. Each planted block takes one seed, and nothing is
+# taken in creative mode. Seeds with a custom name or other changes are never used. To use another block group,
+# change both blocks and the groups of the block_group condition.
+config-version: 1
+max-level: 1
+groups: [hoe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_use
+    conditions:
+      - {type: block_group, groups: [soil]}
+    effects:
+      - type: seed_plant
+        blocks: soil
+        crops: farm_crops
+        radius: 1

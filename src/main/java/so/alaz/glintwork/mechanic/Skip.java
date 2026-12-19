@@ -11,5 +11,15 @@ public enum Skip {
     /** Its hardness is below 0, as for bedrock. */
     UNBREAKABLE,
     /** The tool does not harvest it. */
-    WRONG_TOOL
+    WRONG_TOOL,
+    /** It is a crop that is not grown, of a type that {@link Crops#ripens}, or the upper half of such a crop. */
+    NOT_GROWN,
+    /** {@link Crops} never counts a block of its type as grown, as for a melon, hay or sugar cane. */
+    NEVER_HARVESTED,
+    /** The block on top of it is not air. */
+    COVERED,
+    /** A block hangs on one of its four sides, such as a wall torch, a ladder or a vine. */
+    ATTACHED,
+    /** A hoe does not turn it into farmland. */
+    NOT_TILLABLE
 }

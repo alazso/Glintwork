@@ -8,6 +8,7 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.hook.ProtectionServer;
 import so.alaz.glintwork.hook.VanillaRules;
 
@@ -88,13 +89,14 @@ final class ServerWithoutPlugins implements ProtectionServer {
     }
 
     @Override
-    public boolean placeBlock(LivingEntity actor, Block block, BlockData data, boolean canBuild) {
+    public Outcome placeBlock(LivingEntity actor, Block block, BlockData data, Protection.@Nullable Use use,
+                              boolean canBuild) {
         throw new UnsupportedOperationException("placeBlock");
     }
 
     @Override
-    public boolean modifyBlock(LivingEntity actor, Block block, BlockData data, Protection.Change change,
-                               boolean canBuild) {
+    public Outcome modifyBlock(LivingEntity actor, Block block, BlockData data, Protection.Change change,
+                               Protection.@Nullable Use use, boolean canBuild) {
         throw new UnsupportedOperationException("modifyBlock");
     }
 

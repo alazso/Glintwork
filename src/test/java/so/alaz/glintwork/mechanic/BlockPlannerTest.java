@@ -226,6 +226,19 @@ class BlockPlannerTest {
         assertThat(logs.connected()).isTrue();
     }
 
+    @Test
+    void noMiningPlanIsAPlanOfCrops() {
+        tree();
+        world.fill(new Pos(-1, 64, 1), new Pos(1, 64, 1), "stone");
+        world.set(new Pos(1, 64, -1), "coal_ore");
+
+        assertThat(List.of(BlockPlanner.area(world, ORIGIN, BlockFace.UP, 1, 1, STONE, 100),
+            BlockPlanner.vein(world, ORIGIN, "coal_ore", 4, ORES, false, 100),
+            BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100),
+            BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, null, 100)))
+            .allSatisfy(plan -> assertThat(plan.crops()).isFalse());
+    }
+
     /** A trunk from y 64 to 70 with leaves around its top, and logs below the mined one. */
     private void tree() {
         world.fill(new Pos(0, 60, 0), new Pos(0, 70, 0), "oak_log");

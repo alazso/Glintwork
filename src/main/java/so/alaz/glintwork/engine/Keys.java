@@ -38,7 +38,7 @@ public final class Keys {
     public static final ContextKey<DropBox> DROP_BOX = ContextKey.of("drop-box");
     /** Whether the state the trigger reports was entered ({@code true}) or left: sneaking, an item put on. */
     public static final ContextKey<Boolean> ENTERED = ContextKey.of("entered");
-    /** The face of the mined block the player was digging, one of the six faces. */
+    /** The face of the mined block the player was digging or of the block the item was used on, one of the six. */
     public static final ContextKey<BlockFace> FACE = ContextKey.of("face");
 
     private Keys() {

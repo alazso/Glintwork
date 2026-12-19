@@ -166,7 +166,7 @@ public final class ProtectionCheck implements Protection {
             return where;
         }
         if (facts.spawnProtected()) {
-            return "the block is under spawn protection";
+            return SPAWN_PROTECTED;
         }
         if (facts.air()) {
             return "there is no block";
@@ -184,13 +184,13 @@ public final class ProtectionCheck implements Protection {
     }
 
     @Override
-    public Decision placeBlock(LivingEntity actor, Block block, BlockData data) {
-        return count(change(Action.PLACE_BLOCK, actor, block, data, null));
+    public Decision placeBlock(LivingEntity actor, Block block, BlockData data, @Nullable Use use) {
+        return count(change(Action.PLACE_BLOCK, actor, block, data, null, use));
     }
 
     @Override
-    public Decision modifyBlock(LivingEntity actor, Block block, BlockData data, Change change) {
-        return count(change(Action.MODIFY_BLOCK, actor, block, data, change));
+    public Decision modifyBlock(LivingEntity actor, Block block, BlockData data, Change change, @Nullable Use use) {
+        return count(change(Action.MODIFY_BLOCK, actor, block, data, change, use));
     }
 
     @Override
@@ -355,8 +355,13 @@ public final class ProtectionCheck implements Protection {
         return allowed ? Decision.allow(action) : Decision.deny(action, CANCELLED_PROBE);
     }
 
-    /** Places or changes a block; {@code change} is {@code null} for a place. */
-    private Decision change(Action action, LivingEntity actor, Block block, BlockData data, @Nullable Change change) {
+    /**
+     * Places or changes a block; {@code change} is {@code null} for a place. A place event that comes out unbuildable
+     * without a cancel went in unbuildable, which only spawn protection makes it, and is refused with
+     * {@link #SPAWN_PROTECTED}.
+     */
+    private Decision change(Action action, LivingEntity actor, Block block, BlockData data, @Nullable Change change,
+                            @Nullable Use use) {
         if (!server.owned(actor) || !server.owned(block)) {
             return Decision.deny(action, THREAD);
         }
@@ -379,23 +384,21 @@ public final class ProtectionCheck implements Protection {
             return Decision.deny(action, "mob griefing is off in this world");
         }
         if (change == Change.GROWTH && facts.spawnProtected()) {
-            return Decision.deny(action, "the block is under spawn protection");
+            return Decision.deny(action, SPAWN_PROTECTED);
         }
         String denial = building(player, block.getLocation());
         if (denial != null) {
             return Decision.deny(action, denial);
         }
         boolean canBuild = !facts.spawnProtected();
-        if (change == null) {
-            return server.placeBlock(actor, block, data, canBuild) ? Decision.allow(action)
-                : Decision.deny(action, player == null ? "a plugin cancelled the block change"
-                    : "a plugin cancelled the place event");
-        }
-        if (server.modifyBlock(actor, block, data, change, canBuild)) {
-            return Decision.allow(action);
-        }
-        return Decision.deny(action, player == null ? "a plugin cancelled the block change"
-            : change == Change.GROWTH ? "a plugin cancelled the growth" : "a plugin cancelled the place event");
+        ProtectionServer.Outcome outcome = change == null ? server.placeBlock(actor, block, data, use, canBuild)
+            : server.modifyBlock(actor, block, data, change, use, canBuild);
+        return switch (outcome) {
+            case CHANGED -> Decision.allow(action);
+            case NOT_BUILDABLE -> Decision.deny(action, SPAWN_PROTECTED);
+            case CANCELLED -> Decision.deny(action, player == null ? "a plugin cancelled the block change"
+                : change == Change.GROWTH ? GROWTH_CANCELLED : PLACE_CANCELLED);
+        };
     }
 
     /** The reason a block is out of reach, or {@code null}. */

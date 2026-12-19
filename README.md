@@ -56,15 +56,16 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.2.0: kits, the tool enchantments that plant blocks, and an importer for CrazyEnchantments
-settings.
+Not in 0.2.0: kits and an importer for CrazyEnchantments settings. The farming tools GreenThumb, Harvester,
+Tiller and Planter are on main for 0.3.0; see [Farming enchantments](#farming-enchantments).
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
 fastturn, feedme, fortify, freeze, furnace, gears, glowing, haste, hulk, icefreeze, insomnia, lifesteal,
 lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate, paingiver, piercing,
 pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs, systemreboot, telepathy, trap,
-treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
+treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither. Added on main for 0.3.0: greenthumb,
+harvester, planter and tiller.
 
 ## Install the alpha
 
@@ -85,7 +86,7 @@ Glintwork writes its files to `plugins/Glintwork`:
 | --- | --- |
 | `config.yml` | Lore, the rules for enchanting, books, languages, protection and metrics. Every key has a comment |
 | `enchantments/<id>.yml` | One enchantment each |
-| `groups.yml` | The sets of items an enchantment fits, such as `sword`, and the blocks mining enchantments break |
+| `groups.yml` | The sets of items an enchantment fits, such as `sword`, and the blocks the mining and farming enchantments act on |
 | `categories.yml` | The tiers: Common, Rare, Legendary and Mythical, with their book rates and colors |
 | `lang/en.yml` | Messages, enchantment names and descriptions |
 
@@ -105,7 +106,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 64 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 68 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -936,9 +937,9 @@ load.
 
 | Kind | Names |
 | --- | --- |
-| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_mined`, `block_drop`, `interact`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
+| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant` |
 | Targets | `self`, `victim`, `attacker` |
 
 Some plugins fire a break event of their own class (a subclass of the server's break event) to test whether a player
@@ -948,9 +949,9 @@ so it fires `block_break`, and `block_mined` too when it is for the block the pl
 
 ### When effects run
 
-On `melee_hit`, `projectile_hit` on an entity, `damage_taken`, `block_break` and `block_drop`, other plugins can
-still cancel the hit, the break or the drop after Glintwork has seen it, so the effects of these triggers run in two
-parts:
+On `melee_hit`, `projectile_hit` on an entity, `damage_taken`, `block_break`, `block_drop` and `block_use`, other
+plugins can still cancel the hit, the break, the drop or the use after Glintwork has seen it, so the effects of these
+triggers run in two parts:
 
 - The effects that change the event itself run when the trigger fires: `damage_multiply`, `damage_add`,
   `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break, `smelt_drops` and `pickup_drops` on a drop.
@@ -960,15 +961,20 @@ parts:
   inventory at that point too. So Haste and Oxygenate give their potion effect only for a break that stands, and
   Telepathy picks up only a drop that stands.
 
+A use on a block counts as cancelled when a plugin denied the use of the block or of the item. `block_use` fires on
+every right click on a block with the item in the hand, also when the click opens or uses the clicked block itself,
+such as a chest, a door or a crafting table, so an enchantment with no `block_group` condition acts there too. Its
+effects run before the server uses the clicked block or the item.
+
 The conditions of every enchantment are tested when the trigger fires, before any effect of that event acts on the
 world. A condition sees the damage the effects that change the hit left, but not a heal, a mark or a potion effect
 another enchantment gives on the same hit.
 
-When the hit, the break or the drop ends cancelled, the enchantment does nothing else and its cooldown is not used,
-and `/glintwork explain` shows the attempt as `cancelled`. An enchantment whose own `damage_cancel` cancelled the
-hit counts as fired: it still runs its other effects, its cooldown is used and `/glintwork explain` shows the attempt
-as `fired`. SystemReboot heals the wearer whose hit it stops, while a hit Maneuver dodges runs none of the attacker's
-effects.
+When the hit, the break, the drop or the use ends cancelled, the enchantment does nothing else and its cooldown is
+not used, and `/glintwork explain` shows the attempt as `cancelled`. An enchantment whose own `damage_cancel`
+cancelled the hit counts as fired: it still runs its other effects, its cooldown is used and `/glintwork explain`
+shows the attempt as `fired`. SystemReboot heals the wearer whose hit it stops, while a hit Maneuver dodges runs none
+of the attacker's effects.
 
 `hit-percent` reads the damage the hit lands with after every plugin and enchantment changed it, before shields and
 armor. A second hit within the moment a mob or player cannot be hurt again counts only the part above the earlier
@@ -1030,15 +1036,17 @@ when it lies in a chunk whose entities are loaded and, on Folia, that the region
 knots and cushions are not looked for, so they drop as when the player breaks the block they hang on. Plugins that
 react to block breaks, such as mcMMO, Jobs and CoreProtect, see every block.
 
-Protection decides on each block. With WorldGuard, blocks where the player may not build are left without a
-message. Blast still breaks the rest of its area; VeinMiner and TreeFeller break a block only next to the mined
-block or a block they broke, so a vein or a tree that runs into such a place stops there. Other protection plugins
-decide through the break event; the first extra block one of them cancels ends the run, so a claim border sends at
-most one message per mined block. Only a block the player digs starts a run, never a break another plugin makes,
-unless that plugin fires the server's own break event for the block the player is digging, which cannot be told
-apart from the player's break. A dig the player stopped, a cancelled left click and a cancelled break start nothing
-later. One run breaks at most `engine.budget.blocks` extra blocks, and one player at most `engine.budget.blocks` in
-each 50 millisecond window; a block that did not break counts toward neither.
+Protection decides on each block. With WorldGuard, blocks where the player may not build (not a member of the
+region, or its `build` flag) are left without a message. Blast still breaks the rest of its area; VeinMiner and
+TreeFeller break a block only next to the mined block or a block they broke, so a vein or a tree that runs into
+such a place stops there. A `block-break` deny flag stops the run at the first such block through WorldGuard's own
+break event, which shows its message. Other protection plugins decide through the break event; the first extra
+block one of them cancels ends the run, so a claim border sends at most one message per mined block. Only a block
+the player digs starts a run, never a break another plugin makes, unless that plugin fires the server's own break
+event for the block the player is digging, which cannot be told apart from the player's break. A dig the player
+stopped, a cancelled left click and a cancelled break start nothing later. One run breaks at most
+`engine.budget.blocks` extra blocks, and one player at most `engine.budget.blocks` in each 50 millisecond window; a
+block that did not break counts toward neither.
 
 The blocks come from `block-groups` in `groups.yml`. A block group lists block ids under `materials` and vanilla
 block tags under `tags`, may `include` other block groups and `exclude` blocks. A shipped block group the file
@@ -1100,13 +1108,14 @@ as iron, copper and gold ore. A break in creative mode, with Silk
 Touch, or with a tool that cannot harvest the block gets none. To add XP for other blocks, change the groups of
 the `block_group` condition in `experience.yml`.
 
-The four work on every block Blast, VeinMiner and TreeFeller break, once per block, because their files set
-`on-generated: true`. The drops change in a fixed order whatever the order of the enchantments on the item:
-smelt, bonus items, then into the inventory. The `block_drop` trigger runs after other plugins have handled the
-drop at the normal priorities, and its `block_group` condition tests the block as it was before it broke.
-Smelting and bonus items apply when `block_drop` runs. The drops go into the inventory only after every plugin that
-may cancel the drop has run, and stay out of it when a plugin cancels the drop; items another plugin adds to the drop
-after Glintwork stay at the block. The Drops section of `/glintwork diagnostics` counts a drop only when it stands.
+The four work on every block Blast, VeinMiner and TreeFeller break, and Telepathy also on every crop Harvester
+breaks, once per block, because their files set `on-generated: true`. The drops change in a fixed order whatever
+the order of the enchantments on the item: smelt, bonus items, then into the inventory. The `block_drop` trigger
+runs after other plugins have handled the drop at the normal priorities, and its `block_group` condition tests the
+block as it was before it broke. Smelting and bonus items apply when `block_drop` runs. The drops go into the
+inventory only after every plugin that may cancel the drop has run, and stay out of it when a plugin cancels the
+drop; items another plugin adds to the drop after Glintwork stay at the block. The Drops section of
+`/glintwork diagnostics` counts a drop only when it stands.
 
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
@@ -1115,9 +1124,116 @@ after Glintwork stay at the block. The Drops section of `/glintwork diagnostics`
 
 `smelt_drops` and `pickup_drops` run under `block_drop` only, `block_xp` under `block_break` only.
 `smelt_drops` and `block_xp` work only with the tool in the main hand. `/glintwork explain` says when a block's
-drops were left as they were, or no XP was added, and why. Inside one Blast, VeinMiner or TreeFeller run it shows
-each outcome of an enchantment once. `/glintwork diagnostics` has a Drops section with the furnace recipes read,
-the items smelted and picked up, and the XP added.
+drops were left as they were, or no XP was added, and why. Inside one Blast, VeinMiner, TreeFeller or Harvester
+run it shows each outcome of an enchantment once. `/glintwork diagnostics` has a Drops section with the furnace
+recipes read, the items smelted and picked up, and the XP added.
+
+## Farming enchantments
+
+GreenThumb, Harvester, Tiller and Planter go on a hoe. Harvester, Tiller and Planter act on the 3 by 3 square at
+the level of the block the hoe is used on or the crop it breaks, whatever face was clicked, except that Tiller and
+Planter do nothing when the block is used from below. GreenThumb acts on the clicked crop only.
+
+- **Tiller.** Using the hoe on grass or dirt also tills the grass and dirt around it into farmland, wherever a hoe
+  could till: with nothing on top. A block with a torch, ladder, button, lever, sign, banner, vine or item frame on
+  a side, or with a chest, a hanging sign, a bell or another block entity beside, above or below it, is left, so
+  nothing falls off. Each block tilled takes 1 durability from the hoe, and Unbreaking applies. The run stops
+  before the hoe would break, so the clicked block is still tilled with it. The farmland is dry, as a hoe leaves
+  it. Tiller works only on a hoe, because the server tills the clicked block itself.
+- **Planter.** Using the hoe on farmland or soul sand plants it and the soil around it that has nothing on top. It
+  takes seeds, carrots, potatoes or nether wart from the off hand first, then from the hotbar from left to right,
+  and plants on each block the first one that can grow there, so wheat seeds go on farmland and nether wart on soul
+  sand. Each planted block takes exactly one, and only once the server's place event for it stands; creative mode
+  takes none. Items with a custom name, lore or other data from another plugin are never used, and nothing but a
+  crop is ever placed. When they run out, the rest is left. When another plugin changes the seed stack during the
+  place event of a block, that block takes none and the rest is left.
+- **Harvester.** Breaking a grown crop also breaks the grown crops around it. Young crops stay, and a young crop
+  starts nothing. Each crop breaks as if the player broke it, so Fortune, Telepathy and plugins that react to
+  breaks see each one. The default crops wear a hoe by nothing, so Harvester takes no durability for them; cocoa,
+  if added, wears it by 1 per pod as a hand break does, and `durability: once` spares it.
+- **GreenThumb.** Using the hoe on a crop may grow it 3 stages: on 10% of uses at level I, 20% at II and 30% at
+  III. A use that grows the crop takes 1 durability, and Unbreaking applies; a fully grown crop is left and takes
+  nothing, and GreenThumb never breaks the hoe. The server's grow and fertilize events fire for it, as for bone
+  meal.
+
+Tiller and Planter work with a second click: the first click tills, the second plants. When the off hand holds
+seeds, the server would also plant the clicked block from it, as without the enchantment; Planter plants it first,
+so only one seed is used there.
+
+| Crop | Block id | Grown for Harvester | GreenThumb | Planted from |
+| --- | --- | --- | --- | --- |
+| Wheat, carrots, potatoes | `wheat`, `carrots`, `potatoes` | at stage 7 | up to 7 | wheat seeds, carrot, potato |
+| Beetroots | `beetroots` | at stage 3 | up to 3 | beetroot seeds |
+| Nether wart | `nether_wart` | at stage 3 | up to 3 | nether wart, on soul sand |
+| Melon and pumpkin stems (not by default) | `melon_stem`, `pumpkin_stem` | never | up to 7, no fruit | melon and pumpkin seeds |
+| Cocoa (not by default) | `cocoa` | at stage 2, on any jungle log or wood at the mined pod's level within the square | up to 2 | never |
+| Sweet berry bush (not by default) | `sweet_berry_bush` | never | up to 3; from stage 2 only while sneaking, because a click without sneaking picks the berries | sweet berries |
+| Torchflower crop (not by default) | `torchflower_crop` | never | the first stage only | torchflower seeds |
+| Pitcher crop (not by default) | `pitcher_crop` | at stage 4; mining either half starts the harvest | up to stage 2 | pitcher pod |
+
+To add a crop, add its block id from this table to `farm_crops` in `groups.yml`. Sugar cane, cactus, bamboo,
+melons, pumpkins, hay, the torchflower and pitcher plant flowers and every other block are never harvested, grown
+or planted, even when added.
+
+The farming tools cannot tell a farm from a build in these cases:
+
+- grown crops in a display bed within the square of a grown crop the player breaks are harvested;
+- with cocoa added, ripe pods on jungle log or wood builds at the level of a mined ripe pod and within its square are
+  harvested;
+- grass or dirt of a lawn or a garden within the square of the clicked grass or dirt is tilled. Within 4 blocks of
+  water or a waterlogged block, at its level or one above, the tilled lawn stays farmland until it is replaced.
+  Elsewhere, dry farmland with nothing on it turns back into dirt, and grass comes back only from grass beside it;
+- farmland or soul sand within the square of the clicked soil is planted when the player carries a seed that grows
+  there, such as nether wart over a soul sand floor;
+- the square is plain: with `radius` 2 or 3 it reaches across a path, a fence or a wall into the next lawn, bed or
+  floor.
+
+Claims and regions protect these from other players, never from their owner. Coarse dirt, rooted dirt, podzol,
+mud and moss are never tilled, and a dirt path only when `dirt_path` is added to `tillable`. Nothing is planted
+under carpet, a slab, a pressure plate, snow or water.
+
+A seed from the hotbar is planted as if from the main hand: the server's place event names the main hand and
+carries the seed, so a plugin that looks up the main-hand item itself finds the hoe instead.
+
+Protection decides on each block, as for the mining tools. With WorldGuard, blocks where the player may not build
+(not a member of the region, or its `build` flag) are left without a message, and the rest of the area is changed.
+Where the player may build, a `block-break` deny flag stops Harvester and Tiller, and a `block-place` deny flag stops
+Tiller, Planter and GreenThumb, each at the first such block through WorldGuard's own event, which shows its message.
+The `crop-growth` deny flag, or `dynamics.disable-crop-growth` in WorldGuard's world configuration, stops GreenThumb
+without a message for every player, region owners included. Blocks under spawn protection are left, and the rest of
+the area is changed. Other protection plugins decide through the server's events; the first block one of them cancels
+ends the use, so a claim border sends at most one message. A block that protection refuses or a plugin cancels costs
+no seed, no durability and nothing from `engine.budget.blocks`. A use another plugin denies changes nothing. One use
+changes at most `engine.budget.blocks` blocks, and one player at most `engine.budget.blocks` in each 50 millisecond
+window, the same limit the mining tools share. On Folia, blocks in a chunk another region owns are left.
+
+Tiller and Planter fire only the server's place event for each block they change: no `BlockCanBuildEvent` for a
+block Planter plants and, on Paper 26.3, no `EntityChangeBlockEvent` for a block Tiller tills, so a plugin that
+refuses planting or tilling only through one of those events does not stop them. Tiller tills the blocks around the
+clicked one before the server tills it, so a plugin that refuses only the server's own till of the clicked block
+leaves the blocks around it tilled.
+
+| Block group | Holds |
+| --- | --- |
+| `farm_crops` | `wheat`, `carrots`, `potatoes`, `beetroots` and `nether_wart` |
+| `tillable` | `grass_block` and `dirt`. `dirt_path` can be added |
+| `soil` | `farmland` and `soul_sand` |
+
+| Option | Effects | Default | Does |
+| --- | --- | --- | --- |
+| `blocks` | all four | required | The block group the effect acts on. The used or mined block must be in it |
+| `exclude` | all four | none | Block groups that are never acted on, even when `blocks` holds them |
+| `radius` | `crop_break`, `soil_till`, `seed_plant` | `1` | How many blocks the square reaches from the used block, from 0 to 3: 1 is 3 by 3. Every block of the group in the square counts, joined or not |
+| `durability` | `crop_break`, `soil_till` | `per_block` | `per_block`: each block wears the tool as the vanilla action does, which is nothing for a crop of hardness 0. `once`: only the used or mined block does |
+| `max-blocks` | `crop_break` | the whole area | As for the mining effects |
+| `crops` | `seed_plant` | required | The block group of the crops it plants. An item is used when the block it places is in it and is a crop of the table above |
+| `stages` | `crop_grow` | `3` | How many stages one success grows the crop, never past its last stage |
+| `cost` | `crop_grow` | `1` | The durability one use that grows the crop takes from the tool, before Unbreaking. 0 takes none |
+
+`crop_break` runs under `block_mined`; the other three run under `block_use` only, never with `on-generated:
+true`. `soil_till` works only with a hoe. `/glintwork explain` says what each use changed and why the rest was left,
+and `/glintwork diagnostics` has a Farming section: Harvested, Tilled, Planted, Seeds taken, Grown, Refused,
+Changed before their turn, Left, Chunks passed over and Stops.
 
 ## Protection
 

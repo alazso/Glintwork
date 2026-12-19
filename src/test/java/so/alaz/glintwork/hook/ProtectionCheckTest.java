@@ -2,6 +2,7 @@ package so.alaz.glintwork.hook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +18,8 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -495,6 +498,79 @@ class ProtectionCheckTest {
     }
 
     @Test
+    void aPlaceEventLeftUnbuildableWithoutACancelIsARefusalForSpawnProtection() {
+        server.blockFacts = facts(true, true, true, true, false, true, true);
+        server.outcome = ProtectionServer.Outcome.NOT_BUILDABLE;
+
+        assertThat(check.placeBlock(player, block, data))
+            .isEqualTo(denied(Action.PLACE_BLOCK, Protection.SPAWN_PROTECTED));
+        assertThat(check.modifyBlock(player, block, data, Change.ITEM_USE))
+            .isEqualTo(denied(Action.MODIFY_BLOCK, Protection.SPAWN_PROTECTED));
+        assertThat(server.calls).containsSubsequence("place player false", "modify player ITEM_USE false");
+
+        server.outcome = ProtectionServer.Outcome.CANCELLED;
+        assertThat(check.placeBlock(player, block, data))
+            .isEqualTo(denied(Action.PLACE_BLOCK, Protection.PLACE_CANCELLED));
+        assertThat(check.modifyBlock(player, block, data, Change.ITEM_USE))
+            .isEqualTo(denied(Action.MODIFY_BLOCK, Protection.PLACE_CANCELLED));
+        assertThat(line("place_block")).isEqualTo("allowed 0, denied 2, dealt nothing 0");
+    }
+
+    @Test
+    void aPlaceEventAPluginCancelsOrMakesUnbuildableIsCancelledAwayFromSpawn() {
+        server.blockFacts = facts(true, false);
+        server.outcome = ProtectionServer.Outcome.CANCELLED;
+
+        assertThat(check.placeBlock(player, block, data))
+            .isEqualTo(denied(Action.PLACE_BLOCK, Protection.PLACE_CANCELLED));
+        assertThat(check.modifyBlock(player, block, data, Change.ITEM_USE))
+            .isEqualTo(denied(Action.MODIFY_BLOCK, Protection.PLACE_CANCELLED));
+        assertThat(check.modifyBlock(player, block, data, Change.GROWTH))
+            .isEqualTo(denied(Action.MODIFY_BLOCK, Protection.GROWTH_CANCELLED));
+        assertThat(check.placeBlock(mob, block, data))
+            .isEqualTo(denied(Action.PLACE_BLOCK, "a plugin cancelled the block change"));
+        assertThat(server.calls).containsSubsequence("place player true", "modify player ITEM_USE true",
+            "modify player GROWTH true", "place mob true");
+    }
+
+    @Test
+    void aUseReachesTheServerAndWithoutOneTheServerNamesItsDefaults() {
+        server.blockFacts = facts(true, false);
+        Protection.Use seed = new Protection.Use(mock(ItemStack.class), EquipmentSlot.OFF_HAND, mock(Block.class));
+        Protection.Use hoe = new Protection.Use(mock(ItemStack.class), EquipmentSlot.HAND, block);
+
+        assertThat(check.placeBlock(player, block, data, seed)).isEqualTo(Decision.allow(Action.PLACE_BLOCK));
+        assertThat(check.modifyBlock(player, block, data, Change.ITEM_USE, hoe))
+            .isEqualTo(Decision.allow(Action.MODIFY_BLOCK));
+        assertThat(check.placeBlock(player, block, data)).isEqualTo(Decision.allow(Action.PLACE_BLOCK));
+        assertThat(check.modifyBlock(player, block, data, Change.ITEM_USE))
+            .isEqualTo(Decision.allow(Action.MODIFY_BLOCK));
+        assertThat(check.modifyBlock(player, block, data, Change.GROWTH))
+            .isEqualTo(Decision.allow(Action.MODIFY_BLOCK));
+
+        assertThat(server.uses).containsExactly(seed, hoe, null, null, null);
+    }
+
+    @Test
+    void aUseNeedsEveryPart() {
+        ItemStack item = mock(ItemStack.class);
+
+        assertThatNullPointerException().isThrownBy(() -> new Protection.Use(null, EquipmentSlot.HAND, block))
+            .withMessage("item");
+        assertThatNullPointerException().isThrownBy(() -> new Protection.Use(item, null, block))
+            .withMessage("hand");
+        assertThatNullPointerException().isThrownBy(() -> new Protection.Use(item, EquipmentSlot.HAND, null))
+            .withMessage("against");
+    }
+
+    @Test
+    void theReasonsOfAPlaceAGrowthAndSpawnProtectionAreTheWordsExplainShows() {
+        assertThat(Protection.PLACE_CANCELLED).isEqualTo("a plugin cancelled the place event");
+        assertThat(Protection.GROWTH_CANCELLED).isEqualTo("a plugin cancelled the growth");
+        assertThat(Protection.SPAWN_PROTECTED).isEqualTo("the block is under spawn protection");
+    }
+
+    @Test
     void aPlayerIsAskedAboutBuildingAndAnyRegionStopsAMob() {
         server.blockFacts = facts(true, false);
         regions.build = RegionSource.Answer.DENY;
@@ -646,6 +722,8 @@ class ProtectionCheckTest {
         boolean igniteAnswer = true;
         BlockFacts blockFacts = ProtectionCheckTest.facts(true, false);
         boolean changes = true;
+        ProtectionServer.@Nullable Outcome outcome;
+        final List<Protection.@Nullable Use> uses = new ArrayList<>();
         @Nullable LivingEntity spawned;
         String world = "world";
         List<String> listeners = List.of("WorldGuard", "Other", "Glintwork");
@@ -718,15 +796,27 @@ class ProtectionCheckTest {
         }
 
         @Override
-        public boolean placeBlock(LivingEntity actor, Block block, BlockData data, boolean canBuild) {
+        public ProtectionServer.Outcome placeBlock(LivingEntity actor, Block block, BlockData data,
+                                                   Protection.@Nullable Use use, boolean canBuild) {
             calls.add("place " + actor.getName() + " " + canBuild);
-            return changes;
+            uses.add(use);
+            return changed();
         }
 
         @Override
-        public boolean modifyBlock(LivingEntity actor, Block block, BlockData data, Change change, boolean canBuild) {
+        public ProtectionServer.Outcome modifyBlock(LivingEntity actor, Block block, BlockData data, Change change,
+                                                    Protection.@Nullable Use use, boolean canBuild) {
             calls.add("modify " + actor.getName() + " " + change + " " + canBuild);
-            return changes;
+            uses.add(use);
+            return changed();
+        }
+
+        /** The outcome a test set, or a change that stood or was cancelled as {@link #changes} says. */
+        private ProtectionServer.Outcome changed() {
+            if (outcome != null) {
+                return outcome;
+            }
+            return changes ? ProtectionServer.Outcome.CHANGED : ProtectionServer.Outcome.CANCELLED;
         }
 
         @Override

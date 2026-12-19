@@ -245,7 +245,7 @@ class BlockEffectTest {
         BlockEffect effect = effect(AreaBreak.ID);
         Plan plan = new Plan(List.of(), Map.of(Skip.BLOCK_ENTITY, 1, Skip.SUPPORTS_BLOCK_ENTITY, 2,
             Skip.HOLDS_HANGING, 5, Skip.UNBREAKABLE, 3, Skip.WRONG_TOOL, 4), 2, 1, false, true, false,
-            new Pos(0, 64, 0), true);
+            new Pos(0, 64, 0), true, false);
 
         assertThat(effect.notes(plan, new MultiBreak.Result(1, 0, 2, "WorldGuard denies building here", 1, 1, 1,
             MultiBreak.Stop.CANCELLED), 9)).containsExactly(
@@ -259,7 +259,7 @@ class BlockEffectTest {
                     + " painting, 3 that cannot be broken, 4 the tool cannot harvest.",
                 "2 chunks were not loaded and 1 chunk belongs to another region, so the blocks there were left.",
                 "The search stopped after 4096 blocks read.");
-        Plan quiet = new Plan(List.of(), Map.of(), 1, 2, false, false, false, new Pos(0, 64, 0), false);
+        Plan quiet = new Plan(List.of(), Map.of(), 1, 2, false, false, false, new Pos(0, 64, 0), false, false);
         assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 2, 3, MultiBreak.Stop.PLAYER_LIMIT),
             9)).containsExactly("2 changed before their turn and were left.",
                 "3 lay beyond a block that did not break and were left.",
@@ -269,17 +269,17 @@ class BlockEffectTest {
             .endsWith("It stopped so the tool keeps the durability to break the mined block.");
         assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.TOOL_GONE), 9))
             .endsWith("It stopped because the enchanted tool left the main hand, changed or broke.");
-        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, false, new Pos(0, 64, 0), true),
-            new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.BUDGET), 9)).isEmpty();
+        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, false, new Pos(0, 64, 0), true,
+            false), new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.BUDGET), 9)).isEmpty();
         MultiBreak.Result none = new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.NONE);
         assertThat(effect.notes(new Plan(List.of(), Map.of(Skip.HOLDS_HANGING, 1), 0, 0, false, false, false,
-            new Pos(0, 64, 0), false), none, 9))
+            new Pos(0, 64, 0), false, false), none, 9))
             .containsExactly("Left in place: 1 holding up an item frame or painting.");
-        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, true, new Pos(0, 64, 0), true),
-            none, 9)).containsExactly("No log above the mined one has a natural canopy on top of it, so the logs are"
-                + " taken for a build and only the mined log broke.");
-        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, true, true, new Pos(0, 64, 0), true),
-            none, 9)).containsExactly("The search stopped after 4096 blocks read.",
+        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, true, new Pos(0, 64, 0), true,
+            false), none, 9)).containsExactly("No log above the mined one has a natural canopy on top of it, so the"
+                + " logs are taken for a build and only the mined log broke.");
+        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, true, true, new Pos(0, 64, 0), true,
+            false), none, 9)).containsExactly("The search stopped after 4096 blocks read.",
                 "No log above the mined one with a natural canopy on top of it was found before the search stopped,"
                     + " so only the mined log broke.");
     }
@@ -287,7 +287,7 @@ class BlockEffectTest {
     @Test
     void theStatsCountEveryRun() {
         Plan plan = new Plan(List.of(), Map.of(Skip.WRONG_TOOL, 2), 1, 1, false, false, false, new Pos(0, 64, 0),
-            true);
+            true, false);
         stats.record(plan, new MultiBreak.Result(5, 3, 1, "x", 1, 0, 2, MultiBreak.Stop.CANCELLED));
         stats.record(plan, new MultiBreak.Result(2, 1, 0, "", 0, 1, 1, MultiBreak.Stop.TOOL_WORN));
 
