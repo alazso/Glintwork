@@ -1,0 +1,16 @@
+# Breaking a grown crop also breaks the grown crops around it, 3 by 3 at its level. Young crops stay, and melons
+# and pumpkins are never harvested. Each crop breaks as if the player broke it, so Fortune and drop enchantments
+# such as Telepathy apply to each. To use another block group, change both blocks and the groups of the
+# block_group condition.
+config-version: 1
+max-level: 1
+groups: [hoe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_mined
+    conditions:
+      - {type: block_group, groups: [farm_crops]}
+    effects:
+      - type: crop_break
+        blocks: farm_crops
+        radius: 1

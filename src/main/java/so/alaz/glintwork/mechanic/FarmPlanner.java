@@ -30,8 +30,10 @@ public final class FarmPlanner {
 
     /**
      * The grown crops of {@code set} around the mined crop {@code origin}, which is left out since the server breaks
-     * it. A block of the set that {@link Crops#grown} does not count as grown is left as {@link Skip#NOT_GROWN}.
-     * Nothing around a crop is looked at: no block entity, sign, item frame or painting rests on a crop.
+     * it. A block of the set of a type that does not {@link Crops#ripens ripen} is left as
+     * {@link Skip#NEVER_HARVESTED}, and any other block of the set that {@link Crops#grown} does not count as grown
+     * as {@link Skip#NOT_GROWN}. Nothing around a crop is looked at: no block entity, sign, item frame or painting
+     * rests on a crop.
      *
      * @param radius how many blocks the square reaches from the mined crop, 0 to {@link BlockPlanner#MAX_RADIUS}
      * @param limit the most blocks the plan holds
@@ -44,6 +46,10 @@ public final class FarmPlanner {
         for (Pos pos : ring(origin, radius)) {
             BlockView.Cell cell = reads.cell(pos, TYPE_ONLY);
             if (!cell.read() || !set.takes(cell.type())) {
+                continue;
+            }
+            if (!Crops.ripens(cell.type())) {
+                reads.left(Skip.NEVER_HARVESTED);
                 continue;
             }
             if (!Crops.grown(view.crop(pos))) {

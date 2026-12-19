@@ -51,6 +51,15 @@ public final class Crops {
     }
 
     /**
+     * Whether a block of {@code type} has a ripe age, so that {@link #grown} can ever hold for it. A type without
+     * one, such as a melon, hay, sugar cane or a melon stem, is never harvested.
+     */
+    public static boolean ripens(String type) {
+        Row row = ROWS.get(type);
+        return row != null && row.ripe() != NEVER;
+    }
+
+    /**
      * The age {@code stages} more stages give {@code crop}, never past the last stage of its row nor past its
      * maximum, or empty when its type has no row, it is an upper half, it is at that last stage already, or
      * {@code stages} is below 1.

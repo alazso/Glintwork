@@ -43,6 +43,17 @@ class CropsTest {
     }
 
     @Test
+    void onlyTheCropsWithARipeStageRipen() {
+        List<String> blocks = List.of("wheat", "carrots", "potatoes", "beetroots", "nether_wart", "melon_stem",
+            "pumpkin_stem", "sweet_berry_bush", "torchflower_crop", "pitcher_crop", "cocoa", "hay_block", "pumpkin",
+            "melon", "carved_pumpkin", "attached_melon_stem", "torchflower", "pitcher_plant", "sugar_cane", "cactus",
+            "bamboo", "kelp", "stone", "");
+
+        assertThat(blocks.stream().filter(Crops::ripens)).containsExactly("wheat", "carrots", "potatoes",
+            "beetroots", "nether_wart", "pitcher_crop", "cocoa");
+    }
+
+    @Test
     void aStepNeverGoesPastTheLastStage() {
         assertThat(Crops.next(crop("wheat", 2, 7), 3)).hasValue(5);
         assertThat(Crops.next(crop("wheat", 2, 7), 7)).hasValue(7);

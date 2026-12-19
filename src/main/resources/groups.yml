@@ -1,4 +1,4 @@
-# The item groups enchantments refer to and the block groups the mining enchantments break.
+# The item groups enchantments refer to and the block groups the mining and farming enchantments act on.
 #
 # An item group, under groups, holds item types:
 #   materials: item ids, such as diamond_sword
@@ -60,7 +60,7 @@ groups:
   damaged_items:
     include: [armor, tool, sword, bow, crossbow, trident, mace, spear, shield, elytra, fishing_rod]
 
-# The blocks the mining enchantments break. A block group holds block types:
+# The blocks the mining and farming enchantments act on. A block group holds block types:
 #   materials: block ids, such as stone
 #   tags:      vanilla block tags, such as logs
 #   include:   other block groups of this section
@@ -90,3 +90,7 @@ block-groups:
     materials: [cobblestone, cobbled_deepslate, calcite, dripstone_block, smooth_basalt, end_stone, sandstone,
                 red_sandstone]
     include: [ores]
+  # The crops Harvester breaks once grown. Sugar cane, cactus, bamboo, melons, pumpkins and hay have no ripe stage,
+  # so they are never harvested, even when added. The crop blocks cocoa and pitcher_crop can be added.
+  farm_crops:
+    materials: [wheat, carrots, potatoes, beetroots, nether_wart]

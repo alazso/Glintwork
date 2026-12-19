@@ -28,7 +28,8 @@ import so.alaz.glintwork.engine.Scaled;
  * An effect that breaks more blocks when the holder mines one: it plans the blocks from the mined one, then breaks
  * them through {@link MultiBreak}. It acts only under {@code block_mined}, never on a break an enchantment caused,
  * and only for a player with the tool in the main hand. The block groups are resolved at each break, so a reload is
- * seen at the next one. Each run adds its summary to the explain trace and to {@link MiningStats}.
+ * seen at the next one. Each run adds its summary to the explain trace and to the {@link BlockStats} of its
+ * {@link Context}.
  */
 public abstract class BlockEffect implements Effect {
 
@@ -56,7 +57,7 @@ public abstract class BlockEffect implements Effect {
      * @param stats counts the runs
      */
     public record Context(Protection protection, MiningServer server, Supplier<ItemGroups> groups, MiningLimit limit,
-                          MiningStats stats) {
+                          BlockStats stats) {
 
         /** Checks that every part is set. */
         public Context {
@@ -94,6 +95,21 @@ public abstract class BlockEffect implements Effect {
      */
     protected BlockEffect(String id, String description, Names names, Context context, Option<Scaled> maxBlocks,
                           List<Option<?>> extra) {
+        this(id, description, names, context, maxBlocks, extra, "");
+    }
+
+    /**
+     * @param id the id definition files use
+     * @param description one sentence for the generated reference
+     * @param names the names option values are checked against
+     * @param context what the effect works with
+     * @param maxBlocks the option {@code max-blocks} of this effect
+     * @param extra the options of this effect beside the common ones
+     * @param wear the text added to the end of the description of the option {@code durability}, starting with a
+     *     space, or an empty string
+     */
+    protected BlockEffect(String id, String description, Names names, Context context, Option<Scaled> maxBlocks,
+                          List<Option<?>> extra, String wear) {
         this.id = id;
         this.description = description;
         this.context = context;
@@ -103,7 +119,7 @@ public abstract class BlockEffect implements Effect {
             List.of(), "Block groups that are never broken, even when blocks holds them.");
         this.maxBlocks = maxBlocks;
         this.durability = Option.optional("durability", OptionTypes.choice("a durability rule", Wear::ids),
-            Wear.PER_BLOCK.id(), "per_block: each block wears the tool. once: only the mined block does.");
+            Wear.PER_BLOCK.id(), "per_block: each block wears the tool. once: only the mined block does." + wear);
         List<Option<?>> all = new ArrayList<>(List.of(blocks, exclude));
         all.addAll(extra);
         all.add(maxBlocks);
@@ -240,6 +256,8 @@ public abstract class BlockEffect implements Effect {
         part(left, plan.skipped(Skip.HOLDS_HANGING), "holding up an item frame or painting");
         part(left, plan.skipped(Skip.UNBREAKABLE), "that cannot be broken");
         part(left, plan.skipped(Skip.WRONG_TOOL), "the tool cannot harvest");
+        part(left, plan.skipped(Skip.NOT_GROWN), "not grown");
+        part(left, plan.skipped(Skip.NEVER_HARVESTED), "never harvested");
         if (!left.isEmpty()) {
             notes.add("Left in place: " + String.join(", ", left) + ".");
         }

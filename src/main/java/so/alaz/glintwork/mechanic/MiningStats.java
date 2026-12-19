@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.LongAdder;
 import so.alaz.taffy.platform.DiagnosticReport;
 
 /** Counts what the mining effects planned, broke and left. Safe to use from any thread. */
-public final class MiningStats {
+public final class MiningStats implements BlockStats {
 
     private final LongAdder runs = new LongAdder();
     private final LongAdder planned = new LongAdder();
@@ -27,7 +27,7 @@ public final class MiningStats {
         }
     }
 
-    /** Counts one run of {@code plan} that ended as {@code result}. */
+    @Override
     public void record(Plan plan, MultiBreak.Result result) {
         runs.increment();
         planned.add(result.planned());

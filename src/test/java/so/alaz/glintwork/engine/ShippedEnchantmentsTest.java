@@ -55,6 +55,8 @@ import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeWorld;
+import so.alaz.glintwork.mechanic.FarmEffects;
+import so.alaz.glintwork.mechanic.FarmStats;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
@@ -93,6 +95,8 @@ class ShippedEnchantmentsTest {
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
             () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
+        FarmEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
+            () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new FarmStats().harvests()));
         DropEffects.register(types, new RandomGenerator() {
             @Override
             public long nextLong() {
@@ -197,6 +201,7 @@ class ShippedEnchantmentsTest {
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow, CRL, 25, 45", "shockwave, 3, armor, M, 10, 20",
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
         "experience, 3, pickaxe, CRL, 25, 75", "telepathy, 1, tool, CRL, 100, 100",
+        "harvester, 1, hoe, CRL, 100, 100",
     })
     void eachFileCarriesTheDefaultLevelGroupCategoriesAndChance(String id, int max, String group, String categories,
                                                                 Double atOne, Double atMax) {
@@ -409,7 +414,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(64).containsExactlyElementsOf(
+        assertThat(listed).hasSize(65).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -432,6 +437,33 @@ class ShippedEnchantmentsTest {
         });
         assertThat(fire(id, 1, BuiltInTriggers.BLOCK_MINED,
             activation -> activation.set(Keys.BLOCK, mock(Block.class))))
+            .containsExactly("blockIn [" + condition + "]");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CONDITION);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "harvester | block_mined | farm_crops | crop_break | blocks=farm_crops; radius=1",
+    })
+    void theFarmingEnchantmentsAnswerTheirTriggers(String id, String trigger, String condition, String effect,
+                                                   String options) {
+        EnchantmentDefinition definition = registry.find(id).orElseThrow();
+
+        assertThat(definition.triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(trigger);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo("block_group");
+                assertThat(use.options().toString()).contains("[" + condition + "]");
+            });
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo(effect);
+                assertThat(use.options().toString()).contains(options.split("; "));
+            });
+        });
+        assertThat(types.effects().find(effect).orElseThrow().onGenerated()).isFalse();
+        assertThat(types.effects().find(effect).orElseThrow().triggers()).containsExactly(trigger);
+        assertThat(fire(id, 1, trigger, activation -> activation.set(Keys.BLOCK, mock(Block.class))))
             .containsExactly("blockIn [" + condition + "]");
         assertThat(outcomes()).containsExactly(Attempt.Outcome.CONDITION);
     }

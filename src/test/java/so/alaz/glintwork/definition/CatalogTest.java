@@ -27,7 +27,7 @@ import so.alaz.taffy.config.StrictYaml;
 class CatalogTest {
 
     private static final String[] SHIPPED_BLOCK_GROUPS = {"ores", "tree_logs", "fungus_stems", "tree_leaves",
-        "fungus_caps", "blast_blocks"};
+        "fungus_caps", "blast_blocks", "farm_crops"};
 
     /** A TreeFeller file that names the block groups logs and canopy, which the plugin jar does not hold. */
     private static final String LOGS_AND_CANOPY_TREEFELLER = """
@@ -154,7 +154,7 @@ class CatalogTest {
             ? new java.io.ByteArrayInputStream("viper.yml\n\n  rekt.yml \nnotes.txt\n".getBytes()) : null))
             .containsExactly("rekt", "viper");
         assertThat(Catalog.shippedIds(name -> null)).isEmpty();
-        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(65)
+        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(66)
             .contains("example", "viper");
         assertThat(Catalog.shippedIds(name -> new InputStream() {
             @Override
@@ -350,7 +350,7 @@ class CatalogTest {
 
     private static String oldGroups() throws Exception {
         String text = ItemGroupsTest.shipped();
-        return text.substring(0, text.indexOf("\n# The blocks the mining enchantments break.")) + "\n";
+        return text.substring(0, text.indexOf("\n# The blocks the mining and farming enchantments act on.")) + "\n";
     }
 
     private Catalog shippedWithOldGroups() throws Exception {
@@ -370,8 +370,8 @@ class CatalogTest {
         assertThat(catalog.groups().blockIds()).containsExactly(SHIPPED_BLOCK_GROUPS);
         assertThat(catalog.groups().defaulted()).containsExactly(SHIPPED_BLOCK_GROUPS);
         assertThat(Files.readString(folder.resolve("groups.yml"))).isEqualTo(oldGroups());
-        assertThat(log).containsOnlyOnce("INFO groups.yml does not define the block groups blast_blocks, fungus_caps,"
-            + " fungus_stems, ores, tree_leaves, tree_logs; the plugin's defaults are used.");
+        assertThat(log).containsOnlyOnce("INFO groups.yml does not define the block groups blast_blocks, farm_crops,"
+            + " fungus_caps, fungus_stems, ores, tree_leaves, tree_logs; the plugin's defaults are used.");
         assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
 
         log.clear();

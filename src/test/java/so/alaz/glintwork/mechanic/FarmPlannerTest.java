@@ -122,7 +122,7 @@ class FarmPlannerTest {
 
         assertThat(types).hasSize(18);
         assertThat(plan.blocks()).isEmpty();
-        assertThat(plan.skipped(Skip.NOT_GROWN)).isEqualTo(18);
+        assertThat(plan.skipped()).isEqualTo(Map.of(Skip.NEVER_HARVESTED, 18));
         assertThat(ring).allSatisfy(pos ->
             assertThat(Crops.grown(world.crop(pos))).as(world.type(pos)).isFalse());
     }
