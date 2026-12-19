@@ -10,6 +10,7 @@ import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.LivingEntity;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.engine.Protection;
 
 /**
@@ -63,12 +64,12 @@ final class FakeBreaker implements Protection {
     }
 
     @Override
-    public Decision placeBlock(LivingEntity actor, Block block, BlockData data) {
+    public Decision placeBlock(LivingEntity actor, Block block, BlockData data, @Nullable Use use) {
         throw new UnsupportedOperationException("placeBlock");
     }
 
     @Override
-    public Decision modifyBlock(LivingEntity actor, Block block, BlockData data, Change change) {
+    public Decision modifyBlock(LivingEntity actor, Block block, BlockData data, Change change, @Nullable Use use) {
         throw new UnsupportedOperationException("modifyBlock");
     }
 

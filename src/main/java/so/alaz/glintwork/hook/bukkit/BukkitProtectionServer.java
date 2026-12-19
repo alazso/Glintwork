@@ -21,6 +21,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockFertilizeEvent;
+import org.bukkit.event.block.BlockGrowEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
@@ -193,59 +194,69 @@ public final class BukkitProtectionServer implements ProtectionServer {
     }
 
     @Override
-    public boolean placeBlock(LivingEntity actor, Block block, BlockData data, boolean canBuild) {
+    public Outcome placeBlock(LivingEntity actor, Block block, BlockData data, Protection.@Nullable Use use,
+                              boolean canBuild) {
         if (actor instanceof Player player) {
-            return placed(player, block, data, canBuild);
+            return placed(player, block, data, use, canBuild);
         }
         return changed(actor, block, data);
     }
 
     @Override
-    public boolean modifyBlock(LivingEntity actor, Block block, BlockData data, Protection.Change change,
-                               boolean canBuild) {
+    public Outcome modifyBlock(LivingEntity actor, Block block, BlockData data, Protection.Change change,
+                               Protection.@Nullable Use use, boolean canBuild) {
         if (!(actor instanceof Player player)) {
             return changed(actor, block, data);
         }
         if (change == Protection.Change.ITEM_USE) {
-            return placed(player, block, data, canBuild);
+            return placed(player, block, data, use, canBuild);
         }
         BlockState grown = block.getState();
         grown.setBlockData(data);
+        if (!new BlockGrowEvent(block, grown).callEvent()) {
+            return Outcome.CANCELLED;
+        }
         BlockFertilizeEvent event = new BlockFertilizeEvent(block, player, new ArrayList<>(List.of(grown)));
         if (!event.callEvent()) {
-            return false;
+            return Outcome.CANCELLED;
         }
         for (BlockState state : event.getBlocks()) {
             state.update(true);
         }
-        return true;
+        return Outcome.CHANGED;
     }
 
     /**
      * Sets the block and fires the place event as the server does for an item used on a block: the block is set
-     * first, and put back when the event is cancelled or refuses the build. An allowed block is set again from the
-     * replaced state so that its neighbours update.
+     * first, and put back when the event is cancelled or comes out unbuildable. An allowed block is set again, from
+     * the replaced state, to the block the listeners left, so that its neighbours update.
      */
-    private static boolean placed(Player player, Block block, BlockData data, boolean canBuild) {
+    private static Outcome placed(Player player, Block block, BlockData data, Protection.@Nullable Use use,
+                                  boolean canBuild) {
         BlockState replaced = block.getState();
         block.setBlockData(data, false);
-        BlockPlaceEvent event = new BlockPlaceEvent(block, replaced, block.getRelative(BlockFace.DOWN),
-            ItemStack.of(data.getPlacementMaterial()), player, canBuild, EquipmentSlot.HAND);
-        boolean allowed = event.callEvent() && event.canBuild();
+        BlockPlaceEvent event = use == null
+            ? new BlockPlaceEvent(block, replaced, block.getRelative(BlockFace.DOWN),
+                ItemStack.of(data.getPlacementMaterial()), player, canBuild, EquipmentSlot.HAND)
+            : new BlockPlaceEvent(block, replaced, use.against(), use.item(), player, canBuild, use.hand());
+        boolean cancelled = !event.callEvent();
+        boolean buildable = event.canBuild();
+        BlockData left = block.getBlockData();
         replaced.update(true, false);
-        if (allowed) {
-            block.setBlockData(data, true);
+        if (!cancelled && buildable) {
+            block.setBlockData(left, true);
+            return Outcome.CHANGED;
         }
-        return allowed;
+        return !cancelled && !canBuild ? Outcome.NOT_BUILDABLE : Outcome.CANCELLED;
     }
 
     /** Fires the change event of {@code actor} before the change, as the server does for an entity. */
-    private static boolean changed(LivingEntity actor, Block block, BlockData data) {
+    private static Outcome changed(LivingEntity actor, Block block, BlockData data) {
         if (!new EntityChangeBlockEvent(actor, block, data).callEvent()) {
-            return false;
+            return Outcome.CANCELLED;
         }
         block.setBlockData(data, true);
-        return true;
+        return Outcome.CHANGED;
     }
 
     @Override
