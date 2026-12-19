@@ -25,6 +25,21 @@ public final class Types {
      */
     public static Effect effect(String id, String description, OptionSchema options, Set<String> triggers,
                                 BiConsumer<Activation, Options> apply) {
+        return effect(id, description, options, triggers, Effect.Stage.OUTCOME, apply);
+    }
+
+    /**
+     * An effect that changes the event of its trigger and so runs when the trigger fires; see
+     * {@link Effect.Stage#EVENT}. It may be used only under {@code triggers}, or under any trigger when the set is
+     * empty.
+     */
+    public static Effect eventEffect(String id, String description, OptionSchema options, Set<String> triggers,
+                                     BiConsumer<Activation, Options> apply) {
+        return effect(id, description, options, triggers, Effect.Stage.EVENT, apply);
+    }
+
+    private static Effect effect(String id, String description, OptionSchema options, Set<String> triggers,
+                                 Effect.Stage stage, BiConsumer<Activation, Options> apply) {
         TypeSpec spec = new TypeSpec(id, description, options);
         Set<String> allowed = Set.copyOf(triggers);
         return new Effect() {
@@ -51,6 +66,11 @@ public final class Types {
             @Override
             public Set<String> triggers() {
                 return allowed;
+            }
+
+            @Override
+            public Stage stage() {
+                return stage;
             }
         };
     }

@@ -1,8 +1,12 @@
 package so.alaz.glintwork.drop.bukkit;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -22,16 +26,20 @@ public final class EventDrops implements DropList {
     private final List<Item> items;
     private final PlayerInventory inventory;
     private final FurnaceRecipes recipes;
+    private final Set<Item> offered = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /**
      * @param items the drops of the event, changed in place
      * @param inventory the inventory picked up drops go into
      * @param recipes the furnace recipes smelting uses
+     * @param offered the items a pickup may take, compared by identity
      */
-    public EventDrops(List<Item> items, PlayerInventory inventory, FurnaceRecipes recipes) {
+    public EventDrops(List<Item> items, PlayerInventory inventory, FurnaceRecipes recipes,
+                      Collection<Item> offered) {
         this.items = Objects.requireNonNull(items, "items");
         this.inventory = Objects.requireNonNull(inventory, "inventory");
         this.recipes = Objects.requireNonNull(recipes, "recipes");
+        this.offered.addAll(offered);
     }
 
     @Override
@@ -47,6 +55,11 @@ public final class EventDrops implements DropList {
     @Override
     public boolean spawned(int index) {
         return items.get(index).isValid();
+    }
+
+    @Override
+    public boolean offered(int index) {
+        return offered.contains(items.get(index));
     }
 
     @Override

@@ -31,7 +31,11 @@ All notable changes to Glintwork are documented here. The format follows
   trigger has a `chance` and a `cooldown`, and the enchantments of a bow travel with its arrow.
 - Damage and other events that an enchantment causes activate no enchantment, so two reflecting enchantments end
   after one exchange. A trigger with `on-generated: true` answers such an event once.
-- A player with the permission `glintwork.deny.<id>` set gets nothing from that enchantment.
+- A player with the permission `glintwork.deny.<id>` set gets nothing from that enchantment: no trigger runs and
+  nothing it gives while worn applies. Triggers and `/glintwork inspect` read the permission at once; worn effects
+  follow within two seconds, without a change of equipment. `/glintwork explain` shows when the worn effects of an
+  enchantment were withheld or given again, and the Engine section of `/glintwork diagnostics` shows the check, how
+  often it ran, the players watched and the worn enchantments withheld.
 - `config.yml` has `engine.budget.targets` and `engine.budget.blocks`, the most one activation may affect, and
   `engine.mobs`, which decides whether mobs use the enchantments on their gear.
 - An enchantment gives a potion effect or changes an attribute for as long as its item is worn, with the
@@ -62,9 +66,14 @@ All notable changes to Glintwork are documented here. The format follows
   the permission `glintwork.enchant.<id>`. `enchanting.count-vanilla` makes vanilla enchantments count toward
   the limit. `glintwork.bypass.policy` lets an admin command go past the rules, and each use is written to the log.
 - Enchantment books: a book holds an enchantment, a level, a success percent and a destroy percent, and is
-  applied by picking it up and clicking it on an item. One roll decides between success, destroy and a plain
-  fail. A refused book is not used up. The `books` section of `config.yml` sets whether a book may raise a level,
-  what a destroyed raise loses, whether a fail takes a place of the limit, and whether creative mode may apply one.
+  applied by picking it up and clicking it on an item. The success percent is the chance that the enchantment
+  goes on, and the destroy percent is the chance that a book that fails destroys the item, rolled in the order
+  of CrazyEnchantments: success first, destroy only for a book that fails. Any other fail uses up the book
+  without destroying the item.
+  The lore of a book and every line that names both of its rates say "destroy if it fails". A refused book is
+  not used up. The `books` section of `config.yml` sets whether a book may raise a level, what a destroyed raise
+  loses, whether a fail of a new enchantment that does not destroy takes a place of the limit, and whether
+  creative mode may apply one. A fail that takes a place tells the player, with the places left.
 - `/glintwork` (alias `/gw`): `add` and `remove` change the held item, `book` gives enchantment books, `give`
   hands out an item with an enchantment, `reload` reads every file again, `validate` lists the errors of the
   files without putting anything in effect, and `help` lists what the sender may use. The player comes last and
@@ -105,8 +114,10 @@ All notable changes to Glintwork are documented here. The format follows
   the list of commands as before.
 - `menus/shop.yml` places the buttons of the shop: rows, filler, and the slot and item of each button. It holds
   no text. Every name and lore line of the shop is in `lang/en.yml` under `gui.shop`, and a button shows the
-  cost, currency and ranges of its category from `categories.yml`. `/glintwork reload` applies the file, and a
-  file with a mistake keeps the last layout.
+  cost, currency and ranges of its category from `categories.yml`. While `books.fail-takes-slot` is on, a
+  category button also says that a book that fails without destroying takes a place, unless it raises a level
+  (`gui.shop.category.lore-fail-slot`). `/glintwork reload` applies the file, and a file with a mistake keeps the
+  last layout.
 - A purchase with a full inventory is refused before the payment. A book that cannot be given after the payment
   is refunded, and the player is told. A category with no enabled enchantment shows as not for sale and charges
   nothing. A double click buys one book. `/glintwork reload` redraws every open shop, and a click on a button
@@ -130,8 +141,9 @@ All notable changes to Glintwork are documented here. The format follows
   lost book cannot be used as a plain book in any station, the same as an enchantment book.
 - Dust: success dust raises the success percent of an enchantment book and destroy dust lowers its destroy
   percent, each by the percent of the dust and within 0 to 100. A player picks the dust up and clicks it on a
-  single book in their own inventory, and one dust is used up. A book already at 100 success or 0 destroy, a
-  stack of books, and failed or mystery dust on a book use up nothing and tell the player why.
+  single book in their own inventory, and one dust is used up. Success dust on a book at 100 success, destroy
+  dust on a book at 0 destroy or at 100 success, which never fails, a stack of books, and failed or mystery dust
+  on a book use up nothing and tell the player why.
 - Mystery dust turns into success, destroy or failed dust on a right click with it in the main hand or the off
   hand. A single mystery dust is replaced in its own slot, so it opens with a full inventory. A stack loses one
   and needs one free slot. Every failed dust is the same item, so failed dust stacks.
@@ -143,8 +155,9 @@ All notable changes to Glintwork are documented here. The format follows
   Glintwork dust cannot be placed, thrown or used up in any station, and no book is applied to a dust, a lost
   book or another CrazyEnchantments item.
 - Scrolls: a player picks a scroll up and clicks it on a single item in their own inventory, and one scroll is
-  used up. A white scroll protects an item that can hold enchantments: the next book that would destroy it uses up
-  the protection instead, and the item shows one protection line until then, which replaces the line of
+  used up. A white scroll protects an item that can hold enchantments: the next book that would destroy it or
+  take an enchantment off it uses up the protection instead, and the chat line says which. The item shows one
+  protection line until then, which replaces the line of
   CrazyEnchantments, also when the two read the same. A black scroll takes one random enchantment that is known
   and enabled off an item and gives it back as a book at its level, and needs one free slot for the book. A
   transmog scroll puts the enchantment lines of an item in order, leaves the lore of other plugins in its place,
@@ -293,7 +306,8 @@ All notable changes to Glintwork are documented here. The format follows
   clicks two items in their own inventory. A click selects or unselects an item and never moves it. The menu
   shows copies of both, the result, each change with its price, each enchantment left out with the reason, and
   the total. Two equal books (one enchantment, one level) make one book of the next level with the lower success
-  and the higher destroy percent of the two. Two items of one kind give the first item each enchantment of the
+  of the two and the higher destroy percent of those that can fail (a book of 100 success never fails, so its
+  destroy percent is left out). Two items of one kind give the first item each enchantment of the
   second at the higher of the two levels, or at the next level when both hold the same level, as far as the
   enchanting rules allow, and with `books.upgrade: false` without raising an enchantment the first item holds. The
   limit of the first item is that of the player who combines: the base, the item value of the first item and the
@@ -333,8 +347,9 @@ All notable changes to Glintwork are documented here. The format follows
 - Not covered: a server crash in the middle of an exchange is not recovered, and an economy that reports
   success without charging is not detected.
 - Items from CrazyEnchantments are read where they are: enchantments, white scroll and crystal protection, the
-  slot count and the rates of a book. No item is scanned or converted, and an item Glintwork only reads is not
-  changed. An enchantment Glintwork does not have stays on the item and `/glintwork inspect` names it.
+  slot count and the rates of a book, where a rate above 100 or below 0 counts as 100 or 0. No item is scanned or
+  converted, and an item Glintwork only reads is not changed. An enchantment Glintwork does not have stays on the
+  item and `/glintwork inspect` names it.
 - From the first start that finds a `plugins/CrazyEnchantments` folder, every change Glintwork makes to an item
   is also written in the CrazyEnchantments form, so putting CrazyEnchantments back shows the current state.
   `/glintwork diagnostics` says whether this is on. An item CrazyEnchantments changed in between is read from
@@ -348,8 +363,9 @@ All notable changes to Glintwork are documented here. The format follows
 - The shop sells more than books. Its lost books, dust, scrolls and crystals buttons each open a page that lists
   a lost book of each category, success, destroy and mystery dust, the white, black and transmog scrolls, or the
   slot and protection crystals, each with its price. A click buys one. The scrambler button buys one scrambler at
-  once. A purchase is refused, refunded or kept for an admin exactly as a book is, and an item switched off or
-  repriced by a reload after the page drew it charges nothing.
+  once. A button that buys ends its lore with a green "Click to buy" line, and a button that opens a page or a
+  menu with a yellow "Click to open." line. A purchase is refused, refunded or kept for an admin exactly as a book
+  is, and an item switched off or repriced by a reload after the page drew it charges nothing.
 - `shop.items` in `config.yml` sets `enabled`, `cost` and `currency` for each item, and the `percent` of each
   dust. An item that is switched off is left out of its page. An unknown item is left out with a warning that
   names the closest one when there is one, a `lost-book` entry gets a warning that its price is in
@@ -377,6 +393,33 @@ All notable changes to Glintwork are documented here. The format follows
   players who cannot see the player when a vanish plugin marks the player as vanished, and the entities near its
   target that another region thread runs. A player in spectator mode strikes no entity nearby.
 - `/glintwork explain` names why protection stopped an effect or why a damage effect dealt nothing.
+- On the `melee_hit`, `damage_taken`, `block_break` and `block_drop` triggers and `projectile_hit` on an entity, the
+  effects that act on the world (potion effects, cleansing, healing, feeding, damage, setting on fire, putting fire
+  out, pushes, pulls, launches, lightning, marks, messages, sounds and particles) run after every plugin that may
+  cancel the hit, the break or the drop, at any priority up to HIGHEST, and not at all when it ends cancelled. An
+  enchantment on a cancelled hit, break or drop uses no cooldown, unless its own `damage_cancel` cancelled the hit.
+  The effects that change the event itself (`damage_multiply`, `damage_add`, `damage_reduce` and `damage_cancel` on
+  a hit, `block_xp` on a break, `smelt_drops` on a drop) still apply when the trigger fires, and a later cancel
+  undoes them with the event. `pickup_drops` marks the drops when the trigger fires and moves them into the
+  inventory only once the drop stands. The conditions of every enchantment on one hit, break or drop are tested
+  before any of these effects act.
+- Haste and Oxygenate give their potion effect only for a break that stands. Experience adds its XP to the break
+  when `block_break` fires, and a break another plugin cancels drops none.
+- `block_break` and `block_mined` answer no break event of a plugin's own class (a subclass of the server's break
+  event), which some plugins fire to test whether a player may break a block, so Experience adds no XP to it, the
+  Drops section of `/glintwork diagnostics` counts none, and Haste and Oxygenate give nothing. A plugin that tests
+  with the server's own break event cannot be told apart from a real break, so it fires `block_break`, and
+  `block_mined` too when it is for the block the player is digging.
+- A hit Maneuver dodges runs no other effect of that hit, the attacker's included. SystemReboot still heals the
+  wearer whose hit it cancels. An enchantment that cancels a hit with `damage_cancel` asks protection for its other
+  effects on the entity it struck.
+- `hit-percent` reads the damage a hit lands with after every plugin and enchantment changed it, before shields
+  and armor, so Vampire heals half of it and Insomnia deals it back. A hit an enchantment cancelled carries the
+  damage the enchantments gave it, so a plugin that lets it through again deals that damage.
+- `/glintwork explain` shows an attempt whose hit, break or drop was cancelled after it fired as `cancelled`, names
+  the enchantment that cancelled the hit when one did, and says when the cooldown was given back. The Engine section
+  of `/glintwork diagnostics` counts the cancelled attempts of each trigger, the held events open and the held
+  activations whose hit, break or drop never reported an outcome.
 - `/glintwork diagnostics` shows whether WorldGuard is hooked, the unhooked PvP check, the probe answers held, the
   order of the damage handlers of WorldGuard and Glintwork, and how often each kind of action was allowed or
   stopped. A warning is logged at startup, and after a reload that sets it, when WorldGuard is hooked and
@@ -391,17 +434,34 @@ All notable changes to Glintwork are documented here. The format follows
   deeper with each level, VeinMiner the connected ores, TreeFeller the logs of the tree above, up to 5 a level with
   the chopped one. Each block is broken as the player breaks it, so protection plugins decide on each block, and
   Fortune, Silk Touch, XP and tool wear apply to each block once. Blocks that hold or hold up a block entity, such
-  as chests and the wall behind a sign, and blocks in chunks that are not loaded are left in place, and an
-  unbreakable tool takes no damage. A block is refused before the break event in or next to a chunk that is not
-  loaded, when it is air or cannot be broken, when it holds a block entity, in adventure and spectator mode, and
-  where WorldGuard denies building.
+  as chests and the wall behind a sign, blocks an item frame or a painting hangs on, and blocks in chunks that are
+  not loaded are left in place, and an unbreakable tool takes no damage. A block is refused before the break event
+  in or next to a chunk that is not loaded, when it is air or cannot be broken, when it holds a block entity, in
+  adventure and spectator mode, and where WorldGuard denies building.
+- TreeFeller fells logs only under the crown of a tree: natural leaves in one of the nine places right above a log
+  higher than the chopped one, no log among them, and those leaves or nothing solid right on top of that log; for
+  crimson and warped stems the crown is wart blocks. Leaves a player placed, leaves or wart blocks beside a log, and
+  shroomlight never count. At the level of the chopped log only logs with a log on top fall, and only logs of the
+  chopped kind fall. So a wall with hidden shroomlight, a roofed cabin or a glazed window beside a tree, a fence
+  under the lowest leaves, the edging of a tree farm and a platform of another kind of log lose at most the chopped
+  log. Chopping a log of a tree's kind that touches its trunk, such as a fence or edging log beside it, fells the
+  tree from that level up. Stripped logs, wood and hyphae are never felled.
+- VeinMiner and TreeFeller break a block only next to the mined block or a block they broke, so a vein or a tree
+  stops where protection refuses a block. A block that Blast, VeinMiner or TreeFeller does not break costs nothing
+  from the budget of the run or the player's limit.
+- A Blast, VeinMiner or TreeFeller run stops when the enchanted tool leaves the main hand, the player picks another
+  hotbar slot, or the tool changes in anything but its damage.
 - `groups.yml` has `block-groups`: block ids and vanilla block tags for the mining enchantments, with `include` and
-  `exclude`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no edit.
-- The `block_mined` trigger answers a block the player dug once no plugin cancelled the break, the `block_group`
+  `exclude`. The shipped block groups are `ores`, `tree_logs`, `fungus_stems`, `tree_leaves`, `fungus_caps` and
+  `blast_blocks`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no
+  edit.
+- The `block_mined` trigger answers a block the player dug once no plugin cancelled the break; a dig the player
+  stopped, a cancelled left click and a cancelled break leave nothing a later break could answer. The `block_group`
   condition tests the block of the trigger, and the `area_break`, `vein_break` and `tree_break` effects break blocks
-  from a block group with a cap per level and a durability rule.
-- `/glintwork explain` says how many extra blocks broke and why the others did not; `/glintwork diagnostics` has a
-  Mining section.
+  from a block group with a cap per level and a durability rule; with `match: type`, `vein_break` and `tree_break`
+  take only blocks of the mined block's type.
+- `/glintwork explain` says how many extra blocks broke and why the others did not, blocks beyond one that did not
+  break included; `/glintwork diagnostics` has a Mining section.
 - The Engine section of `/glintwork diagnostics` counts the events an enchantment caused that were passed over
   because no trigger answers them with `on-generated`.
 - AutoSmelt, Furnace, Experience and Telepathy. AutoSmelt and Furnace smelt ore drops with the server's furnace
@@ -413,8 +473,12 @@ All notable changes to Glintwork are documented here. The format follows
   adds no XP.
 - The `smelt_drops`, `pickup_drops` and `block_xp` effects. The drops change in the order smelt, bonus, inventory,
   whatever the order of the enchantments on the item.
-- The `block_drop` trigger runs after other plugins have handled the drop, and the `block_group` condition under
-  it tests the block as it was before it broke. `/glintwork info` names it "breaking a block"; a `lang/en.yml`
-  already on the server keeps its old line until it is changed or removed.
+- The `block_drop` trigger runs after other plugins have handled the drop at the normal priorities, and the
+  `block_group` condition under it tests the block as it was before it broke. `/glintwork info` names it "breaking a
+  block"; a `lang/en.yml` already on the server keeps its old line until it is changed or removed.
+- Telepathy moves drops into the inventory only after every plugin that may cancel the drop has run, so a plugin
+  that cancels the drop after Glintwork keeps them out of the inventory; it takes only the items that were in the
+  drop when `block_drop` fired and are still in it. Smelting and bonus items still apply when `block_drop` fires.
+  The Drops section of `/glintwork diagnostics` counts a drop only when it stands.
 - `/glintwork explain` lists the answers of one enchantment to the events of one run, such as each block of a
   Blast, once for each outcome. `/glintwork diagnostics` has a Drops section.

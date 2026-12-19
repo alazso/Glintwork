@@ -14,7 +14,10 @@ class BlockPlannerTest {
     private static final BlockSet STONE = new BlockSet(Set.of("stone", "granite", "chest"), Set.of("granite"));
     private static final BlockSet ORES = new BlockSet(Set.of("coal_ore", "iron_ore"), Set.of());
     private static final BlockSet LOGS = new BlockSet(Set.of("oak_log"), Set.of());
+    private static final BlockSet MIXED = new BlockSet(Set.of("oak_log", "spruce_log"), Set.of());
     private static final BlockSet LEAVES = new BlockSet(Set.of("oak_leaves", "shroomlight"), Set.of());
+    private static final BlockSet STEMS = new BlockSet(Set.of("crimson_stem"), Set.of());
+    private static final BlockSet CAPS = new BlockSet(Set.of("nether_wart_block", "warped_wart_block"), Set.of());
 
     private final FakeWorld world = new FakeWorld();
 
@@ -110,6 +113,19 @@ class BlockPlannerTest {
     }
 
     @Test
+    void aBlockAnItemFrameHangsOnIsLeft() {
+        world.fill(new Pos(-1, 64, -1), new Pos(1, 64, 1), "stone");
+        world.hanging.add(new Pos(1, 64, 0));
+
+        Plan plan = BlockPlanner.area(world, ORIGIN, BlockFace.UP, 1, 1, STONE, 100);
+
+        assertThat(plan.blocks()).hasSize(7);
+        assertThat(positions(plan)).doesNotContain(new Pos(1, 64, 0));
+        assertThat(plan.skipped(Skip.HOLDS_HANGING)).isEqualTo(1);
+        assertThat(plan.skipped()).hasSize(1);
+    }
+
+    @Test
     void aPositionOutsideTheWorldOrInAChunkThatCannotBeReadIsLeft() {
         world.fill(new Pos(-1, FakeWorld.MIN_Y, -1), new Pos(1, FakeWorld.MIN_Y + 1, 1), "stone");
         world.fill(new Pos(14, 64, -1), new Pos(17, 64, 1), "stone");
@@ -189,6 +205,27 @@ class BlockPlannerTest {
             .isEqualTo(BlockPlanner.vein(copy, ORIGIN, "iron_ore", 3, ORES, false, 40));
     }
 
+    @Test
+    void plansSayWhetherTheyAreConnected() {
+        tree();
+        world.fill(new Pos(-1, 64, 1), new Pos(1, 64, 1), "stone");
+        world.set(new Pos(1, 64, -1), "coal_ore");
+
+        Plan area = BlockPlanner.area(world, ORIGIN, BlockFace.UP, 1, 1, STONE, 100);
+        Plan vein = BlockPlanner.vein(world, ORIGIN, "coal_ore", 4, ORES, false, 100);
+        Plan tree = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+        Plan logs = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, null, 100);
+
+        assertThat(List.of(area, vein, tree, logs)).allSatisfy(plan -> {
+            assertThat(plan.origin()).isEqualTo(ORIGIN);
+            assertThat(plan.blocks()).isNotEmpty();
+        });
+        assertThat(area.connected()).isFalse();
+        assertThat(vein.connected()).isTrue();
+        assertThat(tree.connected()).isTrue();
+        assertThat(logs.connected()).isTrue();
+    }
+
     /** A trunk from y 64 to 70 with leaves around its top, and logs below the mined one. */
     private void tree() {
         world.fill(new Pos(0, 60, 0), new Pos(0, 70, 0), "oak_log");
@@ -202,7 +239,7 @@ class BlockPlannerTest {
         tree();
         world.set(new Pos(3, 69, 0), "oak_log");
 
-        Plan plan = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 100);
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
 
         assertThat(positions(plan)).containsExactly(new Pos(0, 65, 0), new Pos(0, 66, 0), new Pos(0, 67, 0),
             new Pos(0, 68, 0), new Pos(0, 69, 0), new Pos(0, 70, 0));
@@ -216,7 +253,7 @@ class BlockPlannerTest {
         world.fill(new Pos(-2, 69, -2), new Pos(3, 72, 3), "oak_leaves");
         world.fill(new Pos(0, 64, 0), new Pos(1, 70, 1), "oak_log");
 
-        Plan plan = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 100);
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
 
         assertThat(plan.blocks()).hasSize(27).allSatisfy(planned -> assertThat(planned.type()).isEqualTo("oak_log"));
         assertThat(positions(plan)).doesNotContain(ORIGIN);
@@ -225,21 +262,23 @@ class BlockPlannerTest {
 
     @Test
     void aTreeWalksNoFurtherThanItsReach() {
-        world.fill(new Pos(0, 64, 0), new Pos(30, 64, 0), "oak_log");
+        world.set(ORIGIN, "oak_log");
+        world.fill(new Pos(0, 65, 0), new Pos(30, 65, 0), "oak_log");
 
-        Plan plan = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 2);
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 2);
 
         assertThat(plan.noCanopy()).isTrue();
         assertThat(plan.blocks()).isEmpty();
         assertThat(world.read).isNotEmpty()
-            .allSatisfy(pos -> assertThat(pos.horizontal(ORIGIN)).isLessThanOrEqualTo(BlockPlanner.REACH));
+            .allSatisfy(pos -> assertThat(pos.horizontal(ORIGIN)).isLessThanOrEqualTo(BlockPlanner.REACH))
+            .anySatisfy(pos -> assertThat(pos.horizontal(ORIGIN)).isEqualTo(BlockPlanner.REACH));
     }
 
     @Test
     void aTreeStopsAtTheReadLimit() {
         world.fill(new Pos(-16, 64, -16), new Pos(16, 80, 16), "oak_log");
 
-        Plan plan = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 2);
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 2);
 
         assertThat(plan.searchLimit()).isTrue();
         assertThat(world.read).hasSize(BlockPlanner.MAX_READS);
@@ -252,7 +291,7 @@ class BlockPlannerTest {
         world.set(new Pos(1, 66, 0), "oak_log");
         world.wrongTool.add(new Pos(1, 66, 0));
 
-        Plan plan = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 1);
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 1);
 
         assertThat(positions(plan)).containsExactly(new Pos(0, 65, 0));
         assertThat(world.read).contains(new Pos(1, 66, 0));
@@ -264,7 +303,7 @@ class BlockPlannerTest {
     void aTreeAtItsLimitWalksOnUntilItMeetsTheCanopy() {
         tree();
 
-        Plan plan = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 2);
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 2);
 
         assertThat(positions(plan)).containsExactly(new Pos(0, 65, 0), new Pos(0, 66, 0));
         assertThat(plan.capped()).isTrue();
@@ -277,9 +316,9 @@ class BlockPlannerTest {
         world.set(new Pos(0, 67, 0), "oak_leaves");
         world.placed.add(new Pos(0, 67, 0));
 
-        Plan cabin = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 2);
-        Plan anyLogs = BlockPlanner.tree(world, ORIGIN, LOGS, null, 100);
-        Plan cappedLogs = BlockPlanner.tree(world, ORIGIN, LOGS, null, 3);
+        Plan cabin = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 2);
+        Plan anyLogs = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, null, 100);
+        Plan cappedLogs = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, null, 3);
 
         assertThat(cabin.blocks()).isEmpty();
         assertThat(cabin.noCanopy()).isTrue();
@@ -291,26 +330,262 @@ class BlockPlannerTest {
     }
 
     @Test
-    void aHugeFungusCountsShroomlightAsItsCanopy() {
-        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
-        world.set(new Pos(1, 68, 0), "shroomlight");
+    void aLogTheToolCannotHarvestEndsTheWalkThere() {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 66, 0), "oak_log");
+        world.set(new Pos(0, 67, 0), "oak_leaves");
+        world.set(new Pos(1, 65, 0), "oak_log");
+        world.wrongTool.add(new Pos(1, 65, 0));
+        world.set(new Pos(2, 66, 0), "oak_log");
 
-        Plan plan = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 100);
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
 
-        assertThat(plan.blocks()).hasSize(4);
-        assertThat(plan.noCanopy()).isFalse();
+        assertThat(positions(plan)).containsExactly(new Pos(0, 65, 0), new Pos(0, 66, 0));
+        assertThat(plan.skipped(Skip.WRONG_TOOL)).isEqualTo(1);
+        assertThat(world.read).doesNotContain(new Pos(2, 66, 0));
     }
 
     @Test
-    void aLogTheToolCannotHarvestEndsTheWalkThere() {
+    void shroomlightBesideTheTopOfAStemIsNoCanopy() {
         world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
-        world.set(new Pos(1, 65, 0), "oak_leaves");
-        world.wrongTool.add(new Pos(0, 66, 0));
+        world.set(new Pos(1, 68, 0), "shroomlight");
 
-        Plan plan = BlockPlanner.tree(world, ORIGIN, LOGS, LEAVES, 100);
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
 
-        assertThat(positions(plan)).containsExactly(new Pos(0, 65, 0));
-        assertThat(plan.skipped(Skip.WRONG_TOOL)).isEqualTo(1);
-        assertThat(world.read).doesNotContain(new Pos(0, 67, 0));
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+    }
+
+    @Test
+    void naturalLeavesBesideALogWallAreNoCanopy() {
+        world.fill(new Pos(0, 64, 0), new Pos(4, 66, 0), "oak_log");
+        world.set(new Pos(5, 65, 0), "oak_leaves");
+        world.set(new Pos(2, 65, 1), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+    }
+
+    @Test
+    void aLeafBesideATrunkBelowItsTopIsNoCanopy() {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 70, 0), "oak_log");
+        world.set(new Pos(1, 66, 0), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+    }
+
+    @Test
+    void aLogWithAnotherLogAboveItIsNoCrown() {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 66, 0), "oak_log");
+        world.set(new Pos(1, 67, 0), "oak_log");
+        world.set(new Pos(0, 67, 0), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+    }
+
+    @Test
+    void aCrownThatCannotBeReadIsNoCrown() {
+        Pos origin = new Pos(15, 64, 0);
+        world.fill(origin, new Pos(15, 66, 0), "oak_log");
+        world.fill(new Pos(14, 67, 0), new Pos(15, 67, 0), "oak_leaves");
+        world.unloaded.add(FakeWorld.chunk(1, 0));
+
+        Plan plan = BlockPlanner.tree(world, origin, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+        assertThat(plan.unloadedChunks()).isEqualTo(1);
+    }
+
+    @Test
+    void aSolidBlockRightOnTopOfALogIsNoCrown() {
+        world.fill(new Pos(0, 64, 0), new Pos(4, 66, 0), "oak_log");
+        world.fill(new Pos(0, 67, 0), new Pos(4, 67, 0), "oak_planks");
+        world.set(new Pos(2, 67, 1), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+    }
+
+    @Test
+    void aSillUnderGlassIsNoCrown() {
+        world.fill(new Pos(0, 64, 0), new Pos(6, 67, 0), "oak_log");
+        world.fill(new Pos(2, 66, 0), new Pos(4, 66, 0), "glass");
+        world.set(new Pos(3, 66, 1), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+    }
+
+    @Test
+    void aLeafOnTheMinedLogIsNoCrown() {
+        world.set(ORIGIN, "oak_log");
+        world.set(new Pos(0, 65, 0), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+    }
+
+    @Test
+    void aRowAtTheLevelOfTheMinedLogIsNotWalked() {
+        world.fill(new Pos(-1, 64, -1), new Pos(1, 64, 1), "oak_log");
+        world.fill(new Pos(2, 64, 0), new Pos(8, 64, 0), "oak_log");
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
+        world.fill(new Pos(-1, 69, -1), new Pos(1, 69, 1), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(positions(plan)).containsExactly(new Pos(0, 65, 0), new Pos(0, 66, 0), new Pos(0, 67, 0),
+            new Pos(0, 68, 0));
+        assertThat(plan.skipped()).isEmpty();
+    }
+
+    @Test
+    void aFenceUnderTheLowestLeavesIsNoTree() {
+        world.fill(new Pos(0, 64, 0), new Pos(10, 64, 0), "oak_log");
+        world.fill(new Pos(4, 65, 0), new Pos(6, 65, 0), "oak_leaves");
+        world.fill(new Pos(3, 65, 1), new Pos(7, 65, 1), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+    }
+
+    @Test
+    void aFenceLogBesideATrunkFellsTheTreeAboveIt() {
+        world.fill(new Pos(-2, 66, -2), new Pos(2, 67, 2), "oak_leaves");
+        world.fill(new Pos(-1, 68, -1), new Pos(1, 69, 1), "oak_leaves");
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
+        world.fill(new Pos(1, 64, 0), new Pos(6, 64, 0), "oak_log");
+
+        Plan beside = BlockPlanner.tree(world, new Pos(1, 64, 0), "oak_log", LOGS, false, LEAVES, 100);
+        Plan away = BlockPlanner.tree(world, new Pos(2, 64, 0), "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(beside.noCanopy()).isFalse();
+        assertThat(positions(beside)).containsExactly(new Pos(0, 65, 0), new Pos(0, 64, 0), new Pos(0, 66, 0),
+            new Pos(0, 67, 0), new Pos(0, 68, 0));
+        assertThat(away.noCanopy()).isTrue();
+        assertThat(away.blocks()).isEmpty();
+    }
+
+    @Test
+    void aCrownMayLieOnABranch() {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
+        world.fill(new Pos(1, 68, 0), new Pos(2, 68, 0), "oak_log");
+        world.set(new Pos(2, 69, 0), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isFalse();
+        assertThat(plan.blocks()).hasSize(6);
+    }
+
+    @Test
+    void aVineRightAboveTheTopLogKeepsTheCrown() {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
+        world.fill(new Pos(-1, 69, -1), new Pos(1, 69, 1), "oak_leaves");
+        world.set(new Pos(0, 69, 0), "vine");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isFalse();
+        assertThat(plan.blocks()).hasSize(4);
+    }
+
+    @Test
+    void aStemUnderWartBlocksIsAHugeFungus() {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "crimson_stem");
+        world.fill(new Pos(-1, 69, -1), new Pos(1, 69, 1), "nether_wart_block");
+        FakeWorld lit = new FakeWorld().fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "crimson_stem")
+            .set(new Pos(0, 69, 0), "shroomlight").set(new Pos(1, 68, 0), "shroomlight");
+
+        Plan fungus = BlockPlanner.tree(world, ORIGIN, "crimson_stem", STEMS, false, CAPS, 100);
+        Plan build = BlockPlanner.tree(lit, ORIGIN, "crimson_stem", STEMS, false, CAPS, 100);
+
+        assertThat(fungus.noCanopy()).isFalse();
+        assertThat(fungus.blocks()).hasSize(4);
+        assertThat(build.noCanopy()).isTrue();
+        assertThat(build.blocks()).isEmpty();
+    }
+
+    @Test
+    void aHugeStemIsTakenWholeFromACornerOfItsBase() {
+        world.fill(new Pos(-1, 69, -1), new Pos(3, 69, 3), "warped_wart_block");
+        world.fill(new Pos(0, 64, 0), new Pos(2, 68, 2), "crimson_stem");
+        FakeWorld sparse = new FakeWorld().fill(new Pos(-1, 69, -1), new Pos(3, 69, 3), "warped_wart_block")
+            .fill(new Pos(0, 64, 0), new Pos(2, 68, 2), "crimson_stem")
+            .fill(new Pos(2, 65, 2), new Pos(2, 68, 2), "air");
+
+        Plan whole = BlockPlanner.tree(world, ORIGIN, "crimson_stem", STEMS, false, CAPS, 100);
+        Plan corner = BlockPlanner.tree(sparse, ORIGIN, "crimson_stem", STEMS, false, CAPS, 100);
+
+        assertThat(whole.blocks()).hasSize(44);
+        assertThat(corner.blocks()).hasSize(39);
+        assertThat(positions(corner)).doesNotContain(new Pos(2, 64, 2));
+    }
+
+    @Test
+    void naturalLeavesOnTopOfOpenLogsCountAsTheirCanopy() {
+        world.fill(new Pos(0, 64, 0), new Pos(4, 66, 0), "oak_log");
+        world.set(new Pos(2, 67, 0), "oak_leaves");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", LOGS, false, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isFalse();
+        assertThat(plan.blocks()).hasSize(14);
+    }
+
+    @Test
+    void aLogOfAnotherKindIsNotWalked() {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
+        world.fill(new Pos(-1, 69, -1), new Pos(1, 69, 1), "oak_leaves");
+        world.fill(new Pos(1, 66, -1), new Pos(3, 66, 1), "spruce_log");
+
+        Plan oak = BlockPlanner.tree(world, ORIGIN, "oak_log", MIXED, true, LEAVES, 100);
+        Plan any = BlockPlanner.tree(world, ORIGIN, "oak_log", MIXED, false, LEAVES, 100);
+
+        assertThat(positions(oak)).containsExactly(new Pos(0, 65, 0), new Pos(0, 66, 0), new Pos(0, 67, 0),
+            new Pos(0, 68, 0));
+        assertThat(oak.noCanopy()).isFalse();
+        assertThat(any.blocks()).hasSize(13);
+    }
+
+    @Test
+    void aLogOfAnotherKindAboveALogHidesItsCrown() {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 66, 0), "oak_log");
+        world.set(new Pos(0, 67, 0), "oak_leaves");
+        world.set(new Pos(1, 67, 0), "spruce_log");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", MIXED, true, LEAVES, 100);
+
+        assertThat(plan.noCanopy()).isTrue();
+        assertThat(plan.blocks()).isEmpty();
+    }
+
+    @Test
+    void aLogOfAnotherKindOnALogAtTheMinedLevelLetsThatLogFall() {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
+        world.fill(new Pos(-1, 69, -1), new Pos(1, 69, 1), "oak_leaves");
+        world.set(new Pos(1, 64, 0), "oak_log");
+        world.set(new Pos(1, 65, 0), "spruce_log");
+
+        Plan plan = BlockPlanner.tree(world, ORIGIN, "oak_log", MIXED, true, LEAVES, 100);
+
+        assertThat(positions(plan)).containsExactly(new Pos(0, 65, 0), new Pos(1, 64, 0), new Pos(0, 66, 0),
+            new Pos(0, 67, 0), new Pos(0, 68, 0));
     }
 }

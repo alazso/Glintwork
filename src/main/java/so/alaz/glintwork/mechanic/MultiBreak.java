@@ -1,5 +1,7 @@
 package so.alaz.glintwork.mechanic;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.bukkit.entity.Player;
 import so.alaz.glintwork.engine.Budget;
@@ -10,11 +12,15 @@ import so.alaz.glintwork.engine.Protection;
  * server's own break and drop events, drops what the tool in the main hand drops and wears that tool. Runs on the
  * thread of the activation.
  *
- * <p>Before each block the tool is read again: the run stops when it is gone, changed or no longer carries the
- * enchantment at the level of the activation, and, with {@link Wear#PER_BLOCK}, before a block that could break it.
- * A block that changed since it was planned is passed over. Each block takes one block from the budget of the
- * activation and one from the player's {@link MiningLimit}. A block the protection check refuses is passed over;
- * a break another plugin cancelled ends the run.
+ * <p>Before each block the tool is read again: the run stops when it is gone, moved to another slot, changed in
+ * anything but its damage, or no longer carries the enchantment at the level of the activation, and, with
+ * {@link Wear#PER_BLOCK}, before a block that could break it.
+ * A block that changed since it was planned, or now holds a block entity or holds up a block entity, an item frame
+ * or a painting, is passed over. Each block takes one block from the budget of the activation and one from the
+ * player's {@link MiningLimit}; a block that does not break gives both back. In a connected plan a block breaks only
+ * next to the mined block or a block this run broke, so the run stops at a block that did not break and passes over
+ * what lies beyond it. A block the protection check refuses is passed over; a break another plugin cancelled ends
+ * the run.
  */
 public final class MultiBreak {
 
@@ -31,7 +37,7 @@ public final class MultiBreak {
         PLAYER_LIMIT,
         /** The next block could have broken the tool. */
         TOOL_WORN,
-        /** The tool left the main hand, broke, or lost the enchantment. */
+        /** The tool left the main hand or its slot, changed, broke, or lost the enchantment. */
         TOOL_GONE,
         /** A plugin cancelled the break of a block. */
         CANCELLED
@@ -46,10 +52,11 @@ public final class MultiBreak {
      * @param firstDenial the reason of the first refusal, empty when there was none
      * @param cancelled the blocks whose break a plugin cancelled
      * @param changed the blocks that changed after they were planned and were passed over
+     * @param unreached the blocks of a connected plan passed over because none of their neighbours broke
      * @param stop why the run ended
      */
     public record Result(int planned, int broken, int denied, String firstDenial, int cancelled, int changed,
-                         Stop stop) {
+                         int unreached, Stop stop) {
     }
 
     /**
@@ -65,16 +72,22 @@ public final class MultiBreak {
     public static Result run(Player player, Plan plan, BlockView view, Hand hand, int level, Protection protection,
                              Budget budget, MiningLimit limit, Wear wear) {
         UUID id = player.getUniqueId();
-        String tool = hand.read().type();
         int broken = 0;
         int denied = 0;
         String firstDenial = "";
         int cancelled = 0;
         int changed = 0;
+        int unreached = 0;
         Stop stop = Stop.NONE;
+        Set<Pos> reached = new HashSet<>();
+        reached.add(plan.origin());
         for (Plan.Planned planned : plan.blocks()) {
+            if (plan.connected() && planned.pos().around().stream().noneMatch(reached::contains)) {
+                unreached++;
+                continue;
+            }
             Hand.State now = hand.read();
-            if (!now.present() || !now.type().equals(tool) || now.level() < level) {
+            if (!now.present() || !now.same() || now.level() < level) {
                 stop = Stop.TOOL_GONE;
                 break;
             }
@@ -84,7 +97,8 @@ public final class MultiBreak {
                 break;
             }
             BlockView.Cell cell = view.cell(planned.pos(), type -> type.equals(planned.type()));
-            if (!cell.read() || !cell.type().equals(planned.type()) || cell.blockEntity() || cell.supports()) {
+            if (!cell.read() || !cell.type().equals(planned.type()) || cell.blockEntity() || cell.supports()
+                || cell.hangs()) {
                 changed++;
                 continue;
             }
@@ -93,6 +107,7 @@ public final class MultiBreak {
                 break;
             }
             if (!limit.take(id)) {
+                budget.returnBlock();
                 stop = Stop.PLAYER_LIMIT;
                 break;
             }
@@ -101,17 +116,21 @@ public final class MultiBreak {
                 : protection.breakBlock(player, view.block(planned.pos()));
             if (decision.allowed()) {
                 broken++;
-            } else if (decision.reason().equals(Protection.BREAK_CANCELLED)) {
+                reached.add(planned.pos());
+                continue;
+            }
+            budget.returnBlock();
+            limit.giveBack(id);
+            if (decision.reason().equals(Protection.BREAK_CANCELLED)) {
                 cancelled++;
                 stop = Stop.CANCELLED;
                 break;
-            } else {
-                if (denied == 0) {
-                    firstDenial = decision.reason();
-                }
-                denied++;
             }
+            if (denied == 0) {
+                firstDenial = decision.reason();
+            }
+            denied++;
         }
-        return new Result(plan.blocks().size(), broken, denied, firstDenial, cancelled, changed, stop);
+        return new Result(plan.blocks().size(), broken, denied, firstDenial, cancelled, changed, unreached, stop);
     }
 }

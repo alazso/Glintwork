@@ -3,7 +3,7 @@
 #   cost:     the price of one book, in the currency below
 #   currency: xp_levels, xp_points or money
 #   success:  the range a book's success rate is drawn from, in percent
-#   destroy:  the range a book's destroy rate is drawn from, in percent
+#   destroy:  the range a book's destroy rate is drawn from, in percent: the chance that a book that fails destroys
 #   levels:   the range a book's level is drawn from
 #   color:   a color name such as gold, or "#RRGGBB" in quotes
 #   lost-book: the lost book of the category in the shop, such as lost-book: {cost: 10}. Without it, a lost book

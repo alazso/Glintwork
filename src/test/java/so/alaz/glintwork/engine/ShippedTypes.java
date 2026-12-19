@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
@@ -18,13 +19,15 @@ import so.alaz.glintwork.mechanic.MiningStats;
 public final class ShippedTypes {
 
     /** The block groups of the shipped {@code groups.yml}. */
-    public static final Set<String> BLOCK_GROUPS = Set.of("ores", "logs", "canopy", "blast_blocks");
+    public static final Set<String> BLOCK_GROUPS = Set.of("ores", "tree_logs", "fungus_stems", "tree_leaves",
+        "fungus_caps", "blast_blocks");
 
     private ShippedTypes() {
     }
 
     /**
-     * The registries with every built-in type, as the plugin registers them, over a host that only records.
+     * The registries with every built-in type, as the plugin registers them, over a host that only records. A file
+     * may name the block groups of the parse in progress, as in the plugin, and {@link #BLOCK_GROUPS} outside one.
      *
      * @param groups the ids of the item groups a condition may name
      */
@@ -36,7 +39,7 @@ public final class ShippedTypes {
             "blindness", "nausea", "wither", "hunger", "weakness"), () -> List.of("zombie"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
             () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups,
-            () -> BLOCK_GROUPS);
+            () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElse(BLOCK_GROUPS));
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());

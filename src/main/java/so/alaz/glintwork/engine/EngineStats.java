@@ -15,22 +15,26 @@ public final class EngineStats {
      *
      * @param attempts the enchantments that answered the trigger
      * @param fired the attempts whose effects ran
+     * @param cancelled the attempts whose event was cancelled after they fired
      * @param nanos the time spent on the attempts
      */
-    public record Totals(long attempts, long fired, long nanos) {
+    public record Totals(long attempts, long fired, long cancelled, long nanos) {
     }
 
     private static final class Counter {
         private final LongAdder attempts = new LongAdder();
         private final LongAdder fired = new LongAdder();
+        private final LongAdder cancelled = new LongAdder();
         private final LongAdder nanos = new LongAdder();
     }
 
-    void record(String trigger, boolean fired, long nanos) {
+    void record(String trigger, Attempt.Outcome outcome, long nanos) {
         Counter counter = counters.computeIfAbsent(trigger, id -> new Counter());
         counter.attempts.increment();
-        if (fired) {
+        if (outcome == Attempt.Outcome.FIRED) {
             counter.fired.increment();
+        } else if (outcome == Attempt.Outcome.CANCELLED) {
+            counter.cancelled.increment();
         }
         counter.nanos.add(nanos);
     }
@@ -38,8 +42,8 @@ public final class EngineStats {
     /** The totals of every trigger that had an attempt, by trigger id. */
     public Map<String, Totals> totals() {
         Map<String, Totals> totals = new TreeMap<>();
-        counters.forEach((trigger, counter) -> totals.put(trigger,
-            new Totals(counter.attempts.sum(), counter.fired.sum(), counter.nanos.sum())));
+        counters.forEach((trigger, counter) -> totals.put(trigger, new Totals(counter.attempts.sum(),
+            counter.fired.sum(), counter.cancelled.sum(), counter.nanos.sum())));
         return totals;
     }
 }

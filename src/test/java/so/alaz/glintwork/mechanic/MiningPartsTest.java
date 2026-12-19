@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.bukkit.block.BlockFace;
@@ -35,6 +37,26 @@ class MiningPartsTest {
     }
 
     @Test
+    void aDigRecordIsForgottenOnlyForItsBlock() {
+        MinedFaces faces = new MinedFaces();
+        UUID other = UUID.randomUUID();
+        faces.record(PLAYER, WORLD, 1, 2, 3, BlockFace.NORTH);
+        faces.record(other, WORLD, 1, 2, 3, BlockFace.UP);
+
+        faces.forget(PLAYER, WORLD, 1, 2, 4);
+        faces.forget(PLAYER, UUID.randomUUID(), 1, 2, 3);
+        assertThat(faces.take(PLAYER, WORLD, 1, 2, 3)).contains(BlockFace.NORTH);
+
+        faces.record(PLAYER, WORLD, 1, 2, 3, BlockFace.NORTH);
+        faces.forget(PLAYER, WORLD, 1, 2, 3);
+        assertThat(faces.take(PLAYER, WORLD, 1, 2, 3)).isEmpty();
+        assertThat(faces.take(other, WORLD, 1, 2, 3)).contains(BlockFace.UP);
+
+        faces.forget(PLAYER, WORLD, 1, 2, 3);
+        assertThat(faces.take(PLAYER, WORLD, 1, 2, 3)).isEmpty();
+    }
+
+    @Test
     void theFaceAPlayerLooksAtFollowsPitchThenYaw() {
         assertThat(Faces.looking(60, 0)).isEqualTo(BlockFace.UP);
         assertThat(Faces.looking(-60, 0)).isEqualTo(BlockFace.DOWN);
@@ -56,6 +78,24 @@ class MiningPartsTest {
     }
 
     @Test
+    void aPositionHasTwentySixNeighboursByYThenXThenZ() {
+        Pos pos = new Pos(4, 64, -2);
+
+        List<Pos> around = pos.around();
+
+        assertThat(around).hasSize(26).doesNotHaveDuplicates().doesNotContain(pos)
+            .allSatisfy(near -> {
+                assertThat(Math.abs(near.x() - pos.x())).isLessThanOrEqualTo(1);
+                assertThat(Math.abs(near.y() - pos.y())).isLessThanOrEqualTo(1);
+                assertThat(Math.abs(near.z() - pos.z())).isLessThanOrEqualTo(1);
+            })
+            .isSortedAccordingTo(Comparator.comparingInt(Pos::y).thenComparingInt(Pos::x).thenComparingInt(Pos::z));
+        assertThat(around.get(0)).isEqualTo(new Pos(3, 63, -3));
+        assertThat(around.get(13)).isEqualTo(new Pos(4, 64, -1));
+        assertThat(around.get(25)).isEqualTo(new Pos(5, 65, -1));
+    }
+
+    @Test
     void aPlayerBreaksAtMostTheBlocksOfOneWindow() {
         long[] now = {0};
         int[] allowance = {2};
@@ -74,6 +114,39 @@ class MiningPartsTest {
         assertThat(limit.take(PLAYER)).isFalse();
         limit.forget(PLAYER);
         assertThat(limit.take(PLAYER)).isTrue();
+    }
+
+    @Test
+    void aBlockGivenBackCanBeTakenAgainInTheSameWindow() {
+        long[] now = {0};
+        MiningLimit limit = new MiningLimit(() -> 2, () -> now[0]);
+        UUID other = UUID.randomUUID();
+
+        limit.giveBack(other);
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isFalse();
+        limit.giveBack(PLAYER);
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isFalse();
+
+        now[0] = MiningLimit.WINDOW_NANOS;
+        limit.giveBack(PLAYER);
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isFalse();
+
+        now[0] = 2 * MiningLimit.WINDOW_NANOS;
+        assertThat(limit.take(PLAYER)).isTrue();
+        limit.giveBack(PLAYER);
+        limit.giveBack(PLAYER);
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isTrue();
+        assertThat(limit.take(PLAYER)).isFalse();
+
+        assertThat(limit.take(other)).isTrue();
+        assertThat(limit.take(other)).isTrue();
+        assertThat(limit.take(other)).isFalse();
     }
 
     @Test
@@ -105,10 +178,14 @@ class MiningPartsTest {
         assertThat(pos.chunkX()).isEqualTo(-1);
         assertThat(pos.chunkZ()).isEqualTo(1);
         assertThat(pos.horizontal(new Pos(3, 100, 15))).isEqualTo(4);
-        Plan plan = new Plan(java.util.List.of(), Map.of(Skip.UNBREAKABLE, 2), 0, 0, false, false, false);
+        Plan plan = new Plan(List.of(), Map.of(Skip.UNBREAKABLE, 2), 0, 0, false, false, false, pos, true);
         assertThat(plan.skipped(Skip.UNBREAKABLE)).isEqualTo(2);
         assertThat(plan.skipped(Skip.WRONG_TOOL)).isZero();
         assertThat(BlockView.Cell.unread(BlockView.Access.UNOWNED).read()).isFalse();
-        assertThat(BlockView.Cell.plain("stone").read()).isTrue();
+        assertThat(BlockView.Cell.plain("stone", false).read()).isTrue();
+        assertThat(BlockView.Cell.plain("vine", true).passable()).isTrue();
+        assertThat(BlockView.Cell.unread(BlockView.Access.OUTSIDE).passable()).isFalse();
+        assertThat(BlockView.Cell.plain("stone", false).hangs()).isFalse();
+        assertThat(BlockView.Cell.unread(BlockView.Access.UNLOADED).hangs()).isFalse();
     }
 }

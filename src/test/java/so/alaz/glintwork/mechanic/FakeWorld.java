@@ -22,12 +22,15 @@ public final class FakeWorld implements BlockView, MiningServer {
     public static final int MIN_Y = -64;
     /** The first y above the world. */
     public static final int MAX_Y = 320;
+    /** The block types without collision. */
+    static final Set<String> PASSABLE = Set.of("air", "vine", "torch");
 
     final Map<Pos, String> types = new HashMap<>();
     final Set<Pos> entities = new HashSet<>();
     final Set<Pos> unbreakable = new HashSet<>();
     final Set<Pos> wrongTool = new HashSet<>();
     final Set<Pos> placed = new HashSet<>();
+    final Set<Pos> hanging = new HashSet<>();
     final Set<Long> unloaded = new HashSet<>();
     final Set<Long> unowned = new HashSet<>();
     final List<Pos> read = new ArrayList<>();
@@ -74,15 +77,16 @@ public final class FakeWorld implements BlockView, MiningServer {
             return Cell.unread(Access.UNLOADED);
         }
         String type = type(pos);
+        boolean passable = PASSABLE.contains(type);
         if (!candidate.test(type)) {
-            return Cell.plain(type);
+            return Cell.plain(type, passable);
         }
         boolean supports = false;
         for (BlockFace face : Faces.SIX) {
             supports |= entities.contains(pos.offset(face.getModX(), face.getModY(), face.getModZ()));
         }
         return new Cell(Access.READ, type, entities.contains(pos), supports, unbreakable.contains(pos),
-            !wrongTool.contains(pos), placed.contains(pos));
+            !wrongTool.contains(pos), placed.contains(pos), hanging.contains(pos), passable);
     }
 
     @Override
@@ -129,7 +133,7 @@ public final class FakeWorld implements BlockView, MiningServer {
     /** A hand whose state a test sets. */
     public static final class FakeHand implements Hand {
 
-        State state = new State("diamond_pickaxe", true, false, 1000, 1, 5);
+        State state = new State(true, true, false, 1000, 1, 5);
         int reads;
 
         @Override
@@ -140,7 +144,7 @@ public final class FakeWorld implements BlockView, MiningServer {
 
         /** Wears the tool by one break. */
         void wear() {
-            state = new State(state.type(), state.present(), state.unbreakable(),
+            state = new State(state.present(), state.same(), state.unbreakable(),
                 state.unbreakable() ? state.remaining() : state.remaining() - state.perBlock(), state.perBlock(),
                 state.level());
         }

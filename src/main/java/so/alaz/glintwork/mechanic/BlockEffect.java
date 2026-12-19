@@ -229,9 +229,15 @@ public abstract class BlockEffect implements Effect {
             notes.add(result.changed() + (result.changed() == 1 ? " changed before its turn and was left."
                 : " changed before their turn and were left."));
         }
+        if (result.unreached() > 0) {
+            notes.add(result.unreached() + (result.unreached() == 1
+                ? " lay beyond a block that did not break and was left."
+                : " lay beyond a block that did not break and were left."));
+        }
         List<String> left = new ArrayList<>();
         part(left, plan.skipped(Skip.BLOCK_ENTITY), "holding a block entity");
         part(left, plan.skipped(Skip.SUPPORTS_BLOCK_ENTITY), "next to a block entity");
+        part(left, plan.skipped(Skip.HOLDS_HANGING), "holding up an item frame or painting");
         part(left, plan.skipped(Skip.UNBREAKABLE), "that cannot be broken");
         part(left, plan.skipped(Skip.WRONG_TOOL), "the tool cannot harvest");
         if (!left.isEmpty()) {
@@ -258,13 +264,16 @@ public abstract class BlockEffect implements Effect {
         switch (result.stop()) {
             case PLAYER_LIMIT -> notes.add("The player's mining limit for this moment ran out, so the rest was left.");
             case TOOL_WORN -> notes.add("It stopped so the tool keeps the durability to break the mined block.");
-            case TOOL_GONE -> notes.add("It stopped because the enchanted tool left the main hand or broke.");
+            case TOOL_GONE -> notes.add("It stopped because the enchanted tool left the main hand, changed or broke.");
             default -> {
             }
         }
         if (plan.noCanopy()) {
-            notes.add("No natural leaves touch these logs, so they are taken for a build and only the mined log"
-                + " broke.");
+            notes.add(plan.searchLimit()
+                ? "No log above the mined one with a natural canopy on top of it was found before the search stopped,"
+                    + " so only the mined log broke."
+                : "No log above the mined one has a natural canopy on top of it, so the logs are taken for a build"
+                    + " and only the mined log broke.");
         }
         return notes;
     }

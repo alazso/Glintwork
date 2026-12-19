@@ -43,4 +43,9 @@ public final class StackText {
         }
         return CONTROL.matcher(text).replaceAll(" ");
     }
+
+    /** The rates of a book for {@link #of}, such as {@code success 80%, destroy 10% if it fails}. */
+    public static String rates(int success, int destroy) {
+        return "success " + success + "%, destroy " + destroy + "% if it fails";
+    }
 }

@@ -30,6 +30,11 @@ class StackTextTest {
     }
 
     @Test
+    void theRatesOfABookSayDestroyIfItFails() {
+        assertThat(StackText.rates(80, 10)).isEqualTo("success 80%, destroy 10% if it fails");
+    }
+
+    @Test
     void aLineBreakOrOtherControlCharacterInANameStaysOnOneLine() {
         assertThat(StackText.of(1, "stick", "one\ntwo\r\tthree", Map.of(), List.of()))
             .isEqualTo("1x stick \"one two  three\"").doesNotContain("\n");

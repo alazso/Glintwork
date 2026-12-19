@@ -86,6 +86,12 @@ class CeItemFormatTest {
         assertThat(format.ceToken(book)).contains(new CeToken(CeToken.Kind.BOOK, "Viper", 3, 90, 10));
     }
 
+    @Test
+    void theInspectNoteOfACrazyEnchantmentsBookSaysDestroyIfItFails() throws IOException {
+        assertThat(format.token(fixture("items/book"))).contains("The item is a CrazyEnchantments book of Viper at"
+            + " level 3 (90 percent success, 10 percent destroy if it fails).");
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource({
         "dust-success, DUST, SuccessDust, 25, 2, 30",
@@ -475,7 +481,7 @@ class CeItemFormatTest {
     }
 
     @Test
-    void aBookOfAnUnknownEnchantmentOrWithValuesOutOfRangeIsNoGlintworkBook() {
+    void aBookOfAnUnknownEnchantmentOrWithoutItsValuesIsNoGlintworkBook() {
         MemoryData item = new MemoryData();
         item.set(CeItemFormat.BOOK, PersistentDataType.STRING,
             "{\"name\":\"ServerOwnersOwn\",\"success\":90,\"destroy\":10,\"level\":3}");
@@ -483,10 +489,42 @@ class CeItemFormatTest {
         assertThat(format.ceToken(item)).contains(new CeToken(CeToken.Kind.BOOK, "ServerOwnersOwn", 3, 90, 10));
 
         item.set(CeItemFormat.BOOK, PersistentDataType.STRING,
-            "{\"name\":\"Viper\",\"success\":190,\"destroy\":10,\"level\":3}");
+            "{\"name\":\"ServerOwnersOwn\",\"success\":190,\"destroy\":10,\"level\":3}");
         assertThat(books.read(item)).isEmpty();
+        assertThat(format.token(item)).contains("The item is a CrazyEnchantments book of ServerOwnersOwn at level 3"
+            + " (190 percent success, 10 percent destroy if it fails).");
+        item.set(CeItemFormat.BOOK, PersistentDataType.STRING,
+            "{\"name\":\"Viper\",\"success\":190,\"destroy\":10,\"level\":0}");
+        assertThat(books.read(item)).isEmpty();
+        assertThat(format.token(item)).contains("The item is a CrazyEnchantments book of Viper at level 0"
+            + " (190 percent success, 10 percent destroy if it fails).");
         item.set(CeItemFormat.BOOK, PersistentDataType.STRING, "{\"name\":\"Viper\"}");
         assertThat(books.read(item)).isEmpty();
+    }
+
+    @Test
+    void aCrazyEnchantmentsBookWithARateOutside0To100ReadsAtTheNearestEnd() {
+        String stored = "{\"name\":\"Viper\",\"success\":190,\"destroy\":10,\"level\":3}";
+        MemoryData item = new MemoryData();
+        item.set(CeItemFormat.BOOK, PersistentDataType.STRING, stored);
+
+        assertThat(books.read(item)).contains(new Book("viper", 3, 100, 10));
+        assertThat(string(item, CeItemFormat.BOOK)).isEqualTo(stored);
+        assertThat(format.ceToken(item)).contains(new CeToken(CeToken.Kind.BOOK, "Viper", 3, 190, 10));
+        assertThat(format.token(item)).contains("The item is a CrazyEnchantments book of Viper at level 3 (190"
+            + " percent success, 10 percent destroy if it fails, counted as 100 and 10).");
+
+        books.write(item, new Book("viper", 3, 100, 5));
+        assertThat(string(item, CeItemFormat.BOOK))
+            .isEqualTo("{\"name\":\"Viper\",\"success\":100,\"destroy\":5,\"level\":3}");
+        assertThat(format.token(item)).contains("The item is a CrazyEnchantments book of Viper at level 3 (100"
+            + " percent success, 5 percent destroy if it fails).");
+
+        item.set(CeItemFormat.BOOK, PersistentDataType.STRING,
+            "{\"name\":\"Viper\",\"success\":-5,\"destroy\":150,\"level\":3}");
+        assertThat(books.read(item)).contains(new Book("viper", 3, 0, 100));
+        assertThat(format.token(item)).contains("The item is a CrazyEnchantments book of Viper at level 3 (-5"
+            + " percent success, 150 percent destroy if it fails, counted as 0 and 100).");
     }
 
     @Test

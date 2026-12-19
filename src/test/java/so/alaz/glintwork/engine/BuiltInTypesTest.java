@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.LivingEntity;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -95,6 +96,15 @@ class BuiltInTypesTest {
 
     private Attempt.Outcome run(String trigger, int level, String conditions, String effects,
                                 Consumer<Activation> seed) throws Exception {
+        return run(trigger, level, conditions, effects, seed, null);
+    }
+
+    /**
+     * Fires {@code effects} on {@code trigger}, into a pending event that {@code settle} settles, or at once when it
+     * is {@code null}, and returns how the attempt ended.
+     */
+    private Attempt.Outcome run(String trigger, int level, String conditions, String effects,
+                                Consumer<Activation> seed, @Nullable Consumer<Pending> settle) throws Exception {
         EnchantmentDefinition definition =
             parser.parse("sample", "sample.yml", yaml(file(trigger, conditions, effects))).entry();
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(definition));
@@ -103,7 +113,13 @@ class BuiltInTypesTest {
         Held held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("sample", level), registry));
         host.calls.clear();
         protection.asked.clear();
-        pipeline.fire(trigger, self, List.of(held), seed);
+        if (settle == null) {
+            pipeline.fire(trigger, self, List.of(held), seed);
+        } else {
+            Pending pending = pipeline.pending("hit");
+            pipeline.fire(trigger, self, List.of(held), pending, seed);
+            settle.accept(pending);
+        }
         assertThat(errors).isEmpty();
         last = pipeline.trace().of(self.getUniqueId()).getLast();
         return last.outcome();
@@ -493,6 +509,10 @@ class BuiltInTypesTest {
             assertThat(BuiltInEffects.secondary(hit, self)).isFalse();
             assertThat(BuiltInEffects.secondary(hit, victim)).isFalse();
             assertThat(BuiltInEffects.secondary(hit, attacker)).isTrue();
+            hit.cancelStood();
+            assertThat(BuiltInEffects.direct(hit)).as(trigger).isEmpty();
+            assertThat(BuiltInEffects.secondary(hit, victim)).isTrue();
+            assertThat(BuiltInEffects.secondary(hit, self)).isFalse();
         }
         for (String trigger : List.of("damage_taken", "kill", "fish", "death", "interact")) {
             Activation other = new Activation(trigger, self, "sample", 1, null).set(Keys.VICTIM, victim)
@@ -737,5 +757,68 @@ class BuiltInTypesTest {
 
         assertThat(condition("{type: friendly}", activation -> { })).isEqualTo(Attempt.Outcome.CONDITION);
         assertThat(last.notes()).containsExactly("The trigger melee_hit has no victim, so nothing happened to it.");
+    }
+
+    @Test
+    void damageCancelClaimsTheCancelOfItsActivation() throws Exception {
+        Activation[] kept = new Activation[1];
+        Consumer<Activation> hit = activation -> kept[0] = activation.set(Keys.DAMAGE, new DamageBox(10));
+
+        run(1, "", "{type: damage_cancel}", hit);
+        assertThat(kept[0].claimsCancel()).isTrue();
+        run(1, "", "{type: damage_reduce, percent: 10}", hit);
+        assertThat(kept[0].claimsCancel()).isFalse();
+        run(1, "", "{type: damage_cancel}", activation -> kept[0] = activation);
+        assertThat(kept[0].claimsCancel()).isFalse();
+    }
+
+    @Test
+    void anActivationWhoseOwnCancelStoodAsksProtectionForTheEntityItStruck() throws Exception {
+        for (Protection.Action action : Protection.Action.values()) {
+            deny(action, "a test denies it");
+        }
+        String stun = "{type: damage_cancel}, {type: potion, potion: poison, duration: 1s},"
+            + " {type: ignite, duration: 2s}, {type: push, power: 1}, {type: damage, amount: 2}";
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim)
+            .set(Keys.DAMAGE, new DamageBox(10));
+
+        for (String trigger : List.of("melee_hit", "projectile_hit")) {
+            assertThat(run(trigger, 1, "", stun, hit, pending -> pending.settle(true)))
+                .isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(host.calls).isEmpty();
+            assertThat(protection.asked).containsExactly("apply_effect victim", "ignite victim", "move_entity victim",
+                "damage victim");
+            assertThat(last.notes()).containsExactly("Protection stopped potion on the victim: a test denies it.",
+                "Protection stopped ignite on the victim: a test denies it.",
+                "Protection stopped push on the victim: a test denies it.",
+                "Protection stopped damage on the victim: a test denies it.");
+
+            assertThat(run(trigger, 1, "", stun, hit, pending -> pending.settle(false)))
+                .isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(host.calls).containsExactly("potion victim poison 0 20", "ignite victim 40",
+                "knock victim from self 1.0 0.0", "damage victim 2.0 by self");
+            assertThat(protection.asked).isEmpty();
+        }
+    }
+
+    @Test
+    void hitPercentReadsTheDamageTheHitLandedWith() throws Exception {
+        DamageBox box = new DamageBox(10);
+
+        run("melee_hit", 1, "", "{type: heal, hit-percent: 50}", activation -> activation.set(Keys.DAMAGE, box),
+            pending -> {
+                box.settle(8);
+                pending.settle(false);
+            });
+
+        assertThat(host.calls).containsExactly("heal self 4.0");
+    }
+
+    @Test
+    void theStageOfEachEffectIsEventOnlyForTheEffectsThatChangeTheEvent() {
+        assertThat(types.effects().all()).allSatisfy(effect -> assertThat(effect.stage()).as(effect.id())
+            .isEqualTo(Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel").contains(effect.id())
+                ? Effect.Stage.EVENT : Effect.Stage.OUTCOME));
+        assertThat(types.effects().all()).filteredOn(effect -> effect.stage() == Effect.Stage.EVENT).hasSize(4);
     }
 }

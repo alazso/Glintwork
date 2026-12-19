@@ -11,6 +11,8 @@ import static so.alaz.glintwork.enchanter.BlacksmithFixtures.sword;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import so.alaz.glintwork.config.BlacksmithSettings;
 import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.item.Applicant;
@@ -39,6 +41,18 @@ class BlacksmithPlanTest {
         assertThat(plan.refused()).isEmpty();
         assertThat(plan.total()).isEqualTo(3);
         assertThat(plan.currency()).isEqualTo("money");
+    }
+
+    @ParameterizedTest(name = "{0}/{1} and {2}/{3} give {4}/{5}")
+    @CsvSource({"100, 50, 80, 10, 80, 10", "80, 10, 100, 50, 80, 10", "100, 50, 100, 10, 100, 50",
+        "80, 10, 60, 25, 60, 25"})
+    void aBookThatNeverFailsAddsNoDestroyToAMerge(int firstSuccess, int firstDestroy, int secondSuccess,
+                                                  int secondDestroy, int success, int destroy) {
+        BlacksmithPlan plan = plan(book(new Book("viper", 2, firstSuccess, firstDestroy)),
+            book(new Book("viper", 2, secondSuccess, secondDestroy)));
+
+        assertThat(plan.kind()).isEqualTo(BlacksmithPlan.Kind.BOOKS);
+        assertThat(plan.book()).isEqualTo(new Book("viper", 3, success, destroy));
     }
 
     @Test

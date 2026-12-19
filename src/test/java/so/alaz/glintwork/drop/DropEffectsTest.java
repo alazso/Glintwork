@@ -98,6 +98,18 @@ class DropEffectsTest {
     }
 
     @Test
+    void experienceChangesTheBreakSoItRunsWhenBlockBreakFires() {
+        assertThat(effect(DropEffects.XP).stage()).isEqualTo(Effect.Stage.EVENT);
+    }
+
+    @Test
+    void smeltingAndPickupFillTheBoxOfTheDropSoTheyRunWhenBlockDropFires() {
+        assertThat(effect(DropEffects.SMELT).stage()).isEqualTo(Effect.Stage.EVENT);
+        assertThat(effect(DropEffects.PICKUP).stage()).isEqualTo(Effect.Stage.EVENT);
+        assertThat(effect(DropEffects.PICKUP).description()).contains("once no plugin cancelled the drop");
+    }
+
+    @Test
     void smeltingRollsTheBonusFromZeroToItsLevel() throws Exception {
         DropBox low = box();
         assertThat(apply(DropEffects.SMELT, "bonus: {base: 1, per-level: 1}", dropped(5, Slot.MAIN_HAND, low)))

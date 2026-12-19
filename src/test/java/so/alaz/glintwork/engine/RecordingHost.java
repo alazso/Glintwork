@@ -34,6 +34,8 @@ final class RecordingHost implements Host {
     /** The questions about spectators, sight and vanish, kept apart from what the host was asked to do. */
     final List<String> reads = new ArrayList<>();
     String world = "world";
+    /** Whether a heal raises the health {@link #health} reads, as on a server. */
+    boolean healRaisesHealth;
 
     @Override
     public boolean owned(LivingEntity entity) {
@@ -58,6 +60,9 @@ final class RecordingHost implements Host {
     @Override
     public void heal(LivingEntity target, double amount) {
         calls.add("heal " + target.getName() + " " + amount);
+        if (healRaisesHealth) {
+            points.put(target.getName(), health(target) + amount);
+        }
     }
 
     @Override

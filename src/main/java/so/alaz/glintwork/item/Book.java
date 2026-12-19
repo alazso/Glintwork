@@ -8,7 +8,7 @@ import java.util.Objects;
  * @param enchantment the id of the enchantment
  * @param level the level the book gives, 1 or more
  * @param success the percent of applications that put the enchantment on the item, 0 to 100
- * @param destroy the percent of applications that destroy, 0 to 100
+ * @param destroy the percent of the applications that fail that destroy, 0 to 100
  */
 public record Book(String enchantment, int level, int success, int destroy) {
 
@@ -16,9 +16,9 @@ public record Book(String enchantment, int level, int success, int destroy) {
     public enum Band {
         /** The enchantment goes on the item. */
         SUCCESS,
-        /** The item, its protection or the enchantment is lost. */
+        /** The book failed and the fail destroys: the item, its protection or the enchantment is lost. */
         DESTROY,
-        /** The book is used up and the item keeps what it has. */
+        /** The book failed without destroying and is used up. */
         FAIL
     }
 
@@ -31,9 +31,10 @@ public record Book(String enchantment, int level, int success, int destroy) {
     }
 
     /**
-     * The outcome for one roll. The range 0 to 100 is cut into three bands that never overlap: a roll under
-     * {@code success} succeeds, a roll from there up to {@code success + destroy} destroys, and every other roll
-     * fails. The destroy band ends at 100, so a book with 90 success and 30 destroy destroys on 10 of 100 rolls.
+     * The outcome for one roll, with the odds of rolling success first and destroy only for a book that fails: a
+     * roll under {@code success} succeeds, the rolls from {@code success} up to 100 fail, and the first
+     * {@code destroy} percent of those destroy. A book with 90 success and 10 destroy succeeds on 90 of 100 rolls,
+     * destroys on 1 and fails on 9.
      *
      * @param roll a number from 0 inclusive to 100 exclusive
      */
@@ -41,6 +42,6 @@ public record Book(String enchantment, int level, int success, int destroy) {
         if (roll < success) {
             return Band.SUCCESS;
         }
-        return roll < success + destroy ? Band.DESTROY : Band.FAIL;
+        return roll < success + destroy * (100 - success) / 100.0 ? Band.DESTROY : Band.FAIL;
     }
 }

@@ -179,7 +179,7 @@ public final class Reports {
             : new Message("command.limit.max.config", Map.of("max", Integer.toString(slots.maximum()),
                 "key", slots.maximumSource())));
         lines.add(new Message("command.limit.result", Map.of("limit", Integer.toString(slots.limit()),
-            "used", Integer.toString(used), "free", Integer.toString(Math.max(0, slots.limit() - used)))));
+            "used", Integer.toString(used), "free", Integer.toString(slots.free(used)))));
         return lines;
     }
 }

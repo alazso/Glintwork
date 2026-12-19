@@ -666,7 +666,7 @@ final class Rig {
             Book book = call.getArgument(0);
             ItemStack target = call.getArgument(2);
             BookApply.Plan plan = BookApply.plan(book, call.getArgument(1), Stacks.state(target), target.getAmount(),
-                Verdict.ALLOWED, call.getArgument(4), bookSettings, () -> roll);
+                Verdict.ALLOWED, call.getArgument(4), bookSettings, () -> roll, state -> 0);
             ItemState next = plan.next();
             ItemStack item = next == null ? null
                 : Stacks.held(Stacks.gear(Stacks.material(target), next, false) + "*" + target.getAmount());

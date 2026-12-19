@@ -42,7 +42,8 @@ import so.alaz.glintwork.item.Scroll;
  * points as text.
  *
  * <p>An enchantment key the alias table does not hold is never read as state and never removed. A
- * {@code crazyenchants} value that cannot be read is kept as it is.
+ * {@code crazyenchants} value that cannot be read is kept as it is. A success or destroy percent of a book outside
+ * 0 to 100 is read as the nearest of 0 and 100, and the stored text keeps it.
  */
 public final class CeItemFormat implements ForeignFormat {
 
@@ -183,11 +184,10 @@ public final class CeItemFormat implements ForeignFormat {
         Integer level = whole(stored.get("level"));
         Integer success = whole(stored.get("success"));
         Integer destroy = whole(stored.get("destroy"));
-        if (id.isEmpty() || level == null || success == null || destroy == null || level < 1 || success < 0
-            || success > 100 || destroy < 0 || destroy > 100) {
+        if (id.isEmpty() || level == null || success == null || destroy == null || level < 1) {
             return Optional.empty();
         }
-        return Optional.of(new Book(id.get(), level, success, destroy));
+        return Optional.of(new Book(id.get(), level, percent(success), percent(destroy)));
     }
 
     @Override
@@ -316,7 +316,7 @@ public final class CeItemFormat implements ForeignFormat {
 
     @Override
     public Optional<String> token(PersistentDataContainerView data) {
-        return ceToken(data).map(CeToken::describe);
+        return ceToken(data).map(token -> token.describe(book(data).orElse(null)));
     }
 
     @Override
@@ -381,6 +381,11 @@ public final class CeItemFormat implements ForeignFormat {
         }
         double number = primitive.getAsDouble();
         return number == Math.rint(number) && Math.abs(number) <= Integer.MAX_VALUE ? (int) number : null;
+    }
+
+    /** {@code value} moved into 0 to 100, the range of the percents of a {@link Book}. */
+    private static int percent(int value) {
+        return Math.clamp(value, 0, 100);
     }
 
     private static int orZero(@Nullable JsonElement value) {

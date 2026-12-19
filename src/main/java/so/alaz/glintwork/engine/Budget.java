@@ -38,6 +38,11 @@ public final class Budget {
         return true;
     }
 
+    /** Gives back one block taken with {@link #takeBlock} for a block that was not changed. */
+    public void returnBlock() {
+        blocks++;
+    }
+
     /** Whether a take was refused. */
     public boolean exhausted() {
         return exhausted;

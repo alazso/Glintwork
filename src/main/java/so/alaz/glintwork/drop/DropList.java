@@ -13,6 +13,12 @@ public interface DropList {
     boolean spawned(int index);
 
     /**
+     * Whether entry {@code index} was in the list when smelting and bonus items finished. A pickup leaves any other
+     * entry alone.
+     */
+    boolean offered(int index);
+
+    /**
      * Replaces entry {@code index} with its furnace result, times its amount, and gives how many items that made,
      * or 0 when it has no furnace recipe or is not a plain stack. Results beyond a full stack are appended.
      */

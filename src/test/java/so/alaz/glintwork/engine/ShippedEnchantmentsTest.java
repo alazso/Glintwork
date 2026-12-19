@@ -1,7 +1,9 @@
 package so.alaz.glintwork.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -13,7 +15,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.lang.reflect.Method;
 import java.util.function.Consumer;
+import java.util.function.DoubleUnaryOperator;
 import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 import org.bukkit.block.Block;
@@ -24,18 +28,25 @@ import org.bukkit.event.Event;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import so.alaz.glintwork.config.ProtectionSettings;
 import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.drop.PendingXp;
+import so.alaz.glintwork.drop.bukkit.BukkitDrops;
+import so.alaz.glintwork.drop.bukkit.PendingXpListener;
+import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
 import so.alaz.glintwork.hook.RegionSource;
@@ -64,6 +75,8 @@ class ShippedEnchantmentsTest {
     private final List<String> described = new ArrayList<>();
     private final Player miner = Fakes.player("miner");
     private final FakeBreakXp xp = new FakeBreakXp();
+    private final DropStats dropStats = new DropStats();
+    private final PendingXp heldXp = new PendingXp(dropStats);
 
     ShippedEnchantmentsTest() throws Exception {
         Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
@@ -80,7 +93,6 @@ class ShippedEnchantmentsTest {
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
             () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
-        DropStats dropStats = new DropStats();
         DropEffects.register(types, new RandomGenerator() {
             @Override
             public long nextLong() {
@@ -91,7 +103,7 @@ class ShippedEnchantmentsTest {
             public int nextInt(int bound) {
                 return bound - 1;
             }
-        }, dropStats, new PendingXp(dropStats), xp);
+        }, dropStats, heldXp, xp);
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -223,7 +235,8 @@ class ShippedEnchantmentsTest {
         "insomnia | 1 | {mining_fatigue=0, nausea=0, slowness=0}",
     })
     void aPassiveGivesItsPotionEffectsWhileWorn(String id, int level, String potions) {
-        assertThat(WornPlan.of(List.of(worn(id, level)), types.passives()).potions()).hasToString(potions);
+        assertThat(WornPlan.of(List.of(worn(id, level)), types.passives(), none -> false).potions())
+            .hasToString(potions);
     }
 
     /** Fires the first trigger of {@code id} in a fight where every condition of a shipped file holds. */
@@ -232,9 +245,49 @@ class ShippedEnchantmentsTest {
         List<String> calls = fire(id, level, registry.find(id).orElseThrow().triggers().getFirst().trigger(),
             activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker).set(Keys.CAUSE, cause)
                 .set(Keys.DAMAGE, damage));
-        return String.join("; ", calls) + (damage.cancelled() ? " #cancelled"
-            : damage.changed() ? " #" + String.format(java.util.Locale.ROOT, "%.3f", damage.result()) : "");
+        return String.join("; ", calls) + marks(damage);
     }
+
+    /** What the effects did to the damage of a hit, as a suffix of the calls. */
+    private static String marks(DamageBox damage) {
+        return damage.cancelled() ? " #cancelled"
+            : damage.changed() ? " #" + String.format(java.util.Locale.ROOT, "%.3f", damage.result()) : "";
+    }
+
+    /**
+     * Fires the first trigger of {@code id} as {@link #fight} does, into a held hit whose damage lands as
+     * {@code landed} gives it from the result of the box, settled cancelled or not.
+     */
+    private String heldFight(String id, int level, DoubleUnaryOperator landed, boolean cancelled) {
+        DamageBox damage = new DamageBox(10);
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(self.getUniqueId());
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire(registry.find(id).orElseThrow().triggers().getFirst().trigger(), self, List.of(worn(id, level)),
+            pending, activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker)
+                .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, damage));
+        damage.settle(landed.applyAsDouble(damage.result()));
+        pending.settle(cancelled);
+        assertThat(errors).isEmpty();
+        return String.join("; ", host.calls) + marks(damage);
+    }
+
+    /** The rows of {@link #aTriggeredEnchantmentDoesWhatItsFileSays} whose enchantment answers a hit. */
+    static Stream<Arguments> hitRows() {
+        Method table = Arrays.stream(ShippedEnchantmentsTest.class.getDeclaredMethods())
+            .filter(method -> method.getName().equals("aTriggeredEnchantmentDoesWhatItsFileSays")).findFirst()
+            .orElseThrow();
+        return Arrays.stream(table.getAnnotation(CsvSource.class).value()).map(row -> row.split("\\|", -1))
+            .filter(cells -> !Set.of("haste", "oxygenate").contains(cells[0].strip()))
+            .map(cells -> Arguments.of(cells[0].strip(), Integer.parseInt(cells[1].strip()),
+                cells[2].strip().replace("'", "")));
+    }
+
+    /** What a shipped enchantment alone does on a hit another plugin cancels after the trigger. */
+    private static final Map<String, String> ON_A_CANCELLED_HIT = Map.of("fastturn", " #13.333", "rekt", " #20.000",
+        "piercing", " #20.000", "crouch", " #7.500", "maneuver", " #cancelled", "systemreboot",
+        "heal self 1024.0 #cancelled");
 
     private void everyConditionHolds() {
         host.sneaking.add("self");
@@ -295,7 +348,7 @@ class ShippedEnchantmentsTest {
         EnchantmentDefinition example = registry.find("example").orElseThrow();
         assertThat(example.enabled()).isFalse();
         assertThat(fight("example", 3, "entity_attack")).isEmpty();
-        assertThat(WornPlan.of(List.of(worn("example", 3)), types.passives()).isEmpty()).isTrue();
+        assertThat(WornPlan.of(List.of(worn("example", 3)), types.passives(), none -> false).isEmpty()).isTrue();
 
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.loadFromString(text("/enchantments/example.yml").replace("enabled: false", "enabled: true"));
@@ -319,7 +372,8 @@ class ShippedEnchantmentsTest {
                 + " {enchantment=example, level=3, player=self, target=self}");
         assertThat(live.trace().of(self.getUniqueId())).extracting(Attempt::outcome)
             .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
-        assertThat(WornPlan.of(List.of(held), types.passives()).potions()).containsExactly(Map.entry("fire_resistance", 0));
+        assertThat(WornPlan.of(List.of(held), types.passives(), none -> false).potions())
+            .containsExactly(Map.entry("fire_resistance", 0));
         assertThat(errors).isEmpty();
     }
 
@@ -360,8 +414,7 @@ class ShippedEnchantmentsTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"blast, blast_blocks, area_break, blast_blocks", "veinminer, ores, vein_break, ores",
-        "treefeller, logs, tree_break, logs"})
+    @CsvSource({"blast, blast_blocks, area_break, blast_blocks", "veinminer, ores, vein_break, ores"})
     void theMiningEnchantmentsAnswerABlockThePlayerDug(String id, String condition, String effect, String blocks) {
         EnchantmentDefinition definition = registry.find(id).orElseThrow();
 
@@ -381,6 +434,37 @@ class ShippedEnchantmentsTest {
             activation -> activation.set(Keys.BLOCK, mock(Block.class))))
             .containsExactly("blockIn [" + condition + "]");
         assertThat(outcomes()).containsExactly(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void treeFellerAnswersTreeLogsAndFungusStems() {
+        List<TriggerBinding> bindings = registry.find("treefeller").orElseThrow().triggers();
+        String[][] pairs = {{"tree_logs", "tree_leaves"}, {"fungus_stems", "fungus_caps"}};
+
+        assertThat(bindings).hasSize(pairs.length);
+        for (int index = 0; index < pairs.length; index++) {
+            TriggerBinding binding = bindings.get(index);
+            String blocks = pairs[index][0];
+            String through = pairs[index][1];
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.BLOCK_MINED);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo("block_group");
+                assertThat(use.options().toString()).contains("[" + blocks + "]");
+            });
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo("tree_break");
+                assertThat(use.options().toString()).contains("blocks=" + blocks, "through=" + through,
+                    "match=type", "durability=per_block");
+            });
+        }
+        assertThat(fire("treefeller", 1, BuiltInTriggers.BLOCK_MINED,
+            activation -> activation.set(Keys.BLOCK, mock(Block.class))))
+            .containsExactly("blockIn [tree_logs]", "blockIn [fungus_stems]");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CONDITION, Attempt.Outcome.CONDITION);
+        assertThat(types.effects().find("tree_break").orElseThrow().options().options())
+            .filteredOn(option -> option.name().equals("through")).singleElement()
+            .satisfies(option -> assertThat(option.description()).contains("such as tree_leaves."));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -519,14 +603,14 @@ class ShippedEnchantmentsTest {
 
     @Test
     void glowingGivesNightVisionWhileWorn() {
-        assertThat(WornPlan.of(List.of(worn("glowing", 1)), types.passives()).potions())
+        assertThat(WornPlan.of(List.of(worn("glowing", 1)), types.passives(), none -> false).potions())
             .containsExactly(Map.entry("night_vision", 0));
     }
 
     @Test
     void overloadGivesTheHealthBoostOfTheHighestLevelWorn() {
         assertThat(WornPlan.of(List.of(worn("overload", 2), worn("overload", 5), worn("overload", 1)),
-            types.passives()).potions()).containsExactly(Map.entry("health_boost", 4));
+            types.passives(), none -> false).potions()).containsExactly(Map.entry("health_boost", 4));
     }
 
     @Test
@@ -718,5 +802,276 @@ class ShippedEnchantmentsTest {
         host.points.put("self", 8.0);
         return fire("rocket", 1, "damage_taken", activation -> activation.set(Keys.ATTACKER, attacker)
             .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, new DamageBox(2)));
+    }
+
+    @Test
+    void theStageOfEveryShippedEffectIsEventOnlyForThoseThatChangeTheEvent() {
+        Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel",
+            "block_xp", "smelt_drops", "pickup_drops");
+
+        assertThat(ShippedTypes.of(Set.of()).effects().all()).allSatisfy(effect -> assertThat(effect.stage())
+            .as(effect.id())
+            .isEqualTo(changeTheEvent.contains(effect.id()) ? Effect.Stage.EVENT : Effect.Stage.OUTCOME));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("hitRows")
+    void eachTriggeredEnchantmentAloneDoesWhatItsFileSaysOnAHitThatStands(String id, int level, String expected) {
+        everyConditionHolds();
+
+        assertThat(heldFight(id, level, result -> result, false)).isEqualTo(expected);
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("hitRows")
+    void aHitCancelledAfterTheTriggerRunsOnlyWhatChangesTheHit(String id, int level, String standing) {
+        everyConditionHolds();
+        boolean claims = id.equals("maneuver") || id.equals("systemreboot");
+        String left = ON_A_CANCELLED_HIT.getOrDefault(id, "");
+
+        assertThat(heldFight(id, level, result -> result, true)).isEqualTo(left);
+        assertThat(standing).endsWith(left);
+        assertThat(protection.asked).isEmpty();
+        assertThat(outcomes()).containsExactly(claims ? Attempt.Outcome.FIRED : Attempt.Outcome.CANCELLED);
+        if (!claims) {
+            assertThat(lastAttempt().detail()).isEqualTo("the hit was cancelled");
+        }
+    }
+
+    private Held held(String id, int level, Slot slot) {
+        return new Held(slot, StoredEnchant.of(ItemState.EMPTY.with(id, level), registry));
+    }
+
+    /** Fires melee_hit for the attacker and damage_taken for the victim into one held hit, as the listener does. */
+    private Pending hit(List<Held> striking, List<Held> struck, DamageBox box) {
+        host.calls.clear();
+        protection.asked.clear();
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire("melee_hit", attacker, striking, pending, activation -> activation.set(Keys.VICTIM, victim)
+            .set(Keys.DAMAGE, box).set(Keys.CAUSE, "entity_attack"));
+        pipeline.fire("damage_taken", victim, struck, pending, activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.DAMAGE, box).set(Keys.CAUSE, "entity_attack"));
+        assertThat(errors).isEmpty();
+        return pending;
+    }
+
+    private Attempt last(LivingEntity entity) {
+        return pipeline.trace().of(entity.getUniqueId()).getLast();
+    }
+
+    @Test
+    void aManeuverDodgeStopsViperOnTheSameHit() {
+        DamageBox box = new DamageBox(10);
+        Pending pending = hit(List.of(held("viper", 3, Slot.MAIN_HAND)), List.of(held("maneuver", 3, Slot.CHEST),
+            held("cactus", 3, Slot.LEGS), held("molten", 5, Slot.FEET)), box);
+
+        assertThat(box.cancelled()).isTrue();
+        box.settle(box.result());
+        pending.settle(true);
+
+        assertThat(host.calls).isEmpty();
+        assertThat(protection.asked).isEmpty();
+        assertThat(pipeline.trace().of(attacker.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(last(attacker).detail()).isEqualTo("the hit was cancelled by maneuver");
+        assertThat(pipeline.trace().of(victim.getUniqueId())).extracting(Attempt::enchantment, Attempt::outcome,
+            Attempt::detail).containsExactly(tuple("maneuver", Attempt.Outcome.FIRED, ""),
+            tuple("cactus", Attempt.Outcome.CANCELLED, "the hit was cancelled by maneuver"),
+            tuple("molten", Attempt.Outcome.CANCELLED, "the hit was cancelled by maneuver"));
+    }
+
+    @Test
+    void aHitNoEnchantmentCancelledRunsTheEffectsOfBothSides() {
+        DamageBox box = new DamageBox(10);
+        Pending pending = hit(List.of(held("viper", 3, Slot.MAIN_HAND)), List.of(held("cactus", 3, Slot.LEGS)), box);
+        box.settle(box.result());
+        pending.settle(false);
+
+        assertThat(host.calls).containsExactly("potion victim poison 3 100", "damage attacker 3.0 by victim");
+        assertThat(last(attacker).outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last(victim).outcome()).isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void systemRebootHealsTheHitItCancels() {
+        host.points.put("self", 2.0);
+
+        assertThat(heldFight("systemreboot", 3, result -> result, true)).isEqualTo("heal self 1024.0 #cancelled");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void vampireHealsHalfAndInsomniaReflectsTheDamageTheHitLandedWith() {
+        assertThat(heldFight("vampire", 5, result -> 6, false)).isEqualTo("heal self 3.0");
+        assertThat(heldFight("insomnia", 1, result -> 6, false)).isEqualTo("damage attacker 7.0 by self");
+    }
+
+    /** Fires damage_taken for the wearer of rocket into a held event settled as the listener would. */
+    private DamageBox rocketHit(String cause, boolean cancelled) {
+        DamageBox box = new DamageBox(cause.equals("fall") ? 6 : 2);
+        Pending pending = pipeline.pending(cause.equals("fall") ? "damage" : "hit");
+        pipeline.fire("damage_taken", self, List.of(held("rocket", 3, Slot.FEET)), pending, activation -> {
+            activation.set(Keys.CAUSE, cause).set(Keys.DAMAGE, box);
+            if (!cause.equals("fall")) {
+                activation.set(Keys.ATTACKER, attacker);
+            }
+        });
+        box.settle(box.result());
+        pending.settle(cancelled || box.cancelled());
+        return box;
+    }
+
+    @Test
+    void rocketMarksOnlyAHitThatStands() {
+        host.points.put("self", 4.0);
+
+        rocketHit("entity_attack", true);
+        assertThat(host.calls).isEmpty();
+        assertThat(rocketHit("fall", false).cancelled()).isFalse();
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.CONDITION,
+            Attempt.Outcome.CONDITION, Attempt.Outcome.CONDITION);
+
+        rocketHit("entity_attack", false);
+        assertThat(host.calls).containsExactly("knock self from attacker 1.0 1.0", "particle self explosion 1");
+        assertThat(rocketHit("fall", false).cancelled()).isTrue();
+        assertThat(outcomes().subList(4, 8)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.CONDITION,
+            Attempt.Outcome.CONDITION, Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void conditionsOfOneHitAreTestedBeforeAnyEffectActs() {
+        host.healRaisesHealth = true;
+        host.points.put("self", 7.0);
+        DamageBox box = new DamageBox(1);
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire("damage_taken", self, List.of(held("enlightened", 5, Slot.HEAD), held("rocket", 3, Slot.FEET)),
+            pending, activation -> activation.set(Keys.ATTACKER, attacker).set(Keys.CAUSE, "entity_attack")
+                .set(Keys.DAMAGE, box));
+        assertThat(host.calls).isEmpty();
+        box.settle(box.result());
+        pending.settle(false);
+
+        assertThat(host.calls).containsExactly("heal self 5.0", "knock self from attacker 1.0 1.0",
+            "particle self explosion 1");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED,
+            Attempt.Outcome.CONDITION);
+        assertThat(host.health(self)).isEqualTo(12);
+    }
+
+    /** Fires block_break for the wearer of {@code id} into a held break, as the listener does, and settles it. */
+    private List<String> heldBreak(String id, int level, boolean cancelled) {
+        host.calls.clear();
+        pipeline.forget(self.getUniqueId());
+        Pending pending = pipeline.pending("break");
+        pipeline.fire("block_break", self, List.of(worn(id, level)), pending, activation -> activation
+            .set(Keys.EVENT, mock(BlockBreakEvent.class)).set(Keys.BLOCK, mock(Block.class)));
+        assertThat(host.calls).isEmpty();
+        assertThat(outcomes()).isEmpty();
+        pending.settle(cancelled);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "haste | 3 | potion self haste 2 100",
+        "oxygenate | 1 | potion self water_breathing 5 100",
+    })
+    void hasteAndOxygenateGiveTheirPotionOnlyForABreakThatStands(String id, int level, String potion) {
+        assertThat(heldBreak(id, level, true)).isEmpty();
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(lastAttempt().detail()).isEqualTo("the break was cancelled");
+
+        assertThat(heldBreak(id, level, false)).containsExactly(potion);
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void experienceAddsItsXpWhenTheBreakFiresAndIsTracedCancelledWhenTheBreakIsCancelled() {
+        host.blockGroups.add("ores");
+        Event broken = mock(BlockBreakEvent.class);
+        Pending pending = pipeline.pending("break");
+        pipeline.fire("block_break", miner, List.of(tool(ItemState.EMPTY.with("experience", 1))), pending,
+            activation -> activation.set(Keys.EVENT, broken).set(Keys.BLOCK, mock(Block.class)));
+
+        assertThat(xp.events).containsExactly(broken);
+        assertThat(heldXp.size()).isEqualTo(1);
+        assertThat(minerOutcomes()).isEmpty();
+
+        pending.settle(true);
+
+        assertThat(errors).isEmpty();
+        assertThat(xp.events).containsExactly(broken);
+        assertThat(pipeline.trace().of(miner.getUniqueId())).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(tuple(Attempt.Outcome.CANCELLED, "the break was cancelled"));
+        assertThat(heldXp.size()).isEqualTo(1);
+    }
+
+    /** Sends {@code event} through the break handlers of the listener and of the held XP, as the server does. */
+    private void breakThrough(TriggerListener listener, BlockBreakEvent event) {
+        listener.onBlockBreak(event);
+        listener.onBlockBreakOutcome(event);
+        new PendingXpListener(heldXp).onBreak(event);
+        assertThat(errors).isEmpty();
+    }
+
+    private String countedXp() {
+        return dropStats.lines(() -> 0).stream().filter(line -> line.label().equals("Experience")).findFirst()
+            .orElseThrow().value();
+    }
+
+    @Test
+    void aBreakEventAPluginFiresToTestABreakGetsNoXpAndNoHaste() {
+        host.blockGroups.add("ores");
+        EquipmentReader equipment = mock(EquipmentReader.class);
+        when(equipment.held(miner))
+            .thenReturn(List.of(tool(ItemState.EMPTY.with("experience", 1).with("haste", 1))));
+        TriggerListener listener = new TriggerListener(pipeline, equipment, () -> registry, null,
+            (player, block) -> null, mock(BukkitDrops.class));
+
+        breakThrough(listener, new BlockBreakEvent(mock(Block.class), miner) { });
+
+        assertThat(xp.events).isEmpty();
+        assertThat(heldXp.size()).isZero();
+        assertThat(countedXp()).isEqualTo("0 points on 0 blocks");
+        assertThat(host.calls).isEmpty();
+        assertThat(minerOutcomes()).isEmpty();
+
+        BlockBreakEvent real = new BlockBreakEvent(mock(Block.class), miner);
+        breakThrough(listener, real);
+
+        assertThat(xp.events).containsExactly(real);
+        assertThat(countedXp()).isEqualTo("3 points on 1 blocks");
+        assertThat(host.calls).containsExactly("blockIn [ores]", "potion miner haste 0 100");
+    }
+
+    @Test
+    void autoSmeltAndTelepathyAskForTheirTransformsWhenTheDropFiresAndAreTracedCancelledWhenTheDropIsCancelled() {
+        host.typeGroups.put("iron_ore", Set.of("ores"));
+        ItemState pickaxe = ItemState.EMPTY.with("telepathy", 1).with("autosmelt", 1);
+        DropBox cancelled = new DropBox("iron_ore", false, false, true, true);
+        Pending pending = pipeline.pending("drop");
+        pipeline.fire("block_drop", miner, List.of(tool(pickaxe)), pending, drop("iron_ore", cancelled));
+
+        assertThat(cancelled.smelts()).isTrue();
+        assertThat(cancelled.picksUp()).isTrue();
+        assertThat(minerOutcomes()).isEmpty();
+
+        pending.settle(true);
+
+        assertThat(errors).isEmpty();
+        assertThat(pipeline.trace().of(miner.getUniqueId())).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(tuple(Attempt.Outcome.CANCELLED, "the drop was cancelled"),
+                tuple(Attempt.Outcome.CANCELLED, "the drop was cancelled"));
+
+        DropBox standing = new DropBox("iron_ore", false, false, true, true);
+        Pending stands = pipeline.pending("drop");
+        pipeline.fire("block_drop", miner, List.of(tool(pickaxe)), stands, drop("iron_ore", standing));
+        stands.settle(false);
+
+        assertThat(standing.smelts()).isTrue();
+        assertThat(standing.picksUp()).isTrue();
+        assertThat(minerOutcomes().subList(2, 4)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
     }
 }

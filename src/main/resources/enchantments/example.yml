@@ -24,7 +24,9 @@ triggers:
     conditions:
       - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
       - {type: health_below, percent: 50}
-    # The effects run in this order. An effect acts on its target: self, victim or attacker.
+    # The effects run in this order, except that damage_reduce and the other effects that change the hit run
+    # first and the others only once no plugin cancelled the hit. An effect acts on its target: self, victim or
+    # attacker.
     effects:
       - {type: damage_reduce, percent: {base: 20, per-level: 10, max: 40}}
       - {type: ignite, target: attacker, duration: 2s, duration-per-level: 1s}

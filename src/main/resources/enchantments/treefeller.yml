@@ -1,4 +1,5 @@
-# Chopping a log fells the logs of the tree above it, up to 5 logs a level with the chopped one.
+# Chopping a log fells the logs of its kind above it, up to 5 logs a level with the chopped one, only under the
+# natural leaves of a tree. The second binding does the same for crimson and warped stems under wart blocks.
 # To use another block group, change both blocks and the groups of the block_group condition.
 config-version: 1
 max-level: 5
@@ -7,10 +8,21 @@ categories: [common, rare, legendary]
 triggers:
   - trigger: block_mined
     conditions:
-      - {type: block_group, groups: [logs]}
+      - {type: block_group, groups: [tree_logs]}
     effects:
       - type: tree_break
-        blocks: logs
-        through: canopy
+        blocks: tree_logs
+        through: tree_leaves
+        match: type
+        max-blocks: {base: 5, per-level: 5, max: 25}
+        durability: per_block
+  - trigger: block_mined
+    conditions:
+      - {type: block_group, groups: [fungus_stems]}
+    effects:
+      - type: tree_break
+        blocks: fungus_stems
+        through: fungus_caps
+        match: type
         max-blocks: {base: 5, per-level: 5, max: 25}
         durability: per_block

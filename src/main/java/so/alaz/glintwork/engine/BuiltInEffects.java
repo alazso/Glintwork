@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import org.bukkit.entity.LivingEntity;
 
@@ -82,7 +83,10 @@ public final class BuiltInEffects {
         return ticks(total.compareTo(longest) > 0 ? longest : total);
     }
 
-    /** The amount of {@code use} plus its share of the damage of the hit, {@link #MOST_HEALTH} at most. */
+    /**
+     * The amount of {@code use} plus its share of the damage of the hit, which is the damage the hit landed with once
+     * the hit is settled, {@link #MOST_HEALTH} at most.
+     */
     private static double amount(Use use) {
         double hit = use.activation().get(Keys.DAMAGE).map(DamageBox::result).orElse(0.0);
         return Math.min(MOST_HEALTH, use.scaled(PLAIN_AMOUNT) + hit * use.scaled(HIT_PERCENT) / 100);
@@ -142,14 +146,17 @@ public final class BuiltInEffects {
             OptionSchema.of(victim, PLAIN_AMOUNT, HIT_PERCENT), on(host, targets, victim, (target, use) ->
                 hurt(host, protection, target, amount(use), use, "damage", use.options().get(victim)))));
 
-        effects.register(Types.effect("damage_multiply", "Multiplies the damage of the hit.",
-            OptionSchema.of(FACTOR), onDamage((damage, use) -> damage.multiply(use.scaled(FACTOR)))));
-        effects.register(Types.effect("damage_add", "Adds to the damage of the hit.",
-            OptionSchema.of(AMOUNT), onDamage((damage, use) -> damage.add(use.scaled(AMOUNT)))));
-        effects.register(Types.effect("damage_reduce", "Takes a share of the damage of the hit away.",
-            OptionSchema.of(PERCENT), onDamage((damage, use) -> damage.reduce(use.scaled(PERCENT) / 100))));
-        effects.register(Types.effect("damage_cancel", "Cancels the hit.", OptionSchema.NONE,
-            onDamage((damage, use) -> damage.cancel())));
+        effects.register(Types.eventEffect("damage_multiply", "Multiplies the damage of the hit.",
+            OptionSchema.of(FACTOR), Set.of(), onDamage((damage, use) -> damage.multiply(use.scaled(FACTOR)))));
+        effects.register(Types.eventEffect("damage_add", "Adds to the damage of the hit.",
+            OptionSchema.of(AMOUNT), Set.of(), onDamage((damage, use) -> damage.add(use.scaled(AMOUNT)))));
+        effects.register(Types.eventEffect("damage_reduce", "Takes a share of the damage of the hit away.",
+            OptionSchema.of(PERCENT), Set.of(), onDamage((damage, use) -> damage.reduce(use.scaled(PERCENT) / 100))));
+        effects.register(Types.eventEffect("damage_cancel", "Cancels the hit.", OptionSchema.NONE, Set.of(),
+            onDamage((damage, use) -> {
+                damage.cancel();
+                use.activation().claimCancel();
+            })));
 
         effects.register(Types.effect("ignite", "Sets on fire.", OptionSchema.of(victim, FIRE_TIME, FIRE_TIME_STEP),
             on(host, targets, victim, (target, use) -> {
@@ -208,10 +215,14 @@ public final class BuiltInEffects {
                 host.particle(target, use.options().get(particle), use.options().get(COUNT)))));
     }
 
-    /** The entity the trigger already let the actor act on: the victim of melee_hit and projectile_hit. */
+    /**
+     * The entity the trigger already let the actor act on: the victim of melee_hit and projectile_hit, unless the
+     * activation's own cancel of the hit stands.
+     */
     static Optional<LivingEntity> direct(Activation activation) {
         String trigger = activation.trigger();
-        return BuiltInTriggers.MELEE_HIT.equals(trigger) || BuiltInTriggers.PROJECTILE_HIT.equals(trigger)
+        return !activation.cancelStands()
+            && (BuiltInTriggers.MELEE_HIT.equals(trigger) || BuiltInTriggers.PROJECTILE_HIT.equals(trigger))
             ? activation.get(Keys.VICTIM) : Optional.empty();
     }
 

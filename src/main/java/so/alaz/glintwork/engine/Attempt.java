@@ -36,6 +36,11 @@ public record Attempt(long millis, String trigger, String enchantment, int level
         /** The cooldown had not run out. */
         COOLDOWN,
         /** The chance roll failed. */
-        CHANCE
+        CHANCE,
+        /**
+         * The event was cancelled after the attempt fired: the effects that act on the world did not run, and a
+         * cooldown the attempt started was given back.
+         */
+        CANCELLED
     }
 }

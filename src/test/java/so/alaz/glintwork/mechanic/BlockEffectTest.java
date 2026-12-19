@@ -42,6 +42,7 @@ class BlockEffectTest {
           ores: {materials: [coal_ore, iron_ore]}
           logs: {materials: [oak_log]}
           canopy: {materials: [oak_leaves]}
+          mixed_logs: {materials: [oak_log, spruce_log]}
         """;
 
     private final AtomicReference<ItemGroups> groups = new AtomicReference<>();
@@ -111,7 +112,7 @@ class BlockEffectTest {
         }
         assertThat(effect(AreaBreak.ID).options().names()).contains("radius", "depth");
         assertThat(effect(VeinBreak.ID).options().names()).contains("depth", "match");
-        assertThat(effect(TreeBreak.ID).options().names()).contains("through");
+        assertThat(effect(TreeBreak.ID).options().names()).contains("through", "match");
     }
 
     @Test
@@ -162,18 +163,37 @@ class BlockEffectTest {
     }
 
     @Test
-    void aTreeFallsOnlyWithItsCanopy() throws Exception {
+    void aTreeFallsOnlyUnderItsCanopy() throws Exception {
         world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
-        world.set(new Pos(1, 68, 0), "oak_leaves");
+        world.set(new Pos(0, 69, 0), "oak_leaves");
         world.fill(new Pos(5, 64, 0), new Pos(5, 68, 0), "oak_log");
+        world.set(new Pos(6, 68, 0), "oak_leaves");
 
         assertThat(apply(TreeBreak.ID, "blocks: logs\nthrough: canopy", 1))
             .containsExactly("tree_break broke 4 of 4 more blocks.");
 
         Activation cabin = activation(player, 1, Slot.MAIN_HAND).set(Keys.BLOCK, FakeWorld.block(5, 64, 0));
         assertThat(apply(TreeBreak.ID, "blocks: logs\nthrough: canopy", cabin)).containsExactly(
-            "No natural leaves touch these logs, so they are taken for a build and only the mined log broke.");
+            "No log above the mined one has a natural canopy on top of it, so the logs are taken for a build and"
+                + " only the mined log broke.");
         assertThat(world.type(new Pos(5, 65, 0))).isEqualTo("oak_log");
+    }
+
+    @Test
+    void aTreeOfMatchTypeLeavesTheLogsOfAnotherKind() throws Exception {
+        world.fill(new Pos(0, 64, 0), new Pos(0, 68, 0), "oak_log");
+        world.set(new Pos(0, 69, 0), "oak_leaves");
+        world.fill(new Pos(1, 66, -1), new Pos(3, 66, 1), "spruce_log");
+
+        assertThat(apply(TreeBreak.ID, "blocks: mixed_logs\nthrough: canopy\nmatch: type", 2))
+            .containsExactly("tree_break broke 4 of 4 more blocks.");
+        assertThat(breaker.broken).containsExactly(new Pos(0, 65, 0), new Pos(0, 66, 0), new Pos(0, 67, 0),
+            new Pos(0, 68, 0));
+
+        world.fill(new Pos(0, 65, 0), new Pos(0, 68, 0), "oak_log");
+        assertThat(apply(TreeBreak.ID, "blocks: mixed_logs\nthrough: canopy", 3))
+            .containsExactly("tree_break broke 13 of 13 more blocks.");
+        assertThat(world.type(new Pos(3, 66, 1))).isEqualTo("air");
     }
 
     @Test
@@ -224,37 +244,52 @@ class BlockEffectTest {
     void theNotesSayWhatWasLeftAndWhyTheRunStopped() {
         BlockEffect effect = effect(AreaBreak.ID);
         Plan plan = new Plan(List.of(), Map.of(Skip.BLOCK_ENTITY, 1, Skip.SUPPORTS_BLOCK_ENTITY, 2,
-            Skip.UNBREAKABLE, 3, Skip.WRONG_TOOL, 4), 2, 1, false, true, false);
+            Skip.HOLDS_HANGING, 5, Skip.UNBREAKABLE, 3, Skip.WRONG_TOOL, 4), 2, 1, false, true, false,
+            new Pos(0, 64, 0), true);
 
-        assertThat(effect.notes(plan, new MultiBreak.Result(1, 0, 2, "WorldGuard denies building here", 1, 1,
+        assertThat(effect.notes(plan, new MultiBreak.Result(1, 0, 2, "WorldGuard denies building here", 1, 1, 1,
             MultiBreak.Stop.CANCELLED), 9)).containsExactly(
                 "area_break broke 0 of 1 more block.",
                 "Protection stopped 2 of them; the first: WorldGuard denies building here.",
                 "The break of one of them was refused (" + Protection.BREAK_CANCELLED
                     + "), so the rest was left.",
                 "1 changed before its turn and was left.",
-                "Left in place: 1 holding a block entity, 2 next to a block entity, 3 that cannot be broken,"
-                    + " 4 the tool cannot harvest.",
+                "1 lay beyond a block that did not break and was left.",
+                "Left in place: 1 holding a block entity, 2 next to a block entity, 5 holding up an item frame or"
+                    + " painting, 3 that cannot be broken, 4 the tool cannot harvest.",
                 "2 chunks were not loaded and 1 chunk belongs to another region, so the blocks there were left.",
                 "The search stopped after 4096 blocks read.");
-        Plan quiet = new Plan(List.of(), Map.of(), 1, 2, false, false, false);
-        assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 2, MultiBreak.Stop.PLAYER_LIMIT), 9))
-            .containsExactly("2 changed before their turn and were left.",
+        Plan quiet = new Plan(List.of(), Map.of(), 1, 2, false, false, false, new Pos(0, 64, 0), false);
+        assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 2, 3, MultiBreak.Stop.PLAYER_LIMIT),
+            9)).containsExactly("2 changed before their turn and were left.",
+                "3 lay beyond a block that did not break and were left.",
                 "1 chunk was not loaded and 2 chunks belong to another region, so the blocks there were left.",
                 "The player's mining limit for this moment ran out, so the rest was left.");
-        assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 0, MultiBreak.Stop.TOOL_WORN), 9))
+        assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.TOOL_WORN), 9))
             .endsWith("It stopped so the tool keeps the durability to break the mined block.");
-        assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 0, MultiBreak.Stop.TOOL_GONE), 9))
-            .endsWith("It stopped because the enchanted tool left the main hand or broke.");
-        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, false),
-            new MultiBreak.Result(0, 0, 0, "", 0, 0, MultiBreak.Stop.BUDGET), 9)).isEmpty();
+        assertThat(effect.notes(quiet, new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.TOOL_GONE), 9))
+            .endsWith("It stopped because the enchanted tool left the main hand, changed or broke.");
+        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, false, new Pos(0, 64, 0), true),
+            new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.BUDGET), 9)).isEmpty();
+        MultiBreak.Result none = new MultiBreak.Result(0, 0, 0, "", 0, 0, 0, MultiBreak.Stop.NONE);
+        assertThat(effect.notes(new Plan(List.of(), Map.of(Skip.HOLDS_HANGING, 1), 0, 0, false, false, false,
+            new Pos(0, 64, 0), false), none, 9))
+            .containsExactly("Left in place: 1 holding up an item frame or painting.");
+        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, false, true, new Pos(0, 64, 0), true),
+            none, 9)).containsExactly("No log above the mined one has a natural canopy on top of it, so the logs are"
+                + " taken for a build and only the mined log broke.");
+        assertThat(effect.notes(new Plan(List.of(), Map.of(), 0, 0, false, true, true, new Pos(0, 64, 0), true),
+            none, 9)).containsExactly("The search stopped after 4096 blocks read.",
+                "No log above the mined one with a natural canopy on top of it was found before the search stopped,"
+                    + " so only the mined log broke.");
     }
 
     @Test
     void theStatsCountEveryRun() {
-        Plan plan = new Plan(List.of(), Map.of(Skip.WRONG_TOOL, 2), 1, 1, false, false, false);
-        stats.record(plan, new MultiBreak.Result(5, 3, 1, "x", 1, 0, MultiBreak.Stop.CANCELLED));
-        stats.record(plan, new MultiBreak.Result(2, 1, 0, "", 0, 1, MultiBreak.Stop.TOOL_WORN));
+        Plan plan = new Plan(List.of(), Map.of(Skip.WRONG_TOOL, 2), 1, 1, false, false, false, new Pos(0, 64, 0),
+            true);
+        stats.record(plan, new MultiBreak.Result(5, 3, 1, "x", 1, 0, 2, MultiBreak.Stop.CANCELLED));
+        stats.record(plan, new MultiBreak.Result(2, 1, 0, "", 0, 1, 1, MultiBreak.Stop.TOOL_WORN));
 
         assertThat(stats.lines()).extracting(Object::toString).containsExactly(
             new so.alaz.taffy.platform.DiagnosticReport.Line("Runs", "2").toString(),
@@ -262,6 +297,7 @@ class BlockEffectTest {
             new so.alaz.taffy.platform.DiagnosticReport.Line("Refused", "1 by protection, 1 cancelled by a plugin")
                 .toString(),
             new so.alaz.taffy.platform.DiagnosticReport.Line("Changed before their turn", "1").toString(),
+            new so.alaz.taffy.platform.DiagnosticReport.Line("Beyond a block that did not break", "3").toString(),
             new so.alaz.taffy.platform.DiagnosticReport.Line("Left", "4").toString(),
             new so.alaz.taffy.platform.DiagnosticReport.Line("Chunks passed over", "4").toString(),
             new so.alaz.taffy.platform.DiagnosticReport.Line("Stops", "budget 0, player limit 0, tool 1, cancelled 1")

@@ -70,13 +70,25 @@ class DustApplyTest {
         assertThat(plan.cancels(false)).isTrue();
     }
 
-    @ParameterizedTest(name = "destroy {0} minus {1} is {2}")
-    @CsvSource({"25, 10, 15", "100, 1, 99", "5, 10, 0", "1, 100, 0", "10, 10, 0"})
-    void destroyDustLowersTheDestroyRateDownTo0(int held, int percent, int expected) {
-        Plan plan = DustApply.plan(new Dust(Dust.Kind.DESTROY, percent), book(new Book("viper", 3, 40, held)), false);
+    @ParameterizedTest(name = "success {0}: destroy {1} minus {2} is {3}")
+    @CsvSource({"40, 25, 10, 15", "40, 100, 1, 99", "40, 5, 10, 0", "40, 1, 100, 0", "40, 10, 10, 0",
+        "99, 50, 10, 40"})
+    void destroyDustLowersTheDestroyRateDownTo0(int success, int held, int percent, int expected) {
+        Plan plan = DustApply.plan(new Dust(Dust.Kind.DESTROY, percent), book(new Book("viper", 3, success, held)),
+            false);
 
         assertThat(plan.outcome()).isEqualTo(Outcome.APPLIED);
-        assertThat(plan.next()).isEqualTo(new Book("viper", 3, 40, expected));
+        assertThat(plan.next()).isEqualTo(new Book("viper", 3, success, expected));
+    }
+
+    @ParameterizedTest(name = "destroy {1} on success {0}")
+    @CsvSource({"100, 0", "100, 25", "100, 100"})
+    void destroyDustOnABookThatNeverFailsIsRefused(int success, int destroy) {
+        Plan plan = DustApply.plan(DESTROY, book(new Book("viper", 3, success, destroy)), false);
+
+        assertThat(plan).isEqualTo(new Plan(Outcome.REFUSED, null, "dust.refused.never-fails", Map.of()));
+        assertThat(plan.cancels(false)).isTrue();
+        assertThat(plan.cancels(true)).isFalse();
     }
 
     @Test
@@ -86,8 +98,8 @@ class DustApplyTest {
 
         assertThat(full).isEqualTo(new Plan(Outcome.REFUSED, null, "dust.refused.success-full", Map.of()));
         assertThat(empty).isEqualTo(new Plan(Outcome.REFUSED, null, "dust.refused.destroy-empty", Map.of()));
-        assertThat(DustApply.plan(DESTROY, book(new Book("viper", 3, 100, 25)), false).outcome())
-            .isEqualTo(Outcome.APPLIED);
+        assertThat(DustApply.plan(DESTROY, book(new Book("viper", 3, 100, 25)), false))
+            .isEqualTo(new Plan(Outcome.REFUSED, null, "dust.refused.never-fails", Map.of()));
         assertThat(DustApply.plan(SUCCESS, book(new Book("viper", 3, 40, 0)), false).outcome())
             .isEqualTo(Outcome.APPLIED);
     }

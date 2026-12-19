@@ -9,11 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -36,6 +38,7 @@ class EventDropsTest {
     private final List<Item> created = new ArrayList<>();
     private final ItemStack ingot = mock(ItemStack.class, "iron_ingot");
     private final Map<Integer, ItemStack> ingots = new HashMap<>();
+    private final FurnaceRecipes recipes;
     private final EventDrops drops;
 
     EventDropsTest() {
@@ -59,7 +62,8 @@ class EventDropsTest {
                 created.add(item);
                 return item;
             });
-        drops = new EventDrops(items, inventory, recipes);
+        this.recipes = recipes;
+        drops = new EventDrops(items, inventory, recipes, List.of());
     }
 
     private static ItemStack stack(Material type, int amount) {
@@ -163,5 +167,28 @@ class EventDropsTest {
         assertThat(created).singleElement().satisfies(extra -> verify(extra).setItemStack(three));
         assertThat(drops.size()).isEqualTo(2);
         assertThat(drops.grow(0, 0)).isZero();
+    }
+
+    /** An item equal to every other item, as an entity that compares by its id could be. */
+    private static Item twin() {
+        return (Item) Proxy.newProxyInstance(EventDropsTest.class.getClassLoader(), new Class<?>[] {Item.class},
+            (proxy, method, arguments) -> switch (method.getName()) {
+                case "equals" -> arguments[0] instanceof Item;
+                case "hashCode" -> 1;
+                default -> throw new UnsupportedOperationException(method.getName());
+            });
+    }
+
+    @Test
+    void offeredComparesByIdentity() {
+        Item kept = twin();
+        Item added = twin();
+        List<Item> list = new ArrayList<>(List.of(kept, added));
+        assertThat(Set.of(kept)).contains(added);
+
+        EventDrops offered = new EventDrops(list, inventory, recipes, Set.of(kept));
+
+        assertThat(offered.offered(0)).isTrue();
+        assertThat(offered.offered(1)).isFalse();
     }
 }

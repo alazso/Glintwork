@@ -22,6 +22,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.Server;
 import org.bukkit.block.BlockFace;
@@ -34,6 +35,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
@@ -44,6 +46,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import so.alaz.glintwork.config.BlacksmithSettings;
+import so.alaz.glintwork.config.BookSettings;
 import so.alaz.glintwork.config.ShopItem;
 import so.alaz.glintwork.config.ShopItemSettings;
 import so.alaz.glintwork.config.ShopSettings;
@@ -63,6 +66,7 @@ import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.gui.ShopMenu;
 import so.alaz.glintwork.gui.TinkererKind;
 import so.alaz.glintwork.item.Book;
+import so.alaz.taffy.gui.Icon;
 import so.alaz.taffy.gui.ItemLayout;
 import so.alaz.taffy.gui.MenuLayout;
 import so.alaz.taffy.gui.MenuSession;
@@ -445,7 +449,8 @@ class MenuConservationTest {
                 rig.tell(ShopNotice::key, ShopNotice::bought), (source, error) -> rig.errors.add(source));
             menus.register(new ShopMenu(ShopKind.kind(List.of("rare", "common")), () -> rig.categories,
                 () -> rig.enchantments, () -> new ShopFile(ROWS, "gray_stained_glass_pane", "barrier", List.of(),
-                    List.of()), messages, purchase, parts.features(), parts.info(), parts.items()));
+                    List.of()), messages, purchase, parts.features(), parts.info(), parts.items(),
+                () -> rig.bookSettings.failTakesSlot()));
             rig.bukkit.post = event -> {
                 if (event instanceof InventoryCloseEvent close) {
                     testing.deliver(close);
@@ -522,6 +527,13 @@ class MenuConservationTest {
             rig.act(Board.Area.STEVE, Press.LEFT, rig.board.raw(rig.bukkit.screen(Board.Area.STEVE),
                 new Board.Spot(Board.Area.STEVE, slot)));
             testing.advance(SETTLED);
+        }
+
+        /** The lore lines, as plain text, of the button on {@code slot} of the menu Steve has open. */
+        List<String> lore(int slot) {
+            Inventory view = menus.session(Board.STEVE).orElseThrow().getInventory();
+            return ((Icon.Button) testing.icon(view, slot)).lore().stream()
+                .map(PlainTextComponentSerializer.plainText()::serialize).toList();
         }
 
         /** Runs the tasks handed to the next tick. */
@@ -918,6 +930,29 @@ class MenuConservationTest {
         rig.act(Board.Area.STEVE, Press.LEFT, DUST);
 
         assertThat(rig.nextTick).isEmpty();
+    }
+
+    /**
+     * While a failed book takes a place, each category button that buys shows its lore with the lines that say so,
+     * and a redraw after the setting is switched off shows its lore without them.
+     */
+    @Test
+    void aCategoryButtonWarnsOfALostPlaceWhileAFailedBookTakesOne() {
+        Shop shop = new Shop();
+        shop.openShop();
+        List<String> warnedRare = shop.lore(RARE);
+        List<String> warnedCommon = shop.lore(COMMON);
+
+        shop.rig.bookSettings = new BookSettings(true, true, false, false);
+        shop.menus.session(Board.STEVE).ifPresent(shop.menus::rerender);
+        List<String> plainRare = shop.lore(RARE);
+
+        List<String> warning = List.of("A book that fails without destroying", "takes one place for an enchantment",
+            "from the item, unless it raises a level.");
+        assertThat(warnedRare).containsSubsequence(warning).containsSubsequence(plainRare)
+            .hasSize(plainRare.size() + 4).endsWith("Click to buy one book.");
+        assertThat(warnedCommon).containsSubsequence(warning);
+        assertThat(plainRare).contains("Click to buy one book.").doesNotContainAnyElementsOf(warning);
     }
 
     /** While Glintwork stands by, the button of a page tells Steve so and opens nothing. */

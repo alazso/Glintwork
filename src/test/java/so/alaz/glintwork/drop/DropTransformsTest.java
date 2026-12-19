@@ -21,6 +21,11 @@ class DropTransformsTest {
             .map(DiagnosticReport.Line::value).findFirst().orElseThrow();
     }
 
+    /** Transforms {@code drops} as {@code box} asks, then settles them for a player who is still there. */
+    private DropTransforms.Result both(DropBox box, FakeDropList drops) {
+        return transforms.settle(box, transforms.transform(box, drops), drops, true);
+    }
+
     @Test
     void theDropsSmeltBeforeTheyArePickedUpWhateverOrderTheEffectsAsked() {
         DropBox box = box();
@@ -28,7 +33,7 @@ class DropTransformsTest {
         box.smelt(0);
         FakeDropList drops = new FakeDropList(36).drop("raw_iron", 3);
 
-        DropTransforms.Result result = transforms.apply(box, drops);
+        DropTransforms.Result result = both(box, drops);
 
         assertThat(result).isEqualTo(new DropTransforms.Result(3, 0, 3, 0));
         assertThat(drops.inInventory("iron_ingot")).isEqualTo(3);
@@ -45,7 +50,7 @@ class DropTransformsTest {
         box.smelt(3);
         FakeDropList drops = new FakeDropList(36).drop("coal", 1).drop("raw_iron", 2).drop("raw_gold", 1);
 
-        assertThat(transforms.apply(box, drops)).isEqualTo(new DropTransforms.Result(3, 3, 0, 0));
+        assertThat(both(box, drops)).isEqualTo(new DropTransforms.Result(3, 3, 0, 0));
         assertThat(drops.types()).containsExactly("coal 1", "iron_ingot 5", "gold_ingot 1");
         assertThat(line("Smelted")).isEqualTo("3 items on 1 blocks, 3 bonus items");
     }
@@ -56,7 +61,7 @@ class DropTransformsTest {
         box.smelt(3);
         FakeDropList drops = new FakeDropList(36).drop("coal", 1);
 
-        assertThat(transforms.apply(box, drops)).isEqualTo(DropTransforms.Result.NONE);
+        assertThat(both(box, drops)).isEqualTo(DropTransforms.Result.NONE);
         assertThat(drops.types()).containsExactly("coal 1");
         assertThat(drops.calls).containsExactly("smelt 0");
         assertThat(line("Nothing to smelt")).isEqualTo("1 blocks");
@@ -69,7 +74,7 @@ class DropTransformsTest {
         box.pickup();
         FakeDropList drops = new FakeDropList(36).drop("iron_clump", 40);
 
-        assertThat(transforms.apply(box, drops)).isEqualTo(new DropTransforms.Result(80, 0, 80, 0));
+        assertThat(both(box, drops)).isEqualTo(new DropTransforms.Result(80, 0, 80, 0));
         assertThat(drops.calls).containsExactly("smelt 0", "give 0", "give 0");
         assertThat(drops.inInventory("iron_ingot")).isEqualTo(80);
     }
@@ -80,7 +85,7 @@ class DropTransformsTest {
         box.pickup();
         FakeDropList drops = new FakeDropList(1).holding(0, "stone", 64).drop("raw_iron", 2).drop("coal", 1);
 
-        assertThat(transforms.apply(box, drops)).isEqualTo(new DropTransforms.Result(0, 0, 0, 3));
+        assertThat(both(box, drops)).isEqualTo(new DropTransforms.Result(0, 0, 0, 3));
         assertThat(drops.types()).containsExactly("raw_iron 2", "coal 1");
         assertThat(line("Picked up")).isEqualTo("0 items, 3 left at the block, 0 already on the ground");
     }
@@ -92,7 +97,7 @@ class DropTransformsTest {
         box.pickup();
         FakeDropList drops = new FakeDropList(1).holding(0, "iron_ingot", 60).drop("raw_iron", 10);
 
-        assertThat(transforms.apply(box, drops)).isEqualTo(new DropTransforms.Result(10, 0, 4, 6));
+        assertThat(both(box, drops)).isEqualTo(new DropTransforms.Result(10, 0, 4, 6));
         assertThat(drops.types()).containsExactly("iron_ingot 6");
         assertThat(drops.inInventory("iron_ingot")).isEqualTo(64);
     }
@@ -104,7 +109,7 @@ class DropTransformsTest {
         box.pickup();
         FakeDropList drops = new FakeDropList(36).onTheGround("raw_iron", 2).drop("raw_iron", 3);
 
-        assertThat(transforms.apply(box, drops)).isEqualTo(new DropTransforms.Result(3, 2, 5, 2));
+        assertThat(both(box, drops)).isEqualTo(new DropTransforms.Result(3, 2, 5, 2));
         assertThat(drops.entries).containsExactly(new FakeDropList.Entry("raw_iron", 2, true));
         assertThat(drops.inInventory("iron_ingot")).isEqualTo(5);
         assertThat(drops.inInventory("raw_iron")).isZero();
@@ -119,9 +124,84 @@ class DropTransformsTest {
         box.left(DropBox.Left.SILK_TOUCH);
         FakeDropList drops = new FakeDropList(36).drop("chest", 1);
 
-        assertThat(transforms.apply(box, drops)).isEqualTo(DropTransforms.Result.NONE);
+        assertThat(both(box, drops)).isEqualTo(DropTransforms.Result.NONE);
         assertThat(drops.calls).isEmpty();
         assertThat(line("Left as they were")).isEqualTo("1 blocks that held items, 1 with Silk Touch, 0 on another"
+            + " thread, 0 after the player left or died");
+    }
+
+    @Test
+    void transformCountsNothingAndNeverMovesDropsIntoTheInventory() {
+        DropBox box = box();
+        box.smelt(2);
+        box.pickup();
+        box.left(DropBox.Left.SILK_TOUCH);
+        FakeDropList drops = new FakeDropList(36).drop("raw_iron", 3).drop("coal", 1);
+
+        assertThat(transforms.transform(box, drops)).isEqualTo(new DropTransforms.Result(3, 2, 0, 0));
+
+        assertThat(drops.types()).containsExactly("iron_ingot 5", "coal 1");
+        assertThat(drops.calls).containsExactly("smelt 0", "smelt 1", "grow 0");
+        assertThat(drops.inInventory("iron_ingot")).isZero();
+        assertThat(line("Smelted")).isEqualTo("0 items on 0 blocks, 0 bonus items");
+        assertThat(line("Nothing to smelt")).isEqualTo("0 blocks");
+        assertThat(line("Picked up")).isEqualTo("0 items, 0 left at the block, 0 already on the ground");
+        assertThat(line("Left as they were")).isEqualTo("0 blocks that held items, 0 with Silk Touch, 0 on another"
+            + " thread, 0 after the player left or died");
+    }
+
+    @Test
+    void aPlayerGoneAtSettleLeavesTheDropsAndCountsIt() {
+        DropBox box = box();
+        box.smelt(0);
+        box.pickup();
+        FakeDropList drops = new FakeDropList(36).drop("raw_iron", 3);
+        DropTransforms.Result transformed = transforms.transform(box, drops);
+
+        assertThat(transforms.settle(box, transformed, drops, false))
+            .isEqualTo(new DropTransforms.Result(3, 0, 0, 0));
+
+        assertThat(drops.types()).containsExactly("iron_ingot 3");
+        assertThat(drops.calls).containsExactly("smelt 0");
+        assertThat(drops.inInventory("iron_ingot")).isZero();
+        assertThat(line("Smelted")).isEqualTo("3 items on 1 blocks, 0 bonus items");
+        assertThat(line("Picked up")).isEqualTo("0 items, 0 left at the block, 0 already on the ground");
+        assertThat(line("Left as they were")).isEqualTo("0 blocks that held items, 0 with Silk Touch, 0 on another"
+            + " thread, 1 after the player left or died");
+    }
+
+    @Test
+    void anEntryAddedAfterTheTransformsIsLeftAlone() {
+        DropBox box = box();
+        box.smelt(0);
+        box.pickup();
+        FakeDropList drops = new FakeDropList(36).drop("raw_iron", 2).drop("coal", 1);
+        DropTransforms.Result transformed = transforms.transform(box, drops);
+        drops.added("stick", 1).added("raw_gold", 4);
+
+        assertThat(transforms.settle(box, transformed, drops, true))
+            .isEqualTo(new DropTransforms.Result(2, 0, 3, 0));
+
+        assertThat(drops.entries).containsExactly(new FakeDropList.Entry("stick", 1, false, false),
+            new FakeDropList.Entry("raw_gold", 4, false, false));
+        assertThat(drops.inInventory("iron_ingot")).isEqualTo(2);
+        assertThat(drops.inInventory("coal")).isEqualTo(1);
+        assertThat(drops.inInventory("stick")).isZero();
+        assertThat(line("Picked up")).isEqualTo("3 items, 0 left at the block, 0 already on the ground");
+    }
+
+    @Test
+    void settlingABoxThatAsksNothingCountsOnlyWhyItsDropsWereLeft() {
+        DropBox box = box();
+        box.left(DropBox.Left.OTHER_THREAD);
+        FakeDropList drops = new FakeDropList(36).drop("raw_iron", 1);
+
+        assertThat(transforms.transform(box, drops)).isEqualTo(DropTransforms.Result.NONE);
+        assertThat(transforms.settle(box, DropTransforms.Result.NONE, drops, true))
+            .isEqualTo(DropTransforms.Result.NONE);
+
+        assertThat(drops.calls).isEmpty();
+        assertThat(line("Left as they were")).isEqualTo("0 blocks that held items, 0 with Silk Touch, 1 on another"
             + " thread, 0 after the player left or died");
     }
 

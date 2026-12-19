@@ -12,6 +12,10 @@ public final class MinedFaces {
     private final Map<UUID, Entry> digs = new ConcurrentHashMap<>();
 
     private record Entry(UUID world, int x, int y, int z, BlockFace face) {
+
+        boolean at(UUID world, int x, int y, int z) {
+            return this.world.equals(world) && this.x == x && this.y == y && this.z == z;
+        }
     }
 
     /**
@@ -30,11 +34,18 @@ public final class MinedFaces {
      */
     public Optional<BlockFace> take(UUID player, UUID world, int x, int y, int z) {
         Entry entry = digs.get(player);
-        if (entry == null || !entry.world().equals(world) || entry.x() != x || entry.y() != y || entry.z() != z
-            || !digs.remove(player, entry)) {
+        if (entry == null || !entry.at(world, x, y, z) || !digs.remove(player, entry)) {
             return Optional.empty();
         }
         return Optional.of(entry.face());
+    }
+
+    /** Drops the record of {@code player} when it is of the block at the position. */
+    public void forget(UUID player, UUID world, int x, int y, int z) {
+        Entry entry = digs.get(player);
+        if (entry != null && entry.at(world, x, y, z)) {
+            digs.remove(player, entry);
+        }
     }
 
     /** Drops the record of {@code player}. */

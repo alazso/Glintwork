@@ -72,13 +72,18 @@ block-groups:
   ores:
     tags: [coal_ores, copper_ores, iron_ores, gold_ores, redstone_ores, lapis_ores, diamond_ores, emerald_ores]
     materials: [nether_quartz_ore]
-  # Logs, wood and stems of every tree and huge fungus.
-  logs:
-    tags: [logs]
-  # Leaves, wart blocks and shroomlight: what TreeFeller looks for around logs to tell a tree from a build.
-  canopy:
-    tags: [leaves, wart_blocks]
-    materials: [shroomlight]
+  # The logs trees grow: no stripped logs and no wood, which only players make.
+  tree_logs:
+    tags: [overworld_natural_logs]
+  # The stems huge crimson and warped fungi grow.
+  fungus_stems:
+    materials: [crimson_stem, warped_stem]
+  # Leaves: TreeFeller fells overworld logs only under natural leaves.
+  tree_leaves:
+    tags: [leaves]
+  # Nether and warped wart blocks: TreeFeller fells stems only under them.
+  fungus_caps:
+    tags: [wart_blocks]
   # What Blast breaks: natural stone of the three dimensions, terracotta and the ores.
   blast_blocks:
     tags: [base_stone_overworld, base_stone_nether, terracotta]

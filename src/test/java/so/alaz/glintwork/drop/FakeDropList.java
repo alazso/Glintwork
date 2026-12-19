@@ -11,8 +11,15 @@ import java.util.Map;
  */
 final class FakeDropList implements DropList {
 
-    /** One drop: a type id, an amount and whether it is already in the world. */
-    record Entry(String type, int amount, boolean spawned) {
+    /**
+     * One drop: a type id, an amount, whether it is already in the world and whether it was in the list when the
+     * transforms finished.
+     */
+    record Entry(String type, int amount, boolean spawned, boolean offered) {
+
+        Entry(String type, int amount, boolean spawned) {
+            this(type, amount, spawned, true);
+        }
     }
 
     private static final int STACK = 64;
@@ -39,6 +46,12 @@ final class FakeDropList implements DropList {
 
     FakeDropList onTheGround(String type, int amount) {
         entries.add(new Entry(type, amount, true));
+        return this;
+    }
+
+    /** Appends a drop another plugin adds after the transforms finished. */
+    FakeDropList added(String type, int amount) {
+        entries.add(new Entry(type, amount, false, false));
         return this;
     }
 
@@ -86,6 +99,11 @@ final class FakeDropList implements DropList {
     }
 
     @Override
+    public boolean offered(int index) {
+        return entries.get(index).offered();
+    }
+
+    @Override
     public int smelt(int index) {
         Entry entry = living(index, "smelt");
         Map.Entry<String, Integer> result = FURNACE.get(entry.type());
@@ -93,7 +111,7 @@ final class FakeDropList implements DropList {
             return 0;
         }
         int total = entry.amount() * result.getValue();
-        entries.set(index, new Entry(result.getKey(), Math.min(total, STACK), false));
+        entries.set(index, new Entry(result.getKey(), Math.min(total, STACK), false, entry.offered()));
         append(result.getKey(), total - Math.min(total, STACK));
         return total;
     }
@@ -102,7 +120,7 @@ final class FakeDropList implements DropList {
     public int grow(int index, int amount) {
         Entry entry = living(index, "grow");
         int fill = Math.min(amount, STACK - entry.amount());
-        entries.set(index, new Entry(entry.type(), entry.amount() + fill, false));
+        entries.set(index, new Entry(entry.type(), entry.amount() + fill, false, entry.offered()));
         append(entry.type(), amount - fill);
         return amount;
     }
@@ -135,7 +153,7 @@ final class FakeDropList implements DropList {
             entries.remove(index);
             return new Given(entry.amount(), 0, true);
         }
-        entries.set(index, new Entry(entry.type(), rest, false));
+        entries.set(index, new Entry(entry.type(), rest, false, entry.offered()));
         return new Given(entry.amount() - rest, rest, false);
     }
 

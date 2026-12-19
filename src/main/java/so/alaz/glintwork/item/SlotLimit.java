@@ -92,6 +92,16 @@ public record SlotLimit(int base, String baseSource, int value, int maximum, Str
     }
 
     /**
+     * The places of {@link #limit} an item that uses {@code used} of them has free, and 0 when it uses as many or
+     * more.
+     *
+     * @param used the places the item uses, 0 or more
+     */
+    public int free(int used) {
+        return Math.max(0, limit() - used);
+    }
+
+    /**
      * Whether one more slot on the item raises the base adjusted by its slot value without passing the maximum. A
      * maximum of 0 leaves no room.
      */

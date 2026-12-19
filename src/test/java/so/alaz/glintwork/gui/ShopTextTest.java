@@ -11,8 +11,11 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import so.alaz.glintwork.config.ShopItem;
+import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopFixtures;
+import so.alaz.glintwork.enchanter.ShopOffer;
 import so.alaz.taffy.platform.Messages;
 
 class ShopTextTest {
@@ -78,8 +81,34 @@ class ShopTextTest {
 
         assertThat(PLAIN.serialize(name)).isEqualTo("Mythical");
         assertThat(lore).extracting(PLAIN::serialize).containsExactly("One random book of this category.", "",
-            "Price: 120 levels", "Success: 1% to 15%", "Destroy: 20% to 95%", "Level: 1 to 10", "",
+            "Price: 120 levels", "Success: 1% to 15%", "Destroy if it fails: 20% to 95%", "Level: 1 to 10", "",
             "Click to buy one book.");
+    }
+
+    @Test
+    void theButtonOfACategoryWarnsOfALostPlace() {
+        Messages messages = messages();
+        ShopButtonView view = ShopButtonView.of(ShopFixtures.shipped().find("mythical").orElseThrow(), 1);
+
+        var lore = messages.lines(Locale.ENGLISH, ShopKind.CATEGORY_FAIL_SLOT_LORE,
+            ShopText.resolvers(ShopText.values(messages, Locale.ENGLISH, view.tags(), view.named())));
+
+        assertThat(lore).extracting(PLAIN::serialize).containsExactly("One random book of this category.", "",
+            "Price: 120 levels", "Success: 1% to 15%", "Destroy if it fails: 20% to 95%", "Level: 1 to 10", "",
+            "A book that fails without destroying", "takes one place for an enchantment",
+            "from the item, unless it raises a level.", "", "Click to buy one book.");
+    }
+
+    @Test
+    void theScramblerButtonSaysItBuysOne() {
+        Messages messages = messages();
+        ShopButtonView view = ShopButtonView.of(new ShopOffer(ShopItem.SCRAMBLER, "", ShopItem.SCRAMBLER.percent(),
+            new Price(true, 5, "xp_levels")), true);
+
+        var lore = messages.lines(Locale.ENGLISH, ShopKind.SCRAMBLER_TEXT + ".lore",
+            ShopText.resolvers(ShopText.values(messages, Locale.ENGLISH, view.tags(), view.named())));
+
+        assertThat(lore).extracting(PLAIN::serialize).endsWith("Price: 5 levels", "", "Click to buy one scrambler.");
     }
 
     @Test

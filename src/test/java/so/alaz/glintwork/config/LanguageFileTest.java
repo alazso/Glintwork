@@ -248,7 +248,7 @@ class LanguageFileTest {
         Categories categories = Categories.read(StrictYaml.parse(
             Files.readString(Path.of("src/main/resources/categories.yml")), "categories.yml"), "categories.yml");
         List<String> texts = List.of(ShopKind.CATEGORY_TEXT + ".name", ShopKind.CATEGORY_TEXT + ".lore",
-            ShopKind.UNAVAILABLE_TEXT + ".name", ShopKind.UNAVAILABLE_TEXT + ".lore");
+            ShopKind.CATEGORY_FAIL_SLOT_LORE, ShopKind.UNAVAILABLE_TEXT + ".name", ShopKind.UNAVAILABLE_TEXT + ".lore");
 
         assertThat(Menus.keys(List.of(ShopKind.kind(categories.ids()))))
             .containsExactly("gui.error", "gui.shop.title", ShopKind.CATEGORY_TEXT + ".name")
@@ -303,6 +303,26 @@ class LanguageFileTest {
     }
 
     @Test
+    void everyShopButtonSaysWhetherAClickBuysOrOpens() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        Map<String, String> lastLines = new TreeMap<>();
+        lastLines.put(ShopKind.CATEGORY_TEXT + ".lore", "<green>Click to buy one book.");
+        lastLines.put(ShopKind.CATEGORY_FAIL_SLOT_LORE, "<green>Click to buy one book.");
+        lastLines.put(ShopKind.SCRAMBLER_TEXT + ".lore", "<green>Click to buy one scrambler.");
+        lastLines.put(ShopItemsKind.PRICE, "<green>Click to buy one.");
+        Stream.concat(ShopKind.PAGES.stream(), Stream.of("blacksmith", ShopKind.TINKERER, ShopKind.INFO))
+            .forEach(button -> lastLines.put("gui.shop." + button + ".lore", "<yellow>Click to open."));
+
+        assertThat(english.keySet()).filteredOn(key -> key.startsWith("gui.shop.") && key.contains(".lore")
+            && !key.startsWith(ShopKind.UNAVAILABLE_TEXT + ".")).containsExactlyInAnyOrderElementsOf(
+                lastLines.keySet().stream().filter(key -> !key.equals(ShopItemsKind.PRICE)).toList());
+        assertThat(lastLines).allSatisfy((key, last) -> {
+            assertThat(english.get(key)).as(key).isInstanceOf(List.class);
+            assertThat(String.valueOf(((List<?>) english.get(key)).getLast())).as(key).isEqualTo(last);
+        });
+    }
+
+    @Test
     void everyLanguageKeepsTheKeysAndPlaceholdersOfEnglish() throws Exception {
         Map<String, Object> english = entries(LANG.resolve("en.yml"));
         assertThat(english).isNotEmpty().allSatisfy((key, value) ->
@@ -329,6 +349,41 @@ class LanguageFileTest {
         assertThat(placeholders(english.get(SlotCrystalNotice.STILL_NONE))).containsExactlyInAnyOrder("needed");
         assertThat(placeholders(english.get("command.limit.max.base"))).containsExactlyInAnyOrder("max");
         assertThat(placeholders(english.get("command.limit.newer"))).containsExactlyInAnyOrder("item", "player");
+        assertThat(placeholders(english.get("book.failed-slot"))).containsExactlyInAnyOrder("free");
+    }
+
+    @Test
+    void everyLineThatNamesTheRatesOfABookSaysDestroyIfItFails() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+
+        assertThat(List.of("book.lore", "lost-book.opened", "scroll.applied.black", "scrambler.applied",
+            "blacksmith.done.book", "blacksmith.done.book-free", ShopNotices.BOUGHT, BlacksmithKind.RATES_LINE,
+            ShopKind.CATEGORY_TEXT + ".lore", ShopKind.CATEGORY_FAIL_SLOT_LORE)).allSatisfy(key ->
+                assertThat(String.valueOf(english.get(key))).as(key).contains("if it fails"));
+    }
+
+    @Test
+    void theFailSlotLoreOfACategoryIsItsLoreWithTheWarning() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        assertThat(english).containsKeys(ShopKind.CATEGORY_TEXT + ".lore", ShopKind.CATEGORY_FAIL_SLOT_LORE);
+        List<String> lore = ((List<?>) english.get(ShopKind.CATEGORY_TEXT + ".lore")).stream()
+            .map(String::valueOf).toList();
+        List<String> warned = ((List<?>) english.get(ShopKind.CATEGORY_FAIL_SLOT_LORE)).stream()
+            .map(String::valueOf).toList();
+
+        assertThat(warned).containsSubsequence(lore).hasSize(lore.size() + 4)
+            .anySatisfy(line -> assertThat(line).contains("unless it raises a level"));
+    }
+
+    @Test
+    void theWhiteScrollTextsNameTheEnchantmentOfARaise() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        String lore = String.join(" ", ((List<?>) english.get("scroll.white.lore")).stream()
+            .map(line -> String.valueOf(line).replaceAll("<[^>]*>", "")).toList());
+
+        assertThat(lore).contains("take an enchantment off it");
+        assertThat(String.valueOf(english.get(ScrollNotice.APPLIED + "white"))).contains("take an enchantment off it");
+        assertThat(placeholders(english.get("book.protected-enchant"))).containsExactly("enchantment");
     }
 
     private Messages messages(String fallback, boolean perPlayer) {

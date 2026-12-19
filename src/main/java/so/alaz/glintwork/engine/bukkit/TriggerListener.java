@@ -3,6 +3,7 @@ package so.alaz.glintwork.engine.bukkit;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -44,16 +45,39 @@ import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DropBox;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
+import so.alaz.glintwork.engine.OpenEvents;
+import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * Turns server events into triggers. A cancelled event fires nothing. Every handler runs on the thread of its
- * event, which owns the entities it reads. The kill trigger of a killer that thread does not own runs on the
- * thread of the killer.
+ * Turns server events into triggers. A cancelled event fires nothing, and neither does a subclass of
+ * {@link BlockBreakEvent}, which plugins fire to test whether a player may break a block. On the damage triggers,
+ * block_break and block_drop, the effects that act on the world are held until Glintwork's MONITOR handler and run
+ * only when the hit, the break or the drop stands. Every handler runs on the thread of its event, which owns the
+ * entities it reads. The kill trigger of a killer that thread does not own runs on the thread of the killer.
  */
 public final class TriggerListener implements Listener {
+
+    private static final String HIT = "hit";
+    private static final String DAMAGE = "damage";
+    private static final String BREAK = "break";
+    private static final String DROP = "drop";
+
+    /**
+     * What a trigger handler keeps for one event until its MONITOR handler.
+     *
+     * @param pending the activations of the event
+     * @param damage the damage of a hit, or {@code null} for another event
+     * @param drops what block_drop did to the drops, or {@code null} for another event
+     */
+    private record Open(Pending pending, @Nullable DamageBox damage, BukkitDrops.@Nullable Shaped drops) {
+
+        private void abandon() {
+            pending.abandon();
+        }
+    }
 
     private final Pipeline pipeline;
     private final EquipmentReader equipment;
@@ -61,6 +85,7 @@ public final class TriggerListener implements Listener {
     private final Scheduler scheduler;
     private final BiFunction<Player, Block, @Nullable BlockFace> digs;
     private final BukkitDrops drops;
+    private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
 
     /**
      * @param pipeline runs the enchantments
@@ -69,7 +94,7 @@ public final class TriggerListener implements Listener {
      * @param scheduler runs the kill trigger on the thread of a killer the thread of the event does not own
      * @param digs takes the face a player was digging a block from, or gives {@code null} when the player did not
      *     dig it
-     * @param drops reads the facts of a block drop and applies the drop transforms
+     * @param drops reads the facts of a block drop, applies the drop transforms and counts them
      */
     public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
                            Scheduler scheduler, BiFunction<Player, Block, @Nullable BlockFace> digs,
@@ -88,6 +113,30 @@ public final class TriggerListener implements Listener {
         }
     }
 
+    private void fire(String trigger, LivingEntity actor, Pending pending, Consumer<Activation> seed) {
+        if (pipeline.wants(trigger)) {
+            pipeline.fire(trigger, actor, equipment.held(actor), pending, seed);
+        }
+    }
+
+    /** The events whose held effects wait for their MONITOR handler, on every thread. */
+    public long held() {
+        return open.held();
+    }
+
+    /**
+     * The damage {@code event} lands with before shields and armor: its damage less the part an earlier hit within
+     * the hurt time already dealt.
+     */
+    @SuppressWarnings("deprecation")
+    static double landed(EntityDamageEvent event) {
+        double damage = event.getDamage();
+        if (event.isApplicable(EntityDamageEvent.DamageModifier.INVULNERABILITY_REDUCTION)) {
+            damage += event.getDamage(EntityDamageEvent.DamageModifier.INVULNERABILITY_REDUCTION);
+        }
+        return Math.max(0, damage);
+    }
+
     /** Whether {@code shooter} left the server, died or was removed after it launched a projectile. */
     static boolean gone(LivingEntity shooter) {
         return shooter instanceof Player player ? !player.isOnline() : !shooter.isValid();
@@ -98,7 +147,11 @@ public final class TriggerListener implements Listener {
             && !gone(shooter) ? shooter : null;
     }
 
-    /** The damage triggers: melee_hit and projectile_hit for the attacker, then damage_taken for the victim. */
+    /**
+     * The damage triggers: melee_hit and projectile_hit for the attacker, then damage_taken for the victim. The
+     * effects that change the hit run here and the event takes their result; the others wait for
+     * {@link #onDamageOutcome}.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
         if (event instanceof ProtectionProbe || !(event.getEntity() instanceof LivingEntity victim)) {
@@ -109,37 +162,62 @@ public final class TriggerListener implements Listener {
         Entity damager = event instanceof EntityDamageByEntityEvent by ? by.getDamager() : null;
         LivingEntity attacker = damager instanceof LivingEntity living ? living
             : damager instanceof Projectile projectile ? shooter(projectile) : null;
+        Pending pending = pipeline.pending(event instanceof EntityDamageByEntityEvent ? HIT : DAMAGE);
+        try {
+            if (attacker != null && attacker == damager
+                && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
+                fire("melee_hit", attacker, pending, activation -> activation.set(Keys.EVENT, (Event) event)
+                    .set(Keys.VICTIM, victim).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause));
+            }
+            if (attacker != null && damager instanceof Projectile projectile && pipeline.listens("projectile_hit")) {
+                List<StoredEnchant> shot = ShotData.read(projectile, registry.get());
+                if (!shot.isEmpty()) {
+                    pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot)), pending,
+                        activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, victim)
+                            .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile));
+                }
+            }
+            double finalShare = event.getDamage() <= 0 ? 1
+                : Math.max(0, Math.min(1, event.getFinalDamage() / event.getDamage()));
+            fire("damage_taken", victim, pending, activation -> {
+                activation.set(Keys.EVENT, (Event) event).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause)
+                    .set(Keys.FINAL_SHARE, finalShare);
+                if (attacker != null) {
+                    activation.set(Keys.ATTACKER, attacker);
+                }
+                if (damager != null) {
+                    activation.set(Keys.DAMAGER, damager);
+                }
+            });
 
-        if (attacker != null && attacker == damager && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
-            fire("melee_hit", attacker, activation -> activation.set(Keys.EVENT, (Event) event)
-                .set(Keys.VICTIM, victim).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause));
-        }
-        if (attacker != null && damager instanceof Projectile projectile && pipeline.listens("projectile_hit")) {
-            List<StoredEnchant> shot = ShotData.read(projectile, registry.get());
-            if (!shot.isEmpty()) {
-                pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot)),
-                    activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, victim)
-                        .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile));
+            if (damage.changed()) {
+                event.setDamage(damage.result());
+            }
+            if (damage.cancelled()) {
+                event.setCancelled(true);
+            }
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, damage, null));
             }
         }
-        double finalShare = event.getDamage() <= 0 ? 1
-            : Math.max(0, Math.min(1, event.getFinalDamage() / event.getDamage()));
-        fire("damage_taken", victim, activation -> {
-            activation.set(Keys.EVENT, (Event) event).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause)
-                .set(Keys.FINAL_SHARE, finalShare);
-            if (attacker != null) {
-                activation.set(Keys.ATTACKER, attacker);
-            }
-            if (damager != null) {
-                activation.set(Keys.DAMAGER, damager);
-            }
-        });
+    }
 
-        if (damage.cancelled()) {
-            event.setCancelled(true);
-        } else if (damage.changed()) {
-            event.setDamage(damage.result());
+    /**
+     * Runs or drops what the damage triggers held for this hit. MONITOR runs after every plugin that may cancel the hit
+     * and before the server applies it, and receives a cancelled hit too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDamageOutcome(EntityDamageEvent event) {
+        if (event instanceof ProtectionProbe) {
+            return;
         }
+        Open kept = open.take(event);
+        if (kept == null) {
+            return;
+        }
+        Objects.requireNonNull(kept.damage(), "damage").settle(landed(event));
+        kept.pending().settle(event.isCancelled());
     }
 
     /** projectile_launch for a bow or crossbow, and the capture of its enchantments on the projectile. */
@@ -191,25 +269,52 @@ public final class TriggerListener implements Listener {
         }
     }
 
-    /** block_break. */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onBlockBreak(BlockBreakEvent event) {
-        fire(BuiltInTriggers.BLOCK_BREAK, event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
-            .set(Keys.BLOCK, event.getBlock()));
+    /** Whether the class of {@code event} is {@link BlockBreakEvent} itself and not a subclass. */
+    private static boolean real(BlockBreakEvent event) {
+        return event.getClass() == BlockBreakEvent.class;
     }
 
-    /** block_mined, for a block the player dug, after every other handler of the break except those at MONITOR. */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBlockMined(BlockBreakEvent event) {
-        // Plugins that test whether a player may break a block fire a subclass of BlockBreakEvent.
-        if (event.getClass() != BlockBreakEvent.class) {
+    /** block_break. The effects that act on the world wait for {@link #onBlockBreakOutcome}. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockBreak(BlockBreakEvent event) {
+        if (!real(event) || !pipeline.wants(BuiltInTriggers.BLOCK_BREAK)) {
+            return;
+        }
+        Player player = event.getPlayer();
+        Pending pending = pipeline.pending(BREAK);
+        try {
+            pipeline.fire(BuiltInTriggers.BLOCK_BREAK, player, equipment.held(player), pending, activation -> activation
+                .set(Keys.EVENT, (Event) event).set(Keys.BLOCK, event.getBlock()));
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, null, null));
+            }
+        }
+    }
+
+    /**
+     * Runs or drops what block_break held for this break, then fires block_mined for a block the player dug. MONITOR
+     * runs after every plugin that may cancel the break, and receives a cancelled break too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBlockBreakOutcome(BlockBreakEvent event) {
+        Open kept = open.take(event);
+        if (kept != null) {
+            kept.pending().settle(event.isCancelled());
+        }
+        mined(event);
+    }
+
+    /** block_mined, for a block the player dug. A cancelled break uses up the dig record and fires nothing. */
+    private void mined(BlockBreakEvent event) {
+        if (!real(event)) {
             return;
         }
         Player player = event.getPlayer();
         Block block = event.getBlock();
         // A break without a dig record was not dug by the player, such as one an enchantment made.
         BlockFace face = digs.apply(player, block);
-        if (face == null) {
+        if (face == null || event.isCancelled()) {
             return;
         }
         fire(BuiltInTriggers.BLOCK_MINED, player, activation -> activation.set(Keys.EVENT, (Event) event)
@@ -217,8 +322,8 @@ public final class TriggerListener implements Listener {
     }
 
     /**
-     * block_drop, after the other handlers at normal priorities, then the drop transforms its effects asked for, in
-     * the order smelt, bonus, pickup.
+     * block_drop, after the other handlers at normal priorities, then the smelting and bonus items its effects asked
+     * for. The counters, the pickup and the effects that act on the world wait for {@link #onBlockDropOutcome}.
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBlockDrop(BlockDropItemEvent event) {
@@ -231,10 +336,38 @@ public final class TriggerListener implements Listener {
             return;
         }
         DropBox box = drops.box(event);
-        pipeline.fire(BuiltInTriggers.BLOCK_DROP, player, held, activation -> activation
-            .set(Keys.EVENT, (Event) event).set(Keys.BLOCK, event.getBlock()).set(Keys.DROPS, event.getItems())
-            .set(Keys.BROKEN, box.broken()).set(Keys.DROP_BOX, box));
-        drops.apply(event, box);
+        Pending pending = pipeline.pending(DROP);
+        BukkitDrops.Shaped shaped = BukkitDrops.Shaped.untouched(box);
+        try {
+            pipeline.fire(BuiltInTriggers.BLOCK_DROP, player, held, pending, activation -> activation
+                .set(Keys.EVENT, (Event) event).set(Keys.BLOCK, event.getBlock()).set(Keys.DROPS, event.getItems())
+                .set(Keys.BROKEN, box.broken()).set(Keys.DROP_BOX, box));
+            shaped = drops.transform(event, box);
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, null, shaped));
+            }
+        }
+    }
+
+    /**
+     * Counts what block_drop did and moves the drops it asked for into the inventory when the drop stands, then runs
+     * or drops what it held. MONITOR runs after every plugin that may cancel the drop, and receives a cancelled drop
+     * too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBlockDropOutcome(BlockDropItemEvent event) {
+        Open kept = open.take(event);
+        if (kept == null) {
+            return;
+        }
+        try {
+            if (!event.isCancelled()) {
+                drops.settle(event, Objects.requireNonNull(kept.drops(), "drops"));
+            }
+        } finally {
+            kept.pending().settle(event.isCancelled());
+        }
     }
 
     /** interact, for the item in the hand that was used. */

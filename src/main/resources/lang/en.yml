@@ -118,20 +118,24 @@ policy:
   limit: "<red>This item has no free place: its limit is <limit> (base <base_limit>, item <item_slots>, at most <max_limit>)."
   permission: "<red>You may not use <enchantment>."
 
-# An enchantment book. <name> is the enchantment, <level> its level, <success> and <destroy> the percents,
-# and <description> what the enchantment does.
+# An enchantment book. <name> is the enchantment, <level> its level, <success> the chance that the book succeeds
+# and <destroy> the chance that a book that fails destroys, in percent, and <description> what the enchantment does.
+# In the messages, <enchantment> is the enchantment of the book, and in failed-slot <free> is the number of places
+# for enchantments the item has free after the one it lost.
 book:
   name: "<!italic><yellow><name> <level>"
   lore:
     - "<!italic><green><success>% success"
-    - "<!italic><red><destroy>% destroy"
+    - "<!italic><red><destroy>% destroy if it fails"
     - "<!italic><gray><description>"
     - "<!italic><dark_gray>Pick it up and click it on an item."
   added: "<green><enchantment> <level> is on the item."
   upgraded: "<green><enchantment> rose to level <level>."
   failed: "<red>The book failed and is used up."
+  failed-slot: "<red>The book failed and is used up, and the item lost one place for an enchantment. Free places left: <free>."
   destroyed: "<red>The book destroyed the item."
   protected: "<yellow>The book would have destroyed the item. Its protection is used up."
+  protected-enchant: "<yellow>The book would have taken <enchantment> off the item. Its protection is used up."
   enchant-lost: "<red>The book failed and took <enchantment> off the item."
   stacked-book: "<red>Apply one book at a time."
   stacked-item: "<red>A book goes on a single item, not a stack."
@@ -146,7 +150,7 @@ lost-book:
   lore:
     - "<!italic><gray>Holds one random enchantment of the category <category>."
     - "<!italic><dark_gray>Right click with it in your hand to open it."
-  opened: "<green>The lost book held <enchantment> <level>. <gray>Success <success>%, destroy <destroy>%."
+  opened: "<green>The lost book held <enchantment> <level>. <gray>Success <success>%, destroy <destroy>% if it fails."
   unknown-category: "<red>There is no category <category>, so this lost book cannot be opened. Nothing was taken."
   category-empty: "<red>No enchantment of the category <category> is enabled, so this lost book cannot be opened. Nothing was taken."
   no-room: "<red>Free one slot of your inventory to open a lost book of a stack. Nothing was taken."
@@ -194,6 +198,7 @@ dust:
     stacked-book: "<red>Dust goes on a single book, not a stack. Nothing was taken."
     success-full: "<red>The success rate of this book is 100% already. Nothing was taken."
     destroy-empty: "<red>The destroy rate of this book is 0% already. Nothing was taken."
+    never-fails: "<red>This book always succeeds, so its destroy rate never counts. Nothing was taken."
 
 # Scrolls. In the messages, <enchantment> is the name of the enchantment of the book a black scroll gave, <level>
 # its level, <success> and <destroy> its percents, and <count> the number of enchantments of the item.
@@ -202,7 +207,8 @@ scroll:
     name: "<!italic><white>White scroll"
     lore:
       - "<!italic><gray>Protects one item from the next book"
-      - "<!italic><gray>that would destroy it."
+      - "<!italic><gray>that would destroy it or take an"
+      - "<!italic><gray>enchantment off it."
       - "<!italic><dark_gray>Pick it up and click it on an item."
   black:
     name: "<!italic><dark_gray>Black scroll"
@@ -217,8 +223,8 @@ scroll:
       - "<!italic><gray>and shows their number after its name."
       - "<!italic><dark_gray>Pick it up and click it on an item."
   applied:
-    white: "<green>The item is protected. The next book that would destroy it uses up the protection instead."
-    black: "<green>Took <enchantment> <level> off the item as a book. <gray>Success <success>%, destroy <destroy>%."
+    white: "<green>The item is protected. The next book that would destroy it or take an enchantment off it uses up the protection instead."
+    black: "<green>Took <enchantment> <level> off the item as a book. <gray>Success <success>%, destroy <destroy>% if it fails."
     transmog: "<green>The enchantments of the item are in order, and its name shows that it holds <count>."
     transmog-cleared: "<green>The item holds no enchantment, so the number after its name is gone."
   no-room: "<red>Free one slot of your inventory for the book of the black scroll. Nothing was taken."
@@ -244,7 +250,7 @@ scrambler:
     - "<!italic><gray>Draws a new success and destroy rate"
     - "<!italic><gray>for one enchantment book."
     - "<!italic><dark_gray>Pick it up and click it on a book."
-  applied: "<green><enchantment> <level>: success <old_success>% to <success>%, destroy <old_destroy>% to <destroy>%."
+  applied: "<green><enchantment> <level>: success <old_success>% to <success>%, destroy <old_destroy>% to <destroy>% if it fails."
   busy: "<red>Your last exchange is still running. Try again in a moment. Nothing was taken."
   refused:
     not-a-book: "<red>The scrambler goes on an enchantment book."
@@ -330,8 +336,8 @@ xp-bottle:
 # rise while books.upgrade is off uses book.not-upgrade.
 blacksmith:
   done:
-    book: "<green>The blacksmith made <enchantment> <level> for <amount> <currency>. <gray>Success <success>%, destroy <destroy>%."
-    book-free: "<green>The blacksmith made <enchantment> <level>. <gray>Success <success>%, destroy <destroy>%."
+    book: "<green>The blacksmith made <enchantment> <level> for <amount> <currency>. <gray>Success <success>%, destroy <destroy>% if it fails."
+    book-free: "<green>The blacksmith made <enchantment> <level>. <gray>Success <success>%, destroy <destroy>% if it fails."
     item: "<green>The blacksmith made <changes> changes to your item for <amount> <currency>. The second item is used up."
     item-free: "<green>The blacksmith made <changes> changes to your item. The second item is used up."
   moved: "<red>A selected item moved or changed, so nothing was combined. Nothing was taken. Select the items again."
@@ -378,7 +384,7 @@ exchange:
 # <success> and <destroy> its percents, <category> the name of the category, <amount> the price and <currency>
 # the name of the currency.
 shop:
-  bought: "<green>You bought <enchantment> <level> for <amount> <currency>. <gray>Success <success>%, destroy <destroy>%."
+  bought: "<green>You bought <enchantment> <level> for <amount> <currency>. <gray>Success <success>%, destroy <destroy>% if it fails."
   category-empty: "<red>This category has no book for sale right now. Nothing was taken."
   category-changed: "<red>This category changed while the shop was open. Nothing was taken. Look at the price and click again."
   # An item other than a book. <amount> is the price, <currency> the name of the currency, <percent> the percent
@@ -403,8 +409,11 @@ gui:
   error: "<red>The menu could not be shown. Tell an admin."
   shop:
     title: "Enchantment shop"
+    # A line that buys is green and starts with "Click to buy". A line that opens a page or a menu is yellow
+    # and reads "Click to open.".
     # The button of a category that sells books. <category> is its name, <cost> the price of one book,
     # <currency> the name of the currency, and the other values are the ends of the ranges of categories.yml.
+    # lore-fail-slot is shown in place of lore while books.fail-takes-slot is on.
     category:
       name: "<category>"
       lore:
@@ -412,10 +421,23 @@ gui:
         - ""
         - "Price: <white><cost> <currency>"
         - "Success: <white><success_min>% to <success_max>%"
-        - "Destroy: <white><destroy_min>% to <destroy_max>%"
+        - "Destroy if it fails: <white><destroy_min>% to <destroy_max>%"
         - "Level: <white><level_min> to <level_max>"
         - ""
-        - "<yellow>Click to buy one book."
+        - "<green>Click to buy one book."
+      lore-fail-slot:
+        - "One random book of this category."
+        - ""
+        - "Price: <white><cost> <currency>"
+        - "Success: <white><success_min>% to <success_max>%"
+        - "Destroy if it fails: <white><destroy_min>% to <destroy_max>%"
+        - "Level: <white><level_min> to <level_max>"
+        - ""
+        - "<gray>A book that fails without destroying"
+        - "<gray>takes one place for an enchantment"
+        - "<gray>from the item, unless it raises a level."
+        - ""
+        - "<green>Click to buy one book."
     # The button of a category while none of its enchantments is enabled. It takes the same values.
     unavailable:
       name: "<category>"
@@ -429,25 +451,25 @@ gui:
         - "A lost book of each category, which"
         - "opens into one random book of it."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
     dust:
       name: "<yellow>Dust"
       lore:
         - "Success, destroy and mystery dust."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
     scrolls:
       name: "<yellow>Scrolls"
       lore:
         - "White, black and transmog scrolls."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
     crystals:
       name: "<yellow>Crystals"
       lore:
         - "Slot crystals and protection crystals."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
     # The button that buys one scrambler. <cost> is its price and <currency> the name of the currency.
     scrambler:
       name: "<yellow>Scrambler"
@@ -457,7 +479,7 @@ gui:
         - ""
         - "Price: <white><cost> <currency>"
         - ""
-        - "<yellow>Click to buy one."
+        - "<green>Click to buy one scrambler."
     # The button that opens the blacksmith.
     blacksmith:
       name: "<yellow>Blacksmith"
@@ -481,7 +503,7 @@ gui:
         - "Every enchantment, what it does,"
         - "its levels and its chances."
         - ""
-        - "<yellow>Click to look."
+        - "<yellow>Click to open."
   # The page of the items one shop button sells. Each item shows its own name and lore, then the lines of price.
   # <cost> is the price of one item, <currency> the name of the currency, and <category> the name of the category
   # of a lost book.
@@ -497,7 +519,7 @@ gui:
       title: "Shop: crystals"
     price:
       - "Price: <white><cost> <currency>"
-      - "<yellow>Click to buy one."
+      - "<green>Click to buy one."
     # The lost book of a category while none of its enchantments is enabled.
     lost-book-unavailable:
       name: "Lost <category> book"
@@ -603,7 +625,7 @@ gui:
     line:
       add: "<gray>+ <white><enchantment> <level></white>: <cost> <currency>"
       raise: "<gray>+ <white><enchantment> <from> to <to></white>: <cost> <currency>"
-      rates: "<gray>Success <white><success>%</white>, destroy <white><destroy>%"
+      rates: "<gray>Success <white><success>%</white>, destroy <white><destroy>%</white> if it fails"
       refused: "<gray>- <enchantment> <level>: <reason>"
       total: "<yellow>Price: <white><amount> <currency>"
       free: "<yellow>Price: <white>free"

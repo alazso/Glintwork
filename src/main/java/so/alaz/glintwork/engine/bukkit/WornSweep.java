@@ -1,5 +1,7 @@
 package so.alaz.glintwork.engine.bukkit;
 
+import java.time.Duration;
+import java.util.concurrent.atomic.LongAdder;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
@@ -12,10 +14,15 @@ import so.alaz.taffy.platform.Scheduler;
 
 /**
  * Refreshes what worn enchantments give on the entities that are loaded: every online player and every other
- * living entity. Each entity is refreshed on the thread that owns it.
+ * living entity. Each entity is refreshed on the thread that owns it. {@link #recheck} refreshes only the online
+ * players whose deny permissions answer otherwise than at their last refresh.
  */
 public final class WornSweep {
 
+    /** How often {@link #recheck} runs. */
+    public static final Duration RECHECK = Duration.ofSeconds(2);
+
+    private final LongAdder rechecks = new LongAdder();
     private final WornState worn;
     private final Scheduler scheduler;
     private final Server server;
@@ -49,6 +56,24 @@ public final class WornSweep {
                 }
             }
         });
+    }
+
+    /**
+     * Has each online player whose worn enchantments are recorded recheck their deny permissions, each on the
+     * player's own thread. Callable from any thread.
+     */
+    public void recheck() {
+        rechecks.increment();
+        for (Player player : server.getOnlinePlayers()) {
+            if (worn.watches(player.getUniqueId())) {
+                scheduler.entity(player, () -> worn.recheck(player));
+            }
+        }
+    }
+
+    /** How often {@link #recheck} ran. */
+    public long rechecks() {
+        return rechecks.sum();
     }
 
     private void chunk(World world, int x, int z) {
