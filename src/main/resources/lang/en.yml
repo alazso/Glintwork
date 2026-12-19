@@ -88,6 +88,7 @@ info:
     block_drop: "breaking a block"
     block_mined: "mining a block"
     interact: "a use"
+    block_use: "a use on a block"
     kill: "a kill"
     death: "death"
     equip_change: "putting the item on or off"

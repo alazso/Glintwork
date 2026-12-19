@@ -54,9 +54,10 @@ import so.alaz.taffy.platform.Scheduler;
 /**
  * Turns server events into triggers. A cancelled event fires nothing, and neither does a subclass of
  * {@link BlockBreakEvent}, which plugins fire to test whether a player may break a block. On the damage triggers,
- * block_break and block_drop, the effects that act on the world are held until Glintwork's MONITOR handler and run
- * only when the hit, the break or the drop stands. Every handler runs on the thread of its event, which owns the
- * entities it reads. The kill trigger of a killer that thread does not own runs on the thread of the killer.
+ * block_break, block_drop and block_use, the effects that act on the world are held until Glintwork's MONITOR
+ * handler and run only when the hit, the break, the drop or the use stands. Every handler runs on the thread of its
+ * event, which owns the entities it reads. The kill trigger of a killer that thread does not own runs on the thread
+ * of the killer.
  */
 public final class TriggerListener implements Listener {
 
@@ -64,6 +65,7 @@ public final class TriggerListener implements Listener {
     private static final String DAMAGE = "damage";
     private static final String BREAK = "break";
     private static final String DROP = "drop";
+    private static final String USE = "use";
 
     /**
      * What a trigger handler keeps for one event until its MONITOR handler.
@@ -386,6 +388,50 @@ public final class TriggerListener implements Listener {
                     activation.set(Keys.BLOCK, event.getClickedBlock());
                 }
             });
+        }
+    }
+
+    /**
+     * block_use, for a right click on a block with the item in the hand that was used, a click the clicked block
+     * answers itself, such as a chest or a door, included. Its conditions and chance are decided here; its effects
+     * that act on the world wait for {@link #onBlockUseOutcome}, which runs before the server uses the clicked block
+     * or the item. A click whose use of the block or of the item is already denied fires nothing, which includes the
+     * second click event Paper fires with the use of the block denied when the held stack changed after the first.
+     */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onBlockUse(PlayerInteractEvent event) {
+        Slot slot = event.getHand() == null ? null : EquipmentReader.slot(event.getHand());
+        Block block = event.getClickedBlock();
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || slot == null || block == null
+            || event.useInteractedBlock() == Event.Result.DENY || event.useItemInHand() == Event.Result.DENY
+            || !pipeline.wants(BuiltInTriggers.BLOCK_USE)) {
+            return;
+        }
+        Held held = equipment.held(event.getItem(), slot);
+        if (held == null) {
+            return;
+        }
+        Pending pending = pipeline.pending(USE);
+        try {
+            pipeline.fire(BuiltInTriggers.BLOCK_USE, event.getPlayer(), List.of(held), pending, activation -> activation
+                .set(Keys.EVENT, (Event) event).set(Keys.BLOCK, block).set(Keys.FACE, event.getBlockFace()));
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, null, null));
+            }
+        }
+    }
+
+    /**
+     * Runs or drops what block_use held for this click. The use counts as cancelled when a plugin denied the use of
+     * the block or of the item. MONITOR runs after every plugin that may deny the use, and receives a denied use too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBlockUseOutcome(PlayerInteractEvent event) {
+        Open kept = open.take(event);
+        if (kept != null) {
+            kept.pending().settle(event.useInteractedBlock() == Event.Result.DENY
+                || event.useItemInHand() == Event.Result.DENY);
         }
     }
 

@@ -936,7 +936,7 @@ load.
 
 | Kind | Names |
 | --- | --- |
-| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_mined`, `block_drop`, `interact`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
+| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
 | Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp` |
 | Targets | `self`, `victim`, `attacker` |
@@ -948,9 +948,9 @@ so it fires `block_break`, and `block_mined` too when it is for the block the pl
 
 ### When effects run
 
-On `melee_hit`, `projectile_hit` on an entity, `damage_taken`, `block_break` and `block_drop`, other plugins can
-still cancel the hit, the break or the drop after Glintwork has seen it, so the effects of these triggers run in two
-parts:
+On `melee_hit`, `projectile_hit` on an entity, `damage_taken`, `block_break`, `block_drop` and `block_use`, other
+plugins can still cancel the hit, the break, the drop or the use after Glintwork has seen it, so the effects of these
+triggers run in two parts:
 
 - The effects that change the event itself run when the trigger fires: `damage_multiply`, `damage_add`,
   `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break, `smelt_drops` and `pickup_drops` on a drop.
@@ -960,15 +960,20 @@ parts:
   inventory at that point too. So Haste and Oxygenate give their potion effect only for a break that stands, and
   Telepathy picks up only a drop that stands.
 
+A use on a block counts as cancelled when a plugin denied the use of the block or of the item. `block_use` fires on
+every right click on a block with the item in the hand, also when the click opens or uses the clicked block itself,
+such as a chest, a door or a crafting table, so an enchantment with no `block_group` condition acts there too. Its
+effects run before the server uses the clicked block or the item.
+
 The conditions of every enchantment are tested when the trigger fires, before any effect of that event acts on the
 world. A condition sees the damage the effects that change the hit left, but not a heal, a mark or a potion effect
 another enchantment gives on the same hit.
 
-When the hit, the break or the drop ends cancelled, the enchantment does nothing else and its cooldown is not used,
-and `/glintwork explain` shows the attempt as `cancelled`. An enchantment whose own `damage_cancel` cancelled the
-hit counts as fired: it still runs its other effects, its cooldown is used and `/glintwork explain` shows the attempt
-as `fired`. SystemReboot heals the wearer whose hit it stops, while a hit Maneuver dodges runs none of the attacker's
-effects.
+When the hit, the break, the drop or the use ends cancelled, the enchantment does nothing else and its cooldown is
+not used, and `/glintwork explain` shows the attempt as `cancelled`. An enchantment whose own `damage_cancel`
+cancelled the hit counts as fired: it still runs its other effects, its cooldown is used and `/glintwork explain`
+shows the attempt as `fired`. SystemReboot heals the wearer whose hit it stops, while a hit Maneuver dodges runs none
+of the attacker's effects.
 
 `hit-percent` reads the damage the hit lands with after every plugin and enchantment changed it, before shields and
 armor. A second hit within the moment a mob or player cannot be hurt again counts only the part above the earlier

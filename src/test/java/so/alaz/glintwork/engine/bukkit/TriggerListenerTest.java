@@ -17,34 +17,56 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import so.alaz.glintwork.definition.EnchantmentDefinition;
+import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TriggerBinding;
+import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.engine.Activation;
+import so.alaz.glintwork.engine.Attempt;
+import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DropBox;
+import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.Fakes;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.OpenEvents;
+import so.alaz.glintwork.engine.OptionSchema;
+import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.Scaled;
+import so.alaz.glintwork.engine.Types;
+import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.StoredEnchant;
 
 class TriggerListenerTest {
 
@@ -588,5 +610,241 @@ class TriggerListenerTest {
         assertThat(listener.held()).isEqualTo(OpenEvents.MOST);
         listener.onDamageOutcome(hit);
         verify(pending, never()).settle(anyBoolean());
+    }
+
+    private final Block field = mock(Block.class);
+    private final ItemStack hoe = mock(ItemStack.class);
+    private final ItemStack seeds = mock(ItemStack.class);
+    private final Held hoeHeld = new Held(Slot.MAIN_HAND, List.of());
+
+    /** A click of {@link #player} with {@code item} in {@code hand}. */
+    private PlayerInteractEvent click(Action action, ItemStack item, Block block, EquipmentSlot hand) {
+        return new PlayerInteractEvent(player, action, item, block, BlockFace.NORTH, hand);
+    }
+
+    /** A right click on {@link #field} with {@link #hoe} in the main hand, which block_use answers. */
+    private PlayerInteractEvent aUse() {
+        when(pipeline.wants(BuiltInTriggers.BLOCK_USE)).thenReturn(true);
+        when(pipeline.pending("use")).thenReturn(pending);
+        // A hoe counts only in the main hand.
+        when(equipment.held(hoe, Slot.MAIN_HAND)).thenReturn(hoeHeld);
+        return click(Action.RIGHT_CLICK_BLOCK, hoe, field, EquipmentSlot.HAND);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aUseOnABlockRollsAtHighAndRunsItsEffectsAtMonitorWhenTheUseStands() {
+        PlayerInteractEvent use = aUse();
+
+        listener.onBlockUse(use);
+
+        ArgumentCaptor<Consumer<Activation>> seed = ArgumentCaptor.forClass(Consumer.class);
+        verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_USE), eq(player), eq(List.of(hoeHeld)), eq(pending),
+            seed.capture());
+        verify(pending, never()).settle(anyBoolean());
+        assertThat(listener.held()).isEqualTo(1);
+        Activation activation = mock(Activation.class, RETURNS_SELF);
+        seed.getValue().accept(activation);
+        verify(activation).set(Keys.EVENT, use);
+        verify(activation).set(Keys.BLOCK, field);
+        verify(activation).set(Keys.FACE, BlockFace.NORTH);
+
+        listener.onBlockUseOutcome(use);
+
+        verify(pending).settle(false);
+        assertThat(listener.held()).isZero();
+        listener.onBlockUseOutcome(use);
+        verify(pending).settle(anyBoolean());
+    }
+
+    @Test
+    void onlyARightClickOnABlockWithTheEnchantedItemInItsHandIsAUse() {
+        aUse();
+        when(equipment.held(seeds, Slot.OFF_HAND)).thenReturn(null);
+
+        List<PlayerInteractEvent> others = List.of(
+            click(Action.RIGHT_CLICK_AIR, hoe, null, EquipmentSlot.HAND),
+            click(Action.LEFT_CLICK_BLOCK, hoe, field, EquipmentSlot.HAND),
+            click(Action.PHYSICAL, hoe, field, EquipmentSlot.HAND),
+            click(Action.RIGHT_CLICK_BLOCK, hoe, null, EquipmentSlot.HAND),
+            click(Action.RIGHT_CLICK_BLOCK, hoe, field, null),
+            click(Action.RIGHT_CLICK_BLOCK, seeds, field, EquipmentSlot.OFF_HAND),
+            click(Action.RIGHT_CLICK_BLOCK, hoe, field, EquipmentSlot.OFF_HAND));
+        for (PlayerInteractEvent other : others) {
+            listener.onBlockUse(other);
+            listener.onBlockUseOutcome(other);
+        }
+
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+        verify(pending, never()).settle(anyBoolean());
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aUseNoEnchantmentAnswersReadsNoEquipment() {
+        PlayerInteractEvent use = aUse();
+        when(pipeline.wants(BuiltInTriggers.BLOCK_USE)).thenReturn(false);
+
+        listener.onBlockUse(use);
+
+        verifyNoInteractions(equipment);
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aUseDeniedBeforeHighFiresNothing() {
+        PlayerInteractEvent block = aUse();
+        block.setUseInteractedBlock(Event.Result.DENY);
+        PlayerInteractEvent item = aUse();
+        item.setUseItemInHand(Event.Result.DENY);
+        PlayerInteractEvent cancelled = aUse();
+        cancelled.setCancelled(true);
+
+        for (PlayerInteractEvent denied : List.of(block, item, cancelled)) {
+            listener.onBlockUse(denied);
+            listener.onBlockUseOutcome(denied);
+        }
+
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aUseAPluginDeniesAfterHighSettlesCancelledSoNoHeldEffectRuns() {
+        Pending block = mock(Pending.class);
+        Pending item = mock(Pending.class);
+        Pending cancelled = mock(Pending.class);
+        Pending allowedAgain = mock(Pending.class);
+        aUse();
+        when(pipeline.pending("use")).thenReturn(block, item, cancelled, allowedAgain);
+
+        aUseThen(use -> use.setUseInteractedBlock(Event.Result.DENY));
+        aUseThen(use -> use.setUseItemInHand(Event.Result.DENY));
+        aUseThen(use -> use.setCancelled(true));
+        aUseThen(use -> {
+            use.setUseInteractedBlock(Event.Result.DENY);
+            use.setUseInteractedBlock(Event.Result.ALLOW);
+        });
+
+        verify(block).settle(true);
+        verify(item).settle(true);
+        verify(cancelled).settle(true);
+        verify(allowedAgain).settle(false);
+        assertThat(listener.held()).isZero();
+    }
+
+    /** A use that block_use answers at HIGH, then {@code later} as a plugin after HIGH, then its MONITOR. */
+    private void aUseThen(Consumer<PlayerInteractEvent> later) {
+        PlayerInteractEvent use = click(Action.RIGHT_CLICK_BLOCK, hoe, field, EquipmentSlot.HAND);
+        listener.onBlockUse(use);
+        later.accept(use);
+        listener.onBlockUseOutcome(use);
+    }
+
+    @Test
+    void theSecondClickPaperFiresAfterTheHeldStackChangedRollsNothing() {
+        PlayerInteractEvent use = aUse();
+        listener.onBlockUse(use);
+        listener.onBlockUseOutcome(use);
+        PlayerInteractEvent again = click(Action.RIGHT_CLICK_BLOCK, hoe, field, EquipmentSlot.HAND);
+        again.setUseInteractedBlock(Event.Result.DENY);
+
+        listener.onBlockUse(again);
+        listener.onBlockUseOutcome(again);
+
+        verify(pipeline).pending("use");
+        verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_USE), any(), any(), any(), any());
+        verify(pending).settle(false);
+        verify(pending).settle(anyBoolean());
+    }
+
+    @Test
+    void aUseKeepsWhatFiredUntilMonitorWhenTheTriggerThrows() {
+        PlayerInteractEvent use = aUse();
+        IllegalStateException failure = new IllegalStateException("effect");
+        doAnswer(invocation -> {
+            throw failure;
+        }).when(pipeline).fire(eq(BuiltInTriggers.BLOCK_USE), eq(player), any(), eq(pending), any());
+
+        assertThatThrownBy(() -> listener.onBlockUse(use)).isSameAs(failure);
+        assertThat(listener.held()).isEqualTo(1);
+        use.setUseItemInHand(Event.Result.DENY);
+        listener.onBlockUseOutcome(use);
+
+        verify(pending).settle(true);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aUseNoEnchantmentAnsweredKeepsNothing() {
+        PlayerInteractEvent use = aUse();
+        when(pending.isEmpty()).thenReturn(true);
+
+        listener.onBlockUse(use);
+        listener.onBlockUseOutcome(use);
+
+        assertThat(listener.held()).isZero();
+        verify(pending, never()).settle(anyBoolean());
+    }
+
+    @Test
+    void theUseIsSeenAtHighWhateverItsStateAndSettledAtMonitor() throws NoSuchMethodException {
+        EventHandler rolled = TriggerListener.class.getMethod("onBlockUse", PlayerInteractEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(rolled.priority()).isEqualTo(EventPriority.HIGH);
+        assertThat(rolled.ignoreCancelled()).isFalse();
+        EventHandler settled = TriggerListener.class.getMethod("onBlockUseOutcome", PlayerInteractEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(settled.priority()).isEqualTo(EventPriority.MONITOR);
+        assertThat(settled.ignoreCancelled()).isFalse();
+    }
+
+    @Test
+    void aUseRunsItsEffectOnlyAtMonitorAndOnlyWhenNoPluginDeniedItAndADeniedUseGivesTheCooldownBack() {
+        List<String> ran = new ArrayList<>();
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        types.effects().register(Types.effect("mark", "Records the face it ran for.", OptionSchema.NONE,
+            (activation, options) -> ran.add(activation.get(Keys.FACE).orElseThrow().name())));
+        TriggerBinding binding = new TriggerBinding(BuiltInTriggers.BLOCK_USE, Scaled.constant(100),
+            Duration.ofMinutes(1), false, Options.NONE, List.of(), List.of(new TypeUse("mark", Options.NONE)));
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("greenthumb", true, 3,
+            Set.of("hoe"), Set.of(), Set.of(), Set.of(), List.of(binding), List.of(), null)));
+        Pipeline engine = new Pipeline(() -> registry, types, new Random(7), (actor, id) -> false,
+            () -> new Budget(8, 4), (source, error) -> ran.add("error " + error));
+        when(equipment.held(hoe, Slot.MAIN_HAND))
+            .thenReturn(new Held(Slot.MAIN_HAND, StoredEnchant.of(ItemState.EMPTY.with("greenthumb", 1), registry)));
+        TriggerListener uses = new TriggerListener(engine, equipment, () -> registry, null, (digger, block) -> null,
+            drops);
+        Player steve = Fakes.player("steve");
+
+        PlayerInteractEvent denied = new PlayerInteractEvent(steve, Action.RIGHT_CLICK_BLOCK, hoe, field,
+            BlockFace.EAST, EquipmentSlot.HAND);
+        uses.onBlockUse(denied);
+        assertThat(ran).isEmpty();
+        denied.setUseItemInHand(Event.Result.DENY);
+        uses.onBlockUseOutcome(denied);
+        assertThat(ran).isEmpty();
+
+        PlayerInteractEvent use = new PlayerInteractEvent(steve, Action.RIGHT_CLICK_BLOCK, hoe, field,
+            BlockFace.UP, EquipmentSlot.HAND);
+        uses.onBlockUse(use);
+        assertThat(ran).isEmpty();
+        uses.onBlockUseOutcome(use);
+        assertThat(ran).containsExactly("UP");
+
+        PlayerInteractEvent again = new PlayerInteractEvent(steve, Action.RIGHT_CLICK_BLOCK, hoe, field,
+            BlockFace.UP, EquipmentSlot.HAND);
+        again.setUseInteractedBlock(Event.Result.DENY);
+        uses.onBlockUse(again);
+        uses.onBlockUseOutcome(again);
+
+        assertThat(ran).containsExactly("UP");
+        assertThat(engine.trace().of(steve.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED);
+        assertThat(uses.held()).isZero();
     }
 }
