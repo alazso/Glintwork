@@ -14,8 +14,8 @@ import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.engine.Protection;
 
 /**
- * A protection that breaks the blocks of a {@link FakeWorld}, turning each into air and wearing the hand, unless a
- * test set an answer for its position. Only {@link #breakBlock} is answered.
+ * A protection that breaks the blocks of a {@link FakeWorld}, turning each into air and wearing the hand unless the
+ * block breaks at once, unless a test set an answer for its position. Only {@link #breakBlock} is answered.
  */
 final class FakeBreaker implements Protection {
 
@@ -40,9 +40,10 @@ final class FakeBreaker implements Protection {
         boolean covered = Spared.covers(id);
         spared.add(covered);
         duringBreak.run();
+        boolean instant = world.instant(pos);
         world.types.remove(pos);
         broken.add(pos);
-        if (!covered) {
+        if (!covered && !instant) {
             world.hand.wear();
         }
         return Decision.allow(Action.BREAK_BLOCK);

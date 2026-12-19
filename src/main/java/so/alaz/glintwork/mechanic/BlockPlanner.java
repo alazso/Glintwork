@@ -45,25 +45,9 @@ public final class BlockPlanner {
     public static Plan area(BlockView view, Pos origin, BlockFace face, int radius, int depth, BlockSet set,
                             int limit) {
         Search search = new Search(view, origin, set::takes, limit);
-        List<Pos> axes = Faces.axes(face);
-        Pos u = axes.get(0);
-        Pos v = axes.get(1);
         Pos d = Faces.dig(face);
-        List<int[]> square = new ArrayList<>();
-        for (int a = -radius; a <= radius; a++) {
-            for (int b = -radius; b <= radius; b++) {
-                square.add(new int[] {a, b});
-            }
-        }
-        square.sort(Comparator.<int[]>comparingInt(cell -> Math.max(Math.abs(cell[0]), Math.abs(cell[1])))
-            .thenComparingInt(cell -> Math.abs(cell[0]) + Math.abs(cell[1]))
-            .thenComparingInt(cell -> -cell[1])
-            .thenComparingInt(cell -> cell[0]));
         for (int layer = 0; layer < depth && !search.done; layer++) {
-            for (int[] cell : square) {
-                Pos pos = origin.offset(layer * d.x() + cell[0] * u.x() + cell[1] * v.x(),
-                    layer * d.y() + cell[0] * u.y() + cell[1] * v.y(),
-                    layer * d.z() + cell[0] * u.z() + cell[1] * v.z());
+            for (Pos pos : square(origin.offset(layer * d.x(), layer * d.y(), layer * d.z()), face, radius)) {
                 BlockView.Cell read = search.read(pos);
                 if (read != null && set.takes(read.type())) {
                     search.offer(pos, read);
@@ -74,6 +58,33 @@ public final class BlockPlanner {
             }
         }
         return search.plan(false, false);
+    }
+
+    /**
+     * The positions of the square of {@code radius} around {@code center} in the plane of {@code face}, center
+     * first, then ring by ring outward; within a ring by the sum of the two distances, then from the high end of the
+     * second axis of {@link Faces#axes} to the low end, then from the low end of the first to the high end.
+     */
+    static List<Pos> square(Pos center, BlockFace face, int radius) {
+        List<Pos> axes = Faces.axes(face);
+        Pos u = axes.get(0);
+        Pos v = axes.get(1);
+        List<int[]> cells = new ArrayList<>();
+        for (int a = -radius; a <= radius; a++) {
+            for (int b = -radius; b <= radius; b++) {
+                cells.add(new int[] {a, b});
+            }
+        }
+        cells.sort(Comparator.<int[]>comparingInt(cell -> Math.max(Math.abs(cell[0]), Math.abs(cell[1])))
+            .thenComparingInt(cell -> Math.abs(cell[0]) + Math.abs(cell[1]))
+            .thenComparingInt(cell -> -cell[1])
+            .thenComparingInt(cell -> cell[0]));
+        List<Pos> square = new ArrayList<>(cells.size());
+        for (int[] cell : cells) {
+            square.add(center.offset(cell[0] * u.x() + cell[1] * v.x(), cell[0] * u.y() + cell[1] * v.y(),
+                cell[0] * u.z() + cell[1] * v.z()));
+        }
+        return square;
     }
 
     /**
@@ -375,7 +386,7 @@ public final class BlockPlanner {
 
         Plan plan(boolean connected, boolean noCanopy) {
             return new Plan(blocks, skipped, unloaded.size(), unowned.size(), capped, searchLimit, noCanopy, origin,
-                connected);
+                connected, false);
         }
     }
 }

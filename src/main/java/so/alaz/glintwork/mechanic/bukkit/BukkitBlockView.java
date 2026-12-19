@@ -10,6 +10,11 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.TileState;
+import org.bukkit.block.data.Ageable;
+import org.bukkit.block.data.Bisected;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Directional;
+import org.bukkit.block.data.MultipleFacing;
 import org.bukkit.block.data.type.Leaves;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Hanging;
@@ -17,8 +22,10 @@ import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Painting;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
+import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.mechanic.BlockView;
+import so.alaz.glintwork.mechanic.Crops;
 import so.alaz.glintwork.mechanic.Faces;
 import so.alaz.glintwork.mechanic.Pos;
 
@@ -74,6 +81,38 @@ final class BukkitBlockView implements BlockView {
         return new Cell(Access.READ, type, entity(pos), supports, block.getType().getHardness() < 0,
             block.isPreferredTool(tool), block.getBlockData() instanceof Leaves leaves && leaves.isPersistent(),
             hangs(pos), passable);
+    }
+
+    @Override
+    public @Nullable Crops.Crop crop(Pos pos) {
+        Block block = at(pos);
+        if (!(block.getBlockData() instanceof Ageable ageable)) {
+            return null;
+        }
+        return new Crops.Crop(ServerMaterials.id(block.getType()), ageable.getAge(), ageable.getMaximumAge(),
+            ageable instanceof Bisected half && half.getHalf() == Bisected.Half.TOP);
+    }
+
+    @Override
+    public boolean instant(Pos pos) {
+        return at(pos).getType().getHardness() == 0;
+    }
+
+    @Override
+    public boolean attached(Pos pos) {
+        for (BlockFace side : Faces.SIDES) {
+            Pos next = pos.offset(side.getModX(), 0, side.getModZ());
+            if (chunk(next.chunkX(), next.chunkZ()) != Access.READ) {
+                return true;
+            }
+            BlockData data = at(next).getBlockData();
+            @Nullable BlockFace facing = data instanceof Directional directional ? directional.getFacing() : null;
+            boolean toward = data instanceof MultipleFacing multiple && multiple.hasFace(side.getOppositeFace());
+            if (Faces.attached(side, data.isOccluding(), facing, toward)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

@@ -16,9 +16,12 @@ import java.util.Map;
  * @param noCanopy whether the logs were taken for a build because no log above the mined one carries a crown
  * @param origin the mined block
  * @param connected whether a block of the plan breaks only next to the mined block or a block the run broke
+ * @param crops whether the blocks are crops, checked again before each break by their type and whether they are
+ *     grown, with nothing around them looked at
  */
 public record Plan(List<Planned> blocks, Map<Skip, Integer> skipped, int unloadedChunks, int unownedChunks,
-                   boolean capped, boolean searchLimit, boolean noCanopy, Pos origin, boolean connected) {
+                   boolean capped, boolean searchLimit, boolean noCanopy, Pos origin, boolean connected,
+                   boolean crops) {
 
     /** Copies the list and the map. */
     public Plan {

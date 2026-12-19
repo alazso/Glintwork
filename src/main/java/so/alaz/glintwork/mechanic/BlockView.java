@@ -2,6 +2,7 @@ package so.alaz.glintwork.mechanic;
 
 import java.util.function.Predicate;
 import org.bukkit.block.Block;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The blocks of one world as the planner reads them. A view never loads a chunk and never reads a position the
@@ -56,6 +57,24 @@ public interface BlockView {
 
     /** What is at {@code pos}, reading the details only when {@code candidate} accepts the type. */
     Cell cell(Pos pos, Predicate<String> candidate);
+
+    /**
+     * The block at {@code pos} as a crop, from its age, or {@code null} when its block data holds no age. Call it
+     * only after {@link #cell} answered READ for it.
+     */
+    @Nullable Crops.Crop crop(Pos pos);
+
+    /**
+     * Whether the block at {@code pos} breaks at once, its hardness 0, so that breaking it wears no tool. Call it
+     * only after {@link #cell} answered READ for it.
+     */
+    boolean instant(Pos pos);
+
+    /**
+     * Whether a block hangs on one of the four sides of the block at {@code pos}, as {@link Faces#attached} decides,
+     * or a side lies in a chunk that cannot be read. Call it only after {@link #cell} answered READ for it.
+     */
+    boolean attached(Pos pos);
 
     /**
      * The block at {@code pos}, for a break. Call it only after {@link #cell} answered READ for it on this tick. Every
