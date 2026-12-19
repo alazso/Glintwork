@@ -54,7 +54,9 @@ import so.alaz.glintwork.hook.VanillaRules;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakeWorld;
+import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
 import so.alaz.glintwork.mechanic.FarmStats;
 import so.alaz.glintwork.mechanic.MiningEffects;
@@ -95,8 +97,11 @@ class ShippedEnchantmentsTest {
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
             () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
-        FarmEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
-            () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new FarmStats().harvests()));
+        FakeWorld world = new FakeWorld();
+        FarmStats farming = new FarmStats();
+        FarmEffects.register(types, names, new FarmEffect.Context(protection, world, new FakeFarm(world),
+            () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming), new BlockEffect.Context(protection,
+            world, () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming.harvests()));
         DropEffects.register(types, new RandomGenerator() {
             @Override
             public long nextLong() {
@@ -201,7 +206,8 @@ class ShippedEnchantmentsTest {
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow, CRL, 25, 45", "shockwave, 3, armor, M, 10, 20",
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
         "experience, 3, pickaxe, CRL, 25, 75", "telepathy, 1, tool, CRL, 100, 100",
-        "harvester, 1, hoe, CRL, 100, 100",
+        "harvester, 1, hoe, CRL, 100, 100", "tiller, 1, hoe, CRL, 100, 100", "planter, 1, hoe, CRL, 100, 100",
+        "greenthumb, 3, hoe, CRL, 10, 30",
     })
     void eachFileCarriesTheDefaultLevelGroupCategoriesAndChance(String id, int max, String group, String categories,
                                                                 Double atOne, Double atMax) {
@@ -414,7 +420,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(65).containsExactlyElementsOf(
+        assertThat(listed).hasSize(68).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -444,6 +450,9 @@ class ShippedEnchantmentsTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
         "harvester | block_mined | farm_crops | crop_break | blocks=farm_crops; radius=1",
+        "tiller | block_use | tillable | soil_till | blocks=tillable; radius=1; durability=per_block",
+        "planter | block_use | soil | seed_plant | blocks=soil; crops=farm_crops; radius=1",
+        "greenthumb | block_use | farm_crops | crop_grow | blocks=farm_crops; cost=1",
     })
     void theFarmingEnchantmentsAnswerTheirTriggers(String id, String trigger, String condition, String effect,
                                                    String options) {

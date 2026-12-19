@@ -1,0 +1,14 @@
+# Using the hoe on a crop may grow it 3 stages, more often with each level. A use that grows the crop takes 1
+# durability from the hoe; a fully grown crop takes nothing. To grow other crops, change both blocks and the
+# groups of the block_group condition.
+config-version: 1
+max-level: 3
+groups: [hoe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: block_use
+    chance: {base: 10, per-level: 10}
+    conditions:
+      - {type: block_group, groups: [farm_crops]}
+    effects:
+      - {type: crop_grow, blocks: farm_crops, stages: 3, cost: 1}

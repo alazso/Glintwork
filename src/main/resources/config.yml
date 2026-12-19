@@ -25,8 +25,9 @@ lore:
 
 engine:
   # What one activation of an enchantment may affect before it stops. blocks is the most blocks one Blast,
-  # VeinMiner, TreeFeller or Harvester break takes beyond the block the player mined, and also the most such blocks
-  # one player breaks in each 50 millisecond window.
+  # VeinMiner, TreeFeller or Harvester break takes beyond the block the player mined, and the most blocks one
+  # Tiller, Planter or GreenThumb use changes. It is also the most such blocks one player changes in each 50
+  # millisecond window.
   budget:
     targets: 16
     blocks: 64

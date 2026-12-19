@@ -53,11 +53,11 @@ class BlockGroupsTest {
     }
 
     @Test
-    void theShippedFileHoldsTheSevenBlockGroups() throws Exception {
+    void theShippedFileHoldsTheNineBlockGroups() throws Exception {
         ItemGroups groups = read(ItemGroupsTest.shipped(), new TestMaterials(), null);
 
         assertThat(groups.blockIds()).containsExactly("ores", "tree_logs", "fungus_stems", "tree_leaves",
-            "fungus_caps", "blast_blocks", "farm_crops");
+            "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil");
         assertThat(groups.blocks("ores")).hasSize(18).contains("nether_gold_ore", "nether_quartz_ore",
             "deepslate_diamond_ore");
         assertThat(groups.blocks("tree_logs")).contains("oak_log", "mangrove_log")
@@ -71,6 +71,8 @@ class BlockGroupsTest {
             "white_terracotta", "diamond_ore").doesNotContain("oak_log");
         assertThat(groups.blocks("farm_crops")).containsExactlyInAnyOrder("wheat", "carrots", "potatoes",
             "beetroots", "nether_wart");
+        assertThat(groups.blocks("tillable")).containsExactlyInAnyOrder("grass_block", "dirt");
+        assertThat(groups.blocks("soil")).containsExactlyInAnyOrder("farmland", "soul_sand");
         assertThat(groups.holdsBlock("tree_logs", "oak_log")).isTrue();
         assertThat(groups.holdsBlock("tree_logs", "stone")).isFalse();
         assertThat(groups.holdsBlock("nowhere", "stone")).isFalse();

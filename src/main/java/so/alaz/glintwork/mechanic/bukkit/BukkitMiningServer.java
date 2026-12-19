@@ -9,14 +9,14 @@ import so.alaz.glintwork.mechanic.BlockView;
 import so.alaz.glintwork.mechanic.Hand;
 import so.alaz.glintwork.mechanic.MiningServer;
 
-/** The mining effects' view of a Paper or Folia server. */
+/** The mining and farming effects' view of a Paper or Folia server. */
 public final class BukkitMiningServer implements MiningServer {
 
     private final Supplier<EquipmentReader> equipment;
 
     /**
-     * @param equipment gives the reader of the enchantments on an item; asked at each break, so it may be made
-     *     after this server
+     * @param equipment gives the reader of the enchantments on an item; asked at each call of
+     *     {@link #hand(Player, String)}, so it may be made after this server
      */
     public BukkitMiningServer(Supplier<EquipmentReader> equipment) {
         this.equipment = equipment;

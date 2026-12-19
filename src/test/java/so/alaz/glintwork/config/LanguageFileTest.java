@@ -72,6 +72,8 @@ class LanguageFileTest {
         "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
         "bold", "italic", "underlined", "strikethrough", "obfuscated", "reset", "newline", "b", "i", "u", "st", "obf",
         "br", "rainbow", "gradient");
+    /** The most characters of an enchantment description, which the book lore shows as one line. */
+    private static final int BOOK_LINE = 105;
 
     @TempDir
     Path folder;
@@ -338,6 +340,19 @@ class LanguageFileTest {
         }
         assertThat(placeholders("<red><!italic><enchantment> <level></red> <#ff0000><bold>"))
             .containsExactly("enchantment", "level");
+    }
+
+    @Test
+    void everyEnchantmentDescriptionFitsOneLineOfTheBookLore() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        List<String> descriptions = english.keySet().stream()
+            .filter(key -> key.startsWith("enchant.") && key.endsWith(".description")).toList();
+
+        assertThat(((List<?>) english.get("book.lore")).stream().map(String::valueOf).toList())
+            .contains("<!italic><gray><description>");
+        assertThat(descriptions).hasSizeGreaterThan(60).allSatisfy(key ->
+            assertThat(String.valueOf(english.get(key)).replaceAll("<[^>]*>", "")).as(key)
+                .hasSizeLessThanOrEqualTo(BOOK_LINE));
     }
 
     @Test

@@ -44,6 +44,11 @@ public final class FakeWorld implements BlockView, MiningServer {
     final Map<Pos, Set<BlockFace>> faces = new HashMap<>();
     final Set<Pos> occluding = new HashSet<>();
     final List<Pos> read = new ArrayList<>();
+    /**
+     * Whether a position on the edge of its chunk is read only when the chunk across that edge may be read too, as a
+     * server's view reads it. Off, only the chunk of the position counts.
+     */
+    boolean edges;
     FakeHand hand = new FakeHand();
 
     /** Sets the type at {@code pos}. */
@@ -99,18 +104,33 @@ public final class FakeWorld implements BlockView, MiningServer {
         return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
     }
 
+    /** The access of the chunk at {@code cx}, {@code cz}. */
+    private Access access(int cx, int cz) {
+        long chunk = chunk(cx, cz);
+        return unowned.contains(chunk) ? Access.UNOWNED : unloaded.contains(chunk) ? Access.UNLOADED : Access.READ;
+    }
+
+    /** -1 on the low edge of a chunk, 1 on the high edge, 0 inside. */
+    private static int edge(int coordinate) {
+        int inner = coordinate & 15;
+        return inner == 0 ? -1 : inner == 15 ? 1 : 0;
+    }
+
     @Override
     public Cell cell(Pos pos, Predicate<String> candidate) {
         read.add(pos);
         if (pos.y() < MIN_Y || pos.y() >= MAX_Y) {
             return Cell.unread(Access.OUTSIDE);
         }
-        long chunk = chunk(pos.chunkX(), pos.chunkZ());
-        if (unowned.contains(chunk)) {
-            return Cell.unread(Access.UNOWNED);
+        Access access = access(pos.chunkX(), pos.chunkZ());
+        if (edges && access == Access.READ && edge(pos.x()) != 0) {
+            access = access(pos.chunkX() + edge(pos.x()), pos.chunkZ());
         }
-        if (unloaded.contains(chunk)) {
-            return Cell.unread(Access.UNLOADED);
+        if (edges && access == Access.READ && edge(pos.z()) != 0) {
+            access = access(pos.chunkX(), pos.chunkZ() + edge(pos.z()));
+        }
+        if (access != Access.READ) {
+            return Cell.unread(access);
         }
         String type = type(pos);
         boolean passable = PASSABLE.contains(type);

@@ -90,7 +90,16 @@ block-groups:
     materials: [cobblestone, cobbled_deepslate, calcite, dripstone_block, smooth_basalt, end_stone, sandstone,
                 red_sandstone]
     include: [ores]
-  # The crops Harvester breaks once grown. Sugar cane, cactus, bamboo, melons, pumpkins and hay have no ripe stage,
-  # so they are never harvested, even when added. The crop blocks cocoa and pitcher_crop can be added.
+  # The crops Harvester breaks when grown, GreenThumb grows and Planter plants. Sugar cane, cactus, bamboo,
+  # melons, pumpkins and hay have no ripe stage, so they are never harvested, grown or planted, even when added.
+  # These crop blocks can be added: melon_stem, pumpkin_stem, cocoa, sweet_berry_bush, torchflower_crop and
+  # pitcher_crop.
   farm_crops:
     materials: [wheat, carrots, potatoes, beetroots, nether_wart]
+  # The blocks Tiller turns into farmland. dirt_path can be added. coarse_dirt and rooted_dirt turn into dirt
+  # under a hoe, so Tiller never tills them.
+  tillable:
+    materials: [grass_block, dirt]
+  # The blocks Planter plants on.
+  soil:
+    materials: [farmland, soul_sand]

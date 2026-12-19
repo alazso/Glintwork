@@ -56,7 +56,8 @@ class CropBreakTest {
             () -> groups.get().blockIds());
         MiningLimit limit = new MiningLimit(() -> perWindow[0], () -> 0L);
         MiningEffects.register(types, names, new BlockEffect.Context(breaker, world, groups::get, limit, mining));
-        FarmEffects.register(types, names, new BlockEffect.Context(breaker, world, groups::get, limit,
+        FarmEffects.register(types, names, new FarmEffect.Context(new FakePlacer(world), world, new FakeFarm(world),
+            groups::get, limit, farming), new BlockEffect.Context(breaker, world, groups::get, limit,
             farming.harvests()));
     }
 
@@ -315,7 +316,8 @@ class CropBreakTest {
             "The break of one of them was refused (" + Protection.BREAK_CANCELLED + "), so the rest was left.");
 
         assertThat(breaker.broken).containsExactly(new Pos(0, 64, 1));
-        assertThat(text(farming.lines())).contains(line("Stops", "budget 0, player limit 0, tool 0, cancelled 1"));
+        assertThat(text(farming.lines())).contains(
+            line("Stops", "budget 0, player limit 0, tool 0, cancelled 1, out of seeds 0, seeds changed 0"));
     }
 
     @Test
@@ -328,7 +330,8 @@ class CropBreakTest {
         perWindow[0] = 5;
         assertThat(mine("blocks: farm_crops")).containsExactly("crop_break broke 2 of 8 more blocks.",
             "The player's mining limit for this moment ran out, so the rest was left.");
-        assertThat(text(farming.lines())).contains(line("Stops", "budget 1, player limit 1, tool 0, cancelled 0"));
+        assertThat(text(farming.lines())).contains(
+            line("Stops", "budget 1, player limit 1, tool 0, cancelled 0, out of seeds 0, seeds changed 0"));
     }
 
     @Test
@@ -366,7 +369,8 @@ class CropBreakTest {
         assertThat(mine("blocks: pods\ndurability: once", pods, new Budget(16, 64)))
             .containsExactly("crop_break broke 2 of 2 more blocks.");
         assertThat(breaker.spared).containsExactly(true, true);
-        assertThat(text(farming.lines())).contains(line("Stops", "budget 0, player limit 0, tool 1, cancelled 0"));
+        assertThat(text(farming.lines())).contains(
+            line("Stops", "budget 0, player limit 0, tool 1, cancelled 0, out of seeds 0, seeds changed 0"));
     }
 
     @Test

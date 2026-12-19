@@ -10,7 +10,9 @@ import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakeWorld;
+import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
 import so.alaz.glintwork.mechanic.FarmStats;
 import so.alaz.glintwork.mechanic.MiningEffects;
@@ -22,7 +24,7 @@ public final class ShippedTypes {
 
     /** The block groups of the shipped {@code groups.yml}. */
     public static final Set<String> BLOCK_GROUPS = Set.of("ores", "tree_logs", "fungus_stems", "tree_leaves",
-        "fungus_caps", "blast_blocks", "farm_crops");
+        "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil");
 
     private ShippedTypes() {
     }
@@ -50,8 +52,12 @@ public final class ShippedTypes {
         BuiltInState.register(types, new Marks(() -> 0L), host);
         MiningEffects.register(types, names, new BlockEffect.Context(new RecordingProtection(host.calls),
             new FakeWorld(), () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
-        FarmEffects.register(types, names, new BlockEffect.Context(new RecordingProtection(host.calls),
-            new FakeWorld(), () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new FarmStats().harvests()));
+        FakeWorld world = new FakeWorld();
+        FarmStats farming = new FarmStats();
+        FarmEffects.register(types, names, new FarmEffect.Context(new RecordingProtection(host.calls), world,
+            new FakeFarm(world), () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming),
+            new BlockEffect.Context(new RecordingProtection(host.calls), world, () -> ItemGroups.EMPTY,
+                new MiningLimit(() -> 64, () -> 0L), farming.harvests()));
         DropStats dropStats = new DropStats();
         DropEffects.register(types, new RandomGenerator() {
             @Override

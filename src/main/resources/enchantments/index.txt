@@ -26,6 +26,7 @@ freeze.yml
 furnace.yml
 gears.yml
 glowing.yml
+greenthumb.yml
 harvester.yml
 haste.yml
 hulk.yml
@@ -43,6 +44,7 @@ overload.yml
 oxygenate.yml
 paingiver.yml
 piercing.yml
+planter.yml
 pull.yml
 rekt.yml
 rocket.yml
@@ -55,6 +57,7 @@ sniper.yml
 springs.yml
 systemreboot.yml
 telepathy.yml
+tiller.yml
 trap.yml
 treefeller.yml
 valor.yml
