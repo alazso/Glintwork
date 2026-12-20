@@ -6,6 +6,8 @@ All notable changes to Glintwork are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
 ### Added
 - Enchantments are read from `plugins/Glintwork/enchantments`, one `<id>.yml` file each. A file with a mistake
   is not loaded, and the console names the file, the key and a fix for each mistake. The other files still load.

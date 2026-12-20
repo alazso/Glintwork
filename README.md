@@ -7,8 +7,9 @@ Glintwork. Folia is supported.
 
 ## Status
 
-In development toward the first public alpha, 0.2.0. No release exists yet: to try it, build the jar from this
-repository (see [Build](#build)) and use it on a copy of your server, never on the live one.
+0.2.0 is the first public alpha. Download `glintwork-0.2.0.jar` from the
+[v0.2.0 release](https://github.com/alazso/Glintwork/releases/tag/v0.2.0), or build the jar from this repository
+(see [Build](#build)), and use it on a copy of your server, never on the live one.
 
 ## What works in 0.2.0
 
