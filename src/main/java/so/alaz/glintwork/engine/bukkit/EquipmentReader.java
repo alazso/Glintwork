@@ -82,6 +82,14 @@ public final class EquipmentReader {
         return StoredEnchant.of(items.view(item).state(), registry.get());
     }
 
+    /**
+     * The enchantments a projectile {@code shooter} launched with {@code launcher} carries: those of the launcher for
+     * a player, and for any other entity only while entities other than players use enchantments; otherwise none.
+     */
+    public List<StoredEnchant> shot(LivingEntity shooter, @Nullable ItemStack launcher) {
+        return shooter instanceof Player || mobs.getAsBoolean() ? stored(launcher) : List.of();
+    }
+
     /** The server's name for {@code slot}. */
     public static EquipmentSlot bukkit(Slot slot) {
         return switch (slot) {

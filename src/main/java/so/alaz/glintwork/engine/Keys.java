@@ -1,6 +1,7 @@
 package so.alaz.glintwork.engine;
 
 import java.util.List;
+import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
@@ -38,8 +39,18 @@ public final class Keys {
     public static final ContextKey<DropBox> DROP_BOX = ContextKey.of("drop-box");
     /** Whether the state the trigger reports was entered ({@code true}) or left: sneaking, an item put on. */
     public static final ContextKey<Boolean> ENTERED = ContextKey.of("entered");
-    /** The face of the mined block the player was digging or of the block the item was used on, one of the six. */
+    /**
+     * The face of the mined block the player was digging, of the block the item was used on or of the block a
+     * projectile landed on, one of the six.
+     */
     public static final ContextKey<BlockFace> FACE = ContextKey.of("face");
+    /** The shot of the projectile launched or the one that hit, as captured at its launch. */
+    public static final ContextKey<Shot> SHOT = ContextKey.of("shot");
+    /**
+     * The place where the trigger happened: where the projectile was when it struck an entity or landed on a block,
+     * or the middle of the entity a melee hit struck. Each activation gets its own copy.
+     */
+    public static final ContextKey<Location> PLACE = ContextKey.of("place");
 
     private Keys() {
     }

@@ -2,6 +2,7 @@ package so.alaz.glintwork.engine.bukkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -11,23 +12,46 @@ import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Boat;
+import org.bukkit.entity.EnderCrystal;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Firework;
+import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Painting;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Skeleton;
+import org.bukkit.entity.Snowball;
+import org.bukkit.entity.SpectralArrow;
+import org.bukkit.entity.Trident;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -36,12 +60,17 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.BoundingBox;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
@@ -64,8 +93,11 @@ import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.Scaled;
+import so.alaz.glintwork.engine.Shot;
 import so.alaz.glintwork.engine.Types;
+import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.StoredEnchant;
 
 class TriggerListenerTest {
@@ -387,9 +419,12 @@ class TriggerListenerTest {
     private final LivingEntity striker = mock(LivingEntity.class);
     private final LivingEntity struck = mock(LivingEntity.class);
     private final Pending pending = mock(Pending.class);
+    private final World world = mock(World.class);
 
     /** A melee hit of {@code damage} that melee_hit and damage_taken answer, held in {@link #pending}. */
     private void aHit(double damage) {
+        when(struck.getBoundingBox()).thenReturn(new BoundingBox(0, 64, 0, 1, 66, 1));
+        when(struck.getWorld()).thenReturn(world);
         when(hit.getEntity()).thenReturn(struck);
         when(hit.getDamager()).thenReturn(striker);
         when(hit.getCause()).thenReturn(EntityDamageEvent.DamageCause.ENTITY_ATTACK);
@@ -846,5 +881,519 @@ class TriggerListenerTest {
         assertThat(engine.trace().of(steve.getUniqueId())).extracting(Attempt::outcome)
             .containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED);
         assertThat(uses.held()).isZero();
+    }
+
+    @Test
+    void aMeleeHitSeedsTheMiddleOfTheVictimAsItsPlace() {
+        aHit(10);
+
+        listener.onDamage(hit);
+
+        Activation first = new Activation("melee_hit", striker, "sample", 1, null);
+        Activation second = new Activation("melee_hit", striker, "sample", 1, null);
+        ArgumentCaptor<Consumer<Activation>> seed = seeds();
+        verify(pipeline).fire(eq("melee_hit"), eq(striker), any(), eq(pending), seed.capture());
+        seed.getValue().accept(first);
+        seed.getValue().accept(second);
+        assertThat(first.get(Keys.PLACE)).contains(new Location(world, 0.5, 65, 0.5));
+        assertThat(first.get(Keys.PLACE).orElseThrow()).isNotSameAs(second.get(Keys.PLACE).orElseThrow());
+        assertThat(first.get(Keys.SHOT)).isEmpty();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ArgumentCaptor<Consumer<Activation>> seeds() {
+        return ArgumentCaptor.forClass(Consumer.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ArgumentCaptor<Collection<Held>> helds() {
+        return ArgumentCaptor.forClass(Collection.class);
+    }
+
+    private final EnchantmentRegistry bows = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("venom", true, 5,
+        Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null)));
+    private final List<StoredEnchant> venom = StoredEnchant.of(ItemState.EMPTY.with("venom", 3), bows);
+    private final TriggerListener shots = new TriggerListener(pipeline, equipment, () -> bows, null,
+        (digger, block) -> null, drops);
+    private final Player archer = archer();
+    private final ItemStack bow = launcher(Material.BOW);
+    private final ItemStack crossbow = launcher(Material.CROSSBOW);
+
+    private static UUID id(String name) {
+        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Player archer() {
+        Player archer = mock(Player.class);
+        when(archer.getUniqueId()).thenReturn(id("archer"));
+        when(archer.getTicksLived()).thenReturn(400);
+        when(archer.isOnline()).thenReturn(true);
+        return archer;
+    }
+
+    private static ItemStack launcher(Material type) {
+        ItemStack launcher = mock(ItemStack.class);
+        when(launcher.getType()).thenReturn(type);
+        return launcher;
+    }
+
+    /** A projectile of {@code type} with an id from {@code name}, an empty persistent data container and no shooter. */
+    private static <T extends Projectile> T projectile(Class<T> type, String name) {
+        T projectile = mock(type);
+        when(projectile.getUniqueId()).thenReturn(id(name));
+        when(projectile.getPersistentDataContainer()).thenReturn(new CopiedData());
+        return projectile;
+    }
+
+    /** An arrow {@link #archer} shot from a bow with Venom III, which carries its record and is at 1.5 64.2 -3.5. */
+    private Arrow aShotArrow(String name) {
+        Arrow arrow = projectile(Arrow.class, name);
+        when(arrow.getShooter()).thenReturn(archer);
+        when(arrow.getLocation()).thenAnswer(call -> new Location(world, 1.5, 64.2, -3.5));
+        ShotData.write(arrow, venom, new Shot(id(name), id(name), false, false, "minecraft:bow"), EquipmentSlot.HAND);
+        return arrow;
+    }
+
+    private void listening() {
+        when(pipeline.listens("projectile_launch")).thenReturn(true);
+        when(pipeline.listens("projectile_hit")).thenReturn(true);
+    }
+
+    private static EntityShootBowEvent shoot(LivingEntity shooter, ItemStack launcher, Entity projectile,
+                                             EquipmentSlot hand) {
+        return new EntityShootBowEvent(shooter, launcher, null, projectile, hand, 1, true);
+    }
+
+    /** Runs {@code test} on a server where the calling thread owns every entity. */
+    private static void owningEveryEntity(Runnable test) {
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(any(Entity.class))).thenReturn(true);
+            test.run();
+        }
+    }
+
+    @Test
+    void theArrowsOfAMultishotVolleyAreOneShotLedByTheCentreArrow() {
+        listening();
+        when(equipment.shot(archer, crossbow)).thenReturn(venom);
+        Arrow centre = projectile(Arrow.class, "centre");
+        Arrow left = projectile(Arrow.class, "left");
+        SpectralArrow right = projectile(SpectralArrow.class, "right");
+
+        for (AbstractArrow arrow : List.of(centre, left, right)) {
+            shots.onShoot(shoot(archer, crossbow, arrow, EquipmentSlot.HAND));
+        }
+
+        assertThat(ShotData.read(centre, bows).shot()).isEqualTo(new Shot(id("centre"), id("centre"), false, false,
+            "minecraft:crossbow"));
+        assertThat(ShotData.read(left, bows).shot()).isEqualTo(new Shot(id("centre"), id("left"), true, false,
+            "minecraft:crossbow"));
+        assertThat(ShotData.read(right, bows).shot()).isEqualTo(new Shot(id("centre"), id("right"), true, false,
+            "minecraft:crossbow"));
+        assertThat(ShotData.read(right, bows).hand()).isEqualTo(EquipmentSlot.HAND);
+        assertThat(ShotData.read(right, bows).enchants()).extracting(StoredEnchant::id, StoredEnchant::level)
+            .containsExactly(tuple("venom", 3));
+
+        ArgumentCaptor<Collection<Held>> held = helds();
+        ArgumentCaptor<Consumer<Activation>> seed = seeds();
+        verify(pipeline, times(3)).fire(eq("projectile_launch"), eq(archer), held.capture(), seed.capture());
+        assertThat(held.getAllValues()).allSatisfy(items -> assertThat(items)
+            .containsExactly(new Held(Slot.MAIN_HAND, venom)));
+        List<Shot> seeded = new ArrayList<>();
+        for (Consumer<Activation> each : seed.getAllValues()) {
+            Activation activation = new Activation("projectile_launch", archer, "venom", 3, Slot.MAIN_HAND);
+            each.accept(activation);
+            seeded.add(activation.get(Keys.SHOT).orElseThrow());
+            assertThat(activation.get(Keys.EVENT)).containsInstanceOf(EntityShootBowEvent.class);
+        }
+        assertThat(seeded).extracting(Shot::id).containsOnly(id("centre"));
+        assertThat(seeded).extracting(Shot::extra).containsExactly(false, true, true);
+    }
+
+    @Test
+    void aShotOfTheNextTickOrTheOtherHandIsANewShot() {
+        listening();
+        when(equipment.shot(archer, bow)).thenReturn(venom);
+        Arrow first = projectile(Arrow.class, "first");
+        Arrow offHand = projectile(Arrow.class, "off hand");
+        Arrow later = projectile(Arrow.class, "later");
+
+        shots.onShoot(shoot(archer, bow, first, EquipmentSlot.HAND));
+        shots.onShoot(shoot(archer, bow, offHand, EquipmentSlot.OFF_HAND));
+        when(archer.getTicksLived()).thenReturn(401);
+        shots.onShoot(shoot(archer, bow, later, EquipmentSlot.OFF_HAND));
+
+        assertThat(ShotData.read(offHand, bows).shot()).isEqualTo(new Shot(id("off hand"), id("off hand"), false,
+            false, "minecraft:bow"));
+        assertThat(ShotData.read(offHand, bows).hand()).isEqualTo(EquipmentSlot.OFF_HAND);
+        assertThat(ShotData.read(later, bows).shot().id()).isEqualTo(id("later"));
+        assertThat(ShotData.read(later, bows).shot().extra()).isFalse();
+        ArgumentCaptor<Collection<Held>> held = helds();
+        verify(pipeline, times(3)).fire(eq("projectile_launch"), eq(archer), held.capture(), any());
+        assertThat(held.getAllValues()).extracting(items -> items.iterator().next().slot())
+            .containsExactly(Slot.MAIN_HAND, Slot.OFF_HAND, Slot.OFF_HAND);
+    }
+
+    @Test
+    void aFireworkACrossbowShootsIsNotCaptured() {
+        listening();
+        when(equipment.shot(archer, crossbow)).thenReturn(venom);
+        Firework rocket = projectile(Firework.class, "rocket");
+
+        shots.onShoot(shoot(archer, crossbow, rocket, EquipmentSlot.HAND));
+
+        assertThat(((CopiedData) rocket.getPersistentDataContainer()).isEmpty()).isTrue();
+        verifyNoInteractions(equipment);
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
+    }
+
+    @Test
+    void onlyAThrownTridentIsCapturedAtItsLaunch() {
+        listening();
+        Snowball snowball = projectile(Snowball.class, "snowball");
+        when(snowball.getShooter()).thenReturn(archer);
+        Arrow dispensed = projectile(Arrow.class, "dispensed");
+
+        shots.onLaunch(new ProjectileLaunchEvent(snowball));
+        shots.onLaunch(new ProjectileLaunchEvent(dispensed));
+
+        verifyNoInteractions(equipment);
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
+        assertThat(((CopiedData) dispensed.getPersistentDataContainer()).isEmpty()).isTrue();
+    }
+
+    @Test
+    void anOffHandTridentRecordsTheOffHandAndIsAShotOfItsOwn() {
+        listening();
+        ItemStack thrown = launcher(Material.TRIDENT);
+        Trident trident = projectile(Trident.class, "trident");
+        when(trident.getShooter()).thenReturn(archer);
+        when(trident.getItemStack()).thenReturn(thrown);
+        when(archer.getActiveItemHand()).thenReturn(EquipmentSlot.OFF_HAND);
+        when(equipment.shot(archer, thrown)).thenReturn(venom);
+        Arrow before = projectile(Arrow.class, "before");
+        when(equipment.shot(archer, bow)).thenReturn(venom);
+        shots.onShoot(shoot(archer, bow, before, EquipmentSlot.OFF_HAND));
+
+        shots.onLaunch(new ProjectileLaunchEvent(trident));
+
+        ShotData.Captured read = ShotData.read(trident, bows);
+        assertThat(read.shot()).isEqualTo(new Shot(id("trident"), id("trident"), false, false, "minecraft:trident"));
+        assertThat(read.hand()).isEqualTo(EquipmentSlot.OFF_HAND);
+        ArgumentCaptor<Collection<Held>> held = helds();
+        ArgumentCaptor<Consumer<Activation>> seed = seeds();
+        verify(pipeline, times(2)).fire(eq("projectile_launch"), eq(archer), held.capture(), seed.capture());
+        assertThat(held.getValue()).containsExactly(new Held(Slot.OFF_HAND, venom));
+        Activation activation = new Activation("projectile_launch", archer, "venom", 3, Slot.OFF_HAND);
+        seed.getValue().accept(activation);
+        assertThat(activation.get(Keys.PROJECTILE)).containsSame(trident);
+        assertThat(activation.get(Keys.SHOT)).contains(read.shot());
+    }
+
+    @Test
+    void aMobShotIsCapturedOnlyWhileMobsUseEnchantments() {
+        listening();
+        ItemAccess items = mock(ItemAccess.class);
+        when(items.view(bow)).thenReturn(new ItemView(ItemState.EMPTY.with("venom", 3), ItemView.Source.GLINTWORK,
+            List.of()));
+        AtomicBoolean mobs = new AtomicBoolean();
+        TriggerListener reading = new TriggerListener(pipeline, new EquipmentReader(items, () -> bows, mobs::get),
+            () -> bows, null, (digger, block) -> null, drops);
+        Skeleton skeleton = mock(Skeleton.class);
+        when(skeleton.getUniqueId()).thenReturn(id("skeleton"));
+        Arrow whileOff = projectile(Arrow.class, "while off");
+        Arrow whileOn = projectile(Arrow.class, "while on");
+        Arrow players = projectile(Arrow.class, "player's");
+
+        reading.onShoot(shoot(skeleton, bow, whileOff, EquipmentSlot.HAND));
+        reading.onShoot(shoot(archer, bow, players, EquipmentSlot.HAND));
+
+        assertThat(ShotData.has(whileOff)).isFalse();
+        assertThat(ShotData.has(players)).isTrue();
+        verify(pipeline, never()).fire(eq("projectile_launch"), eq(skeleton), any(), any());
+        verify(pipeline).fire(eq("projectile_launch"), eq(archer), any(), any());
+
+        mobs.set(true);
+        reading.onShoot(shoot(skeleton, bow, whileOn, EquipmentSlot.HAND));
+
+        assertThat(ShotData.read(whileOn, bows).enchants()).extracting(StoredEnchant::id).containsExactly("venom");
+        verify(pipeline).fire(eq("projectile_launch"), eq(skeleton), any(), any());
+    }
+
+    @Test
+    void nothingIsCapturedWhileStandingByOrWhenNoShotOrHitTriggerListens() {
+        when(equipment.shot(archer, bow)).thenReturn(venom);
+        Arrow unheard = projectile(Arrow.class, "unheard");
+        Arrow standing = projectile(Arrow.class, "standing by");
+
+        shots.onShoot(shoot(archer, bow, unheard, EquipmentSlot.HAND));
+        listening();
+        when(pipeline.standingBy()).thenReturn(true);
+        shots.onShoot(shoot(archer, bow, standing, EquipmentSlot.HAND));
+
+        assertThat(ShotData.has(unheard)).isFalse();
+        assertThat(ShotData.has(standing)).isFalse();
+        verifyNoInteractions(equipment);
+    }
+
+    @Test
+    void anArrowWithoutAShotTriggerStillCarriesTheBowForItsHits() {
+        when(pipeline.listens("projectile_hit")).thenReturn(true);
+        when(equipment.shot(archer, bow)).thenReturn(venom);
+        Arrow arrow = projectile(Arrow.class, "arrow");
+
+        shots.onShoot(shoot(archer, bow, arrow, EquipmentSlot.HAND));
+
+        assertThat(ShotData.read(arrow, bows).enchants()).extracting(StoredEnchant::id).containsExactly("venom");
+    }
+
+    @Test
+    void aLauncherWithoutEnchantmentsWritesNothingAndFiresNothing() {
+        listening();
+        when(equipment.shot(archer, bow)).thenReturn(List.of());
+        Arrow arrow = projectile(Arrow.class, "arrow");
+
+        shots.onShoot(shoot(archer, bow, arrow, EquipmentSlot.HAND));
+
+        assertThat(ShotData.has(arrow)).isFalse();
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
+    }
+
+    /** A hit of {@code damager} on {@link #struck} for 6, answered by projectile_hit and damage_taken. */
+    private EntityDamageByEntityEvent aShotHit(Entity damager) {
+        EntityDamageByEntityEvent shot = mock(EntityDamageByEntityEvent.class);
+        when(shot.getEntity()).thenReturn(struck);
+        when(shot.getDamager()).thenReturn(damager);
+        when(shot.getCause()).thenReturn(EntityDamageEvent.DamageCause.PROJECTILE);
+        when(shot.getDamage()).thenReturn(6.0);
+        when(shot.getFinalDamage()).thenReturn(6.0);
+        when(pipeline.pending("hit")).thenReturn(pending);
+        when(pipeline.wants("damage_taken")).thenReturn(true);
+        listening();
+        return shot;
+    }
+
+    @Test
+    void anArrowHitStartsProjectileHitWithTheCapturedLevelsShotAndPlace() {
+        Arrow arrow = aShotArrow("arrow");
+        EntityDamageByEntityEvent shot = aShotHit(arrow);
+
+        owningEveryEntity(() -> shots.onDamage(shot));
+
+        ArgumentCaptor<Collection<Held>> held = helds();
+        ArgumentCaptor<Consumer<Activation>> seed = seeds();
+        verify(pipeline).fire(eq("projectile_hit"), eq(archer), held.capture(), eq(pending), seed.capture());
+        assertThat(held.getValue()).containsExactly(new Held(null, venom));
+        verify(equipment, never()).held(archer);
+        Activation activation = new Activation("projectile_hit", archer, "venom", 3, null);
+        seed.getValue().accept(activation);
+        assertThat(activation.get(Keys.VICTIM)).containsSame(struck);
+        assertThat(activation.get(Keys.PROJECTILE)).containsSame(arrow);
+        assertThat(activation.get(Keys.SHOT)).contains(new Shot(id("arrow"), id("arrow"), false, false,
+            "minecraft:bow"));
+        assertThat(activation.get(Keys.PLACE)).contains(new Location(world, 1.5, 64.2, -3.5));
+        assertThat(activation.get(Keys.FACE)).isEmpty();
+        verify(pipeline).fire(eq("damage_taken"), eq(struck), any(), eq(pending), any());
+    }
+
+    @Test
+    void aBowSwappedWhileTheArrowFliesChangesNothingForItsHit() {
+        listening();
+        when(equipment.shot(archer, bow)).thenReturn(venom);
+        Arrow arrow = projectile(Arrow.class, "arrow");
+        when(arrow.getShooter()).thenReturn(archer);
+        when(arrow.getLocation()).thenAnswer(call -> new Location(world, 0, 64, 0));
+        shots.onShoot(shoot(archer, bow, arrow, EquipmentSlot.HAND));
+        when(equipment.shot(archer, bow)).thenReturn(List.of());
+        when(equipment.held(archer)).thenReturn(List.of());
+        EntityDamageByEntityEvent shot = aShotHit(arrow);
+
+        owningEveryEntity(() -> shots.onDamage(shot));
+
+        ArgumentCaptor<Collection<Held>> held = helds();
+        verify(pipeline).fire(eq("projectile_hit"), eq(archer), held.capture(), eq(pending), any());
+        assertThat(held.getValue()).containsExactly(new Held(null, venom));
+    }
+
+    @Test
+    void aFireworkBlastStartsNoProjectileHitEvenWithARecordFromAnOlderBuild() {
+        Firework rocket = projectile(Firework.class, "rocket");
+        when(rocket.getShooter()).thenReturn(archer);
+        ShotData.write(rocket, venom, new Shot(id("rocket"), id("rocket"), false, false, "minecraft:crossbow"),
+            EquipmentSlot.HAND);
+        EntityDamageByEntityEvent blast = aShotHit(rocket);
+        when(blast.getCause()).thenReturn(EntityDamageEvent.DamageCause.ENTITY_EXPLOSION);
+
+        owningEveryEntity(() -> shots.onDamage(blast));
+
+        verify(pipeline, never()).fire(eq("projectile_hit"), any(), any(), any(), any());
+        ArgumentCaptor<Consumer<Activation>> seed = seeds();
+        verify(pipeline).fire(eq("damage_taken"), eq(struck), any(), eq(pending), seed.capture());
+        Activation activation = new Activation("damage_taken", struck, "sample", 1, Slot.CHEST);
+        seed.getValue().accept(activation);
+        assertThat(activation.get(Keys.ATTACKER)).containsSame(archer);
+    }
+
+    /** A landing of {@code projectile} on a block, on its north face. */
+    private ProjectileHitEvent landing(Projectile projectile) {
+        return new ProjectileHitEvent(projectile, null, mock(Block.class), BlockFace.NORTH);
+    }
+
+    @Test
+    void aStandingBlockLandingStartsProjectileHitAndMarksTheProjectileLanded() {
+        listening();
+        Arrow arrow = aShotArrow("arrow");
+        ProjectileHitEvent landing = landing(arrow);
+
+        owningEveryEntity(() -> shots.onProjectileHit(landing));
+        assertThat(ShotData.read(arrow, bows).landed()).isFalse();
+        shots.onProjectileHitOutcome(landing);
+
+        assertThat(ShotData.read(arrow, bows).landed()).isTrue();
+        ArgumentCaptor<Collection<Held>> held = helds();
+        ArgumentCaptor<Consumer<Activation>> seed = seeds();
+        verify(pipeline).fire(eq("projectile_hit"), eq(archer), held.capture(), seed.capture());
+        assertThat(held.getValue()).containsExactly(new Held(null, venom));
+        Activation activation = new Activation("projectile_hit", archer, "venom", 3, null);
+        seed.getValue().accept(activation);
+        assertThat(activation.get(Keys.EVENT)).containsSame(landing);
+        assertThat(activation.get(Keys.PROJECTILE)).containsSame(arrow);
+        assertThat(activation.get(Keys.BLOCK)).containsSame(landing.getHitBlock());
+        assertThat(activation.get(Keys.FACE)).contains(BlockFace.NORTH);
+        assertThat(activation.get(Keys.PLACE)).contains(new Location(world, 1.5, 64.2, -3.5));
+        assertThat(activation.get(Keys.SHOT).orElseThrow().id()).isEqualTo(id("arrow"));
+        assertThat(activation.get(Keys.VICTIM)).isEmpty();
+    }
+
+    @Test
+    void anArrowKnockedOutOfItsBlockStartsNothingWhenItLandsAgain() {
+        listening();
+        Arrow arrow = aShotArrow("arrow");
+        ProjectileHitEvent first = landing(arrow);
+        owningEveryEntity(() -> shots.onProjectileHit(first));
+        shots.onProjectileHitOutcome(first);
+
+        ProjectileHitEvent again = new ProjectileHitEvent(arrow, null, mock(Block.class), BlockFace.UP);
+        owningEveryEntity(() -> shots.onProjectileHit(again));
+        shots.onProjectileHitOutcome(again);
+
+        verify(pipeline).fire(eq("projectile_hit"), any(), any(), any());
+        assertThat(ShotData.read(arrow, bows).landed()).isTrue();
+    }
+
+    @Test
+    void aLandingAPluginCancelledLeavesTheProjectileToLandAgain() {
+        listening();
+        Arrow arrow = aShotArrow("arrow");
+        ProjectileHitEvent cancelled = landing(arrow);
+
+        owningEveryEntity(() -> shots.onProjectileHit(cancelled));
+        cancelled.setCancelled(true);
+        shots.onProjectileHitOutcome(cancelled);
+        assertThat(ShotData.read(arrow, bows).landed()).isFalse();
+
+        ProjectileHitEvent standing = landing(arrow);
+        owningEveryEntity(() -> shots.onProjectileHit(standing));
+        shots.onProjectileHitOutcome(standing);
+        assertThat(ShotData.read(arrow, bows).landed()).isTrue();
+        owningEveryEntity(() -> shots.onProjectileHit(landing(arrow)));
+
+        verify(pipeline, times(2)).fire(eq("projectile_hit"), any(), any(), any());
+    }
+
+    @Test
+    void aTridentThatStrikesAMobAndThenLandsStartsProjectileHitTwice() {
+        Trident trident = projectile(Trident.class, "trident");
+        when(trident.getShooter()).thenReturn(archer);
+        when(trident.getLocation()).thenAnswer(call -> new Location(world, 0, 65, 0));
+        ShotData.write(trident, venom, new Shot(id("trident"), id("trident"), false, false, "minecraft:trident"),
+            EquipmentSlot.HAND);
+        EntityDamageByEntityEvent strike = aShotHit(trident);
+        ProjectileHitEvent struckMob = new ProjectileHitEvent(trident, struck, null, null);
+        ProjectileHitEvent landing = landing(trident);
+
+        owningEveryEntity(() -> {
+            shots.onProjectileHit(struckMob);
+            shots.onDamage(strike);
+            shots.onProjectileHitOutcome(struckMob);
+            shots.onProjectileHit(landing);
+        });
+        shots.onProjectileHitOutcome(landing);
+
+        verify(pipeline).fire(eq("projectile_hit"), eq(archer), any(), eq(pending), any());
+        verify(pipeline).fire(eq("projectile_hit"), eq(archer), any(), any());
+        assertThat(ShotData.read(trident, bows).landed()).isTrue();
+    }
+
+    @Test
+    void aHitOnAnItemFrameAPaintingABoatOrAnEndCrystalStartsNothing() {
+        listening();
+        Arrow arrow = aShotArrow("arrow");
+        List<Entity> builds = List.of(mock(ItemFrame.class), mock(Painting.class), mock(Boat.class),
+            mock(EnderCrystal.class));
+
+        owningEveryEntity(() -> {
+            for (Entity build : builds) {
+                EntityDamageByEntityEvent damage = mock(EntityDamageByEntityEvent.class);
+                when(damage.getEntity()).thenReturn(build);
+                when(damage.getDamager()).thenReturn(arrow);
+                ProjectileHitEvent hitBuild = new ProjectileHitEvent(arrow, build, null, null);
+                shots.onDamage(damage);
+                shots.onProjectileHit(hitBuild);
+                shots.onProjectileHitOutcome(hitBuild);
+            }
+        });
+
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+        assertThat(ShotData.read(arrow, bows).landed()).isFalse();
+    }
+
+    @Test
+    void aLandingOfAShooterAnotherThreadOwnsOrWhoLeftStartsNothing() {
+        listening();
+        Arrow arrow = aShotArrow("arrow");
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(any(Entity.class))).thenReturn(false);
+            shots.onProjectileHit(landing(arrow));
+        }
+        when(archer.isOnline()).thenReturn(false);
+        owningEveryEntity(() -> shots.onProjectileHit(landing(arrow)));
+
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
+    }
+
+    @Test
+    void aPlainArrowIsNeverWrittenWhenItLands() {
+        listening();
+        Arrow plain = projectile(Arrow.class, "plain");
+        when(plain.getShooter()).thenReturn(archer);
+        ProjectileHitEvent landing = landing(plain);
+
+        owningEveryEntity(() -> shots.onProjectileHit(landing));
+        shots.onProjectileHitOutcome(landing);
+
+        assertThat(((CopiedData) plain.getPersistentDataContainer()).isEmpty()).isTrue();
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
+    }
+
+    @Test
+    void theShotAndLandingHandlersRunAtTheirPriorities() throws NoSuchMethodException {
+        for (String name : List.of("onShoot", "onLaunch", "onProjectileHit")) {
+            Class<?> type = switch (name) {
+                case "onShoot" -> EntityShootBowEvent.class;
+                case "onLaunch" -> ProjectileLaunchEvent.class;
+                default -> ProjectileHitEvent.class;
+            };
+            EventHandler handler = TriggerListener.class.getMethod(name, type).getAnnotation(EventHandler.class);
+            assertThat(handler.priority()).as(name).isEqualTo(EventPriority.HIGH);
+            assertThat(handler.ignoreCancelled()).as(name).isTrue();
+        }
+        EventHandler outcome = TriggerListener.class.getMethod("onProjectileHitOutcome", ProjectileHitEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(outcome.priority()).isEqualTo(EventPriority.MONITOR);
+        assertThat(outcome.ignoreCancelled()).isFalse();
     }
 }

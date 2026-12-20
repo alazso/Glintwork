@@ -117,6 +117,12 @@ public interface Host {
     boolean holds(LivingEntity entity, Slot slot, Collection<String> groups);
 
     /**
+     * Whether the item type {@code type}, a key such as {@code minecraft:bow}, is in one of the item groups
+     * {@code groups} in effect; false for a key that does not parse. Callable from any thread.
+     */
+    boolean itemIn(String type, Collection<String> groups);
+
+    /**
      * Whether the type of {@code block} is in one of the block groups {@code groups} in effect; false for an id that
      * no longer resolves. Runs on the thread that owns the block.
      */

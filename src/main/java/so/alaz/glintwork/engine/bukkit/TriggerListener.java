@@ -8,6 +8,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.AbstractArrow;
@@ -15,6 +16,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Trident;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -48,6 +50,7 @@ import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.OpenEvents;
 import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.Shot;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.platform.Scheduler;
 
@@ -88,6 +91,7 @@ public final class TriggerListener implements Listener {
     private final BiFunction<Player, Block, @Nullable BlockFace> digs;
     private final BukkitDrops drops;
     private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
+    private final ThreadLocal<Volleys> volleys = ThreadLocal.withInitial(Volleys::new);
 
     /**
      * @param pipeline runs the enchantments
@@ -149,6 +153,11 @@ public final class TriggerListener implements Listener {
             && !gone(shooter) ? shooter : null;
     }
 
+    /** The middle of the bounding box of {@code entity}, as a new location. */
+    private static Location middle(Entity entity) {
+        return entity.getBoundingBox().getCenter().toLocation(entity.getWorld());
+    }
+
     /**
      * The damage triggers: melee_hit and projectile_hit for the attacker, then damage_taken for the victim. The
      * effects that change the hit run here and the event takes their result; the others wait for
@@ -169,14 +178,17 @@ public final class TriggerListener implements Listener {
             if (attacker != null && attacker == damager
                 && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
                 fire("melee_hit", attacker, pending, activation -> activation.set(Keys.EVENT, (Event) event)
-                    .set(Keys.VICTIM, victim).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause));
+                    .set(Keys.VICTIM, victim).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause)
+                    .set(Keys.PLACE, middle(victim)));
             }
-            if (attacker != null && damager instanceof Projectile projectile && pipeline.listens("projectile_hit")) {
-                List<StoredEnchant> shot = ShotData.read(projectile, registry.get());
-                if (!shot.isEmpty()) {
-                    pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot)), pending,
+            if (attacker != null && damager instanceof AbstractArrow projectile
+                && pipeline.listens("projectile_hit")) {
+                ShotData.Captured shot = ShotData.read(projectile, registry.get());
+                if (!shot.enchants().isEmpty()) {
+                    pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot.enchants())), pending,
                         activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, victim)
-                            .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile));
+                            .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile)
+                            .set(Keys.SHOT, shot.shot()).set(Keys.PLACE, projectile.getLocation()));
                 }
             }
             double finalShare = event.getDamage() <= 0 ? 1
@@ -222,52 +234,93 @@ public final class TriggerListener implements Listener {
         kept.pending().settle(event.isCancelled());
     }
 
-    /** projectile_launch for a bow or crossbow, and the capture of its enchantments on the projectile. */
+    /** Whether a launch may be captured: nothing stands by and an enchantment in effect answers a shot or a hit. */
+    private boolean capturing() {
+        return !pipeline.standingBy()
+            && (pipeline.listens("projectile_launch") || pipeline.listens("projectile_hit"));
+    }
+
+    /**
+     * projectile_launch for an arrow or spectral arrow a bow or crossbow shoots, and the capture of the launcher's
+     * enchantments on it. A firework rocket a crossbow shoots carries nothing.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent event) {
-        if (event.getProjectile() instanceof Projectile projectile) {
-            launched(event, event.getEntity(), event.getBow(), event.getHand(), projectile);
-        }
-    }
-
-    /** projectile_launch for a thrown trident, and the capture of its enchantments. */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onLaunch(ProjectileLaunchEvent event) {
-        if (event.getEntity() instanceof org.bukkit.entity.Trident trident
-            && trident.getShooter() instanceof LivingEntity shooter) {
-            launched(event, shooter, ((AbstractArrow) trident).getItemStack(), EquipmentSlot.HAND, trident);
-        }
-    }
-
-    private void launched(Event event, LivingEntity shooter, ItemStack launcher, EquipmentSlot hand,
-                          Projectile projectile) {
-        if (pipeline.standingBy()
-            || (!pipeline.listens("projectile_launch") && !pipeline.listens("projectile_hit"))) {
+        if (!(event.getProjectile() instanceof AbstractArrow arrow) || !capturing()) {
             return;
         }
-        List<StoredEnchant> stored = equipment.stored(launcher);
+        LivingEntity shooter = event.getEntity();
+        EquipmentSlot hand = event.getHand();
+        Volleys.Grouped grouped = volleys.get().next(shooter.getUniqueId(), shooter.getTicksLived(), hand,
+            arrow.getUniqueId());
+        launched(event, shooter, event.getBow(), hand, arrow, grouped);
+    }
+
+    /**
+     * projectile_launch for a thrown trident, and the capture of its enchantments. The trident is a shot of its own,
+     * from the hand the thrower was using.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onLaunch(ProjectileLaunchEvent event) {
+        if (event.getEntity() instanceof Trident trident && trident.getShooter() instanceof LivingEntity shooter
+            && capturing()) {
+            launched(event, shooter, trident.getItemStack(), shooter.getActiveItemHand(), trident,
+                new Volleys.Grouped(trident.getUniqueId(), false));
+        }
+    }
+
+    private void launched(Event event, LivingEntity shooter, @Nullable ItemStack launcher, EquipmentSlot hand,
+                          AbstractArrow projectile, Volleys.Grouped grouped) {
+        if (launcher == null) {
+            return;
+        }
+        List<StoredEnchant> stored = equipment.shot(shooter, launcher);
         if (stored.isEmpty()) {
             return;
         }
-        ShotData.write(projectile, stored);
-        Slot slot = EquipmentReader.slot(hand);
-        pipeline.fire("projectile_launch", shooter, List.of(new Held(slot, stored)),
-            activation -> activation.set(Keys.EVENT, event).set(Keys.PROJECTILE, projectile));
+        Shot shot = new Shot(grouped.shot(), projectile.getUniqueId(), grouped.extra(), false,
+            launcher.getType().getKey().asString());
+        ShotData.write(projectile, stored, shot, hand);
+        pipeline.fire("projectile_launch", shooter, List.of(new Held(EquipmentReader.slot(hand), stored)),
+            activation -> activation.set(Keys.EVENT, event).set(Keys.PROJECTILE, projectile).set(Keys.SHOT, shot));
     }
 
-    /** projectile_hit for a projectile that hit a block. A hit on an entity arrives as damage. */
+    /**
+     * projectile_hit for an arrow, spectral arrow or trident that lands on a block for the first time. A hit on an
+     * entity arrives as damage, and a landing after one that stood starts nothing.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onProjectileHit(ProjectileHitEvent event) {
-        LivingEntity shooter = event.getHitBlock() == null || !pipeline.listens("projectile_hit") ? null
-            : shooter(event.getEntity());
+        Block block = event.getHitBlock();
+        if (block == null || !(event.getEntity() instanceof AbstractArrow projectile)
+            || !pipeline.listens("projectile_hit")) {
+            return;
+        }
+        ShotData.Captured shot = ShotData.read(projectile, registry.get());
+        LivingEntity shooter = shot.landed() || shot.enchants().isEmpty() ? null : shooter(projectile);
         if (shooter == null) {
             return;
         }
-        List<StoredEnchant> shot = ShotData.read(event.getEntity(), registry.get());
-        if (!shot.isEmpty()) {
-            pipeline.fire("projectile_hit", shooter, List.of(new Held(null, shot)),
-                activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.PROJECTILE, event.getEntity())
-                    .set(Keys.BLOCK, event.getHitBlock()));
+        BlockFace face = event.getHitBlockFace();
+        pipeline.fire("projectile_hit", shooter, List.of(new Held(null, shot.enchants())), activation -> {
+            activation.set(Keys.EVENT, (Event) event).set(Keys.PROJECTILE, projectile).set(Keys.BLOCK, block)
+                .set(Keys.SHOT, shot.shot()).set(Keys.PLACE, projectile.getLocation());
+            if (face != null) {
+                activation.set(Keys.FACE, face);
+            }
+        });
+    }
+
+    /**
+     * Marks an arrow, spectral arrow or trident that carries a shot record as landed once a landing of it on a block
+     * stood, so it starts nothing when it lands again, such as after a piston or a player moved the block it stuck
+     * in. MONITOR runs after every plugin that may cancel the landing, and receives a cancelled landing too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onProjectileHitOutcome(ProjectileHitEvent event) {
+        if (!event.isCancelled() && event.getHitBlock() != null && event.getEntity() instanceof AbstractArrow projectile
+            && ShotData.has(projectile)) {
+            ShotData.markLanded(projectile);
         }
     }
 

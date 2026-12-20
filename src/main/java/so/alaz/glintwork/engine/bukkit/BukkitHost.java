@@ -258,6 +258,12 @@ public final class BukkitHost implements Host {
     }
 
     @Override
+    public boolean itemIn(String type, Collection<String> names) {
+        NamespacedKey key = NamespacedKey.fromString(type);
+        return key != null && groups.get().matches(names, key.getKey());
+    }
+
+    @Override
     public boolean blockIn(Block block, Collection<String> names) {
         return typeIn(ServerMaterials.id(block.getType()), names);
     }

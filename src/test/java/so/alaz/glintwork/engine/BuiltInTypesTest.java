@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.Mockito.mock;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -55,7 +57,7 @@ class BuiltInTypesTest {
         Names names = new Names(() -> List.of("poison", "speed", "wither", "instant_health"),
             () -> List.of("zombie", "player", "husk"), () -> List.of("entity.generic.explode", "block.anvil.land"),
             () -> List.of("flame", "heart"),
-            () -> List.of("fall", "entity_attack", "fire"), () -> List.of("armor", "sword", "axe"),
+            () -> List.of("fall", "entity_attack", "fire"), () -> List.of("armor", "sword", "axe", "bow", "crossbow"),
             () -> List.of("ores", "logs"));
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
@@ -433,6 +435,42 @@ class BuiltInTypesTest {
         assertThat(condition("{type: item_group, groups: [axe]}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
         host.heldGroups.add("axe");
         assertThat(condition("{type: item_group, groups: [sword, axe]}", hit)).isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    private static Shot shotFrom(@Nullable String launcher) {
+        UUID arrow = UUID.nameUUIDFromBytes("arrow".getBytes(StandardCharsets.UTF_8));
+        return new Shot(arrow, arrow, false, false, launcher);
+    }
+
+    @Test
+    void itemGroupUnderProjectileHitTestsTheLauncherOfTheProjectile() throws Exception {
+        host.itemGroups.put("minecraft:bow", Set.of("bow"));
+        host.itemGroups.put("minecraft:crossbow", Set.of("crossbow"));
+        host.heldGroups.add("crossbow");
+
+        assertThat(run("projectile_hit", 1, "{type: item_group, groups: [bow]}", "{type: extinguish}",
+            activation -> activation.set(Keys.SHOT, shotFrom("minecraft:bow")))).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).contains("itemIn minecraft:bow [bow]");
+        assertThat(run("projectile_hit", 1, "{type: item_group, groups: [bow]}", "{type: extinguish}",
+            activation -> activation.set(Keys.SHOT, shotFrom("minecraft:crossbow"))))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(run("projectile_hit", 1, "{type: item_group, groups: [crossbow]}", "{type: extinguish}",
+            activation -> activation.set(Keys.SHOT, shotFrom(null)))).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(host.calls).noneMatch(call -> call.startsWith("itemIn"));
+        assertThat(run("projectile_launch", 1, "{type: item_group, groups: [bow, crossbow]}", "{type: extinguish}",
+            activation -> activation.set(Keys.SHOT, shotFrom("minecraft:crossbow"))))
+            .isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void itemGroupUnderMeleeHitStillTestsTheItemInTheSlot() throws Exception {
+        host.itemGroups.put("minecraft:bow", Set.of("bow"));
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim);
+
+        assertThat(condition("{type: item_group, groups: [bow]}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        host.heldGroups.add("bow");
+        assertThat(condition("{type: item_group, groups: [bow]}", hit)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).noneMatch(call -> call.startsWith("itemIn"));
     }
 
     @Test

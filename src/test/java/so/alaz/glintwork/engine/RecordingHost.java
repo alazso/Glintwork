@@ -25,6 +25,8 @@ final class RecordingHost implements Host {
     final Map<String, Set<String>> typeGroups = new HashMap<>();
     final List<LivingEntity> nearby = new ArrayList<>();
     final Set<String> heldGroups = new HashSet<>();
+    /** The item groups each item type key is in, for {@link #itemIn}. */
+    final Map<String, Set<String>> itemGroups = new HashMap<>();
     final Set<String> foreign = new HashSet<>();
     final Set<String> beneficial = new HashSet<>();
     final Set<String> spectators = new HashSet<>();
@@ -164,6 +166,12 @@ final class RecordingHost implements Host {
     @Override
     public boolean holds(LivingEntity entity, Slot slot, Collection<String> groups) {
         return groups.stream().anyMatch(heldGroups::contains);
+    }
+
+    @Override
+    public boolean itemIn(String type, Collection<String> groups) {
+        calls.add("itemIn " + type + " " + groups);
+        return groups.stream().anyMatch(itemGroups.getOrDefault(type, Set.of())::contains);
     }
 
     @Override
