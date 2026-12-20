@@ -31,22 +31,30 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Arrow;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Boat;
+import org.bukkit.entity.Camel;
 import org.bukkit.entity.Cow;
+import org.bukkit.entity.Creeper;
 import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Husk;
+import org.bukkit.entity.Interaction;
 import org.bukkit.entity.IronGolem;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.LeashHitch;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Painting;
+import org.bukkit.entity.Piglin;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Skeleton;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Villager;
 import org.bukkit.entity.Wolf;
 import org.bukkit.entity.Zombie;
@@ -196,11 +204,16 @@ class ProjectileCatalogTest {
      * {@code hit <struck> <damage>} when an effect changed the damage of the hit, and then the notes.
      */
     private List<String> shoot(String id, LivingEntity struck) {
+        return shoot(id, steve, struck);
+    }
+
+    /** As {@link #shoot(String, LivingEntity)}, for an arrow {@code shooter} shot. */
+    private List<String> shoot(String id, LivingEntity shooter, LivingEntity struck) {
         TriggerBinding binding = catalog.enchantments().find(id).orElseThrow().triggers().getFirst();
         assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_HIT);
         assertThat(binding.options().get(BuiltInTriggers.PER_HIT)).isEqualTo("shot");
-        Activation activation = TestActivations.open(new Activation(BuiltInTriggers.PROJECTILE_HIT, steve, id, 1, null)
-            .set(Keys.PLACE, landing.clone()).set(Keys.VICTIM, struck), new Budget(16, 64));
+        Activation activation = TestActivations.open(new Activation(BuiltInTriggers.PROJECTILE_HIT, shooter, id, 1,
+            null).set(Keys.PLACE, landing.clone()).set(Keys.VICTIM, struck), new Budget(16, 64));
         calls.clear();
         DamageBox hit = new DamageBox(6);
         activation.set(Keys.DAMAGE, hit);
@@ -282,6 +295,80 @@ class ProjectileCatalogTest {
             "hit struck 11.0", kept, friend, behind);
         assertThat(shoot("lightning", struck)).containsExactly("lightning", "damage open", "damage Bob",
             "hit struck 11.0", kept, friend, behind);
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void boomAndLightningLeaveKeptMobsTheShootersMountAndOtherPlayersPetsUnlessTheyAttackTheShooter()
+        throws Exception {
+        load();
+        Zombie struck = at(mob(Zombie.class, "struck"), 0);
+        Camel camel = at(mob(Camel.class, "camel"), 0.5);
+        Player sam = at(mob(Player.class, "Sam"), 0.5);
+        at(steve, 0.5);
+        when(camel.getPassengers()).thenReturn(List.of(steve, sam));
+        when(steve.getVehicle()).thenReturn(camel);
+        when(sam.getVehicle()).thenReturn(camel);
+        Zombie leashed = at(mob(Zombie.class, "leashed"), 1);
+        when(leashed.isLeashed()).thenReturn(true);
+        Zombie sailor = at(mob(Zombie.class, "sailor"), 1);
+        when(sailor.getVehicle()).thenReturn(mock(Boat.class));
+        Zombie miner = at(mob(Zombie.class, "miner"), 1);
+        when(miner.getVehicle()).thenReturn(mock(Minecart.class));
+        Villager passenger = at(mob(Villager.class, "passenger"), 1);
+        when(passenger.getVehicle()).thenReturn(mock(Minecart.class));
+        Piglin trader = at(mob(Piglin.class, "trader"), 1);
+        when(trader.getRemoveWhenFarAway()).thenReturn(false);
+        Wolf stray = at(mob(Wolf.class, "Bob's wolf"), 1);
+        UUID bob = UUID.nameUUIDFromBytes("Bob".getBytes(StandardCharsets.UTF_8));
+        when(stray.getOwnerUniqueId()).thenReturn(bob);
+        Husk guard = at(mob(Husk.class, "guard"), 1.2);
+        when(guard.customName()).thenReturn(Component.text("Guard"));
+        when(guard.getTarget()).thenReturn(steve);
+        at(mob(Zombie.class, "open"), 1.5);
+        for (Class<? extends Entity> type : List.of(BlockDisplay.class, ItemDisplay.class, TextDisplay.class,
+            Interaction.class, LeashHitch.class)) {
+            at(mock(type), 0.5);
+        }
+        String kept = "area_damage left 4 mobs near the landing spot that are named, leashed, in a boat or minecart,"
+            + " converting or kept from despawning.";
+
+        assertThat(shoot("boom", struck)).containsExactly("explosion", "damage guard", "damage open",
+            "hit struck 11.0", kept);
+        assertThat(shoot("lightning", struck)).containsExactly("lightning", "damage guard", "damage open",
+            "hit struck 11.0", kept);
+    }
+
+    @Test
+    void aBoomInAMobFarmHurtsAtMostTheTargetsOfTheBudget() throws Exception {
+        load();
+        Zombie struck = at(mob(Zombie.class, "struck"), 0);
+        for (int index = 0; index < 20; index++) {
+            at(mob(Zombie.class, "zombie " + index), 1 + index * 0.05);
+        }
+
+        List<String> lines = shoot("boom", struck);
+
+        assertThat(lines).hasSize(18).startsWith("explosion").endsWith("hit struck 11.0");
+        assertThat(lines.subList(1, 17)).allMatch(line -> line.startsWith("damage zombie "));
+        assertThat(lines).doesNotContain("damage zombie 16", "damage zombie 19");
+    }
+
+    @Test
+    void aSkeletonsBoomHurtsOnlyPlayersAndMobsAttackingItNeverOtherMonsters() throws Exception {
+        load();
+        Skeleton skeleton = mob(Skeleton.class, "skeleton");
+        Zombie struck = at(mob(Zombie.class, "struck"), 0);
+        at(mob(Zombie.class, "zombie"), 1);
+        at(mob(Creeper.class, "creeper"), 1);
+        at(mob(Cow.class, "cow"), 1);
+        at(mob(Villager.class, "farmer"), 1);
+        IronGolem golem = at(mob(IronGolem.class, "golem"), 1.2);
+        when(golem.getTarget()).thenReturn(skeleton);
+        at(mob(Player.class, "Bob"), 1.5);
+
+        assertThat(shoot("boom", skeleton, struck)).containsExactly("explosion", "damage golem", "damage Bob",
+            "The entity struck is not one area_damage reaches with foes: hostile, so it took no area damage.");
     }
 
     @Test
@@ -497,6 +584,31 @@ class ProjectileCatalogTest {
             .containsExactly("No web was placed: a dropper beside the spot could fire.");
         assertThat(land(new Pos(37, 63, 5), BlockFace.UP)).singleElement().asString().startsWith("place cobweb");
         assertThat(ledger.waiting()).isEqualTo(2);
+    }
+
+    @Test
+    void stickyShotStaysOutOfFluidsLightsDoorsTorchesFlowersAndTheSkyAndSitsOnACarpet() throws Exception {
+        load();
+        webs.fill(new Pos(0, 63, 0), new Pos(24, 63, 4), "stone");
+        List<String> builds = List.of("water", "lava", "light", "oak_door", "torch", "lantern", "dandelion",
+            "white_carpet", "oak_sign", "rail");
+        for (int index = 0; index < builds.size(); index++) {
+            webs.set(new Pos(index * 2, 64, 2), builds.get(index));
+        }
+        webs.set(new Pos(1, 319, 1), "stone").set(new Pos(23, 64, 3), "white_carpet");
+
+        for (int index = 0; index < builds.size(); index++) {
+            assertThat(land(new Pos(index * 2, 63, 2), BlockFace.UP)).as(builds.get(index))
+                .containsExactly("No web was placed: the spot holds " + builds.get(index)
+                    + ", which a web never replaces.");
+        }
+        assertThat(land(new Pos(1, 319, 1), BlockFace.UP))
+            .containsExactly("No web was placed: the spot is outside the build height.");
+        assertThat(land(new Pos(23, 64, 3), BlockFace.UP)).containsExactly(
+            "place cobweb at 23 65 3 against 23 64 3 from HAND with the cobweb");
+        assertThat(builds).allSatisfy(type -> assertThat(webs.type(new Pos(builds.indexOf(type) * 2, 64, 2)))
+            .isEqualTo(type));
+        assertThat(ledger.waiting()).isEqualTo(1);
     }
 
     @Test

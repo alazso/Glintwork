@@ -940,7 +940,8 @@ triggers:
   projectile the shot began with start it, once, so the side arrows never do. Under `projectile` and `shot` the turn
   is taken once the conditions hold, before the cooldown and the chance, so a projectile whose roll failed does not
   roll again. `/glintwork explain` shows an attempt that `per` refused as `once`. A shot, a hit or a landing that a
-  plugin cancels gives its turn back. Whatever `per` says, the projectiles of one shot reach each friend once.
+  plugin cancels gives its turn back. Whatever `per` says, the projectiles of one shot reach each friend once. See
+  [Once per shot](#once-per-shot) for what the shipped files use.
 - Damage, a break or a launch that an enchantment causes starts no enchantment unless its trigger sets
   `on-generated: true`. One exception: a `damage_taken` trigger whose effects only change the hit
   (`damage_reduce`, `damage_cancel`, `damage_add`, `damage_multiply`) or heal the wearer also answers such damage,
@@ -1271,6 +1272,201 @@ true`. `soil_till` works only with a hoe. `/glintwork explain` says what each us
 and `/glintwork diagnostics` has a Farming section: Harvested, Tilled, Planted, Seeds taken, Grown, Refused,
 Changed before their turn, Left, Chunks passed over and Stops.
 
+## Projectile enchantments
+
+Boom, Lightning, Sticky-Shot and Doctor go on a bow, a crossbow or a trident, and MultiArrow on a bow or a
+crossbow. What an item shoots carries the item's enchantments and levels from the moment it was shot: an arrow, a
+spectral arrow or a thrown trident keeps them, so swapping, dropping or breaking the item afterwards changes
+nothing for the arrows in the air. A crossbow's firework rockets and anything a dispenser shoots carry nothing. A
+trident with Riptide throws no projectile, so these do nothing on it.
+
+- **Boom.** An arrow or trident that lands may deal 5 damage (2.5 hearts) to what it struck and to the hostile mobs
+  and players within 3 blocks of where it struck, knocking them back from that spot, with the particles and sound
+  of an explosion. What it struck takes the 5 as part of the projectile's own hit. It breaks no block and starts no
+  fire. See [Who Boom and Lightning reach](#who-boom-and-lightning-reach).
+- **Lightning.** The same within 2 blocks, with a lightning bolt that is only a look: it sets no fire, and no
+  creeper, pig or villager changes.
+- **Sticky-Shot.** An arrow or trident that lands may leave a cobweb for 5 seconds, in front of the block it hit or
+  at the feet of the entity it hit. See [Webs](#webs).
+- **MultiArrow.** A shot may bring one extra arrow with each level, fanned out 10 degrees apart at the same speed,
+  beyond the side arrows when the crossbow has Multishot. The extra arrows carry the enchantments of the bow, burn
+  with Flame, take no arrows from the inventory and cannot be picked up, so Infinity and creative mode gain nothing
+  from them. Tridents get no extra. See [MultiArrow's extra arrows](#multiarrows-extra-arrows).
+- **Doctor.** An arrow or trident that reaches a friend heals them instead of hurting them: 1 heart at level I and
+  half a heart more with each level. See [Doctor and friends](#doctor-and-friends).
+
+Skeletons, strays, bogged, pillagers, piglins and drowned use these enchantments on their bows, crossbows and
+tridents while `engine.mobs` is on, Doctor excepted: only a player's arrows heal.
+
+### Once per shot
+
+A crossbow with Multishot shoots three arrows, MultiArrow adds more, and a trident can strike a mob and then land.
+Boom, Lightning, Sticky-Shot and MultiArrow act at most once per shot, and only for the projectile the shot began
+with, which is the middle arrow of Multishot: the first hit of that projectile that meets the conditions rolls the
+chance (for MultiArrow, its launch), and `/glintwork explain` shows every other hit or launch of the shot as
+`once`. Venom, IceFreeze, Sniper, Piercing and Pull act on every arrow that hits, the extra arrows included.
+
+Your own files choose with `per` on the trigger:
+
+| `per` | Triggers | Means |
+| --- | --- | --- |
+| `hit` | `projectile_hit`, `projectile_friend` (the default there) | every hit, or every friend reached |
+| `projectile` | `projectile_hit`, `projectile_friend`, `projectile_launch` (the default there) | the first hit of each projectile that meets the conditions; for a launch, every projectile |
+| `shot` | all three | only the projectile the shot began with, once; the side arrows and extra arrows never |
+
+A hit or a shot that a plugin cancels gives the turn back. An arrow lands on a block once: after a landing that no
+plugin cancelled, an arrow knocked out of the block later, by a piston, a mined block or after a restart, starts
+nothing. The extra arrows' hits on foes are real hits, not something an enchantment caused, so `projectile_hit`
+answers them.
+
+A mob that Boom or Lightning hurt takes from a second arrow of the same volley within half a second only what that
+arrow deals beyond what the mob took first, as for any two hits in quick succession: the 5 for a mob near the one
+struck, the first arrow's damage and the 5 for the mob struck.
+
+### MultiArrow's extra arrows
+
+The extra arrows are not aimed, so they strike only foes: players who are not friends, hostile mobs nobody keeps and
+mobs attacking the shooter (a mob's extra arrows strike only players and mobs attacking it). Hostile mobs include
+neutral ones such as spiders, which an extra arrow angers as any arrow does; an enderman teleports away from it as from
+any arrow. They fly through everything else: the shooter, friends, villagers, animals, golems, pets, zombified piglins
+that are not angry and piglins that do not attack the shooter (a hit would turn them and the others near them on the
+shooter), named and leashed mobs, mobs in a boat or a minecart, converting mobs (such as a zombie villager being cured
+or a skeleton freezing into a stray), hostile mobs kept from despawning (such as one that picked up an item), armor
+stands, mannequins, item frames, paintings, leash knots, end crystals, boats and minecarts. On a block they stick
+without effect: no TNT is primed, no campfire or candle lit, no decorated pot or chorus flower broken, no bell rung and
+no target block powered. No sculk sensor, sculk shrieker or warden hears them land. They vanish one tick after they
+stick, and one left in a block when its chunk unloaded or the server stopped in that tick vanishes on its first tick
+once its chunk loads again. An extra arrow that falls into a pressure plate, a wooden button or a tripwire presses it
+for that tick, and it releases after its own delay.
+
+Each extra arrow is of the kind of the arrow, spectral or not, with its damage, critical hit, tipped potion and the
+number of entities it pierces, and the Power and Punch of the weapon apply to it. Each fires the server's launch
+event, so a plugin that limits projectiles may cancel it; `/glintwork explain` counts the extra arrows a plugin
+cancelled. They take nothing from `engine.budget.targets`.
+
+### Crossbows and tridents on an existing server
+
+New installs get `groups: [bow, crossbow, trident]` in `venom.yml`, `icefreeze.yml`, `sniper.yml`, `piercing.yml`
+and `pull.yml`. Glintwork writes each of its files once, so a server that ran an earlier build keeps its own and
+these five stay on bows until you change their line to
+
+    groups: [bow, crossbow, trident]
+
+and run `/glintwork reload`. Any item group of `groups.yml` works there. For a file you never edited, you may
+instead delete it and its line in `plugins/Glintwork/received-enchantments.txt`; the next start writes the new one.
+The `groups` line decides which items a book, the shop or a command may enchant: an item that already holds one of
+these enchantments keeps it, and its arrows carry it, either way.
+
+### Who Boom and Lightning reach
+
+The first row is what the projectile struck, which takes the damage as part of its hit; the other rows are the
+entities around it.
+
+| Entity | `foes: hostile` (shipped) | `foes: all` |
+| --- | --- | --- |
+| What the projectile struck, also when it is kept or a friend | yes, when this column reaches its kind, unless it is the shooter | yes, unless a statue, the shooter or the shooter's own |
+| Players | yes | yes |
+| Hostile mobs, neutral ones such as zombified piglins, piglins, endermen and spiders included | yes | yes |
+| A mob attacking the shooter | yes | yes |
+| Villagers, animals, golems and other players' pets | no | yes |
+| Mobs that are named, leashed, in a boat or a minecart, or converting, and hostile mobs kept from despawning, unless they attack the shooter | no | no |
+| Anything behind a block from the landing spot | no | no |
+| The shooter, the shooter's own pets, the mount they ride and the others on it | no | no |
+| Friends (see [Friends](#friends)) besides the one struck, and players in spectator mode | no | no |
+| Armor stands and mannequins | no | no |
+| Items, XP orbs, item frames, paintings, end crystals, boats, minecarts | no | no |
+
+Every entity besides the one struck takes real damage with the shooter as the attacker, so WorldGuard's flags, claim
+plugins and combat-tag plugins decide as for a hit, and `/glintwork explain` names each one that stopped it. The
+distance is measured to each entity's body, and the line to its middle or its top must be free of blocks; glass and
+fences count as blocks. Each entity reached takes one of `engine.budget.targets`. A neutral mob the damage reaches
+turns on the shooter as after a hit, and zombified piglins and piglins call the others near them. With
+`foes: hostile`, a skeleton's Boom reaches players and mobs attacking the skeleton, never other monsters. Armor
+enchantments that lessen, cancel or heal a hit, such as Savior and SystemReboot, answer the damage Boom and Lightning
+deal to the entities around the one struck. What the projectile struck takes its damage inside the projectile's own
+hit, whose cause is `projectile`, so only a defence that answers a `projectile` hit answers that damage, and the
+shipped ones, which need `entity_attack` or `entity_sweep_attack`, do not.
+
+### Webs
+
+A web goes into air, short grass, a fern, short dry grass or one layer of snow; the plant or the snow comes back
+when the web goes, where it can still stand. It never goes into water, lava, tall grass, flowers, a crop or any
+other block, never above farmland or a dirt path, which would turn to dirt, never beside a cactus, which would
+break, never above, below or beside a chorus plant or a chorus flower, which could break with the part of the plant
+above it, never in front of an observer, which would pulse, and never beside a piston, a sticky piston, a piston
+head, a dispenser or a dropper, which a web placed or removed beside it could fire. It is placed with the server's
+place event for the player who shot, holding a cobweb, so protection plugins and block loggers see that player
+place it. A mob's web is a block change by the mob and needs mob griefing.
+
+Every web is removed after its time. Its record is kept in the chunk itself, so a web whose chunk unloaded, or one
+that was there when the server stopped or crashed, is removed when its chunk loads again, or when Glintwork starts
+for a chunk that is loaded then. At shutdown Glintwork removes the webs of the loaded chunks; on Folia, those of
+the chunks the stopping thread runs, and the others when their chunk loads again. Glintwork removes a web only while
+it is still a cobweb and still its own: a cobweb a player placed where a web was, and a block that took its place,
+stay. A web never drops string or a cobweb: not when a player breaks it, and not when a piston, water, lava, a
+wither or a command in `destroy` mode destroys it. A blast leaves it until its time. While 512 webs wait, no new web
+is placed.
+
+| Option | Effects | Default | Does |
+| --- | --- | --- | --- |
+| `amount` | `area_damage` | `5` | The damage to each entity reached, in half hearts |
+| `radius` | `area_damage` | `3` | How far from the centre it reaches, from 1 to 16 blocks |
+| `at` | `area_damage` | `place` | The centre: `place`, or a target: `self`, `victim` or `attacker`. `place` is the victim of `melee_hit`, where the projectile is under `projectile_hit` and `projectile_friend`, and the victim of `kill` or `fish` |
+| `look` | `area_damage` | `none` | `none`, `explosion` or `lightning`, a look only |
+| `foes` | `area_damage` | `hostile` | `hostile` or `all`, as in the table above |
+| `arrows` | `multi_arrow` | `{base: 1, per-level: 1}` | How many extra arrows, at most 16 |
+| `spread` | `multi_arrow` | `10` | The angle in degrees between neighbouring arrows, from 0 to 45 |
+| `duration` | `cobweb` | `5s` | How long a web stays, from 1 to 60 seconds |
+
+`area_damage` loads under any trigger, but it needs a centre. Under a trigger with no place and no victim, such as
+`damage_taken` or `block_break`, `at: place` does nothing and `/glintwork explain` says so; use `at: self` there, or
+`at: attacker` under `damage_taken`. `multi_arrow` runs under `projectile_launch` only and `cobweb` under
+`projectile_hit` only. None of the three runs with `on-generated: true`.
+
+Protection decides on each web and each entity. With WorldGuard, a spot where the player may not build (not a
+member of the region, or its `build` flag) gets no web and no message. Where the player may build, a `block-place`
+deny flag stops the web through WorldGuard's own event, which shows its message. A spot under spawn protection gets
+no web. Other protection plugins decide through the server's place event, at most one message per web. A web that
+protection refuses costs nothing from `engine.budget.blocks`. On Folia, a spot in a chunk another region owns gets
+no web.
+
+Glintwork cannot tell a build from terrain here:
+
+- A web over a hopper line or a conveyor in open air holds an item falling there for its time.
+- A web holds a mob or a player that falls into it, and its fall starts again below the web, so a mob falling down
+  a farm's drop shaft through a web takes only the fall below it.
+- Sand or gravel resting on a web falls when the web is removed, as after a player's break.
+- A web broken before its time leaves air where it had replaced short grass, as any broken block does.
+- A block logger shows the player placing the web; the removal is not logged, as a fire burning out is not.
+- A web a world editor puts at a recorded spot without a place event, before the time runs out, is removed with
+  it.
+
+### Doctor and friends
+
+With `relations.scoreboard-teams: friendly-fire-off` (the default), players on one team with friendly fire off
+cannot hit each other, so their arrows fly through each other. Doctor follows each of its arrows and heals every
+friend the arrow flies through, once per friend and shot, so the three arrows of Multishot and the extra arrows of
+MultiArrow heal a friend once. It follows an arrow for its first 10 seconds and until it sticks, at most 256 arrows
+at once, and a friend behind a block is not reached. With `all`, a team with friendly fire on lets arrows hit; a
+Doctor arrow that hits a friend heals them instead of hurting them and drops beside them. Rank and nametag plugins
+often put players on a shared team with friendly fire on: under the default, those players have no friends, and
+Doctor does nothing for them; `/glintwork explain` says so. With `off`, or for a player on no team, Doctor does
+nothing either. Only players heal players. The heal is a regain-health event other plugins can change. A Doctor
+that is switched off or denied lets the arrow hit as it would without it.
+
+`projectile_friend` is open to your own files: an effect that helps, such as a potion of Regeneration on the
+victim, works there. A harmful effect on the friend leaves them unharmed, because friends are spared, but
+`area_damage`, and `lightning` with a `radius`, still reach the foes around them.
+
+### Protection and Folia
+
+Inside a WorldGuard region where the player may not build, Sticky-Shot places no web, and the region's flags decide
+for each entity Boom and Lightning reach (the `pvp` flag between two players is not yet checked with connected
+players). On Folia, a hit starts nothing when another thread runs the part of the world the shooter is in;
+`/glintwork diagnostics` counts it as a hit far from the shooter in its Projectiles section, beside the shots,
+landings, extra arrows, turns, area damage, webs and friends reached. While another thread runs the part of the
+world the shooter is in, an extra arrow passes through every player and a Doctor arrow reaches no friend.
+
 ## Protection
 
 Effects that reach an entity other than the one an enchantment hit ask first.
@@ -1357,7 +1553,7 @@ To make two players friends:
 - `friendly-fire-off` counts a team only when its friendly fire is off. Nametag and tab list plugins often put the
   players of one rank on a shared team with friendly fire on; such teams make no friends. Players on a team with
   friendly fire off cannot hit each other, so a hit between them starts no enchantment, except Doctor's
-  `projectile_friend` (see below).
+  `projectile_friend` (see [Doctor and friends](#doctor-and-friends)).
 - `all` counts every team.
 - `off` reads no team, so no one is a friend.
 
@@ -1379,15 +1575,7 @@ are named, leashed, in a boat or a minecart, converting, or hostile and kept fro
 the player. Lightning strikes the entity a hit struck when it is the target, and area damage reaches a friend or such
 a mob that a hit struck when `foes` reaches its kind.
 
-Doctor heals the friends an arrow or trident reaches. Under `friendly-fire-off`, the default, the arrows of players
-on one team fly through each other: Doctor follows each of its arrows and heals every friend the arrow flies through,
-once per friend and shot, so the three arrows of Multishot and the extra arrows of MultiArrow heal a friend once.
-Under `all`, a team with friendly fire on lets arrows hit: a Doctor arrow that hits a friend heals them instead of
-hurting them and drops beside them. A player on no team, on a team the setting does not count, or under `off` has no
-friends, so Doctor does nothing for them, and `/glintwork explain` says why. Only players heal players, and the heal
-is a regain-health event other plugins can change. A Doctor that is switched off or denied lets the arrow hit as it
-would without it. `projectile_friend` is open to your own files: an effect that helps, such as a potion of
-Regeneration on the victim, works there, and a harmful one does nothing, because friends are spared.
+Doctor heals the friends an arrow or trident reaches; see [Doctor and friends](#doctor-and-friends).
 
 `/glintwork explain` says when a friend was spared and when a relation could not be read. `/glintwork diagnostics`
 shows whether teams are read, failed reads, and how often each relation was answered.
