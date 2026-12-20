@@ -64,7 +64,7 @@ class ReportsTest {
     private static StoredEnchant triggered(Set<Slot> slots, String... triggers) {
         List<TriggerBinding> bindings = new ArrayList<>();
         for (String trigger : triggers) {
-            bindings.add(new TriggerBinding(trigger, Scaled.constant(100), Duration.ZERO, false, Options.NONE,
+            bindings.add(new TriggerBinding(trigger, Scaled.constant(100), Duration.ZERO, false, false, Options.NONE,
                 List.of(), List.of()));
         }
         return new StoredEnchant("venom", 1, new EnchantmentDefinition("venom", true, 3, Set.of("bow"), slots,

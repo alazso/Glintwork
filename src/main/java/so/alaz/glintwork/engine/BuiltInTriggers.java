@@ -7,6 +7,8 @@ public final class BuiltInTriggers {
 
     /** The holder hits an entity in melee. */
     public static final String MELEE_HIT = "melee_hit";
+    /** The wearer takes damage. */
+    public static final String DAMAGE_TAKEN = "damage_taken";
     /** The holder launches a projectile. */
     public static final String PROJECTILE_LAUNCH = "projectile_launch";
     /** A projectile the holder launched hits an entity or a block. */
@@ -41,7 +43,7 @@ public final class BuiltInTriggers {
     /** Registers every built-in trigger in {@code triggers}. */
     public static void register(TypeRegistry<EngineType> triggers) {
         triggers.register(TypeSpec.of(MELEE_HIT, "The holder hits an entity in melee."));
-        triggers.register(TypeSpec.of("damage_taken", "The wearer takes damage."));
+        triggers.register(TypeSpec.of(DAMAGE_TAKEN, "The wearer takes damage."));
         triggers.register(new TypeSpec(PROJECTILE_LAUNCH, "The holder launches a projectile.",
             OptionSchema.of(PER_LAUNCH)));
         triggers.register(new TypeSpec(PROJECTILE_HIT, "A projectile the holder launched hits an entity or a block.",

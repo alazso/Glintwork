@@ -74,6 +74,16 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysWhichDefencesAnswerGeneratedDamage() throws IOException {
+        assertThat(section(prose("README.md"), "## Write an enchantment")).contains("Damage, a break or a launch that"
+            + " an enchantment causes starts no enchantment unless its trigger sets `on-generated: true`.")
+            .contains("One exception: a `damage_taken` trigger whose effects only change the hit (`damage_reduce`,"
+                + " `damage_cancel`, `damage_add`, `damage_multiply`) or heal the wearer also answers such damage, so"
+                + " Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Cactus and Insomnia"
+                + " deal back.");
+    }
+
+    @Test
     void theReadmeListsAndCountsTheShippedEnchantments() throws IOException {
         String readme = prose("README.md");
         Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z, ]+)\\.(?: Added on main for"

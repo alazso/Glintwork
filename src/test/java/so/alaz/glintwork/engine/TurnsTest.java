@@ -28,7 +28,7 @@ class TurnsTest {
     /** A binding of {@code trigger} with {@code per} set, or left out when {@code per} is null. */
     private static TriggerBinding binding(String trigger, String per) {
         Options options = per == null ? Options.NONE : new Options(Map.of("per", per));
-        return new TriggerBinding(trigger, Scaled.constant(100), Duration.ZERO, false, options, List.of(),
+        return new TriggerBinding(trigger, Scaled.constant(100), Duration.ZERO, false, false, options, List.of(),
             List.of(new TypeUse("mark", Options.NONE)));
     }
 

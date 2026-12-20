@@ -850,7 +850,7 @@ class TriggerListenerTest {
         types.effects().register(Types.effect("mark", "Records the face it ran for.", OptionSchema.NONE,
             (activation, options) -> ran.add(activation.get(Keys.FACE).orElseThrow().name())));
         TriggerBinding binding = new TriggerBinding(BuiltInTriggers.BLOCK_USE, Scaled.constant(100),
-            Duration.ofMinutes(1), false, Options.NONE, List.of(), List.of(new TypeUse("mark", Options.NONE)));
+            Duration.ofMinutes(1), false, false, Options.NONE, List.of(), List.of(new TypeUse("mark", Options.NONE)));
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("greenthumb", true, 3,
             Set.of("hoe"), Set.of(), Set.of(), Set.of(), List.of(binding), List.of(), null)));
         Pipeline engine = new Pipeline(() -> registry, types, new Random(7), (actor, id) -> false,
@@ -1493,7 +1493,7 @@ class TriggerListenerTest {
     private final List<String> marks = new ArrayList<>();
 
     private static TriggerBinding marking(String trigger) {
-        return new TriggerBinding(trigger, Scaled.constant(100), Duration.ofMinutes(1), false, Options.NONE,
+        return new TriggerBinding(trigger, Scaled.constant(100), Duration.ofMinutes(1), false, false, Options.NONE,
             List.of(), List.of(new TypeUse("mark", Options.NONE)));
     }
 
@@ -1717,7 +1717,7 @@ class TriggerListenerTest {
 
     /** A binding of {@code trigger} that marks, with {@code options} and {@code cooldown}. */
     private static TriggerBinding noting(String trigger, Options options, Duration cooldown) {
-        return new TriggerBinding(trigger, Scaled.constant(100), cooldown, false, options, List.of(),
+        return new TriggerBinding(trigger, Scaled.constant(100), cooldown, false, false, options, List.of(),
             List.of(new TypeUse("note", Options.NONE)));
     }
 

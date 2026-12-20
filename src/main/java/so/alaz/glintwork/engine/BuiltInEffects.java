@@ -22,6 +22,8 @@ public final class BuiltInEffects {
     public static final double MOST_SPEED = 10;
     /** The widest area an effect reaches, in blocks. */
     public static final double WIDEST = 16;
+    /** The id of the effect that restores health. */
+    public static final String HEAL = "heal";
 
     private static final Option<Scaled> LEVEL = Option.optional("level", OptionTypes.scaled(1, 256),
         new Scaled(1, 1, 1, 256), "The level of the effect. Without it the effect has the level of the enchantment.");
@@ -133,7 +135,7 @@ public final class BuiltInEffects {
                 }
             })));
 
-        effects.register(Types.effect("heal", "Restores health.", OptionSchema.of(self, PLAIN_AMOUNT, HIT_PERCENT),
+        effects.register(Types.effect(HEAL, "Restores health.", OptionSchema.of(self, PLAIN_AMOUNT, HIT_PERCENT),
             on(host, targets, self, (target, use) -> host.heal(target, amount(use)))));
 
         effects.register(Types.effect("feed", "Restores food and saturation.",
@@ -229,6 +231,22 @@ public final class BuiltInEffects {
     /** Whether {@code target} is neither the actor nor the direct target of the trigger of {@code activation}. */
     static boolean secondary(Activation activation, LivingEntity target) {
         return !target.equals(activation.actor()) && !direct(activation).map(target::equals).orElse(false);
+    }
+
+    /**
+     * Whether a use of {@code effect} with {@code options} heals the entity that wears, holds or shot the item: the
+     * effect is {@value #HEAL} and its {@code target} is {@code self}, set or by default.
+     */
+    public static boolean healsTheActor(Effect effect, Options options) {
+        if (!HEAL.equals(effect.id())) {
+            return false;
+        }
+        for (Option<?> option : effect.options().options()) {
+            if (option.name().equals("target")) {
+                return "self".equals(options.find(option).orElse(null));
+            }
+        }
+        return false;
     }
 
     /**

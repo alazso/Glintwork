@@ -943,6 +943,68 @@ class ShippedEnchantmentsTest {
     }
 
     @Test
+    void theShippedDefencesAreTheDamageTakenBindingsThatOnlyChangeTheHitOrHealTheWearer() {
+        assertThat(registry.all()).filteredOn(definition -> definition.triggers().stream()
+                .anyMatch(TriggerBinding::defends))
+            .extracting(EnchantmentDefinition::id)
+            .containsExactlyInAnyOrder("crouch", "enlightened", "maneuver", "rocket", "savior", "systemreboot");
+        assertThat(registry.find("rocket").orElseThrow().triggers()).extracting(TriggerBinding::defends)
+            .containsExactly(false, true);
+        assertThat(registry.answersGenerated("damage_taken")).isTrue();
+        assertThat(registry.answersGenerated("melee_hit")).isFalse();
+        assertThat(registry.answersGenerated("projectile_hit")).isFalse();
+    }
+
+    /** Runs {@code fight} inside an activation of an enchantment, as damage that enchantment deals arrives. */
+    private static void generated(Runnable fight) {
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), fight);
+    }
+
+    @Test
+    void saviorHalvesAGeneratedHitAndCactusDoesNotAnswerIt() {
+        DamageBox halved = new DamageBox(10);
+        DamageBox reflected = new DamageBox(10);
+        List<List<String>> calls = new ArrayList<>();
+        List<Attempt.Outcome> savior = new ArrayList<>();
+        boolean[] wanted = new boolean[1];
+
+        generated(() -> {
+            wanted[0] = pipeline.wants("damage_taken");
+            calls.add(fire("savior", 1, "damage_taken", activation -> activation.set(Keys.ATTACKER, attacker)
+                .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, halved)));
+        });
+        savior.addAll(outcomes());
+        generated(() -> calls.add(fire("cactus", 3, "damage_taken", activation -> activation
+            .set(Keys.ATTACKER, attacker).set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, reflected))));
+
+        assertThat(wanted[0]).isTrue();
+        assertThat(halved.result()).isEqualTo(5);
+        assertThat(savior).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(reflected.changed()).isFalse();
+        assertThat(calls).containsExactly(List.of(), List.of());
+        assertThat(protection.asked).isEmpty();
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.GENERATED);
+        assertThat(pipeline.trace().of(self.getUniqueId()).getFirst().detail())
+            .isEqualTo("the event was caused by boom and on-generated is not set");
+    }
+
+    @Test
+    void systemRebootSurvivesALethalGeneratedHitAndInsomniaDoesNotAnswerIt() {
+        host.points.put("self", 2.0);
+        String[] answered = new String[2];
+        List<Attempt.Outcome> reboot = new ArrayList<>();
+
+        generated(() -> answered[0] = heldFight("systemreboot", 3, result -> result, true));
+        reboot.addAll(outcomes());
+        generated(() -> answered[1] = heldFight("insomnia", 1, result -> 6, false));
+
+        assertThat(answered[0]).isEqualTo("heal self 1024.0 #cancelled");
+        assertThat(reboot).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(answered[1]).isEmpty();
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.GENERATED);
+    }
+
+    @Test
     void vampireHealsHalfAndInsomniaReflectsTheDamageTheHitLandedWith() {
         assertThat(heldFight("vampire", 5, result -> 6, false)).isEqualTo("heal self 3.0");
         assertThat(heldFight("insomnia", 1, result -> 6, false)).isEqualTo("damage attacker 7.0 by self");

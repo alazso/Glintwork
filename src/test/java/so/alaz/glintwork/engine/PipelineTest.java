@@ -78,6 +78,8 @@ class PipelineTest {
             (activation, options) -> activation.claimCancel()));
         types.effects().register(Types.effect("tag", "Tags the actor.", OptionSchema.NONE,
             (activation, options) -> tags.add(activation.actor().getName())));
+        types.effects().register(Types.effect("mend", "Heals the actor.", OptionSchema.NONE,
+            (activation, options) -> ran.add("mend " + activation.actor().getName())));
         types.conditions().register(Types.condition("tagged", "The actor is tagged.", OptionSchema.NONE,
             (a, o) -> tags.contains(a.actor().getName())));
     }
@@ -88,8 +90,17 @@ class PipelineTest {
 
     private TriggerBinding binding(String trigger, Scaled chance, Duration cooldown, boolean onGenerated,
                                    List<String> conditions, String... effects) {
-        return new TriggerBinding(trigger, chance, cooldown, onGenerated, Options.NONE,
+        return new TriggerBinding(trigger, chance, cooldown, onGenerated, false, Options.NONE,
             conditions.stream().map(PipelineTest::use).toList(), List.of(effects).stream().map(PipelineTest::use).toList());
+    }
+
+    /**
+     * A damage_taken binding that defends the wearer, as the parser marks one whose every effect changes the hit or
+     * heals the wearer.
+     */
+    private TriggerBinding defence(String... effects) {
+        return new TriggerBinding("damage_taken", Scaled.constant(100), Duration.ZERO, false, true, Options.NONE,
+            List.of(), List.of(effects).stream().map(PipelineTest::use).toList());
     }
 
     private void define(String id, boolean enabled, TriggerBinding... bindings) {
@@ -236,6 +247,109 @@ class PipelineTest {
         pipeline.standDown(() -> true);
         assertThat(pipeline.wants("damage_taken")).isFalse();
         assertThat(pipeline.passedOver()).isEqualTo(1);
+    }
+
+    @Test
+    void aGeneratedDamageTakenRunsABindingOfOnlyEventEffects() {
+        simple("thorns_a", "reflect");
+        define("savior", true, defence("shape"));
+        worn.put(alex, ItemState.EMPTY.with("thorns_a", 1));
+        worn.put(steve, ItemState.EMPTY.with("savior", 1));
+        boolean[] wanted = new boolean[1];
+
+        hit(steve, alex);
+        Execution.run(new Execution.Frame("thorns_a", 0, new Budget(1, 1)),
+            () -> wanted[0] = pipeline.wants("damage_taken"));
+
+        assertThat(ran).containsExactly("alex:thorns_a", "shape");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(wanted[0]).isTrue();
+        assertThat(pipeline.passedOver()).isZero();
+    }
+
+    @Test
+    void aGeneratedDamageTakenRunsAHealOfSelfAndACancel() {
+        define("reboot", true, defence("mend", "dodge"));
+        worn.put(steve, ItemState.EMPTY.with("reboot", 1));
+        List<String> before = new ArrayList<>();
+
+        Execution.run(new Execution.Frame("thorns_a", 0, new Budget(8, 8)), () -> {
+            Pending pending = hold(alex, steve);
+            before.addAll(ran);
+            pending.settle(true);
+        });
+
+        assertThat(before).isEmpty();
+        assertThat(ran).containsExactly("mend steve");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(Execution.current()).isNull();
+    }
+
+    @Test
+    void aGeneratedDamageTakenRefusesAnOutcomeEffect() {
+        simple("thorns_a", "reflect");
+        simple("cactus", "reflect");
+        simple("insomnia", "mark");
+        define("savior", true, defence("shape"));
+        worn.put(alex, ItemState.EMPTY.with("thorns_a", 1));
+        worn.put(steve, ItemState.EMPTY.with("cactus", 1).with("insomnia", 1).with("savior", 1));
+
+        hit(steve, alex);
+
+        String refused = "the event was caused by thorns_a and on-generated is not set";
+        assertThat(ran).containsExactly("alex:thorns_a", "shape");
+        assertThat(pipeline.trace().of(steve.getUniqueId())).extracting(Attempt::enchantment, Attempt::outcome,
+            Attempt::detail).containsExactly(tuple("cactus", Attempt.Outcome.GENERATED, refused),
+            tuple("insomnia", Attempt.Outcome.GENERATED, refused), tuple("savior", Attempt.Outcome.FIRED, ""));
+    }
+
+    @Test
+    void onlyTheDefendingBindingOfAnEnchantmentRunsOnGeneratedDamage() {
+        define("rocket", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of(), "mark"),
+            defence("dodge"));
+        worn.put(alex, ItemState.EMPTY.with("rocket", 1));
+
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), () -> hold(steve, alex).settle(true));
+
+        assertThat(ran).isEmpty();
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.GENERATED, Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void aGeneratedMeleeHitStillRefusesEveryBinding() {
+        define("sword", true, binding("melee_hit", Scaled.constant(100), Duration.ZERO, false, List.of(), "shape"));
+        define("savior", true, defence("shape"));
+        worn.put(steve, ItemState.EMPTY.with("sword", 1));
+        worn.put(alex, ItemState.EMPTY.with("savior", 1));
+        boolean[] wanted = new boolean[2];
+
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), () -> {
+            wanted[0] = pipeline.wants("melee_hit");
+            wanted[1] = pipeline.wants("damage_taken");
+            Pending pending = pipeline.pending("hit");
+            pipeline.fire("melee_hit", steve, held(steve), pending, activation -> activation.set(Keys.VICTIM, alex));
+            hold(pending, steve, alex).settle(false);
+        });
+
+        assertThat(wanted).containsExactly(false, true);
+        assertThat(ran).containsExactly("shape");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.GENERATED);
+        assertThat(lastOf(steve).detail()).isEqualTo("the event was caused by boom and on-generated is not set");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void theDepthCapStillHoldsForADefence() {
+        define("savior", true, defence("shape"));
+        worn.put(alex, ItemState.EMPTY.with("savior", 1));
+
+        Execution.run(new Execution.Frame("chain", Pipeline.MAX_DEPTH - 1, new Budget(8, 8)), () -> hit(steve, alex));
+        Execution.run(new Execution.Frame("chain", Pipeline.MAX_DEPTH, new Budget(8, 8)), () -> hit(steve, alex));
+
+        assertThat(ran).containsExactly("shape");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.GENERATED);
+        assertThat(lastOf(alex).detail()).isEqualTo("the event was caused by chain at the deepest level a chain may"
+            + " reach");
     }
 
     @Test
@@ -802,7 +916,7 @@ class PipelineTest {
 
     /** A projectile_hit binding of {@code per} that marks, as the per option of a definition file sets it. */
     private TriggerBinding projectile(String per, Scaled chance, Duration cooldown, List<String> conditions) {
-        return new TriggerBinding(BuiltInTriggers.PROJECTILE_HIT, chance, cooldown, false,
+        return new TriggerBinding(BuiltInTriggers.PROJECTILE_HIT, chance, cooldown, false, false,
             new Options(Map.of("per", per)), conditions.stream().map(PipelineTest::use).toList(),
             List.of(use("mark")));
     }
@@ -960,7 +1074,7 @@ class PipelineTest {
         types.effects().register(Types.eventEffect("parry", "Cancels the event.", OptionSchema.NONE, Set.of(),
             (activation, options) -> activation.claimCancel()));
         define("guard", true, new TriggerBinding(BuiltInTriggers.PROJECTILE_HIT, Scaled.constant(100), Duration.ZERO,
-            false, new Options(Map.of("per", "shot")), List.of(), List.of(use("parry"), use("mark"))));
+            false, false, new Options(Map.of("per", "shot")), List.of(), List.of(use("parry"), use("mark"))));
         worn.put(alex, ItemState.EMPTY.with("guard", 1));
         FakeTurns lead = new FakeTurns();
 

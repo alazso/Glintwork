@@ -33,9 +33,9 @@ import so.alaz.taffy.platform.CooldownManager;
  * A turn stays taken when the cooldown or the roll then ends the attempt.
  *
  * <p>An event that arrives while a frame is open on the thread was caused by Glintwork. It activates only
- * triggers with {@code on-generated: true}, and only from a frame of depth 0, so a chain is at most two
- * activations long. While one frame is open, the attempts of one binding of one enchantment are traced once for each
- * outcome, and counted each time.
+ * bindings with {@code on-generated: true} or {@link TriggerBinding#defends()}, and only from a frame of depth 0, so
+ * a chain is at most two activations long. While one frame is open, the attempts of one binding of one enchantment
+ * are traced once for each outcome, and counted each time.
  *
  * <p>With a {@link Pending}, the effects whose stage is OUTCOME wait in it until the trigger settles the event, and
  * the attempts of that event are traced and counted then. An event that ends cancelled gives back the turns its
@@ -91,9 +91,9 @@ public final class Pipeline {
 
     /**
      * Whether an event of {@code trigger} on this thread may activate anything: nothing stands by, an enchantment in
-     * effect answers the trigger, and, for an event caused inside an open activation, one of its triggers of that
-     * id has {@code on-generated: true}. A refusal for the last reason is counted in {@link #passedOver()}. Call it
-     * on the thread of the event, before reading equipment.
+     * effect answers the trigger, and, for an event caused inside an open activation, one of its bindings of that
+     * trigger has {@code on-generated: true} or {@link TriggerBinding#defends()}. A refusal for the last reason is
+     * counted in {@link #passedOver()}. Call it on the thread of the event, before reading equipment.
      */
     public boolean wants(String trigger) {
         if (standingBy() || !listens(trigger)) {
@@ -240,7 +240,7 @@ public final class Pipeline {
         if (!stored.active()) {
             return end(activation, Attempt.Outcome.INACTIVE, "the definition is disabled");
         }
-        if (outer != null && !binding.onGenerated()) {
+        if (outer != null && !binding.onGenerated() && !binding.defends()) {
             return end(activation, Attempt.Outcome.GENERATED,
                 "the event was caused by " + outer.enchantment() + " and on-generated is not set");
         }

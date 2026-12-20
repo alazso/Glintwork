@@ -25,6 +25,7 @@ import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
@@ -858,5 +859,17 @@ class BuiltInTypesTest {
             .isEqualTo(Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel").contains(effect.id())
                 ? Effect.Stage.EVENT : Effect.Stage.OUTCOME));
         assertThat(types.effects().all()).filteredOn(effect -> effect.stage() == Effect.Stage.EVENT).hasSize(4);
+    }
+
+    @Test
+    void onlyAHealWhoseTargetIsSelfHealsTheActor() throws Exception {
+        List<TypeUse> uses = parser.parse("sample", "sample.yml", yaml(file("damage_taken", "",
+            "{type: heal, amount: 1}, {type: heal, target: self, amount: 1}, {type: heal, target: attacker, amount: 1},"
+                + " {type: damage, target: self, amount: 1}"))).entry().triggers().getFirst().effects();
+
+        assertThat(uses).extracting(use -> BuiltInEffects.healsTheActor(types.effects().find(use.type()).orElseThrow(),
+            use.options())).containsExactly(true, true, false, false);
+        assertThat(BuiltInEffects.healsTheActor(Types.effect(BuiltInEffects.HEAL, "Restores health.",
+            OptionSchema.NONE, (activation, options) -> { }), Options.NONE)).isFalse();
     }
 }

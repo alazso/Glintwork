@@ -930,6 +930,10 @@ triggers:
   Under `projectile` and `shot` the turn is taken once the conditions hold, before the cooldown and the chance, so a
   projectile whose roll failed does not roll again. `/glintwork explain` shows an attempt that `per` refused as
   `once`. A shot, a hit or a landing that a plugin cancels gives its turn back.
+- Damage, a break or a launch that an enchantment causes starts no enchantment unless its trigger sets
+  `on-generated: true`. One exception: a `damage_taken` trigger whose effects only change the hit
+  (`damage_reduce`, `damage_cancel`, `damage_add`, `damage_multiply`) or heal the wearer also answers such damage,
+  so Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Cactus and Insomnia deal back.
 - `passive` gives a potion effect or changes an attribute for as long as the item is worn.
 - A number may grow with the level: `base` is the value at level 1, `per-level` is added for each further level,
   and `max` is the most it reaches.

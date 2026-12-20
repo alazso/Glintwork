@@ -37,7 +37,7 @@ public final class EnchantmentRegistry {
             if (definition.enabled()) {
                 for (TriggerBinding binding : definition.triggers()) {
                     used.add(binding.trigger());
-                    if (binding.onGenerated()) {
+                    if (binding.onGenerated() || binding.defends()) {
                         answered.add(binding.trigger());
                     }
                 }
@@ -71,7 +71,10 @@ public final class EnchantmentRegistry {
         return triggers.contains(trigger);
     }
 
-    /** Whether an enabled enchantment answers the trigger {@code trigger} with {@code on-generated: true}. */
+    /**
+     * Whether an enabled enchantment answers the trigger {@code trigger} on an event Glintwork caused: one of its
+     * bindings of that trigger has {@code on-generated: true} or {@link TriggerBinding#defends()}.
+     */
     public boolean answersGenerated(String trigger) {
         return generated.contains(trigger);
     }

@@ -11,6 +11,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
+import so.alaz.glintwork.engine.BuiltInEffects;
+import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.Effect;
 import so.alaz.glintwork.engine.EngineType;
 import so.alaz.glintwork.engine.EngineTypes;
@@ -35,8 +37,9 @@ import so.alaz.taffy.config.YamlFolder;
  * type that is not known are not checked, because their names depend on the type.
  *
  * <p>An effect that names the triggers it acts under is an error under any other trigger, and an effect that
- * refuses generated events is an error under a trigger with {@code on-generated: true}. Each parse runs with its
- * vocabulary as the one {@link Vocabulary#parsing()} gives.
+ * refuses generated events is an error under a trigger with {@code on-generated: true}. A {@code damage_taken}
+ * entry whose every effect changes the hit or heals the wearer gets {@link TriggerBinding#defends()}. Each parse
+ * runs with its vocabulary as the one {@link Vocabulary#parsing()} gives.
  *
  * <p>Thread-safe when the registries and the vocabulary supplier are.
  */
@@ -252,10 +255,28 @@ public final class DefinitionParser {
                 }
                 if (trigger != null) {
                     bindings.add(new TriggerBinding(trigger.id(), common.get(CHANCE), common.get(COOLDOWN),
-                        common.get(ON_GENERATED), options, conditions, effects));
+                        common.get(ON_GENERATED), defends(trigger, effects), options, conditions, effects));
                 }
             }
             return bindings;
+        }
+
+        /**
+         * Whether a binding of {@code trigger} with {@code effects} defends the wearer: the trigger is
+         * {@code damage_taken} and every effect changes the hit or heals the wearer.
+         */
+        private boolean defends(EngineType trigger, List<TypeUse> effects) {
+            if (!BuiltInTriggers.DAMAGE_TAKEN.equals(trigger.id()) || effects.isEmpty()) {
+                return false;
+            }
+            for (TypeUse use : effects) {
+                Effect effect = types.effects().find(use.type()).orElse(null);
+                if (effect == null || (effect.stage() != Effect.Stage.EVENT
+                    && !BuiltInEffects.healsTheActor(effect, use.options()))) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private List<TypeUse> passives() {
