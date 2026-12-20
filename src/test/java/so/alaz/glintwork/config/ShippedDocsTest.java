@@ -153,6 +153,21 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysTheBowEnchantmentsGoOnCrossbowsAndTridentsWithTheLineTheirFilesShip() throws IOException {
+        assertThat(prose("README.md")).contains("Venom, IceFreeze, Sniper, Piercing and Pull also go on a crossbow"
+            + " or a trident on main for 0.3.0; a server that already has their files keeps them on bows until you"
+            + " change their `groups` line to `[bow, crossbow, trident]` and run `/glintwork reload`.");
+        YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
+            .toFile());
+        for (String id : List.of("venom", "icefreeze", "sniper", "piercing", "pull")) {
+            assertThat(Files.readAllLines(ENCHANTMENTS.resolve(id + ".yml"))).as(id)
+                .contains("groups: [bow, crossbow, trident]")
+                .anyMatch(line -> line.startsWith("# An arrow or trident "));
+            assertThat(lang.getString("enchant." + id + ".description")).as(id).startsWith("An arrow or trident ");
+        }
+    }
+
+    @Test
     void theReadmeDescribesEveryShippedBlockGroup() throws IOException {
         YamlConfiguration groups;
         try (Reader reader = Files.newBufferedReader(Path.of("src/main/resources/groups.yml"))) {

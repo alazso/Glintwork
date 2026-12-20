@@ -889,7 +889,7 @@ enchant:
     description: "Strength, Resistance and Slowness while worn."
   icefreeze:
     name: "IceFreeze"
-    description: "An arrow may give who it hits Slowness II for 5 seconds."
+    description: "An arrow or trident may give who it hits Slowness II for 5 seconds."
   insomnia:
     name: "Insomnia"
     description: "Nausea, Mining Fatigue and Slowness while worn. Being hit may deal the hit back to the attacker."
@@ -934,13 +934,13 @@ enchant:
     description: "Being hit may poison the attacker for 3 seconds."
   piercing:
     name: "Piercing"
-    description: "An arrow may deal double damage."
+    description: "An arrow or trident may deal double damage."
   planter:
     name: "Planter"
     description: "Using the hoe on farmland or soul sand plants seeds 3 by 3 around it, off hand first, then the hotbar."
   pull:
     name: "Pull"
-    description: "An arrow may pull who it hits toward the shooter."
+    description: "An arrow or trident may pull who it hits toward the shooter."
   rekt:
     name: "Rekt"
     description: "A hit may deal double damage."
@@ -964,7 +964,7 @@ enchant:
     description: "A hit may give the victim Slowness and Mining Fatigue for 3 seconds."
   sniper:
     name: "Sniper"
-    description: "An arrow may give who it hits Poison II for 5 seconds."
+    description: "An arrow or trident may give who it hits Poison II for 5 seconds."
   springs:
     name: "Springs"
     description: "Jump Boost while worn."
@@ -997,7 +997,7 @@ enchant:
     description: "Mining an ore also breaks the ores connected to it, reaching further with each level."
   venom:
     name: "Venom"
-    description: "An arrow may poison who it hits for 2 seconds."
+    description: "An arrow or trident may poison who it hits for 2 seconds."
   viper:
     name: "Viper"
     description: "A hit may poison the victim for 5 seconds."

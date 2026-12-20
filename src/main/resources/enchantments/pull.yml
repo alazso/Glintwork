@@ -1,7 +1,7 @@
-# An arrow may pull who it hits toward the shooter.
+# An arrow or trident may pull who it hits toward the shooter.
 config-version: 1
 max-level: 3
-groups: [bow]
+groups: [bow, crossbow, trident]
 categories: [common, rare, legendary]
 triggers:
   - trigger: projectile_hit

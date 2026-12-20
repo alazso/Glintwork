@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -15,6 +16,8 @@ import java.util.logging.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Option;
 import so.alaz.glintwork.engine.OptionSchema;
@@ -254,6 +257,59 @@ class CatalogTest {
         assertThat(catalog.enchantments().ids()).containsExactly("poke");
         assertThat(catalog.applies("poke", "stick")).isTrue();
         assertThat(log).anyMatch(line -> line.startsWith("SEVERE lost.yml: groups[0] is \"wand\""));
+    }
+
+    /** The catalog of the plugin jar with every enchantment file of the jar, read with the built-in types. */
+    private Catalog jar() throws Exception {
+        return Catalog.load(folder, name -> CatalogTest.class.getResourceAsStream("/" + name),
+            ShippedTypes.of(ItemGroups.read(StrictYaml.parse(ItemGroupsTest.shipped(), "groups.yml"), "groups.yml",
+                new TestMaterials()).ids()), new TestMaterials(), logger);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"venom", "icefreeze", "sniper", "piercing", "pull"})
+    void aBowEnchantmentOfTheJarGoesOnABowACrossbowAndATrident(String id) throws Exception {
+        Catalog catalog = jar();
+
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+        assertThat(List.of("bow", "crossbow", "trident")).allMatch(item -> catalog.applies(id, item));
+        assertThat(List.of("diamond_sword", "fishing_rod", "snowball", "mace")).noneMatch(item ->
+            catalog.applies(id, item));
+    }
+
+    @Test
+    void aBowEnchantmentFileReceivedBeforeStaysOnBowsUntilItsGroupsLineChangesOrItIsReceivedAgain()
+        throws Exception {
+        Path venom = folder.resolve("enchantments").resolve("venom.yml");
+        String jarVenom;
+        try (InputStream stream = CatalogTest.class.getResourceAsStream("/enchantments/venom.yml")) {
+            jarVenom = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        enchantment("venom", jarVenom.replace("groups: [bow, crossbow, trident]", "groups: [bow]"));
+        Files.writeString(folder.resolve(Catalog.RECEIVED), "venom.yml\n");
+        Catalog catalog = jar();
+        assertThat(catalog.applies("venom", "bow")).isTrue();
+        assertThat(catalog.applies("venom", "crossbow")).isFalse();
+        assertThat(catalog.applies("venom", "trident")).isFalse();
+
+        replaceIn(venom, "groups: [bow]\n", "groups: [bow, crossbow, trident]\n");
+        assertThat(catalog.reload()).isTrue();
+        assertThat(catalog.applies("venom", "crossbow")).isTrue();
+        assertThat(catalog.applies("venom", "trident")).isTrue();
+
+        replaceIn(venom, "groups: [bow, crossbow, trident]\n", "groups: [bow]\n");
+        assertThat(catalog.reload()).isTrue();
+        assertThat(catalog.applies("venom", "crossbow")).isFalse();
+        Files.delete(venom);
+        Path received = folder.resolve(Catalog.RECEIVED);
+        Files.write(received, Files.readAllLines(received).stream().filter(line -> !line.equals("venom.yml"))
+            .toList());
+
+        Catalog again = jar();
+
+        assertThat(venom).hasContent(jarVenom);
+        assertThat(again.applies("venom", "crossbow")).isTrue();
+        assertThat(again.applies("venom", "trident")).isTrue();
     }
 
     @Test

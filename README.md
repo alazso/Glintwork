@@ -64,7 +64,9 @@ may bring extra arrows beside it that take no arrows, cannot be picked up, strik
 is Sticky-Shot: an arrow or trident that lands may leave a cobweb for 5 seconds where it struck, once per shot;
 every web is removed, also after a restart, and never drops string. So is Doctor: an arrow or trident that reaches
 a friend of the player who shot it heals the friend instead of hurting them, once per friend and shot; see
-[Friends](#friends).
+[Friends](#friends). Venom, IceFreeze, Sniper, Piercing and Pull also go on a crossbow or a trident on main for
+0.3.0; a server that already has their files keeps them on bows until you change their `groups` line to
+`[bow, crossbow, trident]` and run `/glintwork reload`.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,

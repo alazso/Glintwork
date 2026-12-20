@@ -215,20 +215,24 @@ class ShippedEnchantmentsTest {
         "slowmo, 3, sword, CRL, 5, 15", "blindness, 2, sword, CRL, 5, 6", "viper, 3, sword, CRL, 10, 20",
         "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
-        "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow, CRL, 10, 30", "icefreeze, 1, bow, CRL, 25, 25",
+        "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow|crossbow|trident, CRL, 10, 30",
+        "icefreeze, 1, bow|crossbow|trident, CRL, 25, 25",
         "boom, 3, bow|crossbow|trident, CRL, 20, 40", "lightning, 1, bow|crossbow|trident, CRL, 25, 25",
         "multiarrow, 5, bow|crossbow, CRL, 25, 65", "sticky_shot, 3, bow|crossbow|trident, CRL, 10, 30",
         "doctor, 3, bow|crossbow|trident, CRL, 100, 100",
-        "sniper, 2, bow, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35", "vampire, 5, sword, CRL, 5, 25",
+        "sniper, 2, bow|crossbow|trident, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35",
+        "vampire, 5, sword, CRL, 5, 25",
         "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
         "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
         "doubledamage, 3, sword, CRL, 5, 7", "fastturn, 2, sword, CRL, 5, 10", "rekt, 3, axe, CRL, 5, 7",
-        "piercing, 3, bow, CRL, 5, 15", "fortify, 3, armor, CRL, 10, 20", "voodoo, 3, armor, CRL, 15, 25",
+        "piercing, 3, bow|crossbow|trident, CRL, 5, 15", "fortify, 3, armor, CRL, 10, 20",
+        "voodoo, 3, armor, CRL, 15, 25",
         "freeze, 2, armor, CRL, 10, 15", "paingiver, 4, armor, CRL, 10, 25", "smokebomb, 3, armor, CRL, 5, 15",
         "savior, 5, armor, CRL, 15, 35", "maneuver, 3, armor, M, 10, 20", "crouch, 3, armor, M, 10, 20",
         "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
         "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "adrenaline, 3, boots, M, 15, 25",
-        "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow, CRL, 25, 45", "shockwave, 3, armor, M, 10, 20",
+        "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
+        "shockwave, 3, armor, M, 10, 20",
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
         "experience, 3, pickaxe, CRL, 25, 75", "telepathy, 1, tool, CRL, 100, 100",
         "harvester, 1, hoe, CRL, 100, 100", "tiller, 1, hoe, CRL, 100, 100", "planter, 1, hoe, CRL, 100, 100",
@@ -728,6 +732,41 @@ class ShippedEnchantmentsTest {
         assertThat(fire("venom", 3, "projectile_hit", activation -> activation.set(Keys.VICTIM, victim)))
             .containsExactly("potion victim poison 2 40");
         assertThat(fire("venom", 3, "melee_hit", activation -> activation.set(Keys.VICTIM, victim))).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"venom, 5", "icefreeze, 1", "sniper, 2", "piercing, 3", "pull, 3"})
+    void theBowEnchantmentsActOnEveryHitOfATridentAndOfEveryArrowOfACrossbowsShot(String id, int level) {
+        assertThat(registry.find(id).orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_HIT);
+            assertThat(binding.options().get(BuiltInTriggers.PER_HIT)).isEqualTo("hit");
+            assertThat(binding.cooldown()).isZero();
+        });
+        UUID trident = UUID.randomUUID();
+        UUID middle = UUID.randomUUID();
+        // A thrown trident, the middle arrow of a crossbow's Multishot through two mobs, a side arrow and an extra
+        // arrow MultiArrow made, all of one shot but the trident.
+        List<Shot> hits = List.of(new Shot(trident, trident, false, false, "minecraft:trident"),
+            new Shot(middle, middle, false, false, "minecraft:crossbow"),
+            new Shot(middle, middle, false, false, "minecraft:crossbow"),
+            new Shot(middle, UUID.randomUUID(), true, false, "minecraft:crossbow"),
+            new Shot(middle, UUID.randomUUID(), true, true, "minecraft:crossbow"));
+        FakeTurns turns = new FakeTurns();
+        List<String> done = new ArrayList<>();
+        pipeline.forget(miner.getUniqueId());
+
+        for (Shot hit : hits) {
+            DamageBox damage = new DamageBox(10);
+            host.calls.clear();
+            mine(ItemState.EMPTY.with(id, level), BuiltInTriggers.PROJECTILE_HIT, activation -> activation
+                .set(Keys.VICTIM, victim).set(Keys.CAUSE, "projectile").set(Keys.DAMAGE, damage).set(Keys.SHOT, hit)
+                .set(Keys.TURNS, turns));
+            done.add(String.join("; ", host.calls) + marks(damage));
+        }
+
+        assertThat(minerOutcomes()).hasSize(hits.size()).containsOnly(Attempt.Outcome.FIRED);
+        assertThat(done).hasSize(hits.size()).doesNotContain("").containsOnly(done.getFirst());
+        assertThat(turns.taken).isEmpty();
     }
 
     @Test
