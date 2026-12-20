@@ -105,6 +105,7 @@ import so.alaz.glintwork.engine.WornDenials;
 import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
+import so.alaz.glintwork.engine.bukkit.FriendTrace;
 import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
@@ -702,10 +703,12 @@ public final class GlintworkPlugin extends JavaPlugin {
         getLogger().info(HookStatus.summary("Relations", relations.statuses()));
         EquipmentReader equipment = equipmentReader = new EquipmentReader(items, catalog::enchantments,
             () -> settings.get().engine().mobs());
+        FriendTrace friends = new FriendTrace(pipeline, relations, scheduler, catalog::enchantments, projectiles);
+        pipeline.onForget(friends::forget);
         triggerListener = new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler,
             new MinedFaceLookup(minedFaces), new BukkitDrops(furnaceRecipes, new DropTransforms(dropStats), silkTouch,
                 getServer()::isOwnedByCurrentRegion), new Extras(relations, getServer()::isOwnedByCurrentRegion),
-            projectiles);
+            projectiles, friends);
         getServer().getPluginManager().registerEvents(triggerListener, this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,

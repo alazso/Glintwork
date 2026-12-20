@@ -13,6 +13,8 @@ public final class BuiltInTriggers {
     public static final String PROJECTILE_LAUNCH = "projectile_launch";
     /** A projectile the holder launched hits an entity or a block. */
     public static final String PROJECTILE_HIT = "projectile_hit";
+    /** A projectile the holder shot reaches a friend of the holder, once per friend and shot. */
+    public static final String PROJECTILE_FRIEND = "projectile_friend";
     /** The holder digs a block and no plugin cancelled the break. */
     public static final String BLOCK_MINED = "block_mined";
     /** The holder breaks a block. */
@@ -36,6 +38,12 @@ public final class BuiltInTriggers {
         OptionTypes.choice("projectile or shot", () -> List.of("projectile", "shot")), "projectile",
         "How often a launch may start the enchantment: projectile, for every projectile; shot, only for the"
             + " projectile the shot began with, such as the middle arrow of Multishot.");
+    /** How often the friends the projectiles of one shot reach may start an enchantment: hit, projectile or shot. */
+    public static final Option<String> PER_FRIEND = Option.optional("per",
+        OptionTypes.choice("hit, projectile or shot", () -> List.of("hit", "projectile", "shot")), "hit",
+        "How often a friend a projectile reaches may start the enchantment: hit, for every friend reached;"
+            + " projectile, once for each projectile; shot, once, and only for the projectile the shot began with."
+            + " Each friend is reached at most once per shot whatever this says.");
 
     private BuiltInTriggers() {
     }
@@ -48,6 +56,9 @@ public final class BuiltInTriggers {
             OptionSchema.of(PER_LAUNCH)));
         triggers.register(new TypeSpec(PROJECTILE_HIT, "A projectile the holder launched hits an entity or a block.",
             OptionSchema.of(PER_HIT)));
+        triggers.register(new TypeSpec(PROJECTILE_FRIEND, "A projectile the holder shot reaches a friend, a player on"
+            + " the holder's team, once per friend and shot. The projectile does the friend no harm.",
+            OptionSchema.of(PER_FRIEND)));
         triggers.register(TypeSpec.of(BLOCK_BREAK, "The holder breaks a block."));
         triggers.register(TypeSpec.of(BLOCK_DROP, "A block the holder broke drops its items."));
         triggers.register(TypeSpec.of(BLOCK_MINED, "The holder digs a block and no plugin cancelled the break."));

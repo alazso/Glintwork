@@ -86,6 +86,21 @@ class ReportsTest {
     }
 
     @Test
+    void anEnchantmentBoundOnlyToAFriendReachedIsActiveInEitherHand() {
+        StoredEnchant friend = triggered(Set.of(), "projectile_friend");
+        StoredEnchant shotAndFriend = triggered(Set.of(), "projectile_launch", "projectile_friend");
+        StoredEnchant friendAndSneak = triggered(Set.of(), "projectile_friend", "sneak");
+
+        assertThat(Reports.standing(friend, Slot.OFF_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(friend, Slot.MAIN_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(shotAndFriend, Slot.OFF_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(friend, Slot.OFF_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.DENIED);
+        assertThat(Reports.standing(friend, Slot.CHEST, Slot.MAIN_HAND, false)).isEqualTo(Standing.WRONG_SLOT);
+        assertThat(Reports.standing(friendAndSneak, Slot.OFF_HAND, Slot.MAIN_HAND, false))
+            .isEqualTo(Standing.WRONG_SLOT);
+    }
+
+    @Test
     void anEnchantmentThatRunsNothingNamesTheMessageThatSaysWhy() {
         assertThat(Reports.idle(null)).isEqualTo("policy.unknown");
         assertThat(Reports.idle(stored(false).definition())).isEqualTo("policy.disabled");

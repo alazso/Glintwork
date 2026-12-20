@@ -175,6 +175,21 @@ class DefinitionParserTest {
     }
 
     @Test
+    void perIsReadOnProjectileFriendWithHitByDefault() throws Exception {
+        TriggerBinding friend = parse("plain", projectile("projectile_friend", null)).triggers().getFirst();
+
+        assertThat(friend.options().get(BuiltInTriggers.PER_FRIEND)).isEqualTo("hit");
+        for (String per : List.of("hit", "projectile", "shot")) {
+            assertThat(parse("plain", projectile("projectile_friend", per)).triggers().getFirst().options()
+                .get(BuiltInTriggers.PER_FRIEND)).isEqualTo(per);
+        }
+        assertThat(problems("plain", projectile("projectile_friend", "friend"))).singleElement()
+            .extracting(ConfigProblem::message)
+            .isEqualTo("triggers[0].per is \"friend\", which is not hit, projectile or shot;"
+                + " use one of: hit, projectile, shot.");
+    }
+
+    @Test
     void perHitUnderProjectileLaunchIsRefusedNamingProjectileAndShot() throws Exception {
         assertThat(problems("plain", projectile("projectile_launch", "hit"))).singleElement().satisfies(problem -> {
             assertThat(problem.path()).isEqualTo("triggers[0].per");

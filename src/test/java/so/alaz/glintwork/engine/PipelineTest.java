@@ -140,6 +140,67 @@ class PipelineTest {
         return pipeline.trace().of(entity.getUniqueId()).getLast();
     }
 
+    private List<StoredEnchant> stored(String... ids) {
+        ItemState state = ItemState.EMPTY;
+        for (String id : ids) {
+            state = state.with(id, 2);
+        }
+        return StoredEnchant.of(state, EnchantmentRegistry.of(definitions.values()));
+    }
+
+    @Test
+    void answersIsFalseForAnInactiveOrDeniedEnchantment() {
+        TriggerBinding friend = binding("projectile_friend", Scaled.constant(100), Duration.ZERO, false, List.of(),
+            "mend");
+        define("doctor", true, friend);
+        define("resting", false, friend);
+        define("venom", true, binding("projectile_hit", Scaled.constant(100), Duration.ZERO, false, List.of(),
+            "mark"));
+
+        assertThat(pipeline.answers(alex, stored("doctor"), "projectile_friend")).isTrue();
+        assertThat(pipeline.answers(alex, stored("venom", "doctor"), "projectile_friend")).isTrue();
+        assertThat(pipeline.answers(alex, stored("resting"), "projectile_friend")).isFalse();
+        assertThat(pipeline.answers(alex, stored("venom"), "projectile_friend")).isFalse();
+        assertThat(pipeline.answers(alex, stored("unknown"), "projectile_friend")).isFalse();
+        assertThat(pipeline.answers(alex, List.of(), "projectile_friend")).isFalse();
+        denied.add("alex:doctor");
+        assertThat(pipeline.answers(alex, stored("doctor"), "projectile_friend")).isFalse();
+        assertThat(pipeline.answers(steve, stored("doctor"), "projectile_friend")).isTrue();
+        assertThat(ran).isEmpty();
+        assertThat(pipeline.trace().of(alex.getUniqueId())).isEmpty();
+    }
+
+    @Test
+    void unstartedTracesAndCountsAnAttempt() {
+        define("doctor", true, binding("projectile_friend", Scaled.constant(100), Duration.ZERO, false, List.of(),
+            "mend"));
+        StoredEnchant doctor = stored("doctor").getFirst();
+
+        pipeline.unstarted(alex, "projectile_friend", doctor, 0, Attempt.Outcome.CONDITION,
+            "the player has no friends: the player is on no scoreboard team");
+
+        assertThat(pipeline.trace().of(alex.getUniqueId())).singleElement().satisfies(attempt -> {
+            assertThat(attempt.trigger()).isEqualTo("projectile_friend");
+            assertThat(attempt.enchantment()).isEqualTo("doctor");
+            assertThat(attempt.level()).isEqualTo(2);
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.CONDITION);
+            assertThat(attempt.detail()).isEqualTo("the player has no friends: the player is on no scoreboard team");
+            assertThat(attempt.notes()).isEmpty();
+        });
+        assertThat(pipeline.stats().totals().get("projectile_friend")).isEqualTo(new EngineStats.Totals(1, 0, 0, 0));
+        assertThat(ran).isEmpty();
+
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), () -> {
+            pipeline.unstarted(steve, "projectile_friend", doctor, 0, Attempt.Outcome.CONDITION, "first");
+            pipeline.unstarted(steve, "projectile_friend", doctor, 0, Attempt.Outcome.CONDITION, "again");
+            pipeline.unstarted(steve, "projectile_friend", doctor, 1, Attempt.Outcome.CONDITION, "another binding");
+        });
+
+        assertThat(pipeline.trace().of(steve.getUniqueId())).extracting(Attempt::detail)
+            .containsExactly("first", "another binding");
+        assertThat(pipeline.stats().totals().get("projectile_friend").attempts()).isEqualTo(4);
+    }
+
     @Test
     void onStandbyNothingRunsAndNothingIsTraced() {
         simple("always", "mark");
@@ -1001,6 +1062,31 @@ class PipelineTest {
         EngineStats.Totals totals = pipeline.stats().totals().get(BuiltInTriggers.PROJECTILE_HIT);
         assertThat(totals.attempts()).isEqualTo(5);
         assertThat(totals.fired()).isEqualTo(2);
+    }
+
+    /** Fires projectile_hit for alex now for {@code projectile}, and tells what {@link Pipeline#fire} returned. */
+    private boolean allowed(UUID projectile, ProjectileTurns turns) {
+        return pipeline.fire(BuiltInTriggers.PROJECTILE_HIT, alex, held(alex), struck(projectile, turns));
+    }
+
+    @Test
+    void fireTellsWhetherAnAttemptGotPastThePerOptionOfItsBinding() {
+        bow("boom", projectile("shot", Scaled.constant(0), Duration.ZERO, List.of("tagged")));
+        FakeTurns lead = new FakeTurns();
+
+        assertThat(allowed(LEAD, lead)).isTrue();
+        tags.add("alex");
+        assertThat(allowed(LEFT, new FakeTurns())).isFalse();
+        assertThat(allowed(LEAD, lead)).isTrue();
+        assertThat(allowed(LEAD, lead)).isFalse();
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CONDITION, Attempt.Outcome.ONCE,
+            Attempt.Outcome.CHANCE, Attempt.Outcome.ONCE);
+
+        define("venom", true, projectile("hit", Scaled.constant(100), Duration.ZERO, List.of()));
+        worn.put(alex, ItemState.EMPTY.with("boom", 1).with("venom", 1));
+        assertThat(allowed(LEFT, new FakeTurns())).isTrue();
+        worn.put(alex, ItemState.EMPTY);
+        assertThat(allowed(LEFT, new FakeTurns())).isFalse();
     }
 
     @Test

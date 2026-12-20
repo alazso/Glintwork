@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
@@ -83,6 +84,7 @@ import so.alaz.glintwork.engine.TestActivations;
 import so.alaz.glintwork.engine.bukkit.CopiedData;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
+import so.alaz.glintwork.engine.bukkit.FriendTrace;
 import so.alaz.glintwork.engine.bukkit.TestShots;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.item.ItemState;
@@ -119,11 +121,12 @@ class ProjectileCatalogTest {
 
     /**
      * The jar's {@code groups.yml}, {@code categories.yml} and index, and of its enchantment files only Boom's,
-     * Lightning's, MultiArrow's and Sticky-Shot's.
+     * Lightning's, MultiArrow's, Sticky-Shot's and Doctor's.
      */
     private static InputStream projectiles(String name) {
         return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/boom.yml",
-            "enchantments/lightning.yml", "enchantments/multiarrow.yml", "enchantments/sticky_shot.yml").contains(name)
+            "enchantments/lightning.yml", "enchantments/multiarrow.yml", "enchantments/sticky_shot.yml",
+            "enchantments/doctor.yml").contains(name)
             ? null : ProjectileCatalogTest.class.getResourceAsStream("/" + name);
     }
 
@@ -162,6 +165,7 @@ class ProjectileCatalogTest {
                 case "near" -> Nearby.within((Location) arguments[0], (Double) arguments[1], around, entity -> true);
                 case "clear" -> !walled.contains(arguments[1]);
                 case "damage" -> calls.add("struck " + ((LivingEntity) arguments[0]).getName());
+                case "heal" -> calls.add("heal " + ((LivingEntity) arguments[0]).getName() + " " + arguments[1]);
                 case "explosion", "lightning" -> calls.add(method.getName());
                 case "hashCode" -> 0;
                 default -> throw new UnsupportedOperationException(method.getName());
@@ -323,8 +327,10 @@ class ProjectileCatalogTest {
 
     /** The hit handlers of the trigger listener, which remove extra arrows through {@code scheduler}. */
     private TriggerListener listener(Scheduler scheduler) {
-        return new TriggerListener(mock(Pipeline.class), mock(EquipmentReader.class), catalog::enchantments,
-            scheduler, (player, block) -> null, mock(BukkitDrops.class), new Extras(relations, entity -> true), stats);
+        Pipeline pipeline = mock(Pipeline.class);
+        return new TriggerListener(pipeline, mock(EquipmentReader.class), catalog::enchantments,
+            scheduler, (player, block) -> null, mock(BukkitDrops.class), new Extras(relations, entity -> true), stats,
+            new FriendTrace(pipeline, relations, scheduler, catalog::enchantments, stats));
     }
 
     @Test
@@ -502,5 +508,48 @@ class ProjectileCatalogTest {
             "Protection stopped cobweb at the landing spot: WorldGuard denies building here.");
         assertThat(webs.type(new Pos(2, 64, 2))).isEqualTo("air");
         assertThat(ledger.waiting()).isZero();
+    }
+
+    /**
+     * Runs the effects of the shipped Doctor at {@code level} for an arrow Steve shot that reached {@code friend}, as
+     * the trace or a hit reports a friend; returns the calls and then the notes.
+     */
+    private List<String> reach(int level, LivingEntity friend) {
+        TriggerBinding binding = catalog.enchantments().find("doctor").orElseThrow().triggers().getFirst();
+        assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_FRIEND);
+        assertThat(binding.options().get(BuiltInTriggers.PER_FRIEND)).isEqualTo("hit");
+        assertThat(binding.chance().at(level)).isEqualTo(100.0);
+        assertThat(binding.conditions()).isEmpty();
+        Activation activation = TestActivations.open(new Activation(BuiltInTriggers.PROJECTILE_FRIEND, steve, "doctor",
+            level, null).set(Keys.PLACE, landing.clone()).set(Keys.VICTIM, friend), new Budget(16, 64));
+        calls.clear();
+        for (TypeUse use : binding.effects()) {
+            types.effects().find(use.type()).orElseThrow().apply(activation, use.options());
+        }
+        List<String> lines = new ArrayList<>(calls);
+        lines.addAll(TestActivations.notes(activation));
+        return lines;
+    }
+
+    @Test
+    void doctorHealsOnlyTheFriendItReachedInADisplayRoom() throws Exception {
+        load();
+        at(alex, 0);
+        List<Object> room = new ArrayList<>(List.of(at(mob(ArmorStand.class, "stand"), 0.5),
+            at(mob(Mannequin.class, "mannequin"), 0.5), at(mob(Villager.class, "librarian"), 1),
+            at(mob(Zombie.class, "zombie"), 1), at(mob(Player.class, "Bob"), 1.5)));
+        for (Class<? extends Entity> type : List.of(ItemFrame.class, Painting.class, EnderCrystal.class, Item.class,
+            ExperienceOrb.class, Boat.class, Minecart.class)) {
+            room.add(at(mock(type), 0.5));
+        }
+        Wolf pet = at(mob(Wolf.class, "pet"), 1);
+        UUID owner = steve.getUniqueId();
+        when(pet.getOwnerUniqueId()).thenReturn(owner);
+        room.add(pet);
+
+        assertThat(reach(1, alex)).containsExactly("heal Alex 2.0");
+        assertThat(reach(2, alex)).containsExactly("heal Alex 3.0");
+        assertThat(reach(3, alex)).containsExactly("heal Alex 4.0");
+        verifyNoInteractions(room.toArray());
     }
 }

@@ -19,17 +19,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -55,6 +59,7 @@ import org.bukkit.entity.Snowball;
 import org.bukkit.entity.SpectralArrow;
 import org.bukkit.entity.Trident;
 import org.bukkit.entity.Villager;
+import org.bukkit.entity.Wolf;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
@@ -67,13 +72,18 @@ import org.bukkit.event.block.BlockReceiveGameEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.entity.EntityTargetEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -145,20 +155,25 @@ class TriggerListenerTest {
         assertThat(TriggerListener.gone(shooter(Player.class, false, true))).isFalse();
     }
 
+    /** A friend trace with no relation source, for the listeners whose tests reach no friend. */
+    private static FriendTrace noFriends(Pipeline pipeline) {
+        return new FriendTrace(pipeline, Relations.NONE, null, () -> null, new ProjectileStats());
+    }
+
     private final Pipeline pipeline = mock(Pipeline.class);
     private final EquipmentReader equipment = mock(EquipmentReader.class);
     private final BukkitDrops drops = mock(BukkitDrops.class);
     private final Player player = mock(Player.class);
     private final BlockDropItemEvent event = mock(BlockDropItemEvent.class);
     private final TriggerListener listener = new TriggerListener(pipeline, equipment, () -> null, null,
-        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline));
 
     private final AtomicInteger digs = new AtomicInteger();
     private final TriggerListener mined = new TriggerListener(pipeline, equipment, () -> null, null,
         (digger, block) -> {
             digs.incrementAndGet();
             return BlockFace.UP;
-        }, drops, NO_EXTRAS, new ProjectileStats());
+        }, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline));
 
     private final List<Held> drill = List.of(new Held(Slot.MAIN_HAND, List.of()));
     private final DropBox dropBox = new DropBox("iron_ore", false, false, true, true);
@@ -874,7 +889,7 @@ class TriggerListenerTest {
         when(equipment.held(hoe, Slot.MAIN_HAND))
             .thenReturn(new Held(Slot.MAIN_HAND, StoredEnchant.of(ItemState.EMPTY.with("greenthumb", 1), registry)));
         TriggerListener uses = new TriggerListener(engine, equipment, () -> registry, null, (digger, block) -> null,
-            drops, NO_EXTRAS, new ProjectileStats());
+            drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine));
         Player steve = Fakes.player("steve");
 
         PlayerInteractEvent denied = new PlayerInteractEvent(steve, Action.RIGHT_CLICK_BLOCK, hoe, field,
@@ -935,7 +950,7 @@ class TriggerListenerTest {
         Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null)));
     private final List<StoredEnchant> venom = StoredEnchant.of(ItemState.EMPTY.with("venom", 3), bows);
     private final TriggerListener shots = new TriggerListener(pipeline, equipment, () -> bows, null,
-        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline));
     private final Player archer = archer();
     private final ItemStack bow = launcher(Material.BOW);
     private final ItemStack crossbow = launcher(Material.CROSSBOW);
@@ -1129,7 +1144,7 @@ class TriggerListenerTest {
             List.of()));
         AtomicBoolean mobs = new AtomicBoolean();
         TriggerListener reading = new TriggerListener(pipeline, new EquipmentReader(items, () -> bows, mobs::get),
-            () -> bows, null, (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
+            () -> bows, null, (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline));
         Skeleton skeleton = mock(Skeleton.class);
         when(skeleton.getUniqueId()).thenReturn(id("skeleton"));
         Arrow whileOff = projectile(Arrow.class, "while off");
@@ -1529,7 +1544,7 @@ class TriggerListenerTest {
     private final Pipeline engine = new Pipeline(() -> marked, markTypes(marks), new Random(7),
         (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> marks.add("error " + error));
     private final TriggerListener holding = new TriggerListener(engine, equipment, () -> marked, null,
-        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine));
 
     /** Puts Venom III of {@link #marked} on {@code launcher} of {@link #archer}. */
     private void markingVenomOn(ItemStack launcher) {
@@ -1758,7 +1773,7 @@ class TriggerListenerTest {
     private final Pipeline onceEngine = new Pipeline(() -> perShot, noteTypes(notes), new Random(7),
         (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error));
     private final TriggerListener once = new TriggerListener(onceEngine, equipment, () -> perShot, null,
-        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(onceEngine));
 
     private static EngineTypes noteTypes(List<String> notes) {
         EngineTypes types = EngineTypes.empty();
@@ -2001,7 +2016,7 @@ class TriggerListenerTest {
         Scheduler scheduler = mock(Scheduler.class);
         ProjectileStats stats = new ProjectileStats();
         TriggerListener extras = new TriggerListener(pipeline, equipment, () -> bows, scheduler,
-            (digger, block) -> null, drops, NO_EXTRAS, stats);
+            (digger, block) -> null, drops, NO_EXTRAS, stats, noFriends(pipeline));
         Arrow extra = aMadeExtra("extra");
         Arrow aimed = aShotArrow("aimed");
         ProjectileHitEvent stuck = landing(extra);
@@ -2032,7 +2047,7 @@ class TriggerListenerTest {
     void aMadeExtraIsRemovedAfterALandingAnotherPluginLetStand() {
         Scheduler scheduler = mock(Scheduler.class);
         TriggerListener extras = new TriggerListener(pipeline, equipment, () -> bows, scheduler,
-            (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
+            (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline));
         Arrow extra = aMadeExtra("extra");
         ProjectileHitEvent stuck = landing(extra);
 
@@ -2048,7 +2063,7 @@ class TriggerListenerTest {
     void aMadeExtraPassesThroughAVillagerAndStrikesAZombie() {
         ProjectileStats stats = new ProjectileStats();
         TriggerListener extras = new TriggerListener(pipeline, equipment, () -> bows, null,
-            (digger, block) -> null, drops, NO_EXTRAS, stats);
+            (digger, block) -> null, drops, NO_EXTRAS, stats, noFriends(pipeline));
         Arrow extra = aMadeExtra("extra");
         Villager villager = mock(Villager.class);
         when(villager.getUniqueId()).thenReturn(id("villager"));
@@ -2211,7 +2226,7 @@ class TriggerListenerTest {
     private final Pipeline volleyEngine = new Pipeline(() -> volleyed, volleyTypes, new Random(7),
         (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error));
     private final TriggerListener volleying = new TriggerListener(volleyEngine, equipment, () -> volleyed, null,
-        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(volleyEngine));
 
     @Test
     void aMultishotCrossbowWithMultiArrowShootsTheExtrasOnceAndAPerShotHitActsOnce() {
@@ -2260,5 +2275,291 @@ class TriggerListenerTest {
             .equals("boom") && attempt.trigger().equals("projectile_hit")).extracting(Attempt::outcome)
             .containsExactly(Attempt.Outcome.ONCE, Attempt.Outcome.ONCE, Attempt.Outcome.ONCE,
                 Attempt.Outcome.ONCE, Attempt.Outcome.FIRED);
+    }
+
+    /** Whom Doctor of {@link #doctors} ran its effect for, by name. */
+    private final List<String> healed = new ArrayList<>();
+    private final Set<String> doctorDenied = new HashSet<>();
+    private EnchantmentRegistry doctors = doctorRegistry(true);
+    private final Pipeline doctorEngine = new Pipeline(() -> doctors, healTypes(healed), new Random(7),
+        (actor, enchantment) -> doctorDenied.contains(enchantment), () -> new Budget(8, 4),
+        (source, error) -> healed.add("error " + error));
+    private final Scheduler friendScheduler = mock(Scheduler.class);
+    private final AtomicLong friendClock = new AtomicLong();
+    private final Set<UUID> archerFriends = new HashSet<>();
+    private @Nullable String archerFriendless;
+    private final ProjectileStats doctorStats = new ProjectileStats();
+    private final FriendTrace doctorTrace = new FriendTrace(doctorEngine, new Relations() {
+        @Override
+        public Relation between(LivingEntity actor, LivingEntity other) {
+            return archerFriends.contains(other.getUniqueId()) ? Relation.FRIENDLY : Relation.NEUTRAL;
+        }
+
+        @Override
+        public @Nullable String friendless(LivingEntity actor) {
+            return archerFriendless;
+        }
+    }, friendScheduler, () -> doctors, doctorStats, friendClock::get);
+    private final TriggerListener doctorListener = new TriggerListener(doctorEngine, equipment, () -> doctors, null,
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), doctorTrace);
+
+    private static EnchantmentRegistry doctorRegistry(boolean enabled) {
+        return EnchantmentRegistry.of(List.of(new EnchantmentDefinition("doctor", enabled, 3,
+            Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(new TriggerBinding(BuiltInTriggers.PROJECTILE_FRIEND,
+                Scaled.constant(100), Duration.ZERO, false, false, Options.NONE, List.of(),
+                List.of(new TypeUse("heal", Options.NONE)))), List.of(), null)));
+    }
+
+    private static EngineTypes healTypes(List<String> healed) {
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        types.effects().register(Types.effect("heal", "Records whom it healed.", OptionSchema.NONE,
+            (activation, options) -> healed.add(activation.get(Keys.VICTIM).orElseThrow().getName())));
+        return types;
+    }
+
+    /** A player whom {@link #archer} counts as a friend. */
+    private Player friendOfArcher(String name) {
+        Player friend = mock(Player.class);
+        when(friend.getUniqueId()).thenReturn(id(name));
+        when(friend.getName()).thenReturn(name);
+        archerFriends.add(friend.getUniqueId());
+        return friend;
+    }
+
+    /** An arrow {@link #archer} shot with Doctor III, the projectile {@code name} of the shot {@code shot}. */
+    private Arrow aDoctorArrow(String name, String shot) {
+        Arrow arrow = projectile(Arrow.class, name);
+        when(arrow.getShooter()).thenReturn(archer);
+        when(arrow.getLocation()).thenAnswer(call -> new Location(world, 1.5, 64.2, -3.5));
+        ShotData.write(arrow, StoredEnchant.of(ItemState.EMPTY.with("doctor", 3), doctors),
+            new Shot(id(shot), id(name), !shot.equals(name), false, "minecraft:bow"), EquipmentSlot.HAND);
+        return arrow;
+    }
+
+    @Test
+    void aDoctorShotOnAFriendCancelsTheDamageAndFiresOnce() {
+        Player alex = friendOfArcher("Alex");
+        EntityDamageByEntityEvent centre = aStrike(aDoctorArrow("centre", "centre"), alex, false);
+        EntityDamageByEntityEvent side = aStrike(aDoctorArrow("side", "centre"), alex, false);
+
+        owningEveryEntity(() -> {
+            doctorListener.onFriendHit(centre);
+            doctorListener.onFriendHit(side);
+        });
+
+        verify(centre).setCancelled(true);
+        verify(side).setCancelled(true);
+        assertThat(healed).containsExactly("Alex");
+        assertThat(doctorEngine.trace().of(archer.getUniqueId())).singleElement().satisfies(attempt -> {
+            assertThat(attempt.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_FRIEND);
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        });
+    }
+
+    @Test
+    void theShootersWolfIsKeptOffAFriendWhoseHitTheFriendHandlerCancelled() throws NoSuchMethodException {
+        Player alex = friendOfArcher("Alex");
+        EntityDamageByEntityEvent strike = aStrike(aDoctorArrow("arrow", "arrow"), alex, false);
+        UUID tamer = archer.getUniqueId();
+        Wolf wolf = mock(Wolf.class);
+        when(wolf.getOwnerUniqueId()).thenReturn(tamer);
+        EntityTargetLivingEntityEvent turned = new EntityTargetLivingEntityEvent(wolf, alex,
+            EntityTargetEvent.TargetReason.OWNER_ATTACKED_TARGET);
+
+        owningEveryEntity(() -> doctorListener.onFriendHit(strike));
+        doctorListener.onPetTarget(turned);
+
+        verify(strike).setCancelled(true);
+        assertThat(turned.isCancelled()).isTrue();
+        EventHandler handler = TriggerListener.class.getMethod("onPetTarget", EntityTargetLivingEntityEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(handler.priority()).isEqualTo(EventPriority.LOW);
+        assertThat(handler.ignoreCancelled()).isTrue();
+    }
+
+    /** Whether the target event of the wolf {@link #archer} tamed, turning on {@code friend}, ends cancelled. */
+    private boolean archersWolfKeptOff(Player friend) {
+        UUID tamer = archer.getUniqueId();
+        Wolf wolf = mock(Wolf.class);
+        when(wolf.getOwnerUniqueId()).thenReturn(tamer);
+        EntityTargetLivingEntityEvent turned = new EntityTargetLivingEntityEvent(wolf, friend,
+            EntityTargetEvent.TargetReason.OWNER_ATTACKED_TARGET);
+        doctorListener.onPetTarget(turned);
+        return turned.isCancelled();
+    }
+
+    /** The damage event of a melee hit of {@link #archer} on a zombie, cancelled or not. */
+    private EntityDamageByEntityEvent anArcherMeleeHit(boolean cancelled) {
+        EntityDamageByEntityEvent melee = mock(EntityDamageByEntityEvent.class);
+        when(melee.getDamager()).thenReturn(archer);
+        when(melee.getEntity()).thenReturn(mock(Zombie.class));
+        when(melee.getCause()).thenReturn(EntityDamageEvent.DamageCause.ENTITY_ATTACK);
+        when(melee.isCancelled()).thenReturn(cancelled);
+        return melee;
+    }
+
+    @Test
+    void theShootersWolfMayTurnOnTheFriendAgainOnceAMeleeHitOfTheShooterStands() throws NoSuchMethodException {
+        Player alex = friendOfArcher("Alex");
+
+        owningEveryEntity(() -> doctorListener.onFriendHit(aStrike(aDoctorArrow("arrow", "arrow"), alex, false)));
+        doctorListener.onDamageOutcome(anArcherMeleeHit(true));
+        assertThat(archersWolfKeptOff(alex)).isTrue();
+        doctorListener.onDamageOutcome(anArcherMeleeHit(false));
+
+        assertThat(archersWolfKeptOff(alex)).isFalse();
+        assertThat(TriggerListener.class.getMethod("onDamageOutcome", EntityDamageEvent.class)
+            .getAnnotation(EventHandler.class).priority()).isEqualTo(EventPriority.MONITOR);
+    }
+
+    @Test
+    void theShootersWolfMayTurnOnAFriendWhoDiedAndOnceTheShooterLeft() throws NoSuchMethodException {
+        Player alex = friendOfArcher("Alex");
+        PlayerDeathEvent death = mock(PlayerDeathEvent.class);
+        when(death.getEntity()).thenReturn(alex);
+        PlayerQuitEvent quit = mock(PlayerQuitEvent.class);
+        when(quit.getPlayer()).thenReturn(archer);
+
+        owningEveryEntity(() -> doctorListener.onFriendHit(aStrike(aDoctorArrow("first", "first"), alex, false)));
+        doctorListener.onFriendDeath(death);
+        boolean afterTheDeath = archersWolfKeptOff(alex);
+        owningEveryEntity(() -> doctorListener.onFriendHit(aStrike(aDoctorArrow("second", "second"), alex, false)));
+        boolean beforeTheQuit = archersWolfKeptOff(alex);
+        doctorListener.onFriendQuit(quit);
+
+        assertThat(afterTheDeath).isFalse();
+        assertThat(beforeTheQuit).isTrue();
+        assertThat(archersWolfKeptOff(alex)).isFalse();
+        EventHandler onDeath = TriggerListener.class.getMethod("onFriendDeath", PlayerDeathEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(onDeath.priority()).isEqualTo(EventPriority.MONITOR);
+        assertThat(onDeath.ignoreCancelled()).isTrue();
+        assertThat(TriggerListener.class.getMethod("onFriendQuit", PlayerQuitEvent.class)
+            .getAnnotation(EventHandler.class).priority()).isEqualTo(EventPriority.MONITOR);
+    }
+
+    @Test
+    void aSwitchedOffOrDeniedDoctorLetsTheHitThrough() {
+        Player alex = friendOfArcher("Alex");
+        EntityDamageByEntityEvent denied = aStrike(aDoctorArrow("denied", "denied"), alex, false);
+        EntityDamageByEntityEvent off = aStrike(aDoctorArrow("off", "off"), alex, false);
+
+        owningEveryEntity(() -> {
+            doctorDenied.add("doctor");
+            doctorListener.onFriendHit(denied);
+            doctorDenied.clear();
+            doctors = doctorRegistry(false);
+            doctorListener.onFriendHit(off);
+        });
+
+        verify(denied, never()).setCancelled(anyBoolean());
+        verify(off, never()).setCancelled(anyBoolean());
+        assertThat(healed).isEmpty();
+    }
+
+    @Test
+    void aHitOnSomeoneWhoIsNoFriendIsLeftToTheDamageHandler() {
+        Player stranger = mock(Player.class);
+        when(stranger.getUniqueId()).thenReturn(id("stranger"));
+        EntityDamageByEntityEvent strike = aStrike(aDoctorArrow("arrow", "arrow"), stranger, false);
+
+        owningEveryEntity(() -> doctorListener.onFriendHit(strike));
+
+        verify(strike, never()).setCancelled(anyBoolean());
+        assertThat(healed).isEmpty();
+    }
+
+    @Test
+    void aFriendlessShooterGetsOneConditionAttemptIn10Seconds() {
+        archerFriendless = "the player is on no scoreboard team";
+
+        owningEveryEntity(() -> {
+            doctorListener.onLaunchOutcome(new ProjectileLaunchEvent(aDoctorArrow("first", "first")));
+            friendClock.addAndGet(Duration.ofSeconds(9).toNanos());
+            doctorListener.onLaunchOutcome(new ProjectileLaunchEvent(aDoctorArrow("second", "second")));
+        });
+
+        assertThat(doctorEngine.trace().of(archer.getUniqueId())).singleElement().satisfies(attempt -> {
+            assertThat(attempt.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_FRIEND);
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.CONDITION);
+            assertThat(attempt.detail()).isEqualTo("the player has no friends: the player is on no scoreboard team");
+        });
+
+        friendClock.addAndGet(Duration.ofSeconds(1).toNanos());
+        owningEveryEntity(() -> doctorListener.onLaunchOutcome(new ProjectileLaunchEvent(aDoctorArrow("third",
+            "third"))));
+
+        assertThat(doctorEngine.trace().of(archer.getUniqueId())).hasSize(2);
+        verifyNoInteractions(friendScheduler);
+    }
+
+    @Test
+    void aStandingLaunchStartsTheFriendTraceWhichGoesOnThroughAPortalAndEndsWhenTheArrowIsRemoved() {
+        when(world.getUID()).thenReturn(id("world"));
+        World nether = mock(World.class);
+        when(nether.getUID()).thenReturn(id("nether"));
+        ScheduledTask task = mock(ScheduledTask.class);
+        when(friendScheduler.repeatingEntity(any(Entity.class), any(Runnable.class), any(Runnable.class),
+            any(Duration.class), any(Duration.class))).thenReturn(task);
+        Arrow standing = aDoctorArrow("standing", "standing");
+        when(standing.isValid()).thenReturn(true);
+        ProjectileLaunchEvent refused = new ProjectileLaunchEvent(aDoctorArrow("cancelled", "cancelled"));
+        refused.setCancelled(true);
+
+        owningEveryEntity(() -> {
+            doctorListener.onLaunchOutcome(new ProjectileLaunchEvent(standing));
+            doctorListener.onLaunchOutcome(refused);
+        });
+
+        ArgumentCaptor<Runnable> step = ArgumentCaptor.forClass(Runnable.class);
+        ArgumentCaptor<Runnable> retired = ArgumentCaptor.forClass(Runnable.class);
+        verify(friendScheduler).repeatingEntity(eq(standing), step.capture(), retired.capture(),
+            eq(Duration.ofMillis(50)), eq(Duration.ofMillis(50)));
+        verify(friendScheduler, times(1)).repeatingEntity(any(Entity.class), any(Runnable.class),
+            any(Runnable.class), any(Duration.class), any(Duration.class));
+        assertThat(doctorTrace.tracing()).isOne();
+
+        when(standing.getLocation()).thenReturn(new Location(nether, 1.5, 64.2, -3.5));
+        doctorListener.onRemove(new EntityRemoveFromWorldEvent(standing, world));
+        owningEveryEntity(step.getValue());
+
+        verify(task, never()).cancel();
+        assertThat(doctorTrace.tracing()).isOne();
+        assertThat(doctorStats.lines()).anySatisfy(line -> assertThat(line.value())
+            .contains(", 1 trace restarts after a jump"));
+
+        retired.getValue().run();
+
+        assertThat(doctorTrace.tracing()).isZero();
+    }
+
+    @Test
+    void theFriendHandlerRunsAtLowBeforeTheDamageHandlerAndSeesAHitCancelledEarlier() throws NoSuchMethodException {
+        EventHandler friend = TriggerListener.class.getMethod("onFriendHit", EntityDamageByEntityEvent.class)
+            .getAnnotation(EventHandler.class);
+        EventHandler damage = TriggerListener.class.getMethod("onDamage", EntityDamageEvent.class)
+            .getAnnotation(EventHandler.class);
+
+        assertThat(friend.priority()).isEqualTo(EventPriority.LOW);
+        assertThat(friend.ignoreCancelled()).isFalse();
+        assertThat(damage.priority().getSlot()).isGreaterThan(friend.priority().getSlot());
+        assertThat(damage.ignoreCancelled()).isTrue();
+    }
+
+    @Test
+    void aShotIsCapturedWhenOnlyProjectileFriendAnswers() {
+        when(pipeline.listens(BuiltInTriggers.PROJECTILE_FRIEND)).thenReturn(true);
+        when(equipment.shot(archer, bow)).thenReturn(venom);
+        Arrow arrow = projectile(Arrow.class, "arrow");
+        Arrow idle = projectile(Arrow.class, "idle");
+
+        shots.onShoot(shoot(archer, bow, arrow, EquipmentSlot.HAND));
+        when(pipeline.standingBy()).thenReturn(true);
+        shots.onShoot(shoot(archer, bow, idle, EquipmentSlot.HAND));
+
+        assertThat(ShotData.has(arrow)).isTrue();
+        assertThat(ShotData.has(idle)).isFalse();
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
     }
 }

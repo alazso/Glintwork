@@ -84,6 +84,7 @@ info:
     damage_taken: "being hit"
     projectile_launch: "a shot"
     projectile_hit: "a shot that lands"
+    projectile_friend: "a shot that reaches a friend"
     block_break: "breaking a block"
     block_drop: "breaking a block"
     block_mined: "mining a block"
@@ -829,6 +830,9 @@ enchant:
   dizzy:
     name: "Dizzy"
     description: "A hit may give the victim Nausea, longer with each level."
+  doctor:
+    name: "Doctor"
+    description: "An arrow or trident that flies through a friend heals them 1 heart, and half a heart more per level."
   doubledamage:
     name: "DoubleDamage"
     description: "A hit may deal double damage."

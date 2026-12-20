@@ -1,0 +1,11 @@
+# An arrow or trident that reaches a friend heals them instead of hurting them: 1 heart at level I and half a
+# heart more with each level, once per friend and shot. Friends are players on the shooter's scoreboard team with
+# friendly fire off (see relations in config.yml); /glintwork explain says why a shooter has none.
+config-version: 1
+max-level: 3
+groups: [bow, crossbow, trident]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: projectile_friend
+    effects:
+      - {type: heal, target: victim, amount: {base: 2, per-level: 1}}

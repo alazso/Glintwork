@@ -20,7 +20,8 @@ public final class Reports {
     /** The most attempts explain shows. */
     public static final int SHOWN = 10;
 
-    private static final Set<String> PROJECTILE_TRIGGERS = Set.of("projectile_launch", "projectile_hit");
+    private static final Set<String> PROJECTILE_TRIGGERS = Set.of("projectile_launch", "projectile_hit",
+        "projectile_friend");
 
     private Reports() {
     }

@@ -13,6 +13,7 @@ crouch.yml
 cursed.yml
 cyborg.yml
 dizzy.yml
+doctor.yml
 doubledamage.yml
 drunk.yml
 enlightened.yml

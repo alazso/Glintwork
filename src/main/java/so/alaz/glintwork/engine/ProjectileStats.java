@@ -7,8 +7,8 @@ import so.alaz.taffy.platform.DiagnosticReport;
 
 /**
  * Counts what the effects of the projectile enchantments did, for the diagnostics. Every run of {@code area_damage}
- * and {@code multi_arrow} counts, under any trigger, and so do the hits and removals of the extra arrows. Safe to use
- * from any thread.
+ * and {@code multi_arrow} counts, under any trigger, and so do the hits and removals of the extra arrows and the
+ * friends the projectiles of a shot reached for {@code projectile_friend}. Safe to use from any thread.
  */
 public final class ProjectileStats {
 
@@ -54,6 +54,14 @@ public final class ProjectileStats {
     private final LongAdder websRefused = new LongAdder();
     private final LongAdder[] websRemoved = adders(WebRemoval.values().length);
     private final LongAdder[] webDrops = adders(WebDrop.values().length);
+    private final LongAdder friendsTraced = new LongAdder();
+    private final LongAdder friendsHit = new LongAdder();
+    private final LongAdder friendsAgain = new LongAdder();
+    private final LongAdder friendsUnchecked = new LongAdder();
+    private final LongAdder tracing = new LongAdder();
+    private final LongAdder untraced = new LongAdder();
+    private final LongAdder friendless = new LongAdder();
+    private final LongAdder restarts = new LongAdder();
     private volatile IntSupplier websWaiting = () -> 0;
 
     private static LongAdder[] adders(int count) {
@@ -139,6 +147,56 @@ public final class ProjectileStats {
         websWaiting = waiting;
     }
 
+    /**
+     * Counts a friend a projectile reached for the first time in its shot.
+     *
+     * @param traced whether the trace of the projectile's path found the friend, rather than a hit the server let
+     *     the projectile make
+     */
+    public void friendReached(boolean traced) {
+        (traced ? friendsTraced : friendsHit).increment();
+    }
+
+    /** Counts a friend a projectile reached that another projectile of its shot had already reached and it had not. */
+    public void friendReachedAgain() {
+        friendsAgain.increment();
+    }
+
+    /** Counts a friend reached while the record of the friends each shot reached was full, so it went unchecked. */
+    public void friendUnchecked() {
+        friendsUnchecked.increment();
+    }
+
+    /** How many friends were reached while the record of the friends each shot reached was full. */
+    public long friendsUnchecked() {
+        return friendsUnchecked.sum();
+    }
+
+    /** Counts a trace of a projectile's path that started; {@link #traceEnded} counts it off once it ends. */
+    public void traceStarted() {
+        tracing.increment();
+    }
+
+    /** Counts off a trace {@link #traceStarted} counted. */
+    public void traceEnded() {
+        tracing.decrement();
+    }
+
+    /** Counts a projectile left without a trace because the most traces were already running. */
+    public void untraced() {
+        untraced.increment();
+    }
+
+    /** Counts a shot of a player who had no friends, so nothing traced it. */
+    public void friendless() {
+        friendless.increment();
+    }
+
+    /** Counts a trace that started over because its projectile jumped to another world or far away. */
+    public void traceRestarted() {
+        restarts.increment();
+    }
+
     /** The lines of the diagnostics section on projectiles. */
     public List<DiagnosticReport.Line> lines() {
         long asked = extrasAsked.sum();
@@ -160,7 +218,12 @@ public final class ProjectileStats {
                 + " left for a later load"),
             new DiagnosticReport.Line("Web drops stopped", drops(WebDrop.PLAYER) + " broken by a player, "
                 + drops(WebDrop.FORCED) + " broken by a piston or a fluid, " + drops(WebDrop.BLAST)
-                + " kept from a blast"));
+                + " kept from a blast"),
+            new DiagnosticReport.Line("Friends", friendsTraced.sum() + " reached by the trace, " + friendsHit.sum()
+                + " by a hit, " + friendsAgain.sum() + " reached again in the same shot, " + tracing.sum()
+                + " projectiles traced now, " + untraced.sum() + " not traced (at most " + FriendPath.MOST_TRACES
+                + "), " + friendless.sum()
+                + " shots of a player with no friends, " + restarts.sum() + " trace restarts after a jump"));
     }
 
     private long removed(WebRemoval how) {

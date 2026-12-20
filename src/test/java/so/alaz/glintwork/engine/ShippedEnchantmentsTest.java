@@ -56,6 +56,7 @@ import so.alaz.glintwork.drop.bukkit.PendingXpListener;
 import so.alaz.glintwork.engine.bukkit.CopiedData;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
+import so.alaz.glintwork.engine.bukkit.FriendTrace;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
@@ -217,6 +218,7 @@ class ShippedEnchantmentsTest {
         "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow, CRL, 10, 30", "icefreeze, 1, bow, CRL, 25, 25",
         "boom, 3, bow|crossbow|trident, CRL, 20, 40", "lightning, 1, bow|crossbow|trident, CRL, 25, 25",
         "multiarrow, 5, bow|crossbow, CRL, 25, 65", "sticky_shot, 3, bow|crossbow|trident, CRL, 10, 30",
+        "doctor, 3, bow|crossbow|trident, CRL, 100, 100",
         "sniper, 2, bow, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35", "vampire, 5, sword, CRL, 5, 25",
         "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
         "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
@@ -443,7 +445,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(72).containsExactlyElementsOf(
+        assertThat(listed).hasSize(73).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -772,6 +774,32 @@ class ShippedEnchantmentsTest {
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE, Attempt.Outcome.FIRED,
             Attempt.Outcome.ONCE);
         assertThat(projectiles.lines().getFirst().value()).startsWith("3 of 3 launched");
+    }
+
+    @Test
+    void doctorHealsTheFriendAProjectileReachesOneHeartAndHalfAHeartMorePerLevel() {
+        assertThat(registry.find("doctor").orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_FRIEND);
+            assertThat(binding.options().get(BuiltInTriggers.PER_FRIEND)).isEqualTo("hit");
+            assertThat(binding.cooldown()).isZero();
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).isEmpty();
+        });
+        Consumer<Activation> reached = activation -> activation.set(Keys.VICTIM, victim);
+
+        assertThat(fire("doctor", 1, BuiltInTriggers.PROJECTILE_FRIEND, reached)).containsExactly("heal victim 2.0");
+        assertThat(fire("doctor", 2, BuiltInTriggers.PROJECTILE_FRIEND, reached)).containsExactly("heal victim 3.0");
+        assertThat(fire("doctor", 3, BuiltInTriggers.PROJECTILE_FRIEND, reached)).containsExactly("heal victim 4.0");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(fire("doctor", 3, BuiltInTriggers.PROJECTILE_HIT, reached)).isEmpty();
+        assertThat(fire("doctor", 3, BuiltInTriggers.MELEE_HIT, reached)).isEmpty();
+        assertThat(outcomes()).isEmpty();
+    }
+
+    @Test
+    void onlyDoctorAnswersAFriendAProjectileReached() {
+        assertThat(registry.all()).filteredOn(definition -> !definition.bindings(BuiltInTriggers.PROJECTILE_FRIEND)
+            .isEmpty()).extracting(EnchantmentDefinition::id).containsExactly("doctor");
     }
 
     /** A hit of {@code projectile} of the shot {@code lead}, whose turns {@code turns} keeps, at {@code place}. */
@@ -1295,7 +1323,8 @@ class ShippedEnchantmentsTest {
         when(equipment.held(miner))
             .thenReturn(List.of(tool(ItemState.EMPTY.with("experience", 1).with("haste", 1))));
         TriggerListener listener = new TriggerListener(pipeline, equipment, () -> registry, null,
-            (player, block) -> null, mock(BukkitDrops.class), new Extras(Relations.NONE, entity -> true), projectiles);
+            (player, block) -> null, mock(BukkitDrops.class), new Extras(Relations.NONE, entity -> true), projectiles,
+            new FriendTrace(pipeline, Relations.NONE, null, () -> registry, projectiles));
 
         breakThrough(listener, new BlockBreakEvent(mock(Block.class), miner) { });
 

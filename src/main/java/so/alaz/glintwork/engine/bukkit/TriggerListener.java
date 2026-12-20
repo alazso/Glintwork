@@ -30,6 +30,8 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerFishEvent;
@@ -115,6 +117,7 @@ public final class TriggerListener implements Listener {
     private final BukkitDrops drops;
     private final Extras extras;
     private final ProjectileStats stats;
+    private final FriendTrace friends;
     private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
     private final OpenEvents<Launch> launches = new OpenEvents<>(Launch::abandon, System::nanoTime);
     private final ThreadLocal<Volleys> volleys = ThreadLocal.withInitial(Volleys::new);
@@ -130,10 +133,11 @@ public final class TriggerListener implements Listener {
      * @param drops reads the facts of a block drop, applies the drop transforms and counts them
      * @param extras tells whom a MultiArrow extra arrow strikes
      * @param stats counts the hits and removals of the extra arrows
+     * @param friends finds the friends the projectiles of a shot reach, for projectile_friend
      */
     public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
                            Scheduler scheduler, BiFunction<Player, Block, @Nullable BlockFace> digs,
-                           BukkitDrops drops, Extras extras, ProjectileStats stats) {
+                           BukkitDrops drops, Extras extras, ProjectileStats stats, FriendTrace friends) {
         this.pipeline = pipeline;
         this.equipment = equipment;
         this.registry = registry;
@@ -142,6 +146,7 @@ public final class TriggerListener implements Listener {
         this.drops = drops;
         this.extras = extras;
         this.stats = stats;
+        this.friends = friends;
     }
 
     private void fire(String trigger, LivingEntity actor, Consumer<Activation> seed) {
@@ -250,13 +255,18 @@ public final class TriggerListener implements Listener {
     }
 
     /**
-     * Runs or drops what the damage triggers held for this hit. MONITOR runs after every plugin that may cancel the hit
+     * Runs or drops what the damage triggers held for this hit, and lets the tamed animals of a player turn on a friend
+     * again once a melee hit of the player on a living entity other than an armor stand stands, as the server then
+     * counts the entity hit as the last one the player hurt. MONITOR runs after every plugin that may cancel the hit
      * and before the server applies it, and receives a cancelled hit too.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDamageOutcome(EntityDamageEvent event) {
         if (event instanceof ProtectionProbe) {
             return;
+        }
+        if (event instanceof EntityDamageByEntityEvent hit) {
+            friends.melee(hit);
         }
         Open kept = open.take(event);
         if (kept == null) {
@@ -266,10 +276,14 @@ public final class TriggerListener implements Listener {
         kept.pending().settle(event.isCancelled());
     }
 
-    /** Whether a launch may be captured: nothing stands by and an enchantment in effect answers a shot or a hit. */
+    /**
+     * Whether a launch may be captured: nothing stands by and an enchantment in effect answers a shot, a hit or a
+     * friend reached.
+     */
     private boolean capturing() {
         return !pipeline.standingBy()
-            && (pipeline.listens("projectile_launch") || pipeline.listens("projectile_hit"));
+            && (pipeline.listens("projectile_launch") || pipeline.listens("projectile_hit")
+                || pipeline.listens(BuiltInTriggers.PROJECTILE_FRIEND));
     }
 
     /**
@@ -323,8 +337,9 @@ public final class TriggerListener implements Listener {
     }
 
     /**
-     * Runs or drops what projectile_launch held for this projectile. The launch counts as cancelled when a plugin
-     * cancelled it. MONITOR runs after every plugin that may cancel the launch, and receives a cancelled launch too.
+     * Runs or drops what projectile_launch held for this projectile, and starts following an arrow or trident of a
+     * standing launch for the friends it reaches. The launch counts as cancelled when a plugin cancelled it. MONITOR
+     * runs after every plugin that may cancel the launch, and receives a cancelled launch too.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onLaunchOutcome(ProjectileLaunchEvent event) {
@@ -332,6 +347,49 @@ public final class TriggerListener implements Listener {
         if (kept != null) {
             kept.pending().settle(event.isCancelled());
         }
+        if (!event.isCancelled() && event.getEntity() instanceof AbstractArrow projectile) {
+            friends.start(projectile);
+        }
+    }
+
+    /**
+     * projectile_friend for an arrow or trident that strikes a friend of the player who shot it: the damage is
+     * cancelled, so {@link #onDamage} starts nothing for it. LOW runs before that handler, and a hit a plugin
+     * cancelled earlier still reaches the friend. Any other strike of an arrow a player shot, cancelled or not, lets
+     * the tamed animals of the player turn on a friend again.
+     */
+    @EventHandler(priority = EventPriority.LOW)
+    public void onFriendHit(EntityDamageByEntityEvent event) {
+        friends.hit(event);
+    }
+
+    /**
+     * Keeps the tamed animals of a player off a friend whose arrow hit {@link #onFriendHit} cancelled, while the
+     * server may still count the friend as the last entity the player hurt, which tamed wolves attack: until another
+     * arrow of the player strikes, a melee hit of the player on a living entity other than an armor stand stands,
+     * either player leaves or the friend dies. Runs on the thread that owns the animal.
+     */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onPetTarget(EntityTargetLivingEntityEvent event) {
+        friends.target(event);
+    }
+
+    /**
+     * Lets the tamed animals of a player who left turn on a friend again, and those of every player turn on the
+     * player who left. Runs on the thread that owns the player.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onFriendQuit(PlayerQuitEvent event) {
+        friends.left(event.getPlayer());
+    }
+
+    /**
+     * Lets the tamed animals of every player turn again on a player who died. MONITOR runs after every plugin that may
+     * cancel the death. Runs on the thread that owns the player.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onFriendDeath(PlayerDeathEvent event) {
+        friends.died(event.getEntity());
     }
 
     /**

@@ -15,13 +15,19 @@ class ProjectileStatsTest {
         return new DiagnosticReport.Line(label, value).toString();
     }
 
+    private static final String NO_FRIENDS = "0 reached by the trace, 0 by a hit, 0 reached again in the same shot,"
+        + " 0 projectiles traced now, 0 not traced (at most 256), 0 shots of a player with no friends, 0 trace restarts"
+        + " after a jump";
+
     private static String extras(String value) {
         return line("Extra arrows", value);
     }
 
     @Test
     void aFreshCountShowsEveryLineAtZero() {
-        assertThat(new ProjectileStats().lines()).extracting(Object::toString).containsExactly(
+        ProjectileStats stats = new ProjectileStats();
+
+        assertThat(stats.lines()).extracting(Object::toString).containsExactly(
             extras("0 of 0 launched, 0 cancelled by a plugin, 0 refused on a trident, 0 passed through an entity, 0"
                 + " block hits cancelled, 0 removed after landing"),
             line("Area damage", "0 runs, 0 of 0 entities damaged, 0 spared, 0 kept, 0 behind blocks, 0 refused by"
@@ -29,7 +35,9 @@ class ProjectileStatsTest {
             line("Webs", "0 placed, 0 refused, 0 waiting now (at most 512 new)"),
             line("Webs removed", "0 on time, 0 when their chunk loaded, 0 at shutdown, 0 already gone, 0 left for a"
                 + " later load"),
-            line("Web drops stopped", "0 broken by a player, 0 broken by a piston or a fluid, 0 kept from a blast"));
+            line("Web drops stopped", "0 broken by a player, 0 broken by a piston or a fluid, 0 kept from a blast"),
+            line("Friends", NO_FRIENDS));
+        assertThat(stats.friendsUnchecked()).isZero();
     }
 
     @Test
@@ -47,6 +55,32 @@ class ProjectileStatsTest {
         assertThat(stats.lines().getFirst()).hasToString(extras("4 of 5 launched, 1 cancelled by a plugin, 1 refused"
             + " on a trident, 2 passed through an entity, 1 block hits cancelled, 1 removed after landing"));
         assertThat(stats.lines().get(1).value()).startsWith("0 runs");
+    }
+
+    @Test
+    void theFriendsReachedAndTheTracesAddUp() {
+        ProjectileStats stats = new ProjectileStats();
+
+        stats.friendReached(true);
+        stats.friendReached(true);
+        stats.friendReached(false);
+        stats.friendReachedAgain();
+        for (int trace = 0; trace < 4; trace++) {
+            stats.traceStarted();
+        }
+        stats.traceEnded();
+        stats.untraced();
+        stats.untraced();
+        stats.friendless();
+        stats.traceRestarted();
+        stats.traceRestarted();
+        stats.traceRestarted();
+        stats.friendUnchecked();
+
+        assertThat(stats.lines().getLast()).hasToString(line("Friends", "2 reached by the trace, 1 by a hit, 1 reached"
+            + " again in the same shot, 3 projectiles traced now, 2 not traced (at most 256), 1 shots of a player with"
+            + " no friends, 3 trace restarts after a jump"));
+        assertThat(stats.friendsUnchecked()).isOne();
     }
 
     @Test

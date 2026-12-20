@@ -16,6 +16,7 @@ class TurnsTest {
 
     private static final String HIT = BuiltInTriggers.PROJECTILE_HIT;
     private static final String LAUNCH = BuiltInTriggers.PROJECTILE_LAUNCH;
+    private static final String FRIEND = BuiltInTriggers.PROJECTILE_FRIEND;
     private static final UUID LEAD = id("lead");
     private static final UUID SIDE = id("side");
 
@@ -126,6 +127,21 @@ class TurnsTest {
             + " turn"));
         assertThat(Turns.claim(shot(LAUNCH, LEAD, lead), binding(LAUNCH, "shot"), "boom#0#projectile_launch"))
             .isEqualTo(new Turns.Taken(lead, "shot:boom#0#projectile_launch", Turns.Per.SHOT));
+    }
+
+    @Test
+    void aFriendReachedReadsPerFromItsOwnOptionWithHitByDefault() {
+        FakeTurns turns = new FakeTurns();
+
+        assertThat(Turns.Per.of(binding(FRIEND, null))).isEqualTo(Turns.Per.HIT);
+        assertThat(Turns.Per.of(binding(FRIEND, "projectile"))).isEqualTo(Turns.Per.PROJECTILE);
+        assertThat(Turns.claim(shot(FRIEND, SIDE, turns), binding(FRIEND, null), "doctor#0#projectile_friend"))
+            .isSameAs(Turns.FREE);
+        assertThat(Turns.claim(shot(FRIEND, SIDE, turns), binding(FRIEND, "projectile"),
+            "doctor#0#projectile_friend")).isEqualTo(new Turns.Taken(turns, "projectile:doctor#0#projectile_friend",
+                Turns.Per.PROJECTILE));
+        assertThat(Turns.claim(shot(FRIEND, SIDE, turns), binding(FRIEND, "shot"), "doctor#0#projectile_friend"))
+            .isEqualTo(new Turns.Refused("once per shot: only the projectile the shot began with may start it"));
     }
 
     @Test

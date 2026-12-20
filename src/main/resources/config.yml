@@ -51,8 +51,8 @@ protection:
   # WorldGuard regions itself, so with allow those regions do not stop these effects.
   unhooked-pvp-check: probe
 
-# Who counts as a friend. Effects that harm an entity other than the one hit spare friends, and the friendly
-# condition holds for them.
+# Who counts as a friend. Effects that harm an entity other than the one hit spare friends, the friendly
+# condition holds for them, and Doctor heals the friends an arrow reaches.
 relations:
   # friendly-fire-off, all or off.
   # friendly-fire-off: players on one scoreboard team are friends when the team has friendly fire off, as

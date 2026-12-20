@@ -62,7 +62,9 @@ bow, a crossbow or a trident, an arrow or trident that lands may hurt the hostil
 blocks of where it struck, once per shot. MultiArrow is on main for 0.3.0 as well: on a bow or a crossbow, a shot
 may bring extra arrows beside it that take no arrows, cannot be picked up, strike only foes and change no block. So
 is Sticky-Shot: an arrow or trident that lands may leave a cobweb for 5 seconds where it struck, once per shot;
-every web is removed, also after a restart, and never drops string.
+every web is removed, also after a restart, and never drops string. So is Doctor: an arrow or trident that reaches
+a friend of the player who shot it heals the friend instead of hurting them, once per friend and shot; see
+[Friends](#friends).
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -70,7 +72,7 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: boom, lightning, multiarrow and sticky_shot.
+Added on main for 0.3.0: boom, doctor, lightning, multiarrow and sticky_shot.
 
 ## Install the alpha
 
@@ -111,7 +113,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 72 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 73 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -929,13 +931,14 @@ triggers:
 - `triggers` says what happens on an event. Each has a `chance`, an optional `cooldown`, optional `conditions`
   that must all hold, and `effects` that run in order, except that on the triggers of
   [When effects run](#when-effects-run) the effects that change the event run first.
-- `projectile_launch` and `projectile_hit` also take `per`, which says how often the projectiles of one shot may
-  start the enchantment. The three arrows of Multishot are one shot, led by the middle arrow. `hit`, the default on
-  `projectile_hit`, lets every hit start it. `projectile`, the default on `projectile_launch`, lets each projectile
-  start it once. `shot` lets only the projectile the shot began with start it, once, so the side arrows never do.
-  Under `projectile` and `shot` the turn is taken once the conditions hold, before the cooldown and the chance, so a
-  projectile whose roll failed does not roll again. `/glintwork explain` shows an attempt that `per` refused as
-  `once`. A shot, a hit or a landing that a plugin cancels gives its turn back.
+- `projectile_launch`, `projectile_hit` and `projectile_friend` also take `per`, which says how often the
+  projectiles of one shot may start the enchantment. The three arrows of Multishot are one shot, led by the middle
+  arrow. `hit`, the default on `projectile_hit` and `projectile_friend`, lets every hit or friend reached start it.
+  `projectile`, the default on `projectile_launch`, lets each projectile start it once. `shot` lets only the
+  projectile the shot began with start it, once, so the side arrows never do. Under `projectile` and `shot` the turn
+  is taken once the conditions hold, before the cooldown and the chance, so a projectile whose roll failed does not
+  roll again. `/glintwork explain` shows an attempt that `per` refused as `once`. A shot, a hit or a landing that a
+  plugin cancels gives its turn back. Whatever `per` says, the projectiles of one shot reach each friend once.
 - Damage, a break or a launch that an enchantment causes starts no enchantment unless its trigger sets
   `on-generated: true`. One exception: a `damage_taken` trigger whose effects only change the hit
   (`damage_reduce`, `damage_cancel`, `damage_add`, `damage_multiply`) or heal the wearer also answers such damage,
@@ -954,7 +957,7 @@ load.
 
 | Kind | Names |
 | --- | --- |
-| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
+| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
 | Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
@@ -1351,7 +1354,8 @@ To make two players friends:
 
 - `friendly-fire-off` counts a team only when its friendly fire is off. Nametag and tab list plugins often put the
   players of one rank on a shared team with friendly fire on; such teams make no friends. Players on a team with
-  friendly fire off cannot hit each other, so a hit between them starts no enchantment.
+  friendly fire off cannot hit each other, so a hit between them starts no enchantment, except Doctor's
+  `projectile_friend` (see below).
 - `all` counts every team.
 - `off` reads no team, so no one is a friend.
 
@@ -1372,6 +1376,16 @@ mount they ride or the others on it, or an entity with a block between it and th
 are named, leashed, in a boat or a minecart, converting, or hostile and kept from despawning, unless the mob attacks
 the player. Lightning strikes the entity a hit struck when it is the target, and area damage reaches a friend or such
 a mob that a hit struck when `foes` reaches its kind.
+
+Doctor heals the friends an arrow or trident reaches. Under `friendly-fire-off`, the default, the arrows of players
+on one team fly through each other: Doctor follows each of its arrows and heals every friend the arrow flies through,
+once per friend and shot, so the three arrows of Multishot and the extra arrows of MultiArrow heal a friend once.
+Under `all`, a team with friendly fire on lets arrows hit: a Doctor arrow that hits a friend heals them instead of
+hurting them and drops beside them. A player on no team, on a team the setting does not count, or under `off` has no
+friends, so Doctor does nothing for them, and `/glintwork explain` says why. Only players heal players, and the heal
+is a regain-health event other plugins can change. A Doctor that is switched off or denied lets the arrow hit as it
+would without it. `projectile_friend` is open to your own files: an effect that helps, such as a potion of
+Regeneration on the victim, works there, and a harmful one does nothing, because friends are spared.
 
 `/glintwork explain` says when a friend was spared and when a relation could not be read. `/glintwork diagnostics`
 shows whether teams are read, failed reads, and how often each relation was answered.

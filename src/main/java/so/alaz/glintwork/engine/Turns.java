@@ -72,6 +72,7 @@ final class Turns {
             Option<String> option = switch (binding.trigger()) {
                 case BuiltInTriggers.PROJECTILE_LAUNCH -> BuiltInTriggers.PER_LAUNCH;
                 case BuiltInTriggers.PROJECTILE_HIT -> BuiltInTriggers.PER_HIT;
+                case BuiltInTriggers.PROJECTILE_FRIEND -> BuiltInTriggers.PER_FRIEND;
                 default -> null;
             };
             return option == null ? HIT : valueOf(binding.options().get(option).toUpperCase(Locale.ROOT));

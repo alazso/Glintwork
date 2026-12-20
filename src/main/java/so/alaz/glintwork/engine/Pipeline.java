@@ -137,9 +137,10 @@ public final class Pipeline {
      * @param actor the entity that wears, holds or shot the items
      * @param held the items that take part
      * @param seed puts the values of the trigger on each activation before its conditions are tested
+     * @return whether an attempt was made that the {@code per} option of its binding did not refuse
      */
-    public void fire(String trigger, LivingEntity actor, Collection<Held> held, Consumer<Activation> seed) {
-        fire(trigger, actor, held, null, seed);
+    public boolean fire(String trigger, LivingEntity actor, Collection<Held> held, Consumer<Activation> seed) {
+        return fire(trigger, actor, held, null, seed);
     }
 
     /**
@@ -151,12 +152,14 @@ public final class Pipeline {
      * @param held the items that take part
      * @param pending holds the effects that act on the world until the event stands, or {@code null} to run them now
      * @param seed puts the values of the trigger on each activation before its conditions are tested
+     * @return whether an attempt was made that the {@code per} option of its binding did not refuse
      */
-    public void fire(String trigger, LivingEntity actor, Collection<Held> held, @Nullable Pending pending,
-                     Consumer<Activation> seed) {
+    public boolean fire(String trigger, LivingEntity actor, Collection<Held> held, @Nullable Pending pending,
+                        Consumer<Activation> seed) {
         if (held.isEmpty() || standby.getAsBoolean() || !listens(trigger)) {
-            return;
+            return false;
         }
+        boolean allowed = false;
         Execution.Frame outer = Execution.current();
         for (Held item : held) {
             for (StoredEnchant stored : item.enchants()) {
@@ -168,6 +171,9 @@ public final class Pipeline {
                     Pending.Entry entry = attempt(activation, stored, bindings.get(index), index, outer, seed, pending,
                         started);
                     Attempt ended = entry.ended();
+                    if (ended == null || ended.outcome() != Attempt.Outcome.ONCE) {
+                        allowed = true;
+                    }
                     if (pending != null) {
                         pending.add(entry);
                     } else if (ended != null) {
@@ -178,6 +184,7 @@ public final class Pipeline {
                 }
             }
         }
+        return allowed;
     }
 
     private Pending.Entry attempt(Activation activation, StoredEnchant stored, TriggerBinding binding, int index,
@@ -233,6 +240,36 @@ public final class Pipeline {
         });
         return new Pending.Entry(actor, activation.trigger(), key, outer, activation, null, frame, List.copyOf(kept),
             refund, taken, System.nanoTime() - started);
+    }
+
+    /**
+     * Whether one of {@code stored} would attempt {@code trigger} for {@code actor}: it is active, the actor is not
+     * denied it and its definition binds the trigger. Call it on the thread that owns the actor.
+     */
+    public boolean answers(LivingEntity actor, Collection<StoredEnchant> stored, String trigger) {
+        for (StoredEnchant each : stored) {
+            EnchantmentDefinition definition = each.definition();
+            if (each.active() && definition != null && !definition.bindings(trigger).isEmpty()
+                && !denied.test(actor, each.id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Traces and counts an attempt of the binding {@code index} of {@code stored} under {@code trigger} that ended
+     * with {@code outcome} before the trigger could fire, for a reason only the caller knows. While a frame is open on
+     * the thread, it is traced once for each outcome, as any attempt is.
+     *
+     * @param detail what decided the outcome, for the explain command
+     */
+    public void unstarted(LivingEntity actor, String trigger, StoredEnchant stored, int index,
+                          Attempt.Outcome outcome, String detail) {
+        Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), null);
+        Attempt ended = end(activation, outcome, detail);
+        record(new Pending.Entry(actor.getUniqueId(), trigger, stored.id() + "#" + index + "#" + trigger,
+            Execution.current(), activation, ended, null, List.of(), null, null, 0), ended, 0);
     }
 
     /** The attempt when the activation ends before its cooldown, or {@code null} when it goes on. */

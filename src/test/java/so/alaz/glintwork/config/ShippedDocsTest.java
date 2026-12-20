@@ -96,7 +96,7 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("boom", "lightning", "multiarrow", "sticky_shot");
+        assertThat(added).containsExactlyInAnyOrder("boom", "doctor", "lightning", "multiarrow", "sticky_shot");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -135,6 +135,21 @@ class ShippedDocsTest {
                 + " cobweb, so a region where the player may not build gets no web.");
         assertThat(comments("src/main/resources/config.yml")).contains("the most blocks one Tiller, Planter or"
             + " GreenThumb use changes; a Sticky-Shot web takes one.");
+    }
+
+    @Test
+    void theReadmeSaysDoctorHealsTheFriendsAnArrowReachesOncePerShot() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is Doctor: an arrow or trident that reaches a friend of the player who shot it"
+            + " heals the friend instead of hurting them, once per friend and shot; see [Friends](#friends).");
+        assertThat(section(readme, "## Friends")).contains("a hit between them starts no enchantment, except"
+            + " Doctor's `projectile_friend` (see below).")
+            .contains("Doctor follows each of its arrows and heals every friend the arrow flies through, once per"
+                + " friend and shot")
+            .contains("A Doctor that is switched off or denied lets the arrow hit as it would without it.");
+        assertThat(section(readme, "## Write an enchantment")).contains("`projectile_launch`, `projectile_hit` and"
+            + " `projectile_friend` also take `per`")
+            .contains("Whatever `per` says, the projectiles of one shot reach each friend once.");
     }
 
     @Test

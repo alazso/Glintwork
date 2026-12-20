@@ -61,7 +61,7 @@ class EngineTypesTest {
         EngineTypes types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
 
-        assertThat(types.triggers().ids()).hasSize(15)
+        assertThat(types.triggers().ids()).hasSize(16)
             .contains("melee_hit", "damage_taken", "fish", "block_mined", "block_use");
         assertThat(BuiltInTriggers.BLOCK_USE).isEqualTo("block_use");
         assertThat(types.triggers().find("block_use")).get().extracting(EngineType::description)
@@ -72,16 +72,24 @@ class EngineTypesTest {
             assertThat(trigger.options()).isEqualTo(switch (trigger.id()) {
                 case BuiltInTriggers.PROJECTILE_LAUNCH -> OptionSchema.of(BuiltInTriggers.PER_LAUNCH);
                 case BuiltInTriggers.PROJECTILE_HIT -> OptionSchema.of(BuiltInTriggers.PER_HIT);
+                case BuiltInTriggers.PROJECTILE_FRIEND -> OptionSchema.of(BuiltInTriggers.PER_FRIEND);
                 default -> OptionSchema.NONE;
             });
         });
         assertThat(BuiltInTriggers.PER_HIT.fallback()).isEqualTo("hit");
         assertThat(BuiltInTriggers.PER_LAUNCH.fallback()).isEqualTo("projectile");
-        assertThat(List.of(BuiltInTriggers.PER_HIT, BuiltInTriggers.PER_LAUNCH)).allSatisfy(per -> {
-            assertThat(per.name()).isEqualTo("per");
-            assertThat(per.required()).isFalse();
-            assertThat(per.description()).startsWith("How often a ").endsWith(".");
-        });
+        assertThat(BuiltInTriggers.PER_FRIEND.fallback()).isEqualTo("hit");
+        assertThat(BuiltInTriggers.PER_FRIEND.description()).endsWith(" Each friend is reached at most once per shot"
+            + " whatever this says.");
+        assertThat(types.triggers().find(BuiltInTriggers.PROJECTILE_FRIEND)).get().extracting(EngineType::description)
+            .isEqualTo("A projectile the holder shot reaches a friend, a player on the holder's team, once per friend"
+                + " and shot. The projectile does the friend no harm.");
+        assertThat(List.of(BuiltInTriggers.PER_HIT, BuiltInTriggers.PER_LAUNCH, BuiltInTriggers.PER_FRIEND))
+            .allSatisfy(per -> {
+                assertThat(per.name()).isEqualTo("per");
+                assertThat(per.required()).isFalse();
+                assertThat(per.description()).startsWith("How often a ").endsWith(".");
+            });
         assertThat(types.effects().ids()).isEmpty();
         assertThat(types.conditions().noun()).isEqualTo("a condition");
         assertThat(types.targets().noun()).isEqualTo("a target");
