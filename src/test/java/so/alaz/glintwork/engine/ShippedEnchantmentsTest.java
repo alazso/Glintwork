@@ -146,7 +146,7 @@ class ShippedEnchantmentsTest {
         registry = EnchantmentRegistry.of(definitions);
         RandomGenerator alwaysPasses = () -> 0L;
         pipeline = new Pipeline(() -> registry, types, alwaysPasses, (actor, id) -> false, () -> new Budget(8, 8),
-            (source, error) -> errors.add(source + ": " + error));
+            (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
     }
 
     private static Set<String> groups() {
@@ -396,7 +396,7 @@ class ShippedEnchantmentsTest {
             Set.of("common", "rare", "legendary", "mythical"))).parse("example", "example.yml", yaml).entry();
         EnchantmentRegistry enabled = EnchantmentRegistry.of(List.of(on));
         Pipeline live = new Pipeline(() -> enabled, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
-            (source, error) -> errors.add(source + ": " + error));
+            (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         Held held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("example", 3), enabled));
         DamageBox damage = new DamageBox(10);
         Consumer<Activation> hit = activation -> activation.set(Keys.ATTACKER, attacker)
@@ -812,7 +812,7 @@ class ShippedEnchantmentsTest {
         assertThat(volleys.launches).hasSize(3);
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE, Attempt.Outcome.FIRED,
             Attempt.Outcome.ONCE);
-        assertThat(projectiles.lines().getFirst().value()).startsWith("3 of 3 launched");
+        assertThat(ProjectileLines.value(projectiles, "Extra arrows")).startsWith("3 of 3 launched");
     }
 
     @Test
@@ -898,7 +898,7 @@ class ShippedEnchantmentsTest {
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
         assertThat(pipeline.trace().of(miner.getUniqueId()).getLast().detail())
             .isEqualTo("once per shot: the projectile the shot began with had the turn");
-        assertThat(projectiles.lines().get(1).toString()).contains("1 runs, 2 of 2 entities damaged");
+        assertThat(ProjectileLines.value(projectiles, "Area damage")).contains("1 runs, 2 of 2 entities damaged");
     }
 
     @Test
@@ -929,8 +929,8 @@ class ShippedEnchantmentsTest {
         assertThat(webs.places()).containsExactly("place cobweb at 10 64 5 against 10 63 5 from HAND with the cobweb");
         shot("sticky_shot", struck(lead, lead, leading, landing, null).andThen(onTheGround));
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
-        assertThat(projectiles.lines().get(2).value()).isEqualTo("1 placed, 0 refused, 1 waiting now (at most 512"
-            + " new)");
+        assertThat(ProjectileLines.value(projectiles, "Webs"))
+            .isEqualTo("1 placed, 0 refused, 1 waiting now (no new web while 512 wait)");
 
         webs.pass(Duration.ofSeconds(5));
         assertThat(webs.type(ground.offset(0, 1, 0))).isEqualTo("short_grass");

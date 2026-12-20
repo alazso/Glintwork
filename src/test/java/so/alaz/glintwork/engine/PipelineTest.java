@@ -38,9 +38,10 @@ class PipelineTest {
     private final LivingEntity alex = Fakes.living("alex");
     private final LivingEntity steve = Fakes.living("steve");
     private int targets = 8;
+    private final ProjectileStats projectiles = new ProjectileStats();
     private final Pipeline pipeline = new Pipeline(() -> EnchantmentRegistry.of(definitions.values()), types,
         new Random(7), (actor, id) -> denied.contains(actor.getName() + ":" + id), () -> new Budget(targets, 4),
-        (source, error) -> errors.add(source + ": " + error.getMessage()));
+        (source, error) -> errors.add(source + ": " + error.getMessage()), projectiles);
 
     PipelineTest() {
         types.effects().register(Types.effect("mark", "Records that it ran.", OptionSchema.NONE,
@@ -138,6 +139,11 @@ class PipelineTest {
 
     private Attempt lastOf(LivingEntity entity) {
         return pipeline.trace().of(entity.getUniqueId()).getLast();
+    }
+
+    /** The value of the diagnostics line {@code label} of the projectile counts. */
+    private String counted(String label) {
+        return ProjectileLines.value(projectiles, label);
     }
 
     private List<StoredEnchant> stored(String... ids) {
@@ -326,6 +332,7 @@ class PipelineTest {
         assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.FIRED);
         assertThat(wanted[0]).isTrue();
         assertThat(pipeline.passedOver()).isZero();
+        assertThat(counted("Generated damage answered")).isEqualTo("1");
     }
 
     @Test
@@ -362,6 +369,25 @@ class PipelineTest {
         assertThat(pipeline.trace().of(steve.getUniqueId())).extracting(Attempt::enchantment, Attempt::outcome,
             Attempt::detail).containsExactly(tuple("cactus", Attempt.Outcome.GENERATED, refused),
             tuple("insomnia", Attempt.Outcome.GENERATED, refused), tuple("savior", Attempt.Outcome.FIRED, ""));
+        assertThat(counted("Generated damage answered")).isEqualTo("1");
+    }
+
+    @Test
+    void onlyADefenceThatFiresOnDamageAnEnchantmentCausedCountsAsAnswered() {
+        define("savior", true, defence("shape"));
+        define("lucky", true, new TriggerBinding("damage_taken", Scaled.constant(0), Duration.ZERO, false, true,
+            Options.NONE, List.of(), List.of(use("shape"))));
+        define("answering", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true, List.of(),
+            "mark"));
+        worn.put(alex, ItemState.EMPTY.with("savior", 1).with("lucky", 1).with("answering", 1));
+
+        hit(steve, alex);
+        assertThat(counted("Generated damage answered")).isEqualTo("0");
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), () -> hit(steve, alex));
+
+        assertThat(ran).containsExactlyInAnyOrder("shape", "alex:answering", "shape", "alex:answering");
+        assertThat(outcomes(alex)).filteredOn(Attempt.Outcome.CHANCE::equals).hasSize(2);
+        assertThat(counted("Generated damage answered")).isEqualTo("1");
     }
 
     @Test
@@ -411,6 +437,7 @@ class PipelineTest {
         assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.GENERATED);
         assertThat(lastOf(alex).detail()).isEqualTo("the event was caused by chain at the deepest level a chain may"
             + " reach");
+        assertThat(counted("Generated damage answered")).isEqualTo("1");
     }
 
     @Test
@@ -1062,6 +1089,7 @@ class PipelineTest {
         EngineStats.Totals totals = pipeline.stats().totals().get(BuiltInTriggers.PROJECTILE_HIT);
         assertThat(totals.attempts()).isEqualTo(5);
         assertThat(totals.fired()).isEqualTo(2);
+        assertThat(counted("Turns")).isEqualTo("2 taken, 3 refused as once, 0 given back");
     }
 
     /** Fires projectile_hit for alex now for {@code projectile}, and tells what {@link Pipeline#fire} returned. */
@@ -1138,6 +1166,7 @@ class PipelineTest {
         assertThat(lastOf(alex).outcome()).isEqualTo(Attempt.Outcome.CHANCE);
         assertThat(lastOf(alex).detail()).isEqualTo("chance 0");
         assertThat(lastOf(alex).notes()).containsExactly("The turn of the projectile was given back.");
+        assertThat(counted("Turns")).isEqualTo("3 taken, 0 refused as once, 2 given back");
     }
 
     @Test
@@ -1187,6 +1216,7 @@ class PipelineTest {
                 tuple(Attempt.Outcome.CANCELLED, List.of("The turn of the shot was given back.")),
                 tuple(Attempt.Outcome.CHANCE, List.of("The turn of the projectile was given back.")));
         assertThat(pipeline.abandoned()).isEqualTo(1);
+        assertThat(counted("Turns")).isEqualTo("2 taken, 0 refused as once, 2 given back");
     }
 
     @Test
@@ -1204,6 +1234,7 @@ class PipelineTest {
             "projectile:rare#0#projectile_hit");
         assertThat(pipeline.trace().of(alex.getUniqueId())).allSatisfy(attempt ->
             assertThat(attempt.notes()).isEmpty());
+        assertThat(counted("Turns")).isEqualTo("2 taken, 0 refused as once, 0 given back");
     }
 
     @Test
@@ -1237,5 +1268,12 @@ class PipelineTest {
         assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::outcome, Attempt::notes)
             .containsExactly(tuple(Attempt.Outcome.DENIED, List.of()), tuple(Attempt.Outcome.INACTIVE, List.of()),
                 tuple(Attempt.Outcome.CANCELLED, List.of()));
+        assertThat(counted("Turns")).isEqualTo("0 taken, 0 refused as once, 0 given back");
+    }
+
+    @Test
+    void everyPipelineCountsItsTurnsInTheProjectileStatsItIsGiven() {
+        assertThat(Pipeline.class.getConstructors()).isNotEmpty().allSatisfy(constructor ->
+            assertThat(constructor.getParameterTypes()).contains(ProjectileStats.class));
     }
 }

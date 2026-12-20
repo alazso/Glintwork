@@ -32,6 +32,7 @@ import so.alaz.glintwork.engine.Fakes;
 import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.Option;
 import so.alaz.glintwork.engine.Options;
+import so.alaz.glintwork.engine.ProjectileLines;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.Shot;
 import so.alaz.glintwork.engine.TestActivations;
@@ -111,8 +112,7 @@ class MultiArrowTest {
 
     /** The value of the line on extra arrows. */
     private String line() {
-        assertThat(stats.lines().getFirst().label()).isEqualTo("Extra arrows");
-        return stats.lines().getFirst().value();
+        return ProjectileLines.value(stats, "Extra arrows");
     }
 
     @ParameterizedTest

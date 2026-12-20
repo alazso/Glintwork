@@ -82,7 +82,7 @@ class FriendsReachTest {
         registry = EnchantmentRegistry.of(List.of(definition(parser, "ally", "test_ally_potion"),
             definition(parser, "aura", "test_aura_potion")));
         pipeline = new Pipeline(() -> registry, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
-            (source, error) -> errors.add(source + ": " + error));
+            (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         host.nearby.addAll(List.of(alex, sam, kim));
     }
 

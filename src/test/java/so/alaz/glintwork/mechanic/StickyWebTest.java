@@ -21,6 +21,7 @@ import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.Option;
 import so.alaz.glintwork.engine.Options;
+import so.alaz.glintwork.engine.ProjectileLines;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.TestActivations;
 import so.alaz.glintwork.mechanic.WebLedger.Replaced;
@@ -114,7 +115,7 @@ class StickyWebTest {
         assertThat(run(landed(GROUND.offset(1, 0, 0), BlockFace.UP, empty))).isEmpty();
         assertThat(empty.exhausted()).isTrue();
         assertThat(world.places).hasSize(1);
-        assertThat(stats.lines().get(2).value()).startsWith("1 placed, 1 refused");
+        assertThat(ProjectileLines.value(stats, "Webs")).startsWith("1 placed, 1 refused");
     }
 
     @Test
@@ -145,7 +146,7 @@ class StickyWebTest {
         assertThat(world.chunks).isEmpty();
         assertThat(ledger.waiting()).isZero();
         assertThat(world.tasks).isEmpty();
-        assertThat(stats.lines().get(2).value()).startsWith("0 placed, 1 refused");
+        assertThat(ProjectileLines.value(stats, "Webs")).startsWith("0 placed, 1 refused");
     }
 
     @Test
@@ -198,7 +199,7 @@ class StickyWebTest {
         assertThat(run(faceless)).containsExactly("No web was placed: the landing names no face of the block hit.");
         assertThat(run(empty)).containsExactly("The trigger projectile_hit has no block hit or victim, so cobweb did"
             + " nothing.");
-        assertThat(stats.lines().get(2).value()).startsWith("0 placed, 2 refused");
+        assertThat(ProjectileLines.value(stats, "Webs")).startsWith("0 placed, 2 refused");
     }
 
     @Test

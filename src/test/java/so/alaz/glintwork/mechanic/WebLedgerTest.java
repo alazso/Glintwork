@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.engine.ProjectileLines;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.mechanic.WebLedger.Replaced;
 import so.alaz.glintwork.mechanic.WebLedger.Spot;
@@ -35,7 +36,8 @@ class WebLedgerTest {
 
     /** The lines of the stats on webs, without their labels. */
     private List<String> counts() {
-        return stats.lines().subList(2, 5).stream().map(line -> line.value()).toList();
+        return List.of(ProjectileLines.value(stats, "Webs"), ProjectileLines.value(stats, "Webs removed"),
+            ProjectileLines.value(stats, "Web drops stopped"));
     }
 
     /** A new ledger over the same world with an empty memory, as after a restart. */
@@ -95,9 +97,9 @@ class WebLedgerTest {
         assertThat(world.type(SPOT)).isEqualTo("short_grass");
         assertThat(world.recordsAt(SPOT)).isEmpty();
         assertThat(ledger.waiting()).isZero();
-        assertThat(counts()).containsExactly("1 placed, 0 refused, 0 waiting now (at most 512 new)",
+        assertThat(counts()).containsExactly("1 placed, 0 refused, 0 waiting now (no new web while 512 wait)",
             "1 on time, 0 when their chunk loaded, 0 at shutdown, 0 already gone, 0 left for a later load",
-            "0 broken by a player, 0 broken by a piston or a fluid, 0 kept from a blast");
+            "0 broken by a player, 0 broken by a piston, a fluid, a wither or a command, 0 kept from a blast");
     }
 
     @Test
@@ -109,7 +111,7 @@ class WebLedgerTest {
         web(new Pos(0, 70, 0));
         assertThat(ledger.full()).isTrue();
         assertThat(ledger.waiting()).isEqualTo(512);
-        assertThat(stats.lines().get(2).value()).endsWith("(at most " + WebLedger.MOST + " new)");
+        assertThat(ProjectileLines.value(stats, "Webs")).endsWith("(no new web while " + WebLedger.MOST + " wait)");
 
         world.pass(FIVE);
         assertThat(ledger.full()).isFalse();
@@ -422,8 +424,8 @@ class WebLedgerTest {
         Web stone = web(SPOT.offset(3, 0, 0));
         assertThat(ledger.destroyed(stone.spot(), "stone")).isFalse();
         assertThat(ledger.recorded(stone.spot())).isFalse();
-        assertThat(counts().get(2)).isEqualTo("1 broken by a player, 1 broken by a piston or a fluid, 1 kept from a"
-            + " blast");
+        assertThat(counts().get(2)).isEqualTo("1 broken by a player, 1 broken by a piston, a fluid, a wither or a"
+            + " command, 1 kept from a blast");
     }
 
     @Test
@@ -438,7 +440,7 @@ class WebLedgerTest {
 
         assertThat(world.type(SPOT)).isEqualTo("air");
         List<String> removed = new ArrayList<>(counts());
-        assertThat(removed.get(0)).isEqualTo("1 placed, 0 refused, 0 waiting now (at most 512 new)");
+        assertThat(removed.get(0)).isEqualTo("1 placed, 0 refused, 0 waiting now (no new web while 512 wait)");
         assertThat(removed.get(1)).isEqualTo("1 on time, 0 when their chunk loaded, 0 at shutdown, 0 already gone,"
             + " 1 left for a later load");
         ledger.remove(web, ProjectileStats.WebRemoval.ON_TIME);

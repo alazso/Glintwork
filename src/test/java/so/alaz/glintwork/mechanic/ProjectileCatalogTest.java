@@ -76,6 +76,7 @@ import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Nearby;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.ProjectileLines;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.Protection;
 import so.alaz.glintwork.engine.Relations;
@@ -362,8 +363,9 @@ class ProjectileCatalogTest {
                 assertThat(hit.isCancelled()).as(entity.toString()).isFalse();
             }
         }
-        assertThat(stats.lines().getFirst().value()).isEqualTo("3 of 3 launched, 0 cancelled by a plugin, 0 refused"
-            + " on a trident, 45 passed through an entity, 0 block hits cancelled, 0 removed after landing");
+        assertThat(ProjectileLines.value(stats, "Extra arrows")).isEqualTo("3 of 3 launched, 0 cancelled by a"
+            + " plugin, 0 refused on a trident, 45 passed through an entity, 0 block hits cancelled, 0 removed after"
+            + " landing");
     }
 
     @Test
@@ -392,8 +394,8 @@ class ProjectileCatalogTest {
 
         verify(scheduler, times(builds.size())).delayedEntity(eq(extra), any(), any(), eq(Duration.ofMillis(50)));
         verify(scheduler, never()).delayedEntity(eq(aimed), any(), any(), any());
-        assertThat(stats.lines().getFirst().value()).endsWith("0 passed through an entity, 10 block hits cancelled,"
-            + " 10 removed after landing");
+        assertThat(ProjectileLines.value(stats, "Extra arrows")).endsWith("0 passed through an entity, 10 block"
+            + " hits cancelled, 10 removed after landing");
     }
 
     @Test

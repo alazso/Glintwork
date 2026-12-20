@@ -90,6 +90,14 @@ public final class EquipmentReader {
         return shooter instanceof Player || mobs.getAsBoolean() ? stored(launcher) : List.of();
     }
 
+    /**
+     * Whether {@link #shot} leaves off enchantments {@code launcher} holds: {@code shooter} is not a player and
+     * entities other than players do not use enchantments. Reads the launcher only in that case.
+     */
+    public boolean withheld(LivingEntity shooter, @Nullable ItemStack launcher) {
+        return !(shooter instanceof Player) && !mobs.getAsBoolean() && !stored(launcher).isEmpty();
+    }
+
     /** The server's name for {@code slot}. */
     public static EquipmentSlot bukkit(Slot slot) {
         return switch (slot) {

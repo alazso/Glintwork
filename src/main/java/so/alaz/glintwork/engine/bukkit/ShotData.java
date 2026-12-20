@@ -199,11 +199,19 @@ final class ShotData {
             info.getOrDefault(LANDED, PersistentDataType.BOOLEAN, false));
     }
 
-    /** Marks {@code projectile} as landed on a block, keeping the rest of its record. */
-    static void markLanded(Projectile projectile) {
+    /**
+     * Marks {@code projectile} as landed on a block, keeping the rest of its record.
+     *
+     * @return {@code true} when it had not landed before, {@code false} when it had and nothing was written
+     */
+    static boolean markLanded(Projectile projectile) {
         PersistentDataContainer info = info(projectile);
+        if (info.getOrDefault(LANDED, PersistentDataType.BOOLEAN, false)) {
+            return false;
+        }
         info.set(LANDED, PersistentDataType.BOOLEAN, true);
         projectile.getPersistentDataContainer().set(INFO, PersistentDataType.TAG_CONTAINER, info);
+        return true;
     }
 
     /** The turns {@code projectile} took. */

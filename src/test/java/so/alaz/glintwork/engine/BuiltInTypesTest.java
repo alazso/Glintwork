@@ -112,7 +112,7 @@ class BuiltInTypesTest {
             parser.parse("sample", "sample.yml", yaml(file(trigger, conditions, effects))).entry();
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(definition));
         Pipeline pipeline = new Pipeline(() -> registry, types, new Random(7), (actor, id) -> false,
-            () -> new Budget(targets, 4), (source, error) -> errors.add(source + ": " + error));
+            () -> new Budget(targets, 4), (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         Held held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("sample", level), registry));
         host.calls.clear();
         protection.asked.clear();

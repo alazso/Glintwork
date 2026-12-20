@@ -196,7 +196,7 @@ public final class Pending {
     }
 
     /** {@code ended} with the note of the turn its activation gave back, or as it is when it gave none back. */
-    private static Attempt giveBack(Entry entry, Attempt ended, boolean owned) {
+    private Attempt giveBack(Entry entry, Attempt ended, boolean owned) {
         if (!giveBack(entry, owned)) {
             return ended;
         }
@@ -207,18 +207,19 @@ public final class Pending {
     }
 
     /**
-     * Gives back the turn the activation of {@code entry} took and notes it there.
+     * Gives back the turn the activation of {@code entry} took, notes it there and counts it.
      *
      * @param owned whether the calling thread is known to own the projectile; otherwise the projectile is asked
      * @return whether a turn was given back
      */
-    private static boolean giveBack(Entry entry, boolean owned) {
+    private boolean giveBack(Entry entry, boolean owned) {
         Turns.Taken claim = entry.claim();
         if (claim == null || !owned && !claim.store().owned()) {
             return false;
         }
         claim.store().giveBack(claim.turn());
         entry.activation().note(claim.note());
+        pipeline.countGivenBack();
         return true;
     }
 }

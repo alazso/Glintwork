@@ -341,7 +341,7 @@ class ProtectionCheckTest {
         Pipeline pipeline = new Pipeline(() -> registry, types, new Random(7), (who, id) -> false,
             () -> new Budget(8, 4), (source, error) -> {
                 throw new AssertionError(source, error);
-            });
+            }, new ProjectileStats());
         Held worn = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("maneuver", 1), registry));
         return () -> {
             DamageBox hit = new DamageBox(3);

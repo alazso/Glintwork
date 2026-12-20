@@ -14,6 +14,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Firework;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -81,6 +82,11 @@ public final class TriggerListener implements Listener {
     private static final String USE = "use";
     /** How long a MultiArrow extra arrow stays after it lands on a block: one tick. */
     private static final Duration EXTRA_STAYS = Duration.ofMillis(50);
+    /**
+     * The age in ticks a MultiArrow extra arrow takes when it lands on a block. The server despawns an arrow in a block
+     * once its age reaches the arrow despawn rate, and saves the age as a short.
+     */
+    private static final int EXTRA_AGE = Short.MAX_VALUE - 1;
 
     /**
      * What a trigger handler keeps for one event until its MONITOR handler.
@@ -132,7 +138,8 @@ public final class TriggerListener implements Listener {
      *     dig it
      * @param drops reads the facts of a block drop, applies the drop transforms and counts them
      * @param extras tells whom a MultiArrow extra arrow strikes
-     * @param stats counts the hits and removals of the extra arrows
+     * @param stats counts the shots captured and left uncaptured, the hits and landings of the captured projectiles,
+     *     and the hits and removals of the extra arrows
      * @param friends finds the friends the projectiles of a shot reach, for projectile_friend
      */
     public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
@@ -189,6 +196,17 @@ public final class TriggerListener implements Listener {
             && !gone(shooter) ? shooter : null;
     }
 
+    /**
+     * Counts a hit of {@code projectile} that starts nothing because it carries a shot record and another thread owns
+     * its living shooter. Reads nothing of the shooter but who owns it.
+     */
+    private void countFar(Projectile projectile) {
+        if (ShotData.has(projectile) && projectile.getShooter() instanceof LivingEntity shooter
+            && !Bukkit.isOwnedByCurrentRegion(shooter)) {
+            stats.farFromShooter();
+        }
+    }
+
     /** The middle of the bounding box of {@code entity}, as a new location. */
     private static Location middle(Entity entity) {
         return entity.getBoundingBox().getCenter().toLocation(entity.getWorld());
@@ -197,7 +215,8 @@ public final class TriggerListener implements Listener {
     /**
      * The damage triggers: melee_hit and projectile_hit for the attacker, then damage_taken for the victim. The
      * effects that change the hit run here and the event takes their result; the others wait for
-     * {@link #onDamageOutcome}.
+     * {@link #onDamageOutcome}. A hit of a captured projectile whose shooter another thread owns starts no
+     * projectile_hit and is counted.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
@@ -217,15 +236,18 @@ public final class TriggerListener implements Listener {
                     .set(Keys.VICTIM, victim).set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause)
                     .set(Keys.PLACE, middle(victim)));
             }
-            if (attacker != null && damager instanceof AbstractArrow projectile
-                && pipeline.listens("projectile_hit")) {
-                ShotData.Captured shot = ShotData.read(projectile, registry.get());
-                if (!shot.enchants().isEmpty()) {
-                    pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot.enchants())), pending,
-                        activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, victim)
-                            .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile)
-                            .set(Keys.SHOT, shot.shot()).set(Keys.TURNS, ShotData.turns(projectile))
-                            .set(Keys.PLACE, projectile.getLocation()));
+            if (damager instanceof AbstractArrow projectile && pipeline.listens("projectile_hit")) {
+                if (attacker == null) {
+                    countFar(projectile);
+                } else {
+                    ShotData.Captured shot = ShotData.read(projectile, registry.get());
+                    if (!shot.enchants().isEmpty()) {
+                        pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot.enchants())), pending,
+                            activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, victim)
+                                .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile)
+                                .set(Keys.SHOT, shot.shot()).set(Keys.TURNS, ShotData.turns(projectile))
+                                .set(Keys.PLACE, projectile.getLocation()));
+                    }
                 }
             }
             double finalShare = event.getDamage() <= 0 ? 1
@@ -288,12 +310,19 @@ public final class TriggerListener implements Listener {
 
     /**
      * projectile_launch for an arrow or spectral arrow a bow or crossbow shoots, and the capture of the launcher's
-     * enchantments on it. A firework rocket a crossbow shoots carries nothing. Its conditions and chance are decided
-     * here; its effects that act on the world wait for the launch of the arrow, in {@link #onLaunchOutcome}.
+     * enchantments on it. A firework rocket a crossbow shoots carries nothing and is counted, and so is the shot of a
+     * mob whose enchantments are left off because mobs use none. Its conditions and chance are decided here; its
+     * effects that act on the world wait for the launch of the arrow, in {@link #onLaunchOutcome}.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent event) {
-        if (!(event.getProjectile() instanceof AbstractArrow arrow) || !capturing()) {
+        if (!(event.getProjectile() instanceof AbstractArrow arrow)) {
+            if (event.getProjectile() instanceof Firework) {
+                stats.firework();
+            }
+            return;
+        }
+        if (!capturing()) {
             return;
         }
         LivingEntity shooter = event.getEntity();
@@ -305,8 +334,10 @@ public final class TriggerListener implements Listener {
 
     /**
      * Drops what projectile_launch held for a shot a plugin cancelled, or whose arrow a plugin replaced with another
-     * projectile or removed, and keeps what it held for a standing shot until the launch event of the arrow. MONITOR
-     * runs after every plugin that may cancel the shot, and receives a cancelled shot too.
+     * projectile or removed, counting it as a shot that never flew, and keeps what it held for a standing shot until
+     * the launch event of the arrow. A shot whose projectile is already in the world holds one a plugin spawned and
+     * put in place of the arrow before {@link #onShoot} read it, whose launch event has passed, so it counts as
+     * replaced. MONITOR runs after every plugin that may cancel the shot, and receives a cancelled shot too.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onShootOutcome(EntityShootBowEvent event) {
@@ -314,11 +345,15 @@ public final class TriggerListener implements Listener {
         if (kept == null) {
             return;
         }
-        // isDead is false for a projectile the server has not added yet and true once a plugin removed it.
-        if (event.isCancelled() || event.getProjectile() != kept.projectile() || kept.projectile().isDead()) {
+        AbstractArrow projectile = kept.projectile();
+        // isDead is false for a projectile the server has not added yet and true once a plugin removed it. isValid is
+        // false for the arrow of the bow or crossbow, which the server adds after this event, and true for a
+        // projectile already in the world.
+        if (event.isCancelled() || event.getProjectile() != projectile || projectile.isDead() || projectile.isValid()) {
+            stats.unlaunched(event.isCancelled());
             kept.pending().settle(true);
         } else {
-            launches.keep(kept.projectile(), kept);
+            launches.keep(projectile, kept);
         }
     }
 
@@ -338,16 +373,23 @@ public final class TriggerListener implements Listener {
 
     /**
      * Runs or drops what projectile_launch held for this projectile, and starts following an arrow or trident of a
-     * standing launch for the friends it reaches. The launch counts as cancelled when a plugin cancelled it. MONITOR
-     * runs after every plugin that may cancel the launch, and receives a cancelled launch too.
+     * standing launch for the friends it reaches. The launch counts as cancelled when a plugin cancelled it or removed
+     * the projectile, which the server then does not add, and a cancelled launch that held something is counted as a
+     * shot that never flew. MONITOR runs after every plugin that may cancel the launch, and receives a cancelled
+     * launch too.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onLaunchOutcome(ProjectileLaunchEvent event) {
+        // isDead is false for a projectile the server has not added yet and true once a plugin removed it.
+        boolean stood = !event.isCancelled() && !event.getEntity().isDead();
         Launch kept = launches.take(event.getEntity());
         if (kept != null) {
-            kept.pending().settle(event.isCancelled());
+            if (!stood) {
+                stats.unlaunched(event.isCancelled());
+            }
+            kept.pending().settle(!stood);
         }
-        if (!event.isCancelled() && event.getEntity() instanceof AbstractArrow projectile) {
+        if (stood && event.getEntity() instanceof AbstractArrow projectile) {
             friends.start(projectile);
         }
     }
@@ -403,11 +445,15 @@ public final class TriggerListener implements Listener {
         }
         List<StoredEnchant> stored = equipment.shot(shooter, launcher);
         if (stored.isEmpty()) {
+            if (!grouped.extra() && equipment.withheld(shooter, launcher)) {
+                stats.mobShot();
+            }
             return;
         }
         Shot shot = new Shot(grouped.shot(), projectile.getUniqueId(), grouped.extra(), false,
             launcher.getType().getKey().asString());
         ShotData.write(projectile, stored, shot, hand);
+        stats.captured(projectile, shot);
         if (!pipeline.listens("projectile_launch")) {
             return;
         }
@@ -463,19 +509,27 @@ public final class TriggerListener implements Listener {
 
     /**
      * projectile_hit for an arrow, spectral arrow or trident that lands on a block for the first time. A hit on an
-     * entity arrives as damage, and a landing after one that stood starts nothing. Its conditions and chance are
-     * decided here; its effects that act on the world wait for {@link #onProjectileHitOutcome}.
+     * entity arrives as damage. A landing after one that stood starts nothing, and neither does a landing whose
+     * shooter another thread owns; both are counted. Its conditions and chance are decided here; its effects that act
+     * on the world wait for {@link #onProjectileHitOutcome}.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onProjectileHit(ProjectileHitEvent event) {
         Block block = event.getHitBlock();
-        if (block == null || !(event.getEntity() instanceof AbstractArrow projectile)
-            || !pipeline.listens("projectile_hit")) {
+        if (block == null || !(event.getEntity() instanceof AbstractArrow projectile) || !ShotData.has(projectile)) {
             return;
         }
         ShotData.Captured shot = ShotData.read(projectile, registry.get());
-        LivingEntity shooter = shot.landed() || shot.enchants().isEmpty() ? null : shooter(projectile);
+        if (shot.landed()) {
+            stats.landedAgain();
+            return;
+        }
+        if (!pipeline.listens("projectile_hit") || shot.enchants().isEmpty()) {
+            return;
+        }
+        LivingEntity shooter = shooter(projectile);
         if (shooter == null) {
+            countFar(projectile);
             return;
         }
         BlockFace face = event.getHitBlockFace();
@@ -498,11 +552,12 @@ public final class TriggerListener implements Listener {
 
     /**
      * Runs or drops what projectile_hit held for this landing, then marks an arrow, spectral arrow or trident that
-     * carries a shot record as landed once a landing of it on a block stood, so it starts nothing when it lands
-     * again, such as after a piston or a player moved the block it stuck in. A cancelled landing leaves the projectile
-     * stuck and not landed. A MultiArrow extra arrow that lands on a block, cancelled or not, is removed one tick
-     * later by the scheduler of the arrow. MONITOR runs after every plugin that may cancel the landing, and receives
-     * a cancelled landing too.
+     * carries a shot record as landed once a landing of it on a block stood, counting that first landing, so it
+     * starts nothing when it lands again, such as after a piston or a player moved the block it stuck in. A cancelled
+     * landing leaves the projectile stuck and not landed. A MultiArrow extra arrow that lands on a block, cancelled or
+     * not, is removed one tick later by the scheduler of the arrow, and takes an age at which the server despawns it
+     * on its next tick in the block, which removes it when its chunk unloaded or the server stopped before that tick.
+     * MONITOR runs after every plugin that may cancel the landing, and receives a cancelled landing too.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onProjectileHitOutcome(ProjectileHitEvent event) {
@@ -515,10 +570,11 @@ public final class TriggerListener implements Listener {
             if (event.getHitBlock() != null && event.getEntity() instanceof AbstractArrow projectile
                 && ShotData.has(projectile)) {
                 if (ShotData.made(projectile)) {
+                    projectile.setLifetimeTicks(EXTRA_AGE);
                     scheduler.delayedEntity(projectile, projectile::remove, () -> { }, EXTRA_STAYS);
                     stats.extraRemoved();
-                } else if (!event.isCancelled()) {
-                    ShotData.markLanded(projectile);
+                } else if (!event.isCancelled() && ShotData.markLanded(projectile)) {
+                    stats.landed();
                 }
             }
         }

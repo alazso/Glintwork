@@ -278,6 +278,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private MiningLimit miningLimit;
     private MiningStats mining;
     private FarmStats farming;
+    private ProjectileStats projectiles;
     private @Nullable BukkitWebs webs;
     private DropStats dropStats;
     private FurnaceRecipes furnaceRecipes;
@@ -388,7 +389,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().relations())), errors::report, Clock.systemUTC());
         protection = new ProtectionCheck(new BukkitProtectionServer(damageWatch), regions, relations,
             new ProbeCache(System::nanoTime), () -> settings.get().protection(), errors::report);
-        ProjectileStats projectiles = new ProjectileStats();
+        projectiles = new ProjectileStats();
         BuiltInEffects.register(types, host, names, protection, relations, projectiles);
         BuiltInConditions.register(types, host, names, relations);
         MinedFaces minedFaces = new MinedFaces();
@@ -691,7 +692,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         recipeGuard = RecipeGuard.protect(this, errors, token::test, Set.of(RecipeGuard.Station.SMITHING));
         BiPredicate<LivingEntity, String> deny = (actor, id) -> actor instanceof Player player && denied(player, id);
         pipeline = new Pipeline(catalog::enchantments, types, random, deny,
-            () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report);
+            () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report,
+            projectiles);
         pipeline.onForget(marks::forget);
         pipeline.onForget(minedFaces::forget);
         pipeline.onForget(miningLimit::forget);
@@ -885,6 +887,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             .section("Mining", mining::lines)
             .section("Drops", () -> dropStats.lines(furnaceRecipes::size))
             .section("Farming", farming::lines)
+            .section("Projectiles", projectiles::lines)
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {

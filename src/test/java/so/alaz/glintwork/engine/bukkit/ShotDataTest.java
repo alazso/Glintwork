@@ -142,7 +142,8 @@ class ShotDataTest {
     void markLandedOnARecordWithoutShotInfoCreatesItAndReadsBackAsLanded() {
         Arrow arrow = olderRecord(lead);
 
-        ShotData.markLanded(arrow);
+        assertThat(ShotData.markLanded(arrow)).isTrue();
+        assertThat(ShotData.markLanded(arrow)).isFalse();
 
         ShotData.Captured read = ShotData.read(arrow, registry);
         assertThat(read.landed()).isTrue();

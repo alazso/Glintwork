@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
@@ -52,6 +53,7 @@ import org.bukkit.entity.Firework;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Painting;
+import org.bukkit.entity.Pillager;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Skeleton;
@@ -110,6 +112,7 @@ import so.alaz.glintwork.engine.OptionSchema;
 import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.ProjectileLines;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.ProjectileTurns;
 import so.alaz.glintwork.engine.Relations;
@@ -132,6 +135,11 @@ class TriggerListenerTest {
 
     /** Extra arrows that strike every player, as no relation source is on. */
     private static final Extras NO_EXTRAS = new Extras(Relations.NONE, entity -> true);
+
+    /** The value of the diagnostics line {@code label} of {@code stats}. */
+    private static String counted(ProjectileStats stats, String label) {
+        return ProjectileLines.value(stats, label);
+    }
 
     private static <T extends LivingEntity> T shooter(Class<T> type, boolean valid, boolean online) {
         return type.cast(Proxy.newProxyInstance(TriggerListenerTest.class.getClassLoader(), new Class<?>[] {type},
@@ -885,7 +893,7 @@ class TriggerListenerTest {
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("greenthumb", true, 3,
             Set.of("hoe"), Set.of(), Set.of(), Set.of(), List.of(binding), List.of(), null)));
         Pipeline engine = new Pipeline(() -> registry, types, new Random(7), (actor, id) -> false,
-            () -> new Budget(8, 4), (source, error) -> ran.add("error " + error));
+            () -> new Budget(8, 4), (source, error) -> ran.add("error " + error), new ProjectileStats());
         when(equipment.held(hoe, Slot.MAIN_HAND))
             .thenReturn(new Held(Slot.MAIN_HAND, StoredEnchant.of(ItemState.EMPTY.with("greenthumb", 1), registry)));
         TriggerListener uses = new TriggerListener(engine, equipment, () -> registry, null, (digger, block) -> null,
@@ -949,8 +957,9 @@ class TriggerListenerTest {
     private final EnchantmentRegistry bows = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("venom", true, 5,
         Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null)));
     private final List<StoredEnchant> venom = StoredEnchant.of(ItemState.EMPTY.with("venom", 3), bows);
+    private final ProjectileStats shotStats = new ProjectileStats();
     private final TriggerListener shots = new TriggerListener(pipeline, equipment, () -> bows, null,
-        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline));
+        (digger, block) -> null, drops, NO_EXTRAS, shotStats, noFriends(pipeline));
     private final Player archer = archer();
     private final ItemStack bow = launcher(Material.BOW);
     private final ItemStack crossbow = launcher(Material.CROSSBOW);
@@ -1051,6 +1060,8 @@ class TriggerListenerTest {
         }
         assertThat(seeded).extracting(Shot::id).containsOnly(id("centre"));
         assertThat(seeded).extracting(Shot::extra).containsExactly(false, true, true);
+        assertThat(counted(shotStats, "Shots")).isEqualTo("1 shots, 3 projectiles: 3 arrows, 0 tridents; 2 extra: 2"
+            + " from Multishot, 0 from MultiArrow");
     }
 
     @Test
@@ -1086,6 +1097,9 @@ class TriggerListenerTest {
         shots.onShoot(shoot(archer, crossbow, rocket, EquipmentSlot.HAND));
 
         assertThat(((CopiedData) rocket.getPersistentDataContainer()).isEmpty()).isTrue();
+        assertThat(counted(shotStats, "Not captured")).isEqualTo("1 firework rockets, 0 mob shots while engine.mobs"
+            + " is off, 0 replaced or removed by a plugin, 0 launches cancelled");
+        assertThat(counted(shotStats, "Shots")).startsWith("0 shots, 0 projectiles");
         verifyNoInteractions(equipment);
         verify(pipeline, never()).fire(anyString(), any(), any(), any());
         verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
@@ -1134,6 +1148,8 @@ class TriggerListenerTest {
         seed.getValue().accept(activation);
         assertThat(activation.get(Keys.PROJECTILE)).containsSame(trident);
         assertThat(activation.get(Keys.SHOT)).contains(read.shot());
+        assertThat(counted(shotStats, "Shots")).isEqualTo("2 shots, 2 projectiles: 1 arrows, 1 tridents; 0 extra: 0"
+            + " from Multishot, 0 from MultiArrow");
     }
 
     @Test
@@ -1142,28 +1158,71 @@ class TriggerListenerTest {
         ItemAccess items = mock(ItemAccess.class);
         when(items.view(bow)).thenReturn(new ItemView(ItemState.EMPTY.with("venom", 3), ItemView.Source.GLINTWORK,
             List.of()));
+        ItemStack plain = launcher(Material.BOW);
+        when(items.view(plain)).thenReturn(new ItemView(ItemState.EMPTY, ItemView.Source.NONE, List.of()));
         AtomicBoolean mobs = new AtomicBoolean();
+        ProjectileStats stats = new ProjectileStats();
         TriggerListener reading = new TriggerListener(pipeline, new EquipmentReader(items, () -> bows, mobs::get),
-            () -> bows, null, (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline));
+            () -> bows, null, (digger, block) -> null, drops, NO_EXTRAS, stats, noFriends(pipeline));
         Skeleton skeleton = mock(Skeleton.class);
         when(skeleton.getUniqueId()).thenReturn(id("skeleton"));
         Arrow whileOff = projectile(Arrow.class, "while off");
+        Arrow plainWhileOff = projectile(Arrow.class, "plain while off");
         Arrow whileOn = projectile(Arrow.class, "while on");
         Arrow players = projectile(Arrow.class, "player's");
 
         reading.onShoot(shoot(skeleton, bow, whileOff, EquipmentSlot.HAND));
+        when(skeleton.getTicksLived()).thenReturn(1);
+        reading.onShoot(shoot(skeleton, plain, plainWhileOff, EquipmentSlot.HAND));
         reading.onShoot(shoot(archer, bow, players, EquipmentSlot.HAND));
 
         assertThat(ShotData.has(whileOff)).isFalse();
+        assertThat(ShotData.has(plainWhileOff)).isFalse();
         assertThat(ShotData.has(players)).isTrue();
         verify(pipeline, never()).fire(eq("projectile_launch"), eq(skeleton), any(), any(), any());
         verify(pipeline).fire(eq("projectile_launch"), eq(archer), any(), any(), any());
+        assertThat(counted(stats, "Not captured")).isEqualTo("0 firework rockets, 1 mob shots while engine.mobs is"
+            + " off, 0 replaced or removed by a plugin, 0 launches cancelled");
 
         mobs.set(true);
+        when(skeleton.getTicksLived()).thenReturn(2);
         reading.onShoot(shoot(skeleton, bow, whileOn, EquipmentSlot.HAND));
+        when(skeleton.getTicksLived()).thenReturn(3);
+        reading.onShoot(shoot(skeleton, plain, plainWhileOff, EquipmentSlot.HAND));
 
         assertThat(ShotData.read(whileOn, bows).enchants()).extracting(StoredEnchant::id).containsExactly("venom");
         verify(pipeline).fire(eq("projectile_launch"), eq(skeleton), any(), any(), any());
+        assertThat(counted(stats, "Not captured")).startsWith("0 firework rockets, 1 mob shots");
+        assertThat(counted(stats, "Shots")).startsWith("2 shots, 2 projectiles: 2 arrows");
+    }
+
+    @Test
+    void aMultishotVolleyOfAMobLeftUncapturedCountsAsOneMobShot() {
+        listening();
+        ItemAccess items = mock(ItemAccess.class);
+        when(items.view(crossbow)).thenReturn(new ItemView(ItemState.EMPTY.with("venom", 3), ItemView.Source.GLINTWORK,
+            List.of()));
+        ProjectileStats stats = new ProjectileStats();
+        TriggerListener reading = new TriggerListener(pipeline, new EquipmentReader(items, () -> bows, () -> false),
+            () -> bows, null, (digger, block) -> null, drops, NO_EXTRAS, stats, noFriends(pipeline));
+        Pillager pillager = mock(Pillager.class);
+        when(pillager.getUniqueId()).thenReturn(id("pillager"));
+        List<Arrow> volley = List.of(projectile(Arrow.class, "centre"), projectile(Arrow.class, "left"),
+            projectile(Arrow.class, "right"));
+
+        for (Arrow arrow : volley) {
+            reading.onShoot(shoot(pillager, crossbow, arrow, EquipmentSlot.HAND));
+        }
+        assertThat(counted(stats, "Not captured")).isEqualTo("0 firework rockets, 1 mob shots while engine.mobs is"
+            + " off, 0 replaced or removed by a plugin, 0 launches cancelled");
+
+        when(pillager.getTicksLived()).thenReturn(40);
+        reading.onShoot(shoot(pillager, crossbow, projectile(Arrow.class, "next"), EquipmentSlot.HAND));
+
+        assertThat(volley).noneMatch(ShotData::has);
+        verify(pipeline, never()).fire(eq("projectile_launch"), eq(pillager), any(), any(), any());
+        assertThat(counted(stats, "Not captured")).startsWith("0 firework rockets, 2 mob shots");
+        assertThat(counted(stats, "Shots")).startsWith("0 shots, 0 projectiles");
     }
 
     @Test
@@ -1316,6 +1375,8 @@ class TriggerListenerTest {
         assertThat(activation.get(Keys.PLACE)).contains(new Location(world, 1.5, 64.2, -3.5));
         assertThat(activation.get(Keys.SHOT).orElseThrow().id()).isEqualTo(id("arrow"));
         assertThat(activation.get(Keys.VICTIM)).isEmpty();
+        assertThat(counted(shotStats, "Landings")).isEqualTo("1 first landings, 0 landings again that started"
+            + " nothing");
     }
 
     @Test
@@ -1333,6 +1394,25 @@ class TriggerListenerTest {
         verify(pipeline).fire(eq("projectile_hit"), any(), any(), any(), any());
         verify(landingPending).settle(false);
         assertThat(ShotData.read(arrow, bows).landed()).isTrue();
+        assertThat(counted(shotStats, "Landings")).isEqualTo("1 first landings, 1 landings again that started"
+            + " nothing");
+    }
+
+    @Test
+    void aLandingAgainIsCountedWhetherOrNotProjectileHitListens() {
+        Arrow arrow = aShotArrow("arrow");
+        ShotData.markLanded(arrow);
+        Arrow plain = projectile(Arrow.class, "plain");
+        when(plain.getShooter()).thenReturn(archer);
+
+        owningEveryEntity(() -> {
+            shots.onProjectileHit(landing(arrow));
+            shots.onProjectileHit(landing(plain));
+        });
+
+        assertThat(counted(shotStats, "Landings")).isEqualTo("0 first landings, 1 landings again that started"
+            + " nothing");
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
     }
 
     @Test
@@ -1356,6 +1436,8 @@ class TriggerListenerTest {
         InOrder settled = inOrder(landingPending);
         settled.verify(landingPending).settle(true);
         settled.verify(landingPending).settle(false);
+        assertThat(counted(shotStats, "Landings")).isEqualTo("1 first landings, 1 landings again that started"
+            + " nothing");
     }
 
     @Test
@@ -1423,6 +1505,33 @@ class TriggerListenerTest {
         verify(pipeline, never()).fire(anyString(), any(), any(), any());
         verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
         assertThat(shots.held()).isZero();
+        assertThat(counted(shotStats, "Hits far from the shooter")).isEqualTo("1");
+        assertThat(counted(shotStats, "Landings")).startsWith("0 first landings, 0 landings again");
+    }
+
+    @Test
+    void aHitOfACapturedArrowWhoseShooterAnotherThreadOwnsStartsNoProjectileHitAndIsCounted() {
+        Arrow arrow = aShotArrow("arrow");
+        EntityDamageByEntityEvent far = aShotHit(arrow);
+        Arrow plain = projectile(Arrow.class, "plain");
+        when(plain.getShooter()).thenReturn(archer);
+        EntityDamageByEntityEvent plainHit = aShotHit(plain);
+        Snowball snowball = projectile(Snowball.class, "snowball");
+        when(snowball.getShooter()).thenReturn(archer);
+        EntityDamageByEntityEvent snowballHit = aShotHit(snowball);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(any(Entity.class))).thenReturn(false);
+            shots.onDamage(far);
+            shots.onDamage(plainHit);
+            shots.onDamage(snowballHit);
+        }
+        when(archer.isOnline()).thenReturn(false);
+        owningEveryEntity(() -> shots.onDamage(aShotHit(arrow)));
+
+        verify(pipeline, never()).fire(eq("projectile_hit"), any(), any(), any(), any());
+        verify(pipeline, times(4)).fire(eq("damage_taken"), eq(struck), any(), eq(pending), any());
+        assertThat(counted(shotStats, "Hits far from the shooter")).isEqualTo("1");
     }
 
     @Test
@@ -1500,6 +1609,8 @@ class TriggerListenerTest {
             verify(each, never()).abandon();
         }
         assertThat(shots.held()).isZero();
+        assertThat(counted(shotStats, "Not captured")).endsWith("0 replaced or removed by a plugin, 1 launches"
+            + " cancelled");
     }
 
     @Test
@@ -1542,9 +1653,11 @@ class TriggerListenerTest {
         5, Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(marking("projectile_launch"),
         marking(BuiltInTriggers.PROJECTILE_HIT)), List.of(), null)));
     private final Pipeline engine = new Pipeline(() -> marked, markTypes(marks), new Random(7),
-        (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> marks.add("error " + error));
+        (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> marks.add("error " + error),
+        new ProjectileStats());
+    private final ProjectileStats holdStats = new ProjectileStats();
     private final TriggerListener holding = new TriggerListener(engine, equipment, () -> marked, null,
-        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine));
+        (digger, block) -> null, drops, NO_EXTRAS, holdStats, noFriends(engine));
 
     /** Puts Venom III of {@link #marked} on {@code launcher} of {@link #archer}. */
     private void markingVenomOn(ItemStack launcher) {
@@ -1595,6 +1708,9 @@ class TriggerListenerTest {
         assertThat(marks).containsExactly(mark("projectile_launch", "arrow"));
         assertThat(attempts()).extracting(Attempt::outcome)
             .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+        assertThat(counted(holdStats, "Not captured")).endsWith("0 replaced or removed by a plugin, 0 launches"
+            + " cancelled");
+        assertThat(counted(holdStats, "Shots")).startsWith("2 shots, 2 projectiles: 2 arrows");
     }
 
     @Test
@@ -1617,6 +1733,8 @@ class TriggerListenerTest {
         shotThrough(holding, shoot(archer, bow, next, EquipmentSlot.HAND), new ProjectileLaunchEvent(next));
 
         assertThat(marks).containsExactly(mark("projectile_launch", "next"));
+        assertThat(counted(holdStats, "Not captured")).endsWith("0 replaced or removed by a plugin, 1 launches"
+            + " cancelled");
     }
 
     @Test
@@ -1637,6 +1755,8 @@ class TriggerListenerTest {
         assertThat(marks).isEmpty();
         assertThat(attempts()).extracting(Attempt::outcome, Attempt::detail, Attempt::notes).containsExactly(
             tuple(Attempt.Outcome.CANCELLED, "the launch was cancelled", List.of("The cooldown was given back.")));
+        assertThat(counted(holdStats, "Not captured")).endsWith("1 replaced or removed by a plugin, 0 launches"
+            + " cancelled");
     }
 
     @Test
@@ -1653,6 +1773,72 @@ class TriggerListenerTest {
         assertThat(marks).isEmpty();
         assertThat(attempts()).extracting(Attempt::outcome, Attempt::detail, Attempt::notes).containsExactly(
             tuple(Attempt.Outcome.CANCELLED, "the launch was cancelled", List.of("The cooldown was given back.")));
+        assertThat(counted(holdStats, "Not captured")).endsWith("1 replaced or removed by a plugin, 0 launches"
+            + " cancelled");
+    }
+
+    @Test
+    void aProjectileAPluginSpawnedAndPutInPlaceOfTheArrowBeforeHighEndsCancelledAtTheShootMonitor() {
+        markingVenomOn(bow);
+        Arrow arrow = projectile(Arrow.class, "arrow");
+        Arrow spawned = projectile(Arrow.class, "spawned");
+        EntityShootBowEvent shot = shoot(archer, bow, arrow, EquipmentSlot.HAND);
+        ProjectileLaunchEvent spawning = new ProjectileLaunchEvent(spawned);
+
+        holding.onLaunch(spawning);
+        holding.onLaunchOutcome(spawning);
+        when(spawned.isValid()).thenReturn(true);
+        shot.setProjectile(spawned);
+        holding.onShoot(shot);
+        holding.onShootOutcome(shot);
+
+        assertThat(holding.held()).isZero();
+        assertThat(marks).isEmpty();
+        assertThat(attempts()).extracting(Attempt::outcome, Attempt::detail, Attempt::notes).containsExactly(
+            tuple(Attempt.Outcome.CANCELLED, "the launch was cancelled", List.of("The cooldown was given back.")));
+        assertThat(counted(holdStats, "Not captured")).endsWith("1 replaced or removed by a plugin, 0 launches"
+            + " cancelled");
+        assertThat(ShotData.has(spawned)).isTrue();
+
+        Arrow next = projectile(Arrow.class, "next");
+        when(archer.getTicksLived()).thenReturn(401);
+        shotThrough(holding, shoot(archer, bow, next, EquipmentSlot.HAND), new ProjectileLaunchEvent(next));
+
+        assertThat(marks).containsExactly(mark("projectile_launch", "next"));
+    }
+
+    @Test
+    void aProjectileAPluginRemovedDuringItsLaunchEventEndsCancelledForAnArrowAndForATrident() {
+        markingVenomOn(bow);
+        Arrow arrow = projectile(Arrow.class, "arrow");
+        EntityShootBowEvent shot = shoot(archer, bow, arrow, EquipmentSlot.HAND);
+        ProjectileLaunchEvent launch = new ProjectileLaunchEvent(arrow);
+        Trident trident = aThrownTrident("trident");
+        ProjectileLaunchEvent thrown = new ProjectileLaunchEvent(trident);
+
+        holding.onShoot(shot);
+        holding.onShootOutcome(shot);
+        holding.onLaunch(launch);
+        when(arrow.isDead()).thenReturn(true);
+        holding.onLaunchOutcome(launch);
+        holding.onLaunch(thrown);
+        assertThat(holding.held()).isEqualTo(1);
+        when(trident.isDead()).thenReturn(true);
+        holding.onLaunchOutcome(thrown);
+
+        assertThat(marks).isEmpty();
+        assertThat(holding.held()).isZero();
+        assertThat(attempts()).extracting(Attempt::outcome, Attempt::detail, Attempt::notes).containsExactly(
+            tuple(Attempt.Outcome.CANCELLED, "the launch was cancelled", List.of("The cooldown was given back.")),
+            tuple(Attempt.Outcome.CANCELLED, "the launch was cancelled", List.of("The cooldown was given back.")));
+        assertThat(counted(holdStats, "Not captured")).endsWith("2 replaced or removed by a plugin, 0 launches"
+            + " cancelled");
+
+        Arrow next = projectile(Arrow.class, "next");
+        when(archer.getTicksLived()).thenReturn(401);
+        shotThrough(holding, shoot(archer, bow, next, EquipmentSlot.HAND), new ProjectileLaunchEvent(next));
+
+        assertThat(marks).containsExactly(mark("projectile_launch", "next"));
     }
 
     @Test
@@ -1679,6 +1865,10 @@ class TriggerListenerTest {
         assertThat(attempts()).extracting(Attempt::outcome, Attempt::detail, Attempt::notes).containsExactly(
             tuple(Attempt.Outcome.CANCELLED, "the launch was cancelled", List.of("The cooldown was given back.")),
             tuple(Attempt.Outcome.CANCELLED, "the launch was cancelled", List.of("The cooldown was given back.")));
+        assertThat(counted(holdStats, "Not captured")).endsWith("0 replaced or removed by a plugin, 2 launches"
+            + " cancelled");
+        assertThat(counted(holdStats, "Shots")).isEqualTo("2 shots, 2 projectiles: 1 arrows, 1 tridents; 0 extra: 0"
+            + " from Multishot, 0 from MultiArrow");
     }
 
     @Test
@@ -1771,7 +1961,8 @@ class TriggerListenerTest {
         new EnchantmentDefinition("venom", true, 5, Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(
             noting(BuiltInTriggers.PROJECTILE_HIT, Options.NONE, Duration.ZERO)), List.of(), null)));
     private final Pipeline onceEngine = new Pipeline(() -> perShot, noteTypes(notes), new Random(7),
-        (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error));
+        (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error),
+        new ProjectileStats());
     private final TriggerListener once = new TriggerListener(onceEngine, equipment, () -> perShot, null,
         (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(onceEngine));
 
@@ -1881,6 +2072,27 @@ class TriggerListenerTest {
         once.onLaunch(launch);
         assertThat(turnsOf(arrow)).isEqualTo(List.of("shot:boom#0#projectile_launch"));
         launch.setCancelled(true);
+        once.onLaunchOutcome(launch);
+
+        assertThat(notes).isEmpty();
+        assertThat(turnsOf(arrow)).isEqualTo(List.of());
+        assertThat(onceAttempts("boom")).extracting(Attempt::outcome, Attempt::detail, Attempt::notes)
+            .containsExactly(tuple(Attempt.Outcome.CANCELLED, "the launch was cancelled",
+                List.of("The turn of the shot was given back.")));
+    }
+
+    @Test
+    void aLaunchWhoseArrowAPluginRemovedGivesTheTurnOfTheShotBack() {
+        boomAndVenomOn(bow);
+        Arrow arrow = aLoosedArrow("arrow");
+        EntityShootBowEvent shot = shoot(archer, bow, arrow, EquipmentSlot.HAND);
+        ProjectileLaunchEvent launch = new ProjectileLaunchEvent(arrow);
+
+        once.onShoot(shot);
+        once.onShootOutcome(shot);
+        once.onLaunch(launch);
+        assertThat(turnsOf(arrow)).isEqualTo(List.of("shot:boom#0#projectile_launch"));
+        when(arrow.isDead()).thenReturn(true);
         once.onLaunchOutcome(launch);
 
         assertThat(notes).isEmpty();
@@ -2032,6 +2244,8 @@ class TriggerListenerTest {
         ArgumentCaptor<Runnable> removal = ArgumentCaptor.forClass(Runnable.class);
         verify(scheduler).delayedEntity(eq(extra), removal.capture(), any(Runnable.class), eq(Duration.ofMillis(50)));
         verify(scheduler, never()).delayedEntity(eq(aimed), any(), any(), any());
+        verify(extra).setLifetimeTicks(Short.MAX_VALUE - 1);
+        verify(aimed, never()).setLifetimeTicks(anyInt());
         verify(extra, never()).remove();
         removal.getValue().run();
         verify(extra).remove();
@@ -2039,7 +2253,7 @@ class TriggerListenerTest {
         verify(landingPending).settle(false);
         assertThat(ShotData.read(extra, bows).landed()).isFalse();
         assertThat(ShotData.read(aimed, bows).landed()).isTrue();
-        assertThat(stats.lines().getFirst().value()).isEqualTo("0 of 0 launched, 0 cancelled by a plugin, 0 refused"
+        assertThat(counted(stats, "Extra arrows")).isEqualTo("0 of 0 launched, 0 cancelled by a plugin, 0 refused"
             + " on a trident, 0 passed through an entity, 1 block hits cancelled, 1 removed after landing");
     }
 
@@ -2091,7 +2305,7 @@ class TriggerListenerTest {
         assertThat(activation.get(Keys.SHOT)).contains(new Shot(id("lead of extra"), id("extra"), true, true,
             "minecraft:bow"));
         assertThat(activation.get(Keys.VICTIM)).containsSame(zombie);
-        assertThat(stats.lines().getFirst().value()).contains("1 passed through an entity, 0 block hits cancelled");
+        assertThat(counted(stats, "Extra arrows")).contains("1 passed through an entity, 0 block hits cancelled");
     }
 
     @Test
@@ -2196,6 +2410,8 @@ class TriggerListenerTest {
     }
 
     private final FakeVolleys volleys = new FakeVolleys();
+    /** What the MultiArrow of {@link #volleyed}, its pipeline and its listener counted. */
+    private final ProjectileStats volleyStats = new ProjectileStats();
 
     /** The options of {@code multi_arrow} with {@code arrows} extra arrows. */
     private static Options arrows(EngineTypes types, int arrows) {
@@ -2207,10 +2423,9 @@ class TriggerListenerTest {
 
     private EngineTypes volleyTypes() {
         EngineTypes types = noteTypes(notes);
-        ProjectileStats stats = new ProjectileStats();
         FakeWebs webs = new FakeWebs();
         ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, webs.placer(), webs,
-            webs.ledger(stats), stats));
+            webs.ledger(volleyStats), volleyStats));
         return types;
     }
 
@@ -2224,9 +2439,9 @@ class TriggerListenerTest {
                 List.of(new TypeUse(MultiArrow.ID, arrows(volleyTypes, 2))))), List.of(), null),
         perShot.find("boom").orElseThrow(), perShot.find("venom").orElseThrow()));
     private final Pipeline volleyEngine = new Pipeline(() -> volleyed, volleyTypes, new Random(7),
-        (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error));
+        (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error), volleyStats);
     private final TriggerListener volleying = new TriggerListener(volleyEngine, equipment, () -> volleyed, null,
-        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(volleyEngine));
+        (digger, block) -> null, drops, NO_EXTRAS, volleyStats, noFriends(volleyEngine));
 
     @Test
     void aMultishotCrossbowWithMultiArrowShootsTheExtrasOnceAndAPerShotHitActsOnce() {
@@ -2275,6 +2490,10 @@ class TriggerListenerTest {
             .equals("boom") && attempt.trigger().equals("projectile_hit")).extracting(Attempt::outcome)
             .containsExactly(Attempt.Outcome.ONCE, Attempt.Outcome.ONCE, Attempt.Outcome.ONCE,
                 Attempt.Outcome.ONCE, Attempt.Outcome.FIRED);
+        assertThat(counted(volleyStats, "Shots")).isEqualTo("1 shots, 5 projectiles: 5 arrows, 0 tridents; 4"
+            + " extra: 2 from Multishot, 2 from MultiArrow");
+        assertThat(counted(volleyStats, "Turns")).isEqualTo("3 taken, 8 refused as once, 0 given back");
+        assertThat(counted(volleyStats, "Extra arrows")).startsWith("2 of 2 launched, 0 cancelled by a plugin");
     }
 
     /** Whom Doctor of {@link #doctors} ran its effect for, by name. */
@@ -2283,7 +2502,7 @@ class TriggerListenerTest {
     private EnchantmentRegistry doctors = doctorRegistry(true);
     private final Pipeline doctorEngine = new Pipeline(() -> doctors, healTypes(healed), new Random(7),
         (actor, enchantment) -> doctorDenied.contains(enchantment), () -> new Budget(8, 4),
-        (source, error) -> healed.add("error " + error));
+        (source, error) -> healed.add("error " + error), new ProjectileStats());
     private final Scheduler friendScheduler = mock(Scheduler.class);
     private final AtomicLong friendClock = new AtomicLong();
     private final Set<UUID> archerFriends = new HashSet<>();
@@ -2531,6 +2750,18 @@ class TriggerListenerTest {
 
         retired.getValue().run();
 
+        assertThat(doctorTrace.tracing()).isZero();
+    }
+
+    @Test
+    void anArrowAPluginRemovedDuringItsLaunchEventStartsNoFriendTrace() {
+        when(world.getUID()).thenReturn(id("world"));
+        Arrow removed = aDoctorArrow("removed", "removed");
+        when(removed.isDead()).thenReturn(true);
+
+        owningEveryEntity(() -> doctorListener.onLaunchOutcome(new ProjectileLaunchEvent(removed)));
+
+        verifyNoInteractions(friendScheduler);
         assertThat(doctorTrace.tracing()).isZero();
     }
 

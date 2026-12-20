@@ -64,6 +64,7 @@ public final class Pipeline {
     private final EngineStats stats = new EngineStats();
     private final LongAdder passedOver = new LongAdder();
     private final LongAdder abandoned = new LongAdder();
+    private final ProjectileStats projectiles;
 
     /**
      * @param registry gives the enchantments in effect
@@ -72,16 +73,19 @@ public final class Pipeline {
      * @param denied whether an actor is denied an enchantment, by its id
      * @param budgets gives a fresh budget for each activation
      * @param errors receives the first exception of each effect of each enchantment, with its source
+     * @param projectiles counts the turns the {@code per} option took, refused and gave back, and the defences that
+     *     fired on damage an enchantment caused
      */
     public Pipeline(Supplier<EnchantmentRegistry> registry, EngineTypes types, RandomGenerator random,
                     BiPredicate<LivingEntity, String> denied, Supplier<Budget> budgets,
-                    BiConsumer<String, Throwable> errors) {
+                    BiConsumer<String, Throwable> errors, ProjectileStats projectiles) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.types = Objects.requireNonNull(types, "types");
         this.random = Objects.requireNonNull(random, "random");
         this.denied = Objects.requireNonNull(denied, "denied");
         this.budgets = Objects.requireNonNull(budgets, "budgets");
         this.errors = Objects.requireNonNull(errors, "errors");
+        this.projectiles = Objects.requireNonNull(projectiles, "projectiles");
     }
 
     /** Whether any enchantment in effect answers {@code trigger}. */
@@ -198,8 +202,10 @@ public final class Pipeline {
         if (ended == null) {
             Turns.Claim claim = Turns.claim(activation, binding, key);
             if (claim instanceof Turns.Refused refused) {
+                projectiles.turnRefused();
                 ended = end(activation, Attempt.Outcome.ONCE, refused.detail());
             } else if (claim instanceof Turns.Taken turn) {
+                projectiles.turnTaken();
                 taken = turn;
             }
         }
@@ -216,6 +222,9 @@ public final class Pipeline {
         if (ended != null) {
             return new Pending.Entry(actor, activation.trigger(), key, outer, activation, ended, null, List.of(), null,
                 taken, System.nanoTime() - started);
+        }
+        if (outer != null && binding.defends()) {
+            projectiles.generatedAnswered();
         }
         Pending.Cooldown refund = null;
         if (cooldowns != null) {
@@ -345,6 +354,11 @@ public final class Pipeline {
     /** Counts a fired activation whose event never reported its outcome. */
     void countAbandoned() {
         abandoned.increment();
+    }
+
+    /** Counts a turn of the {@code per} option given back. */
+    void countGivenBack() {
+        projectiles.turnGivenBack();
     }
 
     /** How many activations that fired were dropped because the outcome of their event was never reported. */

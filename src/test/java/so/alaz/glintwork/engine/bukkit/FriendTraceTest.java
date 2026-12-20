@@ -74,6 +74,7 @@ import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.OptionSchema;
 import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.ProjectileLines;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.Relations;
 import so.alaz.glintwork.engine.Relations.Relation;
@@ -141,7 +142,7 @@ class FriendTraceTest {
     private final Set<String> denied = new HashSet<>();
     private final Pipeline pipeline = new Pipeline(() -> registry, noteTypes(), new Random(7),
         (actor, enchantment) -> denied.contains(enchantment), () -> new Budget(8, 4),
-        (source, error) -> notes.add("error " + error));
+        (source, error) -> notes.add("error " + error), new ProjectileStats());
 
     private final World world = mock(World.class);
     private final World nether = mock(World.class);
@@ -297,7 +298,7 @@ class FriendTraceTest {
     }
 
     private String friendsLine() {
-        return stats.lines().getLast().value();
+        return ProjectileLines.value(stats, "Friends");
     }
 
     private static String heal(String friend) {
@@ -321,7 +322,7 @@ class FriendTraceTest {
         assertThat(notes).containsExactly(heal("Alex") + " true");
         assertThat(friendsLine()).isEqualTo("1 reached by the trace, 0 by a hit, 0 reached again in the same shot,"
             + " 1 projectiles traced now, 0 not traced (at most 256), 0 shots of a player with no friends,"
-            + " 0 trace restarts after a jump");
+            + " 0 trace restarts after a jump, 0 reached unchecked while the record of shots was full");
         verify(arrow, never()).setVelocity(any());
         verify(arrow, never()).remove();
         assertThat(pipeline.trace().of(archer.getUniqueId())).singleElement().satisfies(attempt -> {
@@ -532,7 +533,7 @@ class FriendTraceTest {
 
         flyTo(arrow, 4);
         assertThat(notes).isEmpty();
-        assertThat(friendsLine()).endsWith("1 trace restarts after a jump");
+        assertThat(friendsLine()).contains(", 1 trace restarts after a jump,");
 
         flyTo(arrow, 7);
         assertThat(notes).containsExactly(heal("Alex") + " true");
@@ -548,7 +549,7 @@ class FriendTraceTest {
         flyTo(arrow, 3.5);
 
         assertThat(notes).isEmpty();
-        assertThat(friendsLine()).endsWith("1 trace restarts after a jump");
+        assertThat(friendsLine()).contains(", 1 trace restarts after a jump,");
         verify(nether, never()).getNearbyEntities(any(BoundingBox.class), any());
     }
 
@@ -567,7 +568,7 @@ class FriendTraceTest {
         foreign.clear();
         flyTo(arrow, 7);
         assertThat(notes).containsExactly(heal("Alex") + " true");
-        assertThat(friendsLine()).endsWith("0 trace restarts after a jump");
+        assertThat(friendsLine()).contains(", 0 trace restarts after a jump,");
     }
 
     @Test

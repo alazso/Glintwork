@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.engine.ProjectileLines;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.bukkit.ShotFriends.Reach;
 
@@ -18,6 +19,7 @@ class ShotFriendsTest {
     private static final UUID SIDE = id("side arrow");
     private static final UUID ALEX = id("Alex");
     private static final UUID SAM = id("Sam");
+    private static final String TWO_UNCHECKED = ", 2 reached unchecked while the record of shots was full";
 
     private final AtomicLong clock = new AtomicLong(1_000);
     private final ProjectileStats stats = new ProjectileStats();
@@ -103,13 +105,13 @@ class ShotFriendsTest {
         assertThat(friends.reach(SHOT, ARROW, SAM)).isEqualTo(Reach.FIRST);
         assertThat(friends.reach(id("shot 7"), SIDE, ALEX)).isEqualTo(Reach.OTHER);
 
-        assertThat(stats.friendsUnchecked()).isEqualTo(2);
+        assertThat(ProjectileLines.value(stats, "Friends")).endsWith(TWO_UNCHECKED);
         assertThat(friends.size()).isEqualTo(ShotFriends.MOST);
 
         later(ShotFriends.KEPT);
         assertThat(friends.reach(SHOT, ARROW, SAM)).isEqualTo(Reach.FIRST);
         assertThat(friends.reach(SHOT, SIDE, SAM)).isEqualTo(Reach.OTHER);
         assertThat(friends.size()).isEqualTo(1);
-        assertThat(stats.friendsUnchecked()).isEqualTo(2);
+        assertThat(ProjectileLines.value(stats, "Friends")).endsWith(TWO_UNCHECKED);
     }
 }

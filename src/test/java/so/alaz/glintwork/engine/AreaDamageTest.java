@@ -132,7 +132,7 @@ class AreaDamageTest {
         EnchantmentDefinition definition = parser.parse("sample", "sample.yml", yaml(file(trigger, effect))).entry();
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(definition));
         pipeline = new Pipeline(() -> registry, types, new Random(7), (who, id) -> false,
-            () -> new Budget(targets, 4), (source, error) -> errors.add(source + ": " + error));
+            () -> new Budget(targets, 4), (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("sample", 1), registry));
         host.calls.clear();
         host.rays.clear();
