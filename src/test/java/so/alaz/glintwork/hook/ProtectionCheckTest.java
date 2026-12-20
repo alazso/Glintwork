@@ -9,12 +9,14 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -27,13 +29,32 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import so.alaz.glintwork.config.ProtectionSettings;
 import so.alaz.glintwork.config.ProtectionSettings.Fallback;
+import so.alaz.glintwork.definition.DefinitionParser;
+import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.engine.Budget;
+import so.alaz.glintwork.engine.BuiltInEffects;
+import so.alaz.glintwork.engine.BuiltInTargets;
+import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.DamageBox;
+import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Fakes;
+import so.alaz.glintwork.engine.Held;
+import so.alaz.glintwork.engine.Host;
+import so.alaz.glintwork.engine.Keys;
+import so.alaz.glintwork.engine.Names;
+import so.alaz.glintwork.engine.Pending;
+import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.Protection;
 import so.alaz.glintwork.engine.Protection.Action;
 import so.alaz.glintwork.engine.Protection.Change;
 import so.alaz.glintwork.engine.Protection.Decision;
 import so.alaz.glintwork.engine.Protection.Outcome;
 import so.alaz.glintwork.engine.Relations;
+import so.alaz.glintwork.item.ItemState;
+import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.hooks.HookState;
 import so.alaz.taffy.hooks.HookStatus;
 import so.alaz.taffy.platform.DiagnosticReport;
@@ -285,6 +306,68 @@ class ProtectionCheckTest {
         assertThat(check.damage(player, other, 3)).isEqualTo(denied(action, ProtectionCheck.THREAD));
         assertThat(server.calls).isEmpty();
         assertThat(line("damage_entity")).isEqualTo("allowed 2, denied 2, dealt nothing 2");
+    }
+
+    @Test
+    void damageFromAPlaceIsDealtByTheServerFromThatPlaceAfterTheSameChecks() {
+        Location centre = new Location(null, 7, 64, 0);
+        Action action = Action.DAMAGE_ENTITY;
+        assertThat(check.damage(player, other, 3, centre)).isEqualTo(Decision.allow(action));
+        assertThat(server.calls).containsExactly("damage other 3.0 from 7.0");
+        server.dealt = ProtectionServer.Dealt.CANCELLED;
+        assertThat(check.damage(player, other, 3, centre)).isEqualTo(denied(action, "a plugin cancelled the damage"));
+        server.foreign.add(other);
+        assertThat(check.damage(player, other, 3, centre)).isEqualTo(denied(action, ProtectionCheck.THREAD));
+        assertThat(server.calls).hasSize(2);
+    }
+
+    /**
+     * What the listener does for {@code target} wearing Maneuver, whose {@code damage_taken} cancels the hit with
+     * {@code damage_cancel}, inside a damage the server deals: it fires the trigger into a held hit and settles the
+     * hit with the cancel it left.
+     */
+    private static Runnable maneuver(LivingEntity target) throws Exception {
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        BuiltInTargets.register(types.targets());
+        BuiltInEffects.register(types, mock(Host.class), new Names(List::of, List::of, List::of, List::of, List::of,
+            List::of, List::of), mock(Protection.class), Relations.NONE, new ProjectileStats());
+        YamlConfiguration file = new YamlConfiguration();
+        file.loadFromString("config-version: 1\nmax-level: 3\ngroups: [armor]\ntriggers:\n"
+            + "  - trigger: damage_taken\n    effects: [{type: damage_cancel}]\n");
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(new DefinitionParser(types,
+            () -> new Vocabulary(Set.of("armor"), Set.of(), Set.of("common"))).parse("maneuver", "maneuver.yml", file)
+            .entry()));
+        Pipeline pipeline = new Pipeline(() -> registry, types, new Random(7), (who, id) -> false,
+            () -> new Budget(8, 4), (source, error) -> {
+                throw new AssertionError(source, error);
+            }, new ProjectileStats());
+        Held worn = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("maneuver", 1), registry));
+        return () -> {
+            DamageBox hit = new DamageBox(3);
+            Pending pending = pipeline.pending("hit");
+            pipeline.fire("damage_taken", target, List.of(worn), pending, activation -> activation
+                .set(Keys.DAMAGE, hit).set(Keys.CAUSE, "entity_attack"));
+            hit.settle(hit.result());
+            pending.settle(hit.cancelled());
+        };
+    }
+
+    @Test
+    void damageTheTargetsOwnEnchantmentCancelledDealtNothingAndIsNoDenial() throws Exception {
+        Action action = Action.DAMAGE_ENTITY;
+        Location centre = new Location(null, 7, 64, 0);
+        server.dealt = ProtectionServer.Dealt.CANCELLED;
+        server.duringDamage = maneuver(other);
+
+        assertThat(check.damage(player, other, 3, centre))
+            .isEqualTo(Decision.noEffect(action, "the damage was cancelled by maneuver"));
+        server.duringDamage = null;
+        assertThat(check.damage(player, other, 3, centre)).isEqualTo(denied(action, "a plugin cancelled the damage"));
+        server.dealt = ProtectionServer.Dealt.DEALT;
+        server.duringDamage = maneuver(other);
+        assertThat(check.damage(player, other, 3)).isEqualTo(Decision.allow(action));
+        assertThat(line("damage_entity")).isEqualTo("allowed 1, denied 1, dealt nothing 1");
     }
 
     @Test
@@ -719,6 +802,7 @@ class ProtectionCheckTest {
         @Nullable Runnable duringProbe;
         int probes;
         Dealt dealt = Dealt.DEALT;
+        @Nullable Runnable duringDamage;
         boolean igniteAnswer = true;
         BlockFacts blockFacts = ProtectionCheckTest.facts(true, false);
         boolean changes = true;
@@ -772,8 +856,11 @@ class ProtectionCheckTest {
         }
 
         @Override
-        public Dealt damage(LivingEntity actor, LivingEntity target, double amount) {
-            calls.add("damage " + target.getName() + " " + amount);
+        public Dealt damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from) {
+            calls.add("damage " + target.getName() + " " + amount + (from == null ? "" : " from " + from.getX()));
+            if (duringDamage != null) {
+                duringDamage.run();
+            }
             return dealt;
         }
 

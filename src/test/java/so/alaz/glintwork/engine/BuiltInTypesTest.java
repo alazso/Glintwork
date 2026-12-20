@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.Mockito.mock;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -23,6 +25,7 @@ import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
@@ -55,11 +58,11 @@ class BuiltInTypesTest {
         Names names = new Names(() -> List.of("poison", "speed", "wither", "instant_health"),
             () -> List.of("zombie", "player", "husk"), () -> List.of("entity.generic.explode", "block.anvil.land"),
             () -> List.of("flame", "heart"),
-            () -> List.of("fall", "entity_attack", "fire"), () -> List.of("armor", "sword", "axe"),
+            () -> List.of("fall", "entity_attack", "fire"), () -> List.of("armor", "sword", "axe", "bow", "crossbow"),
             () -> List.of("ores", "logs"));
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names, protection, relations);
+        BuiltInEffects.register(types, host, names, protection, relations, new ProjectileStats());
         BuiltInConditions.register(types, host, names, relations);
         parser = new DefinitionParser(types,
             () -> new Vocabulary(Set.of("armor", "sword", "axe"), Set.of(), Set.of("common")));
@@ -109,7 +112,7 @@ class BuiltInTypesTest {
             parser.parse("sample", "sample.yml", yaml(file(trigger, conditions, effects))).entry();
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(definition));
         Pipeline pipeline = new Pipeline(() -> registry, types, new Random(7), (actor, id) -> false,
-            () -> new Budget(targets, 4), (source, error) -> errors.add(source + ": " + error));
+            () -> new Budget(targets, 4), (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         Held held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("sample", level), registry));
         host.calls.clear();
         protection.asked.clear();
@@ -435,6 +438,42 @@ class BuiltInTypesTest {
         assertThat(condition("{type: item_group, groups: [sword, axe]}", hit)).isEqualTo(Attempt.Outcome.FIRED);
     }
 
+    private static Shot shotFrom(@Nullable String launcher) {
+        UUID arrow = UUID.nameUUIDFromBytes("arrow".getBytes(StandardCharsets.UTF_8));
+        return new Shot(arrow, arrow, false, false, launcher);
+    }
+
+    @Test
+    void itemGroupUnderProjectileHitTestsTheLauncherOfTheProjectile() throws Exception {
+        host.itemGroups.put("minecraft:bow", Set.of("bow"));
+        host.itemGroups.put("minecraft:crossbow", Set.of("crossbow"));
+        host.heldGroups.add("crossbow");
+
+        assertThat(run("projectile_hit", 1, "{type: item_group, groups: [bow]}", "{type: extinguish}",
+            activation -> activation.set(Keys.SHOT, shotFrom("minecraft:bow")))).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).contains("itemIn minecraft:bow [bow]");
+        assertThat(run("projectile_hit", 1, "{type: item_group, groups: [bow]}", "{type: extinguish}",
+            activation -> activation.set(Keys.SHOT, shotFrom("minecraft:crossbow"))))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(run("projectile_hit", 1, "{type: item_group, groups: [crossbow]}", "{type: extinguish}",
+            activation -> activation.set(Keys.SHOT, shotFrom(null)))).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(host.calls).noneMatch(call -> call.startsWith("itemIn"));
+        assertThat(run("projectile_launch", 1, "{type: item_group, groups: [bow, crossbow]}", "{type: extinguish}",
+            activation -> activation.set(Keys.SHOT, shotFrom("minecraft:crossbow"))))
+            .isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void itemGroupUnderMeleeHitStillTestsTheItemInTheSlot() throws Exception {
+        host.itemGroups.put("minecraft:bow", Set.of("bow"));
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim);
+
+        assertThat(condition("{type: item_group, groups: [bow]}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        host.heldGroups.add("bow");
+        assertThat(condition("{type: item_group, groups: [bow]}", hit)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).noneMatch(call -> call.startsWith("itemIn"));
+    }
+
     @Test
     void blockGroupHoldsForTheBlockOfTheTriggerInAListedGroup() throws Exception {
         String ores = "{type: block_group, groups: [ores, logs]}";
@@ -479,9 +518,9 @@ class BuiltInTypesTest {
     @Test
     void everyBuiltInTypeDescribesItself() {
         assertThat(types.targets().ids()).containsExactly("attacker", "self", "victim");
-        assertThat(types.effects().ids()).containsExactly("cleanse", "damage", "damage_add", "damage_cancel",
-            "damage_multiply", "damage_reduce", "extinguish", "feed", "heal", "ignite", "launch", "lightning",
-            "message", "particle", "potion", "pull", "push", "sound");
+        assertThat(types.effects().ids()).containsExactly("area_damage", "cleanse", "damage", "damage_add",
+            "damage_cancel", "damage_multiply", "damage_reduce", "extinguish", "feed", "heal", "ignite", "launch",
+            "lightning", "message", "particle", "potion", "pull", "push", "sound");
         assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "friendly",
             "health_at_most", "health_below", "item_group", "lethal", "sneaking", "target_type", "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
@@ -820,5 +859,17 @@ class BuiltInTypesTest {
             .isEqualTo(Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel").contains(effect.id())
                 ? Effect.Stage.EVENT : Effect.Stage.OUTCOME));
         assertThat(types.effects().all()).filteredOn(effect -> effect.stage() == Effect.Stage.EVENT).hasSize(4);
+    }
+
+    @Test
+    void onlyAHealWhoseTargetIsSelfHealsTheActor() throws Exception {
+        List<TypeUse> uses = parser.parse("sample", "sample.yml", yaml(file("damage_taken", "",
+            "{type: heal, amount: 1}, {type: heal, target: self, amount: 1}, {type: heal, target: attacker, amount: 1},"
+                + " {type: damage, target: self, amount: 1}"))).entry().triggers().getFirst().effects();
+
+        assertThat(uses).extracting(use -> BuiltInEffects.healsTheActor(types.effects().find(use.type()).orElseThrow(),
+            use.options())).containsExactly(true, true, false, false);
+        assertThat(BuiltInEffects.healsTheActor(Types.effect(BuiltInEffects.HEAL, "Restores health.",
+            OptionSchema.NONE, (activation, options) -> { }), Options.NONE)).isFalse();
     }
 }

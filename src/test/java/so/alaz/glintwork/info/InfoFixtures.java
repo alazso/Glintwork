@@ -66,7 +66,7 @@ final class InfoFixtures {
     }
 
     static TriggerBinding trigger(String trigger, Scaled chance) {
-        return new TriggerBinding(trigger, chance, Duration.ZERO, false, Options.NONE, List.of(), List.of());
+        return new TriggerBinding(trigger, chance, Duration.ZERO, false, false, Options.NONE, List.of(), List.of());
     }
 
     static EnchantmentDefinition definition(String id, boolean enabled, int maxLevel, Set<String> groups,

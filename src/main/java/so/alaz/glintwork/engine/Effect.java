@@ -25,6 +25,17 @@ public interface Effect extends EngineType {
      */
     void apply(Activation activation, Options options);
 
+    /**
+     * Changes the event for {@code activation} when a trigger that holds effects fires, before this OUTCOME effect is
+     * held: a later cancel voids the change, as it voids an EVENT effect. Runs with the activation open, and
+     * {@link #apply} runs once the event stands. Where the trigger holds nothing, only {@link #apply} runs. Does
+     * nothing unless an effect overrides it.
+     *
+     * @param options the options of this use, read against {@link #options()}
+     */
+    default void prepare(Activation activation, Options options) {
+    }
+
     /** The ids of the triggers this effect may be used under, or an empty set when any trigger may use it. */
     default Set<String> triggers() {
         return Set.of();

@@ -1,0 +1,15 @@
+# A shot may bring one extra arrow with each level, fanned out beside it at the same speed. The extra arrows
+# carry the bow's enchantments, take no arrows and cannot be picked up. They strike only players who are not
+# friends, hostile mobs nobody keeps and mobs attacking the shooter, fly through everything else (zombified
+# piglins that are not angry and piglins included), change no block and vanish once they stick. It acts once per
+# shot, so a crossbow with Multishot gets the extra arrows once, beside its middle arrow.
+config-version: 1
+max-level: 5
+groups: [bow, crossbow]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: projectile_launch
+    per: shot
+    chance: {base: 25, per-level: 10}
+    effects:
+      - {type: multi_arrow, arrows: {base: 1, per-level: 1}, spread: 10}

@@ -1,0 +1,16 @@
+# An arrow or trident that lands may blast the hostile mobs and players within 3 blocks for 2.5 hearts and knock
+# them back, once per shot. Hostile mobs include zombified piglins, piglins, endermen and spiders, which it angers
+# as a hit does. It breaks no block, starts no fire, and spares items, armor stands, the shooter's pets and mount,
+# whatever stands behind a block and, besides what the arrow or trident struck, friends and the named and leashed
+# mobs that do not attack the shooter. Protection plugins decide for every entity it reaches. To reach villagers
+# and animals too, set foes: all.
+config-version: 1
+max-level: 3
+groups: [bow, crossbow, trident]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: projectile_hit
+    per: shot
+    chance: {base: 20, per-level: 10}
+    effects:
+      - {type: area_damage, amount: 5, radius: 3, look: explosion, foes: hostile}

@@ -1,7 +1,7 @@
-# An arrow may give who it hits Poison II for 5 seconds.
+# An arrow or trident may give who it hits Poison II for 5 seconds.
 config-version: 1
 max-level: 2
-groups: [bow]
+groups: [bow, crossbow, trident]
 categories: [legendary]
 triggers:
   - trigger: projectile_hit

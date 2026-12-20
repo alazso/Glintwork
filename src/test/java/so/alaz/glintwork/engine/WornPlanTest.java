@@ -144,7 +144,7 @@ class WornPlanTest {
 
     @Test
     void givingListsActiveEnchantmentsWithWornEffectsAtTheirHighestLevel() {
-        TriggerBinding hit = new TriggerBinding("melee_hit", Scaled.constant(100), Duration.ZERO, false,
+        TriggerBinding hit = new TriggerBinding("melee_hit", Scaled.constant(100), Duration.ZERO, false, false,
             Options.NONE, List.of(), List.of());
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(
             definition("swift", true, potion("speed", null)),

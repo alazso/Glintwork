@@ -33,6 +33,7 @@ import org.bukkit.plugin.RegisteredListener;
 import org.bukkit.scoreboard.Team;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.engine.Protection;
+import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.ProtectionProbe;
 import so.alaz.glintwork.hook.ProtectionServer;
 import so.alaz.glintwork.hook.SpawnProtection;
@@ -130,12 +131,20 @@ public final class BukkitProtectionServer implements ProtectionServer {
         return new ProtectionProbe(actor, target, source).callEvent();
     }
 
+    /**
+     * Without {@code from} the damage is the plain attack of {@code actor}; with it, an attack of {@code actor} whose
+     * damage location is {@code from}, so the knockback points away from it.
+     */
     @Override
-    public Dealt damage(LivingEntity actor, LivingEntity target, double amount) {
+    public Dealt damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from) {
         watch.arm(target, actor);
         Dealt dealt;
         try {
-            target.damage(amount, actor);
+            if (from == null) {
+                target.damage(amount, actor);
+            } else {
+                target.damage(amount, BukkitHost.attack(actor, from));
+            }
         } finally {
             dealt = watch.disarm();
         }

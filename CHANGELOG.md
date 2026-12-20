@@ -6,6 +6,38 @@ All notable changes to Glintwork are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Five projectile enchantments. Boom (bow, crossbow, trident) may deal 5 damage to what an arrow or trident struck
+  and to the hostile mobs and players within 3 blocks of where it struck, with the look of an explosion; it breaks
+  no block and starts no fire. Lightning does the same within 2 blocks, with a lightning bolt that is only a look.
+  MultiArrow (bow, crossbow) may add one extra arrow per level, fanned out beside the shot; the extra arrows take no
+  arrows, cannot be picked up, strike only foes and vanish once they stick. Sticky-Shot (bow, crossbow, trident)
+  may leave a cobweb for 5 seconds where an arrow or trident lands, and removes every web it placed, also after a
+  restart. Doctor (bow, crossbow, trident) heals a friend an arrow or trident reaches instead of hurting them, 1
+  heart at level I and half a heart more with each level, once per friend and shot.
+- Venom, IceFreeze, Sniper, Piercing and Pull go on crossbows and tridents in new installs. A server that already
+  has their files keeps them on bows until their `groups` line reads `groups: [bow, crossbow, trident]` and
+  `/glintwork reload` runs.
+- An arrow, a spectral arrow or a thrown trident carries the enchantments and levels of the item that shot it, from
+  the moment it was shot. A crossbow's firework rockets and anything a dispenser shoots carry nothing.
+- `projectile_launch`, `projectile_hit` and `projectile_friend` take `per`: `hit`, `projectile` or `shot`, how often
+  the projectiles of one shot may start the enchantment. The shipped files use `shot`.
+- `projectile_launch` and a projectile landing on a block run their effects only once no plugin cancelled the
+  event. A launch or landing that a plugin cancels runs nothing and gives the cooldown back.
+- The `area_damage` effect deals damage around a centre, set with `at` (the place, the holder, the victim or the
+  attacker), with `amount`, `radius`, `look` and `foes` (`hostile` or `all`). Every entity besides the one struck
+  takes real damage with the holder as the attacker, so protection plugins decide for each, and each takes one of
+  `engine.budget.targets`.
+- The `projectile_friend` trigger answers an arrow or trident that flies through or hits a friend of its shooter,
+  once per friend and shot.
+- `/glintwork diagnostics` has a Projectiles section: shots, landings, extra arrows, turns, area damage, webs and
+  friends reached.
+
+### Changed
+- A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment
+  causes, so Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Cactus and Insomnia deal
+  back and the damage Boom and Lightning deal around the entity struck.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

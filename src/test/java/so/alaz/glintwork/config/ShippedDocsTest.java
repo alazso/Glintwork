@@ -6,9 +6,12 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -16,12 +19,24 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.definition.Catalog;
+import so.alaz.glintwork.engine.AreaDamage;
+import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.Nearby;
+import so.alaz.glintwork.engine.Option;
+import so.alaz.glintwork.engine.OptionTypes;
+import so.alaz.glintwork.engine.ProjectileStats;
+import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
+import so.alaz.glintwork.mechanic.MultiArrow;
 import so.alaz.glintwork.mechanic.SeedPlant;
 import so.alaz.glintwork.mechanic.SoilTill;
+import so.alaz.glintwork.mechanic.StickyWeb;
+import so.alaz.glintwork.mechanic.WebLedger;
+import so.alaz.taffy.platform.DiagnosticReport;
 
 class ShippedDocsTest {
 
@@ -74,10 +89,52 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysWhichDefencesAnswerGeneratedDamage() throws IOException {
+        assertThat(section(prose("README.md"), "## Write an enchantment")).contains("Damage, a break or a launch that"
+            + " an enchantment causes starts no enchantment unless its trigger sets `on-generated: true`.")
+            .contains("One exception: a `damage_taken` trigger whose effects only change the hit (`damage_reduce`,"
+                + " `damage_cancel`, `damage_add`, `damage_multiply`) or heal the wearer also answers such damage, so"
+                + " Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Boom and Lightning"
+                + " deal to the entities around the one struck, and against the damage"
+                + " Cactus and Insomnia deal back.");
+        assertThat(section(prose("README.md"), "## Projectile enchantments")).contains("Armor enchantments that"
+            + " lessen, cancel or heal a hit, such as Savior and SystemReboot, answer the damage Boom and Lightning"
+            + " deal to the entities around the one struck. What the projectile struck takes its damage inside the"
+            + " projectile's own hit, whose cause is `projectile`, so only a defence that answers a `projectile` hit"
+            + " answers that damage, and the shipped ones, which need `entity_attack` or `entity_sweep_attack`, do"
+            + " not.");
+    }
+
+    @Test
+    void noShippedDefenceAnswersAProjectileHitAsTheReadmeSays() throws IOException {
+        Set<String> defences = Set.of("damage_reduce", "damage_cancel", "damage_add", "damage_multiply", "heal");
+        List<String> answering = new ArrayList<>();
+        for (String id : shipped()) {
+            YamlConfiguration file;
+            try (Reader reader = Files.newBufferedReader(ENCHANTMENTS.resolve(id + ".yml"))) {
+                file = YamlConfiguration.loadConfiguration(reader);
+            }
+            for (Map<?, ?> trigger : file.getMapList("triggers")) {
+                List<?> effects = trigger.get("effects") instanceof List<?> list ? list : List.of();
+                List<?> conditions = trigger.get("conditions") instanceof List<?> list ? list : List.of();
+                boolean defends = "damage_taken".equals(trigger.get("trigger")) && effects.stream()
+                    .anyMatch(effect -> defences.contains(((Map<?, ?>) effect).get("type")));
+                boolean projectile = conditions.stream().map(condition -> (Map<?, ?>) condition)
+                    .filter(condition -> "damage_cause".equals(condition.get("type")))
+                    .allMatch(condition -> ((List<?>) condition.get("causes")).contains("projectile"));
+                if (defends && projectile) {
+                    answering.add(id);
+                }
+            }
+        }
+        assertThat(answering).isEmpty();
+    }
+
+    @Test
     void theReadmeListsAndCountsTheShippedEnchantments() throws IOException {
         String readme = prose("README.md");
-        Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z, ]+)\\.(?: Added on main for"
-            + " 0\\.3\\.0: ([a-z, ]+)\\.)?").matcher(readme);
+        Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z_, ]+)\\.(?: Added on main for"
+            + " 0\\.3\\.0: ([a-z_, ]+)\\.)?").matcher(readme);
         assertThat(lists.find()).as("the lists of shipped enchantments").isTrue();
         List<String> released = ids(lists.group(1));
         List<String> added = lists.group(2) == null ? List.of() : ids(lists.group(2));
@@ -85,9 +142,284 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
+        assertThat(added).containsExactlyInAnyOrder("boom", "doctor", "lightning", "multiarrow", "sticky_shot");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
+    }
+
+    @Test
+    void theReadmeSaysBoomAndLightningHurtAsThePlayerOncePerShot() throws IOException {
+        assertThat(prose("README.md")).contains("Boom and Lightning are on main for 0.3.0: on a bow, a crossbow"
+            + " or a trident, an arrow or trident that lands may hurt the hostile mobs and players within a few blocks"
+            + " of where it struck, once per shot.")
+            .contains("Each entity Boom and Lightning reach besides the one struck is a damage event from the player,"
+                + " as a hit is.");
+    }
+
+    @Test
+    void theMultiArrowFileSaysItsExtraArrowsStrikeOnlyFoes() throws IOException {
+        assertThat(comments("src/main/resources/enchantments/multiarrow.yml")).contains("They strike only players who"
+            + " are not friends, hostile mobs nobody keeps and mobs attacking the shooter, fly through everything else"
+            + " (zombified piglins that are not angry and piglins included), change no block and vanish once they"
+            + " stick.");
+    }
+
+    @Test
+    void theReadmeSaysMultiArrowsExtraArrowsStrikeOnlyFoesAndChangeNoBlock() throws IOException {
+        assertThat(prose("README.md")).contains("MultiArrow is on main for 0.3.0 as well: on a bow or a crossbow, a"
+            + " shot may bring extra arrows beside it that take no arrows, cannot be picked up, strike only foes and"
+            + " change no block.");
+    }
+
+    @Test
+    void theReadmeSaysStickyShotWebsArePlacedAsTheShooterAndAlwaysRemoved() throws IOException {
+        assertThat(prose("README.md")).contains("So is Sticky-Shot: an arrow or trident that lands may leave a cobweb"
+            + " for 5 seconds where it struck, once per shot; every web is removed, also after a restart, and never"
+            + " drops string.")
+            .contains("Sticky-Shot places its web with the server's place event for the player who shot, holding a"
+                + " cobweb, so a region where the player may not build gets no web.");
+        assertThat(comments("src/main/resources/config.yml")).contains("the most blocks one Tiller, Planter or"
+            + " GreenThumb use changes; a Sticky-Shot web takes one.");
+    }
+
+    @Test
+    void theReadmeSaysDoctorHealsTheFriendsAnArrowReachesOncePerShot() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is Doctor: an arrow or trident that reaches a friend of the player who shot it"
+            + " heals the friend instead of hurting them, once per friend and shot; see [Friends](#friends).");
+        assertThat(section(readme, "## Friends")).contains("a hit between them starts no enchantment, except"
+            + " Doctor's `projectile_friend` (see [Doctor and friends](#doctor-and-friends)).")
+            .contains("Doctor heals the friends an arrow or trident reaches; see"
+                + " [Doctor and friends](#doctor-and-friends).");
+        assertThat(section(readme, "## Projectile enchantments")).contains("### Doctor and friends")
+            .contains("Doctor follows each of its arrows and heals every friend the arrow flies through, once per"
+                + " friend and shot, so the three arrows of Multishot and the extra arrows of MultiArrow heal a friend"
+                + " once.")
+            .contains("under the default, those players have no friends, and Doctor does nothing for them;"
+                + " `/glintwork explain` says so.")
+            .contains("Only players heal players. The heal is a regain-health event other plugins can change.")
+            .contains("A Doctor that is switched off or denied lets the arrow hit as it would without it.");
+        assertThat(section(readme, "## Write an enchantment")).contains("`projectile_launch`, `projectile_hit` and"
+            + " `projectile_friend` also take `per`")
+            .contains("Whatever `per` says, the projectiles of one shot reach each friend once. See"
+                + " [Once per shot](#once-per-shot) for what the shipped files use.");
+        assertThat(comments("src/main/resources/config.yml")).contains("Effects that harm an entity other than the"
+            + " one hit spare friends, the friendly condition holds for them, and Doctor heals the friends an arrow"
+            + " reaches.");
+    }
+
+    @Test
+    void theProjectileSectionOfTheReadmeNamesEveryOptionOfTheProjectileEffectsWithItsDefault() throws IOException {
+        String projectiles = section(read("README.md"), "## Projectile enchantments");
+        EngineTypes types = ShippedTypes.of(Set.of());
+        for (String id : List.of(AreaDamage.ID, MultiArrow.ID, StickyWeb.ID)) {
+            assertThat(projectiles).contains("| `" + id + "` |");
+            for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
+                assertThat(line(projectiles, "| `" + option.name() + "` |")).as(option.name())
+                    .contains("| `" + id + "` | `" + shown(option.fallback()) + "` |");
+            }
+        }
+        assertThat(projectiles).contains("| `radius` | `area_damage` | `3` | How far from the centre it reaches, from"
+            + " 1 to " + OptionTypes.plain(Nearby.WIDEST) + " blocks |")
+            .contains("| `duration` | `cobweb` | `5s` | How long a web stays, from 1 to "
+                + WebLedger.LONGEST.toSeconds() + " seconds |");
+    }
+
+    @Test
+    void theProjectileSectionOfTheReadmeNamesEveryValueOfPerAndItsDefaults() throws IOException {
+        String projectiles = section(read("README.md"), "## Projectile enchantments");
+        for (Option<String> per : List.of(BuiltInTriggers.PER_HIT, BuiltInTriggers.PER_LAUNCH,
+            BuiltInTriggers.PER_FRIEND)) {
+            assertThat(per.type().expected().split(", | or ")).isNotEmpty()
+                .allSatisfy(value -> assertThat(projectiles).contains("| `" + value + "` |"));
+        }
+        assertThat(BuiltInTriggers.PER_FRIEND.fallback()).isEqualTo(BuiltInTriggers.PER_HIT.fallback());
+        assertThat(line(projectiles, "| `" + BuiltInTriggers.PER_HIT.fallback() + "` |"))
+            .contains("| `projectile_hit`, `projectile_friend` (the default there) |");
+        assertThat(line(projectiles, "| `" + BuiltInTriggers.PER_LAUNCH.fallback() + "` |"))
+            .contains("`projectile_launch` (the default there) |");
+        assertThat(line(projectiles, "| `shot` |")).contains("| all three |");
+        assertThat(prose("README.md")).contains("Boom, Lightning, Sticky-Shot and MultiArrow act at most once per"
+            + " shot, and only for the projectile the shot began with, which is the middle arrow of Multishot");
+    }
+
+    @Test
+    void theProjectileSectionOfTheReadmeGivesTheNumbersOfTheShippedFiles() throws IOException {
+        String projectiles = section(prose("README.md"), "## Projectile enchantments");
+        Map<?, ?> boom = firstEffect("boom");
+        Map<?, ?> lightning = firstEffect("lightning");
+        double hearts = ((Number) boom.get("amount")).doubleValue() / 2;
+        assertThat(lightning.get("amount")).isEqualTo(boom.get("amount"));
+        assertThat(List.of(boom.get("foes"), lightning.get("foes"))).containsOnly("hostile");
+        assertThat(projectiles).contains("may deal " + boom.get("amount") + " damage (" + OptionTypes.plain(hearts)
+            + " hearts) to what it struck and to the hostile mobs and players within " + boom.get("radius")
+            + " blocks of where it struck")
+            .contains("**Lightning.** The same within " + lightning.get("radius") + " blocks")
+            .contains("| Entity | `foes: hostile` (shipped) | `foes: all` |")
+            .contains("may leave a cobweb for " + Duration.parse("PT" + firstEffect("sticky_shot").get("duration"))
+                .toSeconds() + " seconds")
+            .contains("fanned out " + firstEffect("multiarrow").get("spread") + " degrees apart");
+    }
+
+    @Test
+    void theProjectileSectionOfTheReadmeSaysWhatTheEntityStruckTakesAndThatNeutralMobsCount() throws IOException {
+        String table = section(read("README.md"), "### Who Boom and Lightning reach");
+        assertThat(line(table, "| What the projectile struck")).isEqualTo("| What the projectile struck, also when it"
+            + " is kept or a friend | yes, when this column reaches its kind, unless it is the shooter | yes, unless a"
+            + " statue, the shooter or the shooter's own |");
+        assertThat(line(table, "| Friends ")).startsWith("| Friends (see [Friends](#friends)) besides the one struck,");
+        assertThat(line(table, "| Hostile mobs")).startsWith("| Hostile mobs, neutral ones such as zombified piglins,"
+            + " piglins, endermen and spiders included |");
+        assertThat(section(prose("README.md"), "## Projectile enchantments")).contains("The first row is what the"
+            + " projectile struck, which takes the damage as part of its hit; the other rows are the entities around"
+            + " it.")
+            .contains("A neutral mob the damage reaches turns on the shooter as after a hit, and zombified piglins and"
+                + " piglins call the others near them.")
+            .contains("Hostile mobs include neutral ones such as spiders, which an extra arrow angers as any arrow"
+                + " does; an enderman teleports away from it as from any arrow.")
+            .doesNotContain("endermen and spiders, which an extra arrow angers")
+            .contains("A web holds a mob or a player that falls into it, and its fall starts again below the web, so a"
+                + " mob falling down a farm's drop shaft through a web takes only the fall below it.");
+        assertThat(comments("src/main/resources/enchantments/boom.yml")).contains("Hostile mobs include zombified"
+            + " piglins, piglins, endermen and spiders, which it angers as a hit does.");
+        assertThat(comments("src/main/resources/enchantments/lightning.yml")).contains("It reaches and angers the mobs"
+            + " boom.yml names and spares what boom.yml spares.");
+    }
+
+    @Test
+    void theReadmeSaysWhereAreaDamageFindsItsCentreAndWhatReachesTheEntitiesAroundAFriend() throws IOException {
+        String projectiles = section(read("README.md"), "## Projectile enchantments");
+        assertThat(line(projectiles, "| `at` | `area_damage` |")).isEqualTo("| `at` | `area_damage` | `place` | The"
+            + " centre: `place`, or a target: `self`, `victim` or `attacker`. `place` is the victim of `melee_hit`,"
+            + " where the projectile is under `projectile_hit` and `projectile_friend`, and the victim of `kill` or"
+            + " `fish` |");
+        assertThat(section(prose("README.md"), "## Projectile enchantments")).contains("`area_damage` loads under any"
+            + " trigger, but it needs a centre. Under a trigger with no place and no victim, such as `damage_taken` or"
+            + " `block_break`, `at: place` does nothing and `/glintwork explain` says so; use `at: self` there, or"
+            + " `at: attacker` under `damage_taken`.")
+            .contains("A harmful effect on the friend leaves them unharmed, because friends are spared, but"
+                + " `area_damage`, and `lightning` with a `radius`, still reach the foes around them.");
+        assertThat(prose("README.md")).contains("Around their target or centre, neither reaches the entities listed"
+            + " under [Friends](#friends), which also says what the entity a hit struck takes. `lightning` with a"
+            + " `radius` reaches every other living entity around its target, villagers and animals included, as"
+            + " `area_damage` does with `foes: all`.");
+        assertThat(section(prose("README.md"), "## Friends")).contains("Around their centre, lightning and area damage"
+            + " never reach armor stands, mannequins, the player's own pets, the mount they ride or the others on it,"
+            + " or an entity with a block between it and the centre. They leave mobs there that are named, leashed,"
+            + " in a boat or a minecart, converting, or hostile and kept from despawning, unless the mob attacks the"
+            + " player. Lightning strikes the entity a hit struck when it is the target, and area damage reaches a"
+            + " friend or such a mob that a hit struck when `foes` reaches its kind.");
+    }
+
+    @Test
+    void theProjectileSectionOfTheReadmeSaysWhatProtectionDoes() throws IOException {
+        assertThat(section(prose("README.md"), "## Projectile enchantments")).contains("With WorldGuard, a spot where"
+            + " the player may not build (not a member of the region, or its `build` flag) gets no web and no"
+            + " message.")
+            .contains("Where the player may build, a `block-place` deny flag stops the web through WorldGuard's own"
+                + " event, which shows its message.")
+            .contains("A spot under spawn protection gets no web.")
+            .contains("A web that protection refuses costs nothing from `engine.budget.blocks`.")
+            .contains("Every entity besides the one struck takes real damage with the shooter as the attacker, so"
+                + " WorldGuard's flags, claim plugins and combat-tag plugins decide as for a hit")
+            .contains("On Folia, a hit starts nothing when another thread runs the part of the world the shooter is"
+                + " in; `/glintwork diagnostics` counts it as a hit far from the shooter in its Projectiles section");
+        assertThat(new ProjectileStats().lines()).extracting(DiagnosticReport.Line::label)
+            .contains("Shots", "Hits far from the shooter", "Landings", "Turns", "Extra arrows", "Area damage", "Webs",
+                "Friends");
+    }
+
+    @Test
+    void theProjectileSectionOfTheReadmeKeepsWebsAwayFromChorusPlantsAndPistonHeads() throws IOException {
+        assertThat(section(prose("README.md"), "## Projectile enchantments")).contains("never beside a cactus, which"
+            + " would break, never above, below or beside a chorus plant or a chorus flower, which could break with the"
+            + " part of the plant above it, never in front of an observer, which would pulse, and never beside a"
+            + " piston, a sticky piston, a piston head, a dispenser or a dropper, which a web placed or removed beside"
+            + " it could fire.");
+        assertThat(comments("src/main/resources/enchantments/sticky_shot.yml")).contains("never above farmland or a"
+            + " dirt path, beside a cactus, a chorus plant or a chorus flower, in front of an observer or beside a"
+            + " piston, a sticky piston, a piston head, a dispenser or a dropper");
+    }
+
+    @Test
+    void theProjectileSectionOfTheReadmeSaysWebsAreAlwaysRemovedAndDropNothing() throws IOException {
+        assertThat(section(prose("README.md"), "## Projectile enchantments")).contains("Every web is removed after"
+            + " its time. Its record is kept in the chunk itself, so a web whose chunk unloaded, or one that was there"
+            + " when the server stopped or crashed, is removed when its chunk loads again")
+            .contains("Glintwork removes a web only while it is still a cobweb and still its own: a cobweb a player"
+                + " placed where a web was, and a block that took its place, stay.")
+            .contains("A web never drops string or a cobweb: not when a player breaks it, and not when a piston,"
+                + " water, lava, a wither or a command in `destroy` mode destroys it.")
+            .contains("While " + WebLedger.MOST + " webs wait, no new web is placed.");
+    }
+
+    @Test
+    void theProjectileSectionOfTheReadmeSaysMultiArrowsExtraArrowsPassThroughBuilds() throws IOException {
+        assertThat(section(prose("README.md"), "## Projectile enchantments")).contains("they strike only foes:"
+            + " players who are not friends, hostile mobs nobody keeps and mobs attacking the shooter")
+            .contains("They fly through everything else: the shooter, friends, villagers, animals, golems, pets,"
+                + " zombified piglins that are not angry and piglins that do not attack the shooter (a hit would turn"
+                + " them and the others near them on the shooter), named and leashed mobs, mobs in a boat or a"
+                + " minecart, converting mobs (such as a zombie villager being cured or a skeleton freezing into a"
+                + " stray), hostile mobs kept from despawning (such as one that picked up an item), armor stands,"
+                + " mannequins, item frames, paintings, leash knots, end crystals, boats and minecarts.")
+            .contains("On a block they stick without effect: no TNT is primed, no campfire or candle lit, no decorated"
+                + " pot or chorus flower broken, no bell rung and no target block powered. No sculk sensor, sculk"
+                + " shrieker or warden hears them land.")
+            .contains("They vanish one tick after they stick, and one left in a block when its chunk unloaded or the"
+                + " server stopped in that tick vanishes on its first tick once its chunk loads again.");
+    }
+
+    @Test
+    void theProjectileSectionOfTheReadmeSaysHowAnExistingServerWidensTheBowEnchantments() throws IOException {
+        String projectiles = section(prose("README.md"), "## Projectile enchantments");
+        assertThat(projectiles).contains("### Crossbows and tridents on an existing server")
+            .contains("Glintwork writes each of its files once, so a server that ran an earlier build keeps its own"
+                + " and these five stay on bows until you change their line to groups: [bow, crossbow, trident] and"
+                + " run `/glintwork reload`.")
+            .contains("delete it and its line in `plugins/Glintwork/" + Catalog.RECEIVED + "`; the next start"
+                + " writes the new one.");
+        for (String id : List.of("venom", "icefreeze", "sniper", "piercing", "pull")) {
+            assertThat(projectiles).contains("`" + id + ".yml`");
+        }
+    }
+
+    @Test
+    void everyLinkToASectionOfTheReadmeNamesOneOfItsHeadings() throws IOException {
+        Set<String> anchors = new TreeSet<>();
+        boolean code = false;
+        for (String line : Files.readAllLines(Path.of("README.md"))) {
+            if (line.startsWith("```")) {
+                code = !code;
+            } else if (!code && line.matches("#{1,6} .+")) {
+                anchors.add(line.replaceFirst("^#+ ", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 _-]", "")
+                    .replace(' ', '-'));
+            }
+        }
+        Matcher link = Pattern.compile("\\]\\(#([^)]+)\\)").matcher(read("README.md"));
+        List<String> links = new ArrayList<>();
+        while (link.find()) {
+            links.add(link.group(1));
+        }
+        assertThat(links).contains("once-per-shot", "doctor-and-friends", "who-boom-and-lightning-reach", "webs",
+            "multiarrows-extra-arrows");
+        assertThat(anchors).containsAll(links);
+    }
+
+    @Test
+    void theReadmeSaysTheBowEnchantmentsGoOnCrossbowsAndTridentsWithTheLineTheirFilesShip() throws IOException {
+        assertThat(prose("README.md")).contains("Venom, IceFreeze, Sniper, Piercing and Pull also go on a crossbow"
+            + " or a trident on main for 0.3.0; a server that already has their files keeps them on bows until you"
+            + " change their `groups` line to `[bow, crossbow, trident]` and run `/glintwork reload`.");
+        YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
+            .toFile());
+        for (String id : List.of("venom", "icefreeze", "sniper", "piercing", "pull")) {
+            assertThat(Files.readAllLines(ENCHANTMENTS.resolve(id + ".yml"))).as(id)
+                .contains("groups: [bow, crossbow, trident]")
+                .anyMatch(line -> line.startsWith("# An arrow or trident "));
+            assertThat(lang.getString("enchant." + id + ".description")).as(id).startsWith("An arrow or trident ");
+        }
     }
 
     @Test
@@ -175,6 +507,33 @@ class ShippedDocsTest {
             end = text.indexOf("## ", end + 3);
         }
         return end < 0 ? text.substring(start) : text.substring(start, end);
+    }
+
+    /** The first line of {@code text} that starts with {@code start}. */
+    private static String line(String text, String start) {
+        return text.lines().filter(each -> each.startsWith(start)).findFirst()
+            .orElseThrow(() -> new AssertionError("no line starts with " + start));
+    }
+
+    /** {@code value}, the default of an option, as a definition file writes it. */
+    private static String shown(Object value) {
+        return switch (value) {
+            case Scaled scaled when scaled.perLevel() == 0 -> OptionTypes.plain(scaled.base());
+            case Scaled scaled -> "{base: " + OptionTypes.plain(scaled.base()) + ", per-level: "
+                + OptionTypes.plain(scaled.perLevel()) + "}";
+            case Double number -> OptionTypes.plain(number);
+            case Duration duration -> duration.toSeconds() + "s";
+            default -> value.toString();
+        };
+    }
+
+    /** The first effect of the first trigger of the shipped enchantment {@code id}. */
+    private static Map<?, ?> firstEffect(String id) throws IOException {
+        YamlConfiguration file;
+        try (Reader reader = Files.newBufferedReader(ENCHANTMENTS.resolve(id + ".yml"))) {
+            file = YamlConfiguration.loadConfiguration(reader);
+        }
+        return (Map<?, ?>) ((List<?>) file.getMapList("triggers").getFirst().get("effects")).getFirst();
     }
 
     /** The names in code quotes in the row of the README table of types that starts with {@code kind}. */

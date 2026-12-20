@@ -1,7 +1,7 @@
-# An arrow may poison who it hits for 2 seconds.
+# An arrow or trident may poison who it hits for 2 seconds.
 config-version: 1
 max-level: 5
-groups: [bow]
+groups: [bow, crossbow, trident]
 categories: [common, rare, legendary]
 triggers:
   - trigger: projectile_hit

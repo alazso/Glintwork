@@ -66,9 +66,12 @@ public final class BuiltInConditions {
         Option<List<String>> groups = Option.required("groups",
             OptionTypes.choices("an item group", names.groups()), "The item groups, such as axe.");
         conditions.register(Types.condition("item_group",
-            "Holds when the enchanted item belongs to one of the listed item groups.",
-            OptionSchema.of(groups), (activation, options) -> activation.slot()
-                .filter(slot -> host.holds(activation.actor(), slot, options.get(groups))).isPresent()));
+            "Holds when the enchanted item belongs to one of the listed item groups. Under projectile triggers it"
+                + " tests the item that launched the projectile.",
+            OptionSchema.of(groups), (activation, options) -> activation.get(Keys.SHOT)
+                .map(shot -> shot.launcher() != null && host.itemIn(shot.launcher(), options.get(groups)))
+                .orElseGet(() -> activation.slot()
+                    .filter(slot -> host.holds(activation.actor(), slot, options.get(groups))).isPresent())));
 
         Option<List<String>> blockGroups = Option.required("groups",
             OptionTypes.choices("a block group", names.blockGroups()), "The block groups, such as ores.");

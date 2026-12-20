@@ -2,7 +2,9 @@ package so.alaz.glintwork.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
 import org.bukkit.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
@@ -34,9 +38,10 @@ class PipelineTest {
     private final LivingEntity alex = Fakes.living("alex");
     private final LivingEntity steve = Fakes.living("steve");
     private int targets = 8;
+    private final ProjectileStats projectiles = new ProjectileStats();
     private final Pipeline pipeline = new Pipeline(() -> EnchantmentRegistry.of(definitions.values()), types,
         new Random(7), (actor, id) -> denied.contains(actor.getName() + ":" + id), () -> new Budget(targets, 4),
-        (source, error) -> errors.add(source + ": " + error.getMessage()));
+        (source, error) -> errors.add(source + ": " + error.getMessage()), projectiles);
 
     PipelineTest() {
         types.effects().register(Types.effect("mark", "Records that it ran.", OptionSchema.NONE,
@@ -74,6 +79,8 @@ class PipelineTest {
             (activation, options) -> activation.claimCancel()));
         types.effects().register(Types.effect("tag", "Tags the actor.", OptionSchema.NONE,
             (activation, options) -> tags.add(activation.actor().getName())));
+        types.effects().register(Types.effect("mend", "Heals the actor.", OptionSchema.NONE,
+            (activation, options) -> ran.add("mend " + activation.actor().getName())));
         types.conditions().register(Types.condition("tagged", "The actor is tagged.", OptionSchema.NONE,
             (a, o) -> tags.contains(a.actor().getName())));
     }
@@ -84,8 +91,17 @@ class PipelineTest {
 
     private TriggerBinding binding(String trigger, Scaled chance, Duration cooldown, boolean onGenerated,
                                    List<String> conditions, String... effects) {
-        return new TriggerBinding(trigger, chance, cooldown, onGenerated, Options.NONE,
+        return new TriggerBinding(trigger, chance, cooldown, onGenerated, false, Options.NONE,
             conditions.stream().map(PipelineTest::use).toList(), List.of(effects).stream().map(PipelineTest::use).toList());
+    }
+
+    /**
+     * A damage_taken binding that defends the wearer, as the parser marks one whose every effect changes the hit or
+     * heals the wearer.
+     */
+    private TriggerBinding defence(String... effects) {
+        return new TriggerBinding("damage_taken", Scaled.constant(100), Duration.ZERO, false, true, Options.NONE,
+            List.of(), List.of(effects).stream().map(PipelineTest::use).toList());
     }
 
     private void define(String id, boolean enabled, TriggerBinding... bindings) {
@@ -123,6 +139,72 @@ class PipelineTest {
 
     private Attempt lastOf(LivingEntity entity) {
         return pipeline.trace().of(entity.getUniqueId()).getLast();
+    }
+
+    /** The value of the diagnostics line {@code label} of the projectile counts. */
+    private String counted(String label) {
+        return ProjectileLines.value(projectiles, label);
+    }
+
+    private List<StoredEnchant> stored(String... ids) {
+        ItemState state = ItemState.EMPTY;
+        for (String id : ids) {
+            state = state.with(id, 2);
+        }
+        return StoredEnchant.of(state, EnchantmentRegistry.of(definitions.values()));
+    }
+
+    @Test
+    void answersIsFalseForAnInactiveOrDeniedEnchantment() {
+        TriggerBinding friend = binding("projectile_friend", Scaled.constant(100), Duration.ZERO, false, List.of(),
+            "mend");
+        define("doctor", true, friend);
+        define("resting", false, friend);
+        define("venom", true, binding("projectile_hit", Scaled.constant(100), Duration.ZERO, false, List.of(),
+            "mark"));
+
+        assertThat(pipeline.answers(alex, stored("doctor"), "projectile_friend")).isTrue();
+        assertThat(pipeline.answers(alex, stored("venom", "doctor"), "projectile_friend")).isTrue();
+        assertThat(pipeline.answers(alex, stored("resting"), "projectile_friend")).isFalse();
+        assertThat(pipeline.answers(alex, stored("venom"), "projectile_friend")).isFalse();
+        assertThat(pipeline.answers(alex, stored("unknown"), "projectile_friend")).isFalse();
+        assertThat(pipeline.answers(alex, List.of(), "projectile_friend")).isFalse();
+        denied.add("alex:doctor");
+        assertThat(pipeline.answers(alex, stored("doctor"), "projectile_friend")).isFalse();
+        assertThat(pipeline.answers(steve, stored("doctor"), "projectile_friend")).isTrue();
+        assertThat(ran).isEmpty();
+        assertThat(pipeline.trace().of(alex.getUniqueId())).isEmpty();
+    }
+
+    @Test
+    void unstartedTracesAndCountsAnAttempt() {
+        define("doctor", true, binding("projectile_friend", Scaled.constant(100), Duration.ZERO, false, List.of(),
+            "mend"));
+        StoredEnchant doctor = stored("doctor").getFirst();
+
+        pipeline.unstarted(alex, "projectile_friend", doctor, 0, Attempt.Outcome.CONDITION,
+            "the player has no friends: the player is on no scoreboard team");
+
+        assertThat(pipeline.trace().of(alex.getUniqueId())).singleElement().satisfies(attempt -> {
+            assertThat(attempt.trigger()).isEqualTo("projectile_friend");
+            assertThat(attempt.enchantment()).isEqualTo("doctor");
+            assertThat(attempt.level()).isEqualTo(2);
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.CONDITION);
+            assertThat(attempt.detail()).isEqualTo("the player has no friends: the player is on no scoreboard team");
+            assertThat(attempt.notes()).isEmpty();
+        });
+        assertThat(pipeline.stats().totals().get("projectile_friend")).isEqualTo(new EngineStats.Totals(1, 0, 0, 0));
+        assertThat(ran).isEmpty();
+
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), () -> {
+            pipeline.unstarted(steve, "projectile_friend", doctor, 0, Attempt.Outcome.CONDITION, "first");
+            pipeline.unstarted(steve, "projectile_friend", doctor, 0, Attempt.Outcome.CONDITION, "again");
+            pipeline.unstarted(steve, "projectile_friend", doctor, 1, Attempt.Outcome.CONDITION, "another binding");
+        });
+
+        assertThat(pipeline.trace().of(steve.getUniqueId())).extracting(Attempt::detail)
+            .containsExactly("first", "another binding");
+        assertThat(pipeline.stats().totals().get("projectile_friend").attempts()).isEqualTo(4);
     }
 
     @Test
@@ -232,6 +314,130 @@ class PipelineTest {
         pipeline.standDown(() -> true);
         assertThat(pipeline.wants("damage_taken")).isFalse();
         assertThat(pipeline.passedOver()).isEqualTo(1);
+    }
+
+    @Test
+    void aGeneratedDamageTakenRunsABindingOfOnlyEventEffects() {
+        simple("thorns_a", "reflect");
+        define("savior", true, defence("shape"));
+        worn.put(alex, ItemState.EMPTY.with("thorns_a", 1));
+        worn.put(steve, ItemState.EMPTY.with("savior", 1));
+        boolean[] wanted = new boolean[1];
+
+        hit(steve, alex);
+        Execution.run(new Execution.Frame("thorns_a", 0, new Budget(1, 1)),
+            () -> wanted[0] = pipeline.wants("damage_taken"));
+
+        assertThat(ran).containsExactly("alex:thorns_a", "shape");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(wanted[0]).isTrue();
+        assertThat(pipeline.passedOver()).isZero();
+        assertThat(counted("Generated damage answered")).isEqualTo("1");
+    }
+
+    @Test
+    void aGeneratedDamageTakenRunsAHealOfSelfAndACancel() {
+        define("reboot", true, defence("mend", "dodge"));
+        worn.put(steve, ItemState.EMPTY.with("reboot", 1));
+        List<String> before = new ArrayList<>();
+
+        Execution.run(new Execution.Frame("thorns_a", 0, new Budget(8, 8)), () -> {
+            Pending pending = hold(alex, steve);
+            before.addAll(ran);
+            pending.settle(true);
+        });
+
+        assertThat(before).isEmpty();
+        assertThat(ran).containsExactly("mend steve");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(Execution.current()).isNull();
+    }
+
+    @Test
+    void aGeneratedDamageTakenRefusesAnOutcomeEffect() {
+        simple("thorns_a", "reflect");
+        simple("cactus", "reflect");
+        simple("insomnia", "mark");
+        define("savior", true, defence("shape"));
+        worn.put(alex, ItemState.EMPTY.with("thorns_a", 1));
+        worn.put(steve, ItemState.EMPTY.with("cactus", 1).with("insomnia", 1).with("savior", 1));
+
+        hit(steve, alex);
+
+        String refused = "the event was caused by thorns_a and on-generated is not set";
+        assertThat(ran).containsExactly("alex:thorns_a", "shape");
+        assertThat(pipeline.trace().of(steve.getUniqueId())).extracting(Attempt::enchantment, Attempt::outcome,
+            Attempt::detail).containsExactly(tuple("cactus", Attempt.Outcome.GENERATED, refused),
+            tuple("insomnia", Attempt.Outcome.GENERATED, refused), tuple("savior", Attempt.Outcome.FIRED, ""));
+        assertThat(counted("Generated damage answered")).isEqualTo("1");
+    }
+
+    @Test
+    void onlyADefenceThatFiresOnDamageAnEnchantmentCausedCountsAsAnswered() {
+        define("savior", true, defence("shape"));
+        define("lucky", true, new TriggerBinding("damage_taken", Scaled.constant(0), Duration.ZERO, false, true,
+            Options.NONE, List.of(), List.of(use("shape"))));
+        define("answering", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true, List.of(),
+            "mark"));
+        worn.put(alex, ItemState.EMPTY.with("savior", 1).with("lucky", 1).with("answering", 1));
+
+        hit(steve, alex);
+        assertThat(counted("Generated damage answered")).isEqualTo("0");
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), () -> hit(steve, alex));
+
+        assertThat(ran).containsExactlyInAnyOrder("shape", "alex:answering", "shape", "alex:answering");
+        assertThat(outcomes(alex)).filteredOn(Attempt.Outcome.CHANCE::equals).hasSize(2);
+        assertThat(counted("Generated damage answered")).isEqualTo("1");
+    }
+
+    @Test
+    void onlyTheDefendingBindingOfAnEnchantmentRunsOnGeneratedDamage() {
+        define("rocket", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of(), "mark"),
+            defence("dodge"));
+        worn.put(alex, ItemState.EMPTY.with("rocket", 1));
+
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), () -> hold(steve, alex).settle(true));
+
+        assertThat(ran).isEmpty();
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.GENERATED, Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void aGeneratedMeleeHitStillRefusesEveryBinding() {
+        define("sword", true, binding("melee_hit", Scaled.constant(100), Duration.ZERO, false, List.of(), "shape"));
+        define("savior", true, defence("shape"));
+        worn.put(steve, ItemState.EMPTY.with("sword", 1));
+        worn.put(alex, ItemState.EMPTY.with("savior", 1));
+        boolean[] wanted = new boolean[2];
+
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), () -> {
+            wanted[0] = pipeline.wants("melee_hit");
+            wanted[1] = pipeline.wants("damage_taken");
+            Pending pending = pipeline.pending("hit");
+            pipeline.fire("melee_hit", steve, held(steve), pending, activation -> activation.set(Keys.VICTIM, alex));
+            hold(pending, steve, alex).settle(false);
+        });
+
+        assertThat(wanted).containsExactly(false, true);
+        assertThat(ran).containsExactly("shape");
+        assertThat(outcomes(steve)).containsExactly(Attempt.Outcome.GENERATED);
+        assertThat(lastOf(steve).detail()).isEqualTo("the event was caused by boom and on-generated is not set");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void theDepthCapStillHoldsForADefence() {
+        define("savior", true, defence("shape"));
+        worn.put(alex, ItemState.EMPTY.with("savior", 1));
+
+        Execution.run(new Execution.Frame("chain", Pipeline.MAX_DEPTH - 1, new Budget(8, 8)), () -> hit(steve, alex));
+        Execution.run(new Execution.Frame("chain", Pipeline.MAX_DEPTH, new Budget(8, 8)), () -> hit(steve, alex));
+
+        assertThat(ran).containsExactly("shape");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.GENERATED);
+        assertThat(lastOf(alex).detail()).isEqualTo("the event was caused by chain at the deepest level a chain may"
+            + " reach");
+        assertThat(counted("Generated damage answered")).isEqualTo("1");
     }
 
     @Test
@@ -790,5 +996,284 @@ class PipelineTest {
 
         assertThatThrownBy(() -> hold(pending, steve, alex)).isInstanceOf(IllegalStateException.class)
             .hasMessage("the hit is settled");
+    }
+
+    private static final UUID LEAD = UUID.nameUUIDFromBytes("lead".getBytes(StandardCharsets.UTF_8));
+    private static final UUID LEFT = UUID.nameUUIDFromBytes("left".getBytes(StandardCharsets.UTF_8));
+    private static final UUID RIGHT = UUID.nameUUIDFromBytes("right".getBytes(StandardCharsets.UTF_8));
+
+    /** A projectile_hit binding of {@code per} that marks, as the per option of a definition file sets it. */
+    private TriggerBinding projectile(String per, Scaled chance, Duration cooldown, List<String> conditions) {
+        return new TriggerBinding(BuiltInTriggers.PROJECTILE_HIT, chance, cooldown, false, false,
+            new Options(Map.of("per", per)), conditions.stream().map(PipelineTest::use).toList(),
+            List.of(use("mark")));
+    }
+
+    /** Puts the enchantment {@code id} with {@code binding} on the bow of alex. */
+    private void bow(String id, TriggerBinding binding) {
+        define(id, true, binding);
+        worn.put(alex, ItemState.EMPTY.with(id, 1));
+    }
+
+    /** The seed of a hit of {@code projectile} of the shot {@link #LEAD}, whose turns {@code turns} keeps. */
+    private static Consumer<Activation> struck(UUID projectile, ProjectileTurns turns) {
+        return activation -> activation.set(Keys.SHOT, new Shot(LEAD, projectile, !projectile.equals(LEAD), false,
+            "minecraft:crossbow")).set(Keys.TURNS, turns);
+    }
+
+    /** Fires projectile_hit for alex now, as an immediate trigger does. */
+    private void shoot(UUID projectile, ProjectileTurns turns) {
+        pipeline.fire(BuiltInTriggers.PROJECTILE_HIT, alex, held(alex), struck(projectile, turns));
+    }
+
+    /** Fires projectile_hit for alex into a new pending of a hit, as a held trigger does. */
+    private Pending shootHeld(UUID projectile, ProjectileTurns turns) {
+        Pending pending = pipeline.pending("hit", () -> clock[0]);
+        pipeline.fire(BuiltInTriggers.PROJECTILE_HIT, alex, held(alex), pending, struck(projectile, turns));
+        return pending;
+    }
+
+    @Test
+    void theTurnIsTakenAfterTheConditionsAndBeforeTheCooldown() {
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ofHours(1), List.of("tagged")));
+        FakeTurns lead = new FakeTurns();
+
+        shoot(LEAD, lead);
+        assertThat(lead.taken).isEmpty();
+        tags.add("alex");
+        shoot(LEAD, lead);
+        assertThat(lead.taken).containsExactly("shot:boom#0#projectile_hit");
+
+        bow("venom", projectile("projectile", Scaled.constant(100), Duration.ofHours(1), List.of()));
+        FakeTurns left = new FakeTurns();
+        FakeTurns right = new FakeTurns();
+        shoot(LEFT, left);
+        shoot(RIGHT, right);
+        shoot(RIGHT, right);
+
+        assertThat(right.taken).containsExactly("projectile:venom#0#projectile_hit");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CONDITION, Attempt.Outcome.FIRED,
+            Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN, Attempt.Outcome.ONCE);
+
+        bow("rare", projectile("projectile", Scaled.constant(0), Duration.ZERO, List.of()));
+        FakeTurns unlucky = new FakeTurns();
+        shoot(LEFT, unlucky);
+        shoot(LEFT, unlucky);
+
+        assertThat(unlucky.taken).containsExactly("projectile:rare#0#projectile_hit");
+        assertThat(outcomes(alex).subList(5, 7)).containsExactly(Attempt.Outcome.CHANCE, Attempt.Outcome.ONCE);
+        assertThat(ran).containsExactly("alex:boom", "alex:venom");
+    }
+
+    @Test
+    void aRefusedTurnEndsAsOnceWithItsDetail() {
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ZERO, List.of()));
+        FakeTurns lead = new FakeTurns();
+
+        shoot(LEFT, new FakeTurns());
+        shoot(LEAD, lead);
+        shoot(LEAD, lead);
+        bow("venom", projectile("projectile", Scaled.constant(100), Duration.ZERO, List.of()));
+        FakeTurns side = new FakeTurns();
+        shoot(LEFT, side);
+        shoot(LEFT, side);
+
+        assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(
+                tuple(Attempt.Outcome.ONCE, "once per shot: only the projectile the shot began with may start it"),
+                tuple(Attempt.Outcome.FIRED, ""),
+                tuple(Attempt.Outcome.ONCE, "once per shot: the projectile the shot began with had the turn"),
+                tuple(Attempt.Outcome.FIRED, ""),
+                tuple(Attempt.Outcome.ONCE, "once per projectile: an earlier hit of this projectile had the turn"));
+        assertThat(ran).containsExactly("alex:boom", "alex:venom");
+        EngineStats.Totals totals = pipeline.stats().totals().get(BuiltInTriggers.PROJECTILE_HIT);
+        assertThat(totals.attempts()).isEqualTo(5);
+        assertThat(totals.fired()).isEqualTo(2);
+        assertThat(counted("Turns")).isEqualTo("2 taken, 3 refused as once, 0 given back");
+    }
+
+    /** Fires projectile_hit for alex now for {@code projectile}, and tells what {@link Pipeline#fire} returned. */
+    private boolean allowed(UUID projectile, ProjectileTurns turns) {
+        return pipeline.fire(BuiltInTriggers.PROJECTILE_HIT, alex, held(alex), struck(projectile, turns));
+    }
+
+    @Test
+    void fireTellsWhetherAnAttemptGotPastThePerOptionOfItsBinding() {
+        bow("boom", projectile("shot", Scaled.constant(0), Duration.ZERO, List.of("tagged")));
+        FakeTurns lead = new FakeTurns();
+
+        assertThat(allowed(LEAD, lead)).isTrue();
+        tags.add("alex");
+        assertThat(allowed(LEFT, new FakeTurns())).isFalse();
+        assertThat(allowed(LEAD, lead)).isTrue();
+        assertThat(allowed(LEAD, lead)).isFalse();
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.CONDITION, Attempt.Outcome.ONCE,
+            Attempt.Outcome.CHANCE, Attempt.Outcome.ONCE);
+
+        define("venom", true, projectile("hit", Scaled.constant(100), Duration.ZERO, List.of()));
+        worn.put(alex, ItemState.EMPTY.with("boom", 1).with("venom", 1));
+        assertThat(allowed(LEFT, new FakeTurns())).isTrue();
+        worn.put(alex, ItemState.EMPTY);
+        assertThat(allowed(LEFT, new FakeTurns())).isFalse();
+    }
+
+    @Test
+    void aMultishotVolleyPerShotLetsOnlyTheLeadRoll() {
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ZERO, List.of()));
+        define("venom", true, projectile("hit", Scaled.constant(100), Duration.ZERO, List.of()));
+        worn.put(alex, ItemState.EMPTY.with("boom", 1).with("venom", 1));
+        FakeTurns lead = new FakeTurns();
+        FakeTurns left = new FakeTurns();
+        FakeTurns right = new FakeTurns();
+
+        shootHeld(LEFT, left).settle(false);
+        shootHeld(LEAD, lead).settle(false);
+        shootHeld(RIGHT, right).settle(false);
+
+        assertThat(ran).filteredOn("alex:boom"::equals).hasSize(1);
+        assertThat(ran).filteredOn("alex:venom"::equals).hasSize(3);
+        assertThat(lead.taken).containsExactly("shot:boom#0#projectile_hit");
+        assertThat(left.taken).isEmpty();
+        assertThat(right.taken).isEmpty();
+        assertThat(pipeline.trace().of(alex.getUniqueId())).filteredOn(attempt -> attempt.enchantment().equals("boom"))
+            .extracting(Attempt::outcome).containsExactly(Attempt.Outcome.ONCE, Attempt.Outcome.FIRED,
+                Attempt.Outcome.ONCE);
+    }
+
+    @Test
+    void aCancelledHeldEventGivesTheTurnBack() {
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ofSeconds(10), List.of()));
+        FakeTurns lead = new FakeTurns();
+
+        shootHeld(LEAD, lead).settle(true);
+
+        assertThat(lead.taken).isEmpty();
+        assertThat(ran).isEmpty();
+        assertThat(lastOf(alex).outcome()).isEqualTo(Attempt.Outcome.CANCELLED);
+        assertThat(lastOf(alex).notes()).containsExactly("The cooldown was given back.",
+            "The turn of the shot was given back.");
+
+        shootHeld(LEAD, lead).settle(false);
+
+        assertThat(ran).containsExactly("alex:boom");
+        assertThat(lead.taken).containsExactly("shot:boom#0#projectile_hit");
+
+        bow("rare", projectile("projectile", Scaled.constant(0), Duration.ZERO, List.of()));
+        FakeTurns side = new FakeTurns();
+        shootHeld(LEFT, side).settle(true);
+
+        assertThat(side.taken).isEmpty();
+        assertThat(lastOf(alex).outcome()).isEqualTo(Attempt.Outcome.CHANCE);
+        assertThat(lastOf(alex).detail()).isEqualTo("chance 0");
+        assertThat(lastOf(alex).notes()).containsExactly("The turn of the projectile was given back.");
+        assertThat(counted("Turns")).isEqualTo("3 taken, 0 refused as once, 2 given back");
+    }
+
+    @Test
+    void aSettledEventThatStandsKeepsEveryTurn() {
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ZERO, List.of()));
+        define("rare", true, projectile("projectile", Scaled.constant(0), Duration.ZERO, List.of()));
+        worn.put(alex, ItemState.EMPTY.with("boom", 1).with("rare", 1));
+        FakeTurns lead = new FakeTurns();
+
+        shootHeld(LEAD, lead).settle(false);
+
+        assertThat(lead.taken).containsExactlyInAnyOrder("shot:boom#0#projectile_hit",
+            "projectile:rare#0#projectile_hit");
+        assertThat(pipeline.trace().of(alex.getUniqueId())).allSatisfy(attempt ->
+            assertThat(attempt.notes()).isEmpty());
+    }
+
+    @Test
+    void anActivationThatClaimedTheCancelKeepsItsTurn() {
+        types.effects().register(Types.eventEffect("parry", "Cancels the event.", OptionSchema.NONE, Set.of(),
+            (activation, options) -> activation.claimCancel()));
+        define("guard", true, new TriggerBinding(BuiltInTriggers.PROJECTILE_HIT, Scaled.constant(100), Duration.ZERO,
+            false, false, new Options(Map.of("per", "shot")), List.of(), List.of(use("parry"), use("mark"))));
+        worn.put(alex, ItemState.EMPTY.with("guard", 1));
+        FakeTurns lead = new FakeTurns();
+
+        shootHeld(LEAD, lead).settle(true);
+
+        assertThat(ran).containsExactly("alex:guard");
+        assertThat(lead.taken).containsExactly("shot:guard#0#projectile_hit");
+        assertThat(lastOf(alex).outcome()).isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void anAbandonedEventGivesTheTurnBack() {
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ZERO, List.of()));
+        define("rare", true, projectile("projectile", Scaled.constant(0), Duration.ZERO, List.of()));
+        worn.put(alex, ItemState.EMPTY.with("boom", 1).with("rare", 1));
+        FakeTurns lead = new FakeTurns();
+
+        shootHeld(LEAD, lead).abandon();
+
+        assertThat(lead.taken).isEmpty();
+        assertThat(ran).isEmpty();
+        assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::outcome, Attempt::notes)
+            .containsExactlyInAnyOrder(
+                tuple(Attempt.Outcome.CANCELLED, List.of("The turn of the shot was given back.")),
+                tuple(Attempt.Outcome.CHANCE, List.of("The turn of the projectile was given back.")));
+        assertThat(pipeline.abandoned()).isEqualTo(1);
+        assertThat(counted("Turns")).isEqualTo("2 taken, 0 refused as once, 2 given back");
+    }
+
+    @Test
+    void anAbandonOnAThreadThatNoLongerOwnsTheProjectileKeepsTheTurn() {
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ZERO, List.of()));
+        define("rare", true, projectile("projectile", Scaled.constant(0), Duration.ZERO, List.of()));
+        worn.put(alex, ItemState.EMPTY.with("boom", 1).with("rare", 1));
+        FakeTurns lead = new FakeTurns();
+
+        Pending pending = shootHeld(LEAD, lead);
+        lead.owned = false;
+        pending.abandon();
+
+        assertThat(lead.taken).containsExactlyInAnyOrder("shot:boom#0#projectile_hit",
+            "projectile:rare#0#projectile_hit");
+        assertThat(pipeline.trace().of(alex.getUniqueId())).allSatisfy(attempt ->
+            assertThat(attempt.notes()).isEmpty());
+        assertThat(counted("Turns")).isEqualTo("2 taken, 0 refused as once, 0 given back");
+    }
+
+    @Test
+    void anImmediateTriggerKeepsItsTurn() {
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ZERO, List.of()));
+        define("rare", true, projectile("projectile", Scaled.constant(0), Duration.ZERO, List.of()));
+        worn.put(alex, ItemState.EMPTY.with("boom", 1).with("rare", 1));
+        FakeTurns lead = new FakeTurns();
+
+        shoot(LEAD, lead);
+
+        assertThat(ran).containsExactly("alex:boom");
+        assertThat(lead.taken).containsExactlyInAnyOrder("shot:boom#0#projectile_hit",
+            "projectile:rare#0#projectile_hit");
+    }
+
+    @Test
+    void anAttemptEndedBeforeTheTurnTakesNone() {
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ZERO, List.of()));
+        FakeTurns lead = new FakeTurns();
+        denied.add("alex:boom");
+
+        shootHeld(LEAD, lead).settle(true);
+        denied.clear();
+        define("boom", false, projectile("shot", Scaled.constant(100), Duration.ZERO, List.of()));
+        define("venom", true, projectile("hit", Scaled.constant(100), Duration.ZERO, List.of()));
+        worn.put(alex, ItemState.EMPTY.with("boom", 1).with("venom", 1));
+        shootHeld(LEAD, lead).settle(true);
+
+        assertThat(lead.taken).isEmpty();
+        assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::outcome, Attempt::notes)
+            .containsExactly(tuple(Attempt.Outcome.DENIED, List.of()), tuple(Attempt.Outcome.INACTIVE, List.of()),
+                tuple(Attempt.Outcome.CANCELLED, List.of()));
+        assertThat(counted("Turns")).isEqualTo("0 taken, 0 refused as once, 0 given back");
+    }
+
+    @Test
+    void everyPipelineCountsItsTurnsInTheProjectileStatsItIsGiven() {
+        assertThat(Pipeline.class.getConstructors()).isNotEmpty().allSatisfy(constructor ->
+            assertThat(constructor.getParameterTypes()).contains(ProjectileStats.class));
     }
 }

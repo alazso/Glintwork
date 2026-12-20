@@ -70,7 +70,8 @@ class FriendsReachTest {
         types.effects().register(Types.effect("test_aura_potion", "Gives each foe nearby slowness.",
             OptionSchema.NONE, (activation, options) -> {
                 LivingEntity actor = activation.actor();
-                for (LivingEntity foe : Nearby.foes(host, relations, activation, actor, 5, "the player")) {
+                for (LivingEntity foe : Nearby.foes(host, relations, activation, actor, 5, "the player",
+                    "test_aura_potion")) {
                     if (protection.allows(Protection.Action.APPLY_EFFECT, actor, foe).allowed()) {
                         host.potion(foe, "slowness", 0, 20);
                     }
@@ -81,7 +82,7 @@ class FriendsReachTest {
         registry = EnchantmentRegistry.of(List.of(definition(parser, "ally", "test_ally_potion"),
             definition(parser, "aura", "test_aura_potion")));
         pipeline = new Pipeline(() -> registry, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
-            (source, error) -> errors.add(source + ": " + error));
+            (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         host.nearby.addAll(List.of(alex, sam, kim));
     }
 

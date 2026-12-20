@@ -28,16 +28,18 @@ import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.platform.CooldownManager;
 
 /**
- * Runs the enchantments that answer a trigger: the deny permission, the conditions, the cooldown, one chance
- * roll, then the effects inside an {@link Execution} frame.
+ * Runs the enchantments that answer a trigger: the deny permission, the conditions, the turn the {@code per} option
+ * of a projectile trigger asks for, the cooldown, one chance roll, then the effects inside an {@link Execution} frame.
+ * A turn stays taken when the cooldown or the roll then ends the attempt.
  *
  * <p>An event that arrives while a frame is open on the thread was caused by Glintwork. It activates only
- * triggers with {@code on-generated: true}, and only from a frame of depth 0, so a chain is at most two
- * activations long. While one frame is open, the attempts of one binding of one enchantment are traced once for each
- * outcome, and counted each time.
+ * bindings with {@code on-generated: true} or {@link TriggerBinding#defends()}, and only from a frame of depth 0, so
+ * a chain is at most two activations long. While one frame is open, the attempts of one binding of one enchantment
+ * are traced once for each outcome, and counted each time.
  *
  * <p>With a {@link Pending}, the effects whose stage is OUTCOME wait in it until the trigger settles the event, and
- * the attempts of that event are traced and counted then.
+ * the attempts of that event are traced and counted then. An event that ends cancelled gives back the turns its
+ * attempts took.
  *
  * <p>{@link #fire} is called on the thread of the event. The other methods may be called from any thread.
  */
@@ -62,6 +64,7 @@ public final class Pipeline {
     private final EngineStats stats = new EngineStats();
     private final LongAdder passedOver = new LongAdder();
     private final LongAdder abandoned = new LongAdder();
+    private final ProjectileStats projectiles;
 
     /**
      * @param registry gives the enchantments in effect
@@ -70,16 +73,19 @@ public final class Pipeline {
      * @param denied whether an actor is denied an enchantment, by its id
      * @param budgets gives a fresh budget for each activation
      * @param errors receives the first exception of each effect of each enchantment, with its source
+     * @param projectiles counts the turns the {@code per} option took, refused and gave back, and the defences that
+     *     fired on damage an enchantment caused
      */
     public Pipeline(Supplier<EnchantmentRegistry> registry, EngineTypes types, RandomGenerator random,
                     BiPredicate<LivingEntity, String> denied, Supplier<Budget> budgets,
-                    BiConsumer<String, Throwable> errors) {
+                    BiConsumer<String, Throwable> errors, ProjectileStats projectiles) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.types = Objects.requireNonNull(types, "types");
         this.random = Objects.requireNonNull(random, "random");
         this.denied = Objects.requireNonNull(denied, "denied");
         this.budgets = Objects.requireNonNull(budgets, "budgets");
         this.errors = Objects.requireNonNull(errors, "errors");
+        this.projectiles = Objects.requireNonNull(projectiles, "projectiles");
     }
 
     /** Whether any enchantment in effect answers {@code trigger}. */
@@ -89,9 +95,9 @@ public final class Pipeline {
 
     /**
      * Whether an event of {@code trigger} on this thread may activate anything: nothing stands by, an enchantment in
-     * effect answers the trigger, and, for an event caused inside an open activation, one of its triggers of that
-     * id has {@code on-generated: true}. A refusal for the last reason is counted in {@link #passedOver()}. Call it
-     * on the thread of the event, before reading equipment.
+     * effect answers the trigger, and, for an event caused inside an open activation, one of its bindings of that
+     * trigger has {@code on-generated: true} or {@link TriggerBinding#defends()}. A refusal for the last reason is
+     * counted in {@link #passedOver()}. Call it on the thread of the event, before reading equipment.
      */
     public boolean wants(String trigger) {
         if (standingBy() || !listens(trigger)) {
@@ -135,26 +141,29 @@ public final class Pipeline {
      * @param actor the entity that wears, holds or shot the items
      * @param held the items that take part
      * @param seed puts the values of the trigger on each activation before its conditions are tested
+     * @return whether an attempt was made that the {@code per} option of its binding did not refuse
      */
-    public void fire(String trigger, LivingEntity actor, Collection<Held> held, Consumer<Activation> seed) {
-        fire(trigger, actor, held, null, seed);
+    public boolean fire(String trigger, LivingEntity actor, Collection<Held> held, Consumer<Activation> seed) {
+        return fire(trigger, actor, held, null, seed);
     }
 
     /**
      * Runs every enchantment of {@code held} that answers {@code trigger}. With {@code pending}, each activation that
-     * fires runs its EVENT effects now and keeps the others in {@code pending}, and every attempt is traced and counted
-     * when {@code pending} is settled.
+     * fires runs its EVENT effects and the {@link Effect#prepare} step of the others now and keeps the others in
+     * {@code pending}, and every attempt is traced and counted when {@code pending} is settled.
      *
      * @param actor the entity that wears, holds or shot the items
      * @param held the items that take part
      * @param pending holds the effects that act on the world until the event stands, or {@code null} to run them now
      * @param seed puts the values of the trigger on each activation before its conditions are tested
+     * @return whether an attempt was made that the {@code per} option of its binding did not refuse
      */
-    public void fire(String trigger, LivingEntity actor, Collection<Held> held, @Nullable Pending pending,
-                     Consumer<Activation> seed) {
+    public boolean fire(String trigger, LivingEntity actor, Collection<Held> held, @Nullable Pending pending,
+                        Consumer<Activation> seed) {
         if (held.isEmpty() || standby.getAsBoolean() || !listens(trigger)) {
-            return;
+            return false;
         }
+        boolean allowed = false;
         Execution.Frame outer = Execution.current();
         for (Held item : held) {
             for (StoredEnchant stored : item.enchants()) {
@@ -166,6 +175,9 @@ public final class Pipeline {
                     Pending.Entry entry = attempt(activation, stored, bindings.get(index), index, outer, seed, pending,
                         started);
                     Attempt ended = entry.ended();
+                    if (ended == null || ended.outcome() != Attempt.Outcome.ONCE) {
+                        allowed = true;
+                    }
                     if (pending != null) {
                         pending.add(entry);
                     } else if (ended != null) {
@@ -176,6 +188,7 @@ public final class Pipeline {
                 }
             }
         }
+        return allowed;
     }
 
     private Pending.Entry attempt(Activation activation, StoredEnchant stored, TriggerBinding binding, int index,
@@ -185,6 +198,17 @@ public final class Pipeline {
         String key = stored.id() + "#" + index + "#" + binding.trigger();
         Duration cooldown = binding.cooldown();
         Attempt ended = check(activation, stored, binding, outer, seed);
+        Turns.Taken taken = null;
+        if (ended == null) {
+            Turns.Claim claim = Turns.claim(activation, binding, key);
+            if (claim instanceof Turns.Refused refused) {
+                projectiles.turnRefused();
+                ended = end(activation, Attempt.Outcome.ONCE, refused.detail());
+            } else if (claim instanceof Turns.Taken turn) {
+                projectiles.turnTaken();
+                taken = turn;
+            }
+        }
         CooldownManager cooldowns = null;
         if (ended == null && !cooldown.isZero() && !cooldown.isNegative()) {
             cooldowns = this.cooldowns.computeIfAbsent(actor, id -> new CooldownManager());
@@ -197,7 +221,10 @@ public final class Pipeline {
         }
         if (ended != null) {
             return new Pending.Entry(actor, activation.trigger(), key, outer, activation, ended, null, List.of(), null,
-                System.nanoTime() - started);
+                taken, System.nanoTime() - started);
+        }
+        if (outer != null && binding.defends()) {
+            projectiles.generatedAnswered();
         }
         Pending.Cooldown refund = null;
         if (cooldowns != null) {
@@ -215,12 +242,43 @@ public final class Pipeline {
                 if (pending == null || stage(use) == Effect.Stage.EVENT) {
                     run(activation, use);
                 } else {
+                    prepare(activation, use);
                     kept.add(use);
                 }
             }
         });
         return new Pending.Entry(actor, activation.trigger(), key, outer, activation, null, frame, List.copyOf(kept),
-            refund, System.nanoTime() - started);
+            refund, taken, System.nanoTime() - started);
+    }
+
+    /**
+     * Whether one of {@code stored} would attempt {@code trigger} for {@code actor}: it is active, the actor is not
+     * denied it and its definition binds the trigger. Call it on the thread that owns the actor.
+     */
+    public boolean answers(LivingEntity actor, Collection<StoredEnchant> stored, String trigger) {
+        for (StoredEnchant each : stored) {
+            EnchantmentDefinition definition = each.definition();
+            if (each.active() && definition != null && !definition.bindings(trigger).isEmpty()
+                && !denied.test(actor, each.id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Traces and counts an attempt of the binding {@code index} of {@code stored} under {@code trigger} that ended
+     * with {@code outcome} before the trigger could fire, for a reason only the caller knows. While a frame is open on
+     * the thread, it is traced once for each outcome, as any attempt is.
+     *
+     * @param detail what decided the outcome, for the explain command
+     */
+    public void unstarted(LivingEntity actor, String trigger, StoredEnchant stored, int index,
+                          Attempt.Outcome outcome, String detail) {
+        Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), null);
+        Attempt ended = end(activation, outcome, detail);
+        record(new Pending.Entry(actor.getUniqueId(), trigger, stored.id() + "#" + index + "#" + trigger,
+            Execution.current(), activation, ended, null, List.of(), null, null, 0), ended, 0);
     }
 
     /** The attempt when the activation ends before its cooldown, or {@code null} when it goes on. */
@@ -229,7 +287,7 @@ public final class Pipeline {
         if (!stored.active()) {
             return end(activation, Attempt.Outcome.INACTIVE, "the definition is disabled");
         }
-        if (outer != null && !binding.onGenerated()) {
+        if (outer != null && !binding.onGenerated() && !binding.defends()) {
             return end(activation, Attempt.Outcome.GENERATED,
                 "the event was caused by " + outer.enchantment() + " and on-generated is not set");
         }
@@ -298,6 +356,11 @@ public final class Pipeline {
         abandoned.increment();
     }
 
+    /** Counts a turn of the {@code per} option given back. */
+    void countGivenBack() {
+        projectiles.turnGivenBack();
+    }
+
     /** How many activations that fired were dropped because the outcome of their event was never reported. */
     public long abandoned() {
         return abandoned.sum();
@@ -320,6 +383,22 @@ public final class Pipeline {
         }
         try {
             effect.apply(activation, use.options());
+        } catch (RuntimeException | LinkageError error) {
+            report(activation, use, error);
+        }
+    }
+
+    /**
+     * Runs the step of the held effect {@code use} names that changes the event when the trigger fires; skips an
+     * effect that is no longer registered.
+     */
+    private void prepare(Activation activation, TypeUse use) {
+        Effect effect = types.effects().find(use.type()).orElse(null);
+        if (effect == null) {
+            return;
+        }
+        try {
+            effect.prepare(activation, use.options());
         } catch (RuntimeException | LinkageError error) {
             report(activation, use, error);
         }

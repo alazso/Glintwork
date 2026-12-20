@@ -1,0 +1,16 @@
+# An arrow or trident that lands may leave a cobweb for 5 seconds, once per shot: in front of the block it hit,
+# or at the feet of who it hit. The web goes into air, short grass, a fern, short dry grass or one layer of snow,
+# which comes back when the web goes, where it can still stand; never above farmland or a dirt path, beside a
+# cactus, a chorus plant or a chorus flower, in front of an observer or beside a piston, a sticky piston, a piston
+# head, a dispenser or a dropper, and only where the shooter may build. It is always removed, also after a
+# restart, and never drops string.
+config-version: 1
+max-level: 3
+groups: [bow, crossbow, trident]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: projectile_hit
+    per: shot
+    chance: {base: 10, per-level: 10}
+    effects:
+      - {type: cobweb, duration: 5s}

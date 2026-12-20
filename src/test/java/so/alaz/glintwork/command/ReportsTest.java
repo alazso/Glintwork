@@ -64,7 +64,7 @@ class ReportsTest {
     private static StoredEnchant triggered(Set<Slot> slots, String... triggers) {
         List<TriggerBinding> bindings = new ArrayList<>();
         for (String trigger : triggers) {
-            bindings.add(new TriggerBinding(trigger, Scaled.constant(100), Duration.ZERO, false, Options.NONE,
+            bindings.add(new TriggerBinding(trigger, Scaled.constant(100), Duration.ZERO, false, false, Options.NONE,
                 List.of(), List.of()));
         }
         return new StoredEnchant("venom", 1, new EnchantmentDefinition("venom", true, 3, Set.of("bow"), slots,
@@ -83,6 +83,21 @@ class ReportsTest {
         assertThat(Reports.standing(hit, Slot.OFF_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.DENIED);
         assertThat(Reports.standing(hit, Slot.HEAD, Slot.MAIN_HAND, false)).isEqualTo(Standing.WRONG_SLOT);
         assertThat(Reports.standing(mixed, Slot.OFF_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.WRONG_SLOT);
+    }
+
+    @Test
+    void anEnchantmentBoundOnlyToAFriendReachedIsActiveInEitherHand() {
+        StoredEnchant friend = triggered(Set.of(), "projectile_friend");
+        StoredEnchant shotAndFriend = triggered(Set.of(), "projectile_launch", "projectile_friend");
+        StoredEnchant friendAndSneak = triggered(Set.of(), "projectile_friend", "sneak");
+
+        assertThat(Reports.standing(friend, Slot.OFF_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(friend, Slot.MAIN_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(shotAndFriend, Slot.OFF_HAND, Slot.MAIN_HAND, false)).isEqualTo(Standing.ACTIVE);
+        assertThat(Reports.standing(friend, Slot.OFF_HAND, Slot.MAIN_HAND, true)).isEqualTo(Standing.DENIED);
+        assertThat(Reports.standing(friend, Slot.CHEST, Slot.MAIN_HAND, false)).isEqualTo(Standing.WRONG_SLOT);
+        assertThat(Reports.standing(friendAndSneak, Slot.OFF_HAND, Slot.MAIN_HAND, false))
+            .isEqualTo(Standing.WRONG_SLOT);
     }
 
     @Test

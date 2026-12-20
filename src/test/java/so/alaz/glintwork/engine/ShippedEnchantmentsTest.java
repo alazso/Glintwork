@@ -9,23 +9,30 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
 import java.util.function.DoubleUnaryOperator;
 import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
+import org.bukkit.Location;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Arrow;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.util.Vector;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -38,6 +45,7 @@ import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.definition.TriggerBinding;
+import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
@@ -45,7 +53,10 @@ import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.drop.bukkit.PendingXpListener;
+import so.alaz.glintwork.engine.bukkit.CopiedData;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.engine.bukkit.Extras;
+import so.alaz.glintwork.engine.bukkit.FriendTrace;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.hook.ProtectionCheck;
@@ -55,6 +66,8 @@ import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
+import so.alaz.glintwork.mechanic.FakeVolleys;
+import so.alaz.glintwork.mechanic.FakeWebs;
 import so.alaz.glintwork.mechanic.FakeWorld;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
@@ -62,6 +75,10 @@ import so.alaz.glintwork.mechanic.FarmStats;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
+import so.alaz.glintwork.mechanic.MultiArrow;
+import so.alaz.glintwork.mechanic.Pos;
+import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.StickyWeb;
 
 /** The enchantment files inside the plugin jar, read with the built-in types. */
 class ShippedEnchantmentsTest {
@@ -81,6 +98,9 @@ class ShippedEnchantmentsTest {
     private final FakeBreakXp xp = new FakeBreakXp();
     private final DropStats dropStats = new DropStats();
     private final PendingXp heldXp = new PendingXp(dropStats);
+    private final ProjectileStats projectiles = new ProjectileStats();
+    private final FakeVolleys volleys = new FakeVolleys();
+    private final FakeWebs webs = new FakeWebs();
 
     ShippedEnchantmentsTest() throws Exception {
         Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
@@ -92,7 +112,7 @@ class ShippedEnchantmentsTest {
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names, protection, Relations.NONE);
+        BuiltInEffects.register(types, host, names, protection, Relations.NONE, projectiles);
         BuiltInConditions.register(types, host, names, Relations.NONE);
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
@@ -102,6 +122,8 @@ class ShippedEnchantmentsTest {
         FarmEffects.register(types, names, new FarmEffect.Context(protection, world, new FakeFarm(world),
             () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming), new BlockEffect.Context(protection,
             world, () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming.harvests()));
+        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, webs.placer(), webs,
+            webs.ledger(projectiles), projectiles));
         DropEffects.register(types, new RandomGenerator() {
             @Override
             public long nextLong() {
@@ -124,7 +146,7 @@ class ShippedEnchantmentsTest {
         registry = EnchantmentRegistry.of(definitions);
         RandomGenerator alwaysPasses = () -> 0L;
         pipeline = new Pipeline(() -> registry, types, alwaysPasses, (actor, id) -> false, () -> new Budget(8, 8),
-            (source, error) -> errors.add(source + ": " + error));
+            (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
     }
 
     private static Set<String> groups() {
@@ -193,17 +215,24 @@ class ShippedEnchantmentsTest {
         "slowmo, 3, sword, CRL, 5, 15", "blindness, 2, sword, CRL, 5, 6", "viper, 3, sword, CRL, 10, 20",
         "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
-        "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow, CRL, 10, 30", "icefreeze, 1, bow, CRL, 25, 25",
-        "sniper, 2, bow, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35", "vampire, 5, sword, CRL, 5, 25",
+        "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow|crossbow|trident, CRL, 10, 30",
+        "icefreeze, 1, bow|crossbow|trident, CRL, 25, 25",
+        "boom, 3, bow|crossbow|trident, CRL, 20, 40", "lightning, 1, bow|crossbow|trident, CRL, 25, 25",
+        "multiarrow, 5, bow|crossbow, CRL, 25, 65", "sticky_shot, 3, bow|crossbow|trident, CRL, 10, 30",
+        "doctor, 3, bow|crossbow|trident, CRL, 100, 100",
+        "sniper, 2, bow|crossbow|trident, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35",
+        "vampire, 5, sword, CRL, 5, 25",
         "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
         "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
         "doubledamage, 3, sword, CRL, 5, 7", "fastturn, 2, sword, CRL, 5, 10", "rekt, 3, axe, CRL, 5, 7",
-        "piercing, 3, bow, CRL, 5, 15", "fortify, 3, armor, CRL, 10, 20", "voodoo, 3, armor, CRL, 15, 25",
+        "piercing, 3, bow|crossbow|trident, CRL, 5, 15", "fortify, 3, armor, CRL, 10, 20",
+        "voodoo, 3, armor, CRL, 15, 25",
         "freeze, 2, armor, CRL, 10, 15", "paingiver, 4, armor, CRL, 10, 25", "smokebomb, 3, armor, CRL, 5, 15",
         "savior, 5, armor, CRL, 15, 35", "maneuver, 3, armor, M, 10, 20", "crouch, 3, armor, M, 10, 20",
         "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
         "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "adrenaline, 3, boots, M, 15, 25",
-        "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow, CRL, 25, 45", "shockwave, 3, armor, M, 10, 20",
+        "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
+        "shockwave, 3, armor, M, 10, 20",
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
         "experience, 3, pickaxe, CRL, 25, 75", "telepathy, 1, tool, CRL, 100, 100",
         "harvester, 1, hoe, CRL, 100, 100", "tiller, 1, hoe, CRL, 100, 100", "planter, 1, hoe, CRL, 100, 100",
@@ -215,7 +244,7 @@ class ShippedEnchantmentsTest {
         described.add(id);
 
         assertThat(definition.maxLevel()).isEqualTo(max);
-        assertThat(definition.groups()).containsExactly(group);
+        assertThat(definition.groups()).containsExactlyInAnyOrder(group.split("\\|"));
         assertThat(definition.categories()).containsExactlyInAnyOrderElementsOf(switch (categories) {
             case "L" -> List.of("legendary");
             case "R" -> List.of("rare");
@@ -367,7 +396,7 @@ class ShippedEnchantmentsTest {
             Set.of("common", "rare", "legendary", "mythical"))).parse("example", "example.yml", yaml).entry();
         EnchantmentRegistry enabled = EnchantmentRegistry.of(List.of(on));
         Pipeline live = new Pipeline(() -> enabled, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
-            (source, error) -> errors.add(source + ": " + error));
+            (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         Held held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("example", 3), enabled));
         DamageBox damage = new DamageBox(10);
         Consumer<Activation> hit = activation -> activation.set(Keys.ATTACKER, attacker)
@@ -420,7 +449,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(68).containsExactlyElementsOf(
+        assertThat(listed).hasSize(73).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -705,6 +734,208 @@ class ShippedEnchantmentsTest {
         assertThat(fire("venom", 3, "melee_hit", activation -> activation.set(Keys.VICTIM, victim))).isEmpty();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"venom, 5", "icefreeze, 1", "sniper, 2", "piercing, 3", "pull, 3"})
+    void theBowEnchantmentsActOnEveryHitOfATridentAndOfEveryArrowOfACrossbowsShot(String id, int level) {
+        assertThat(registry.find(id).orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_HIT);
+            assertThat(binding.options().get(BuiltInTriggers.PER_HIT)).isEqualTo("hit");
+            assertThat(binding.cooldown()).isZero();
+        });
+        UUID trident = UUID.randomUUID();
+        UUID middle = UUID.randomUUID();
+        // A thrown trident, the middle arrow of a crossbow's Multishot through two mobs, a side arrow and an extra
+        // arrow MultiArrow made, all of one shot but the trident.
+        List<Shot> hits = List.of(new Shot(trident, trident, false, false, "minecraft:trident"),
+            new Shot(middle, middle, false, false, "minecraft:crossbow"),
+            new Shot(middle, middle, false, false, "minecraft:crossbow"),
+            new Shot(middle, UUID.randomUUID(), true, false, "minecraft:crossbow"),
+            new Shot(middle, UUID.randomUUID(), true, true, "minecraft:crossbow"));
+        FakeTurns turns = new FakeTurns();
+        List<String> done = new ArrayList<>();
+        pipeline.forget(miner.getUniqueId());
+
+        for (Shot hit : hits) {
+            DamageBox damage = new DamageBox(10);
+            host.calls.clear();
+            mine(ItemState.EMPTY.with(id, level), BuiltInTriggers.PROJECTILE_HIT, activation -> activation
+                .set(Keys.VICTIM, victim).set(Keys.CAUSE, "projectile").set(Keys.DAMAGE, damage).set(Keys.SHOT, hit)
+                .set(Keys.TURNS, turns));
+            done.add(String.join("; ", host.calls) + marks(damage));
+        }
+
+        assertThat(minerOutcomes()).hasSize(hits.size()).containsOnly(Attempt.Outcome.FIRED);
+        assertThat(done).hasSize(hits.size()).doesNotContain("").containsOnly(done.getFirst());
+        assertThat(turns.taken).isEmpty();
+    }
+
+    @Test
+    void theProjectileEnchantmentsThatActWhereAProjectileStruckActOncePerShot() {
+        assertThat(registry.all()).filteredOn(definition -> definition.triggers().stream().anyMatch(binding ->
+                binding.trigger().equals(BuiltInTriggers.PROJECTILE_HIT)
+                    && binding.options().get(BuiltInTriggers.PER_HIT).equals("shot")))
+            .extracting(EnchantmentDefinition::id).containsExactlyInAnyOrder("boom", "lightning", "sticky_shot");
+    }
+
+    @Test
+    void theProjectileEnchantmentsThatActAtTheLaunchActOncePerShot() {
+        assertThat(registry.all()).filteredOn(definition -> definition.triggers().stream().anyMatch(binding ->
+                binding.trigger().equals(BuiltInTriggers.PROJECTILE_LAUNCH)
+                    && binding.options().get(BuiltInTriggers.PER_LAUNCH).equals("shot")))
+            .extracting(EnchantmentDefinition::id).containsExactly("multiarrow");
+    }
+
+    @Test
+    void multiArrowShootsOneExtraArrowPerLevelBesideTheArrowItsShotBeganWith() {
+        assertThat(registry.find("multiarrow").orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_LAUNCH);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).isEmpty();
+            assertThat(binding.effects()).singleElement().extracting(TypeUse::type).isEqualTo(MultiArrow.ID);
+        });
+        Arrow arrow = mock(Arrow.class);
+        when(arrow.getVelocity()).thenReturn(new Vector(0, 0, 3));
+        when(arrow.getPersistentDataContainer()).thenReturn(new CopiedData());
+        UUID lead = UUID.randomUUID();
+        FakeTurns leading = new FakeTurns();
+        Consumer<Activation> side = activation -> activation.set(Keys.PROJECTILE, arrow).set(Keys.TURNS,
+            new FakeTurns()).set(Keys.SHOT, new Shot(lead, UUID.randomUUID(), true, false, "minecraft:crossbow"));
+        Consumer<Activation> centre = activation -> activation.set(Keys.PROJECTILE, arrow).set(Keys.TURNS, leading)
+            .set(Keys.SHOT, new Shot(lead, lead, false, false, "minecraft:crossbow"));
+
+        mine(ItemState.EMPTY.with("multiarrow", 3), BuiltInTriggers.PROJECTILE_LAUNCH, side);
+        assertThat(volleys.launches).isEmpty();
+        mine(ItemState.EMPTY.with("multiarrow", 3), BuiltInTriggers.PROJECTILE_LAUNCH, centre);
+        assertThat(volleys.launches).hasSize(3).allSatisfy(launch -> assertThat(launch.arrow()).isSameAs(arrow));
+        mine(ItemState.EMPTY.with("multiarrow", 3), BuiltInTriggers.PROJECTILE_LAUNCH, centre);
+
+        assertThat(volleys.launches).hasSize(3);
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE, Attempt.Outcome.FIRED,
+            Attempt.Outcome.ONCE);
+        assertThat(ProjectileLines.value(projectiles, "Extra arrows")).startsWith("3 of 3 launched");
+    }
+
+    @Test
+    void doctorHealsTheFriendAProjectileReachesOneHeartAndHalfAHeartMorePerLevel() {
+        assertThat(registry.find("doctor").orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_FRIEND);
+            assertThat(binding.options().get(BuiltInTriggers.PER_FRIEND)).isEqualTo("hit");
+            assertThat(binding.cooldown()).isZero();
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).isEmpty();
+        });
+        Consumer<Activation> reached = activation -> activation.set(Keys.VICTIM, victim);
+
+        assertThat(fire("doctor", 1, BuiltInTriggers.PROJECTILE_FRIEND, reached)).containsExactly("heal victim 2.0");
+        assertThat(fire("doctor", 2, BuiltInTriggers.PROJECTILE_FRIEND, reached)).containsExactly("heal victim 3.0");
+        assertThat(fire("doctor", 3, BuiltInTriggers.PROJECTILE_FRIEND, reached)).containsExactly("heal victim 4.0");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(fire("doctor", 3, BuiltInTriggers.PROJECTILE_HIT, reached)).isEmpty();
+        assertThat(fire("doctor", 3, BuiltInTriggers.MELEE_HIT, reached)).isEmpty();
+        assertThat(outcomes()).isEmpty();
+    }
+
+    @Test
+    void onlyDoctorAnswersAFriendAProjectileReached() {
+        assertThat(registry.all()).filteredOn(definition -> !definition.bindings(BuiltInTriggers.PROJECTILE_FRIEND)
+            .isEmpty()).extracting(EnchantmentDefinition::id).containsExactly("doctor");
+    }
+
+    /** A hit of {@code projectile} of the shot {@code lead}, whose turns {@code turns} keeps, at {@code place}. */
+    private Consumer<Activation> struck(UUID lead, UUID projectile, FakeTurns turns, Location place,
+                                        @Nullable LivingEntity hit) {
+        return activation -> {
+            activation.set(Keys.PLACE, place.clone()).set(Keys.TURNS, turns)
+                .set(Keys.SHOT, new Shot(lead, projectile, !lead.equals(projectile), false, "minecraft:crossbow"));
+            if (hit != null) {
+                activation.set(Keys.VICTIM, hit);
+            }
+        };
+    }
+
+    /** Fires {@code id} at level 1 on {@code projectile_hit} for the miner, a player, and returns the calls. */
+    private List<String> shot(String id, Consumer<Activation> seed) {
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(miner.getUniqueId());
+        mine(ItemState.EMPTY.with(id, 1), BuiltInTriggers.PROJECTILE_HIT, seed);
+        return List.copyOf(host.calls);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"boom, explosion, 3.0", "lightning, lightning, 2.0"})
+    void boomAndLightningHurtTheFoesAroundWhereTheAimedProjectileStruckOncePerShot(String id, String look,
+                                                                                   String radius) {
+        assertThat(registry.find(id).orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_HIT);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).isEmpty();
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo(AreaDamage.ID);
+                assertThat(use.options().toString()).contains("look=" + look, "foes=hostile");
+            });
+        });
+        LivingEntity zombie = Fakes.living("zombie");
+        host.standings.put("victim", new Host.Standing(Host.Standing.Kind.HOSTILE, false));
+        host.standings.put("zombie", new Host.Standing(Host.Standing.Kind.HOSTILE, false));
+        host.standings.put("stand", new Host.Standing(Host.Standing.Kind.STATUE, false));
+        host.nearby.addAll(List.of(zombie, Fakes.living("villager"), Fakes.living("stand")));
+        Location landing = new Location(null, 10, 64, 5);
+        String from = " by miner from (10.00, 64.00, 5.00)";
+        UUID lead = UUID.randomUUID();
+        FakeTurns leading = new FakeTurns();
+
+        assertThat(shot(id, struck(lead, UUID.randomUUID(), new FakeTurns(), landing, victim))).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
+        DamageBox hit = new DamageBox(6);
+        assertThat(shot(id, struck(lead, lead, leading, landing, victim).andThen(activation -> activation
+            .set(Keys.DAMAGE, hit)))).containsExactly(look + " at (10.00, 64.00, 5.00)",
+            "near (10.00, 64.00, 5.00) " + radius, "damage zombie 5.0" + from);
+        assertThat(hit.result()).isEqualTo(11);
+        assertThat(protection.asked).containsExactly("damage zombie");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(shot(id, struck(lead, lead, leading, landing, null))).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
+        assertThat(pipeline.trace().of(miner.getUniqueId()).getLast().detail())
+            .isEqualTo("once per shot: the projectile the shot began with had the turn");
+        assertThat(ProjectileLines.value(projectiles, "Area damage")).contains("1 runs, 2 of 2 entities damaged");
+    }
+
+    @Test
+    void stickyShotLeavesAWebForFiveSecondsWhereTheAimedProjectileLandedOncePerShot() {
+        assertThat(registry.find("sticky_shot").orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_HIT);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).isEmpty();
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo(StickyWeb.ID);
+                assertThat(use.options().toString()).isEqualTo("{duration=PT5S}");
+            });
+        });
+        Pos ground = new Pos(10, 63, 5);
+        webs.set(ground, "grass_block").set(ground.offset(0, 1, 0), "short_grass");
+        Location landing = new Location(null, 10.5, 64, 5.5);
+        Consumer<Activation> onTheGround = activation -> activation.set(Keys.BLOCK, webs.block(ground))
+            .set(Keys.FACE, BlockFace.UP);
+        UUID lead = UUID.randomUUID();
+        FakeTurns leading = new FakeTurns();
+
+        assertThat(shot("sticky_shot", struck(lead, UUID.randomUUID(), new FakeTurns(), landing, null)
+            .andThen(onTheGround))).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
+        assertThat(webs.places()).isEmpty();
+        shot("sticky_shot", struck(lead, lead, leading, landing, null).andThen(onTheGround));
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(webs.places()).containsExactly("place cobweb at 10 64 5 against 10 63 5 from HAND with the cobweb");
+        shot("sticky_shot", struck(lead, lead, leading, landing, null).andThen(onTheGround));
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
+        assertThat(ProjectileLines.value(projectiles, "Webs"))
+            .isEqualTo("1 placed, 0 refused, 1 waiting now (no new web while 512 wait)");
+
+        webs.pass(Duration.ofSeconds(5));
+        assertThat(webs.type(ground.offset(0, 1, 0))).isEqualTo("short_grass");
+    }
+
     @Test
     void rocketThrowsTheWearerBackAtLowHealthAndCancelsFallDamageForEightSeconds() {
         Consumer<Activation> hit = activation -> activation.set(Keys.ATTACKER, attacker)
@@ -943,6 +1174,68 @@ class ShippedEnchantmentsTest {
     }
 
     @Test
+    void theShippedDefencesAreTheDamageTakenBindingsThatOnlyChangeTheHitOrHealTheWearer() {
+        assertThat(registry.all()).filteredOn(definition -> definition.triggers().stream()
+                .anyMatch(TriggerBinding::defends))
+            .extracting(EnchantmentDefinition::id)
+            .containsExactlyInAnyOrder("crouch", "enlightened", "maneuver", "rocket", "savior", "systemreboot");
+        assertThat(registry.find("rocket").orElseThrow().triggers()).extracting(TriggerBinding::defends)
+            .containsExactly(false, true);
+        assertThat(registry.answersGenerated("damage_taken")).isTrue();
+        assertThat(registry.answersGenerated("melee_hit")).isFalse();
+        assertThat(registry.answersGenerated("projectile_hit")).isFalse();
+    }
+
+    /** Runs {@code fight} inside an activation of an enchantment, as damage that enchantment deals arrives. */
+    private static void generated(Runnable fight) {
+        Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), fight);
+    }
+
+    @Test
+    void saviorHalvesAGeneratedHitAndCactusDoesNotAnswerIt() {
+        DamageBox halved = new DamageBox(10);
+        DamageBox reflected = new DamageBox(10);
+        List<List<String>> calls = new ArrayList<>();
+        List<Attempt.Outcome> savior = new ArrayList<>();
+        boolean[] wanted = new boolean[1];
+
+        generated(() -> {
+            wanted[0] = pipeline.wants("damage_taken");
+            calls.add(fire("savior", 1, "damage_taken", activation -> activation.set(Keys.ATTACKER, attacker)
+                .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, halved)));
+        });
+        savior.addAll(outcomes());
+        generated(() -> calls.add(fire("cactus", 3, "damage_taken", activation -> activation
+            .set(Keys.ATTACKER, attacker).set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, reflected))));
+
+        assertThat(wanted[0]).isTrue();
+        assertThat(halved.result()).isEqualTo(5);
+        assertThat(savior).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(reflected.changed()).isFalse();
+        assertThat(calls).containsExactly(List.of(), List.of());
+        assertThat(protection.asked).isEmpty();
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.GENERATED);
+        assertThat(pipeline.trace().of(self.getUniqueId()).getFirst().detail())
+            .isEqualTo("the event was caused by boom and on-generated is not set");
+    }
+
+    @Test
+    void systemRebootSurvivesALethalGeneratedHitAndInsomniaDoesNotAnswerIt() {
+        host.points.put("self", 2.0);
+        String[] answered = new String[2];
+        List<Attempt.Outcome> reboot = new ArrayList<>();
+
+        generated(() -> answered[0] = heldFight("systemreboot", 3, result -> result, true));
+        reboot.addAll(outcomes());
+        generated(() -> answered[1] = heldFight("insomnia", 1, result -> 6, false));
+
+        assertThat(answered[0]).isEqualTo("heal self 1024.0 #cancelled");
+        assertThat(reboot).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(answered[1]).isEmpty();
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.GENERATED);
+    }
+
+    @Test
     void vampireHealsHalfAndInsomniaReflectsTheDamageTheHitLandedWith() {
         assertThat(heldFight("vampire", 5, result -> 6, false)).isEqualTo("heal self 3.0");
         assertThat(heldFight("insomnia", 1, result -> 6, false)).isEqualTo("damage attacker 7.0 by self");
@@ -1069,7 +1362,8 @@ class ShippedEnchantmentsTest {
         when(equipment.held(miner))
             .thenReturn(List.of(tool(ItemState.EMPTY.with("experience", 1).with("haste", 1))));
         TriggerListener listener = new TriggerListener(pipeline, equipment, () -> registry, null,
-            (player, block) -> null, mock(BukkitDrops.class));
+            (player, block) -> null, mock(BukkitDrops.class), new Extras(Relations.NONE, entity -> true), projectiles,
+            new FriendTrace(pipeline, Relations.NONE, null, () -> registry, projectiles));
 
         breakThrough(listener, new BlockBreakEvent(mock(Block.class), miner) { });
 

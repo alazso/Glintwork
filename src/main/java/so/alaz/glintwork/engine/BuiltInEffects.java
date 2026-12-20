@@ -22,6 +22,8 @@ public final class BuiltInEffects {
     public static final double MOST_SPEED = 10;
     /** The widest area an effect reaches, in blocks. */
     public static final double WIDEST = 16;
+    /** The id of the effect that restores health. */
+    public static final String HEAL = "heal";
 
     private static final Option<Scaled> LEVEL = Option.optional("level", OptionTypes.scaled(1, 256),
         new Scaled(1, 1, 1, 256), "The level of the effect. Without it the effect has the level of the enchantment.");
@@ -100,9 +102,10 @@ public final class BuiltInEffects {
      * @param names the names option values are checked against
      * @param protection answers for an effect on an entity other than the actor and the direct target of the trigger
      * @param relations tells friends of the actor, whom an effect on the entities around a target spares
+     * @param projectiles counts the runs of {@code area_damage}
      */
     public static void register(EngineTypes types, Host host, Names names, Protection protection,
-                                Relations relations) {
+                                Relations relations, ProjectileStats projectiles) {
         TypeRegistry<Effect> effects = types.effects();
         TypeRegistry<Target> targets = types.targets();
         Option<String> self = BuiltInTargets.option(targets, "self");
@@ -133,7 +136,7 @@ public final class BuiltInEffects {
                 }
             })));
 
-        effects.register(Types.effect("heal", "Restores health.", OptionSchema.of(self, PLAIN_AMOUNT, HIT_PERCENT),
+        effects.register(Types.effect(HEAL, "Restores health.", OptionSchema.of(self, PLAIN_AMOUNT, HIT_PERCENT),
             on(host, targets, self, (target, use) -> host.heal(target, amount(use)))));
 
         effects.register(Types.effect("feed", "Restores food and saturation.",
@@ -189,10 +192,12 @@ public final class BuiltInEffects {
 
         effects.register(Types.effect("lightning",
             "Shows a lightning bolt, which deals damage when damage is set and reaches the entities around the"
-                + " target when radius is set.",
+                + " target when radius is set. For damage around a landing spot with a choice of who it reaches, use"
+                + " area_damage.",
             OptionSchema.of(victim, STRIKE_DAMAGE, RADIUS), on(host, targets, victim, (target, use) ->
                 strike(host, protection, relations, target, use, use.options().get(victim),
                     use.scaled(STRIKE_DAMAGE), use.options().get(RADIUS)))));
+        effects.register(new AreaDamage(host, protection, relations, targets, projectiles));
 
         effects.register(Types.effect("message", "Shows a text.", OptionSchema.of(self, TEXT, WHERE),
             on(host, targets, self, (target, use) -> {
@@ -229,6 +234,22 @@ public final class BuiltInEffects {
     /** Whether {@code target} is neither the actor nor the direct target of the trigger of {@code activation}. */
     static boolean secondary(Activation activation, LivingEntity target) {
         return !target.equals(activation.actor()) && !direct(activation).map(target::equals).orElse(false);
+    }
+
+    /**
+     * Whether a use of {@code effect} with {@code options} heals the entity that wears, holds or shot the item: the
+     * effect is {@value #HEAL} and its {@code target} is {@code self}, set or by default.
+     */
+    public static boolean healsTheActor(Effect effect, Options options) {
+        if (!HEAL.equals(effect.id())) {
+            return false;
+        }
+        for (Option<?> option : effect.options().options()) {
+            if (option.name().equals("target")) {
+                return "self".equals(options.find(option).orElse(null));
+            }
+        }
+        return false;
     }
 
     /**
@@ -290,7 +311,8 @@ public final class BuiltInEffects {
 
     /**
      * Shows the bolt and deals its damage to {@code target} and, within {@code radius}, to the foes of the actor
-     * {@link Nearby#foes} picks. The entities around the target always go through protection.
+     * {@link Nearby#foes(Host, Relations, Activation, LivingEntity, double, String, String)} picks. The entities
+     * around the target always go through protection.
      */
     private static void strike(Host host, Protection protection, Relations relations, LivingEntity target, Use use,
                                String id, double damage, double radius) {
@@ -309,7 +331,7 @@ public final class BuiltInEffects {
         int nothing = 0;
         String firstDenied = "";
         String firstNothing = "";
-        for (LivingEntity near : Nearby.foes(host, relations, activation, target, radius, "the " + id)) {
+        for (LivingEntity near : Nearby.foes(host, relations, activation, target, radius, "the " + id, "lightning")) {
             asked++;
             Protection.Decision decision = protection.damage(actor, near, damage);
             if (decision.outcome() == Protection.Outcome.DENIED && denied++ == 0) {

@@ -55,7 +55,7 @@ final class FakeBreaker implements Protection {
     }
 
     @Override
-    public Decision damage(LivingEntity actor, LivingEntity target, double amount) {
+    public Decision damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from) {
         throw new UnsupportedOperationException("damage");
     }
 

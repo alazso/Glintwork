@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
 
@@ -147,6 +148,66 @@ class DefinitionParserTest {
         assertThat(trigger.chance().at(1)).isEqualTo(100);
         assertThat(trigger.cooldown()).isZero();
         assertThat(trigger.conditions()).isEmpty();
+    }
+
+    /** A file with one binding of {@code trigger}, with {@code per} set to {@code per} or left out when null. */
+    private static String projectile(String trigger, String per) {
+        return "config-version: 1\nmax-level: 1\ngroups: [sword]\ntriggers:\n  - trigger: " + trigger + "\n"
+            + (per == null ? "" : "    per: " + per + "\n") + "    effects:\n      - {type: heal, amount: 1}\n";
+    }
+
+    @Test
+    void perIsReadOnTheProjectileTriggersWithItsDefaults() throws Exception {
+        TriggerBinding hit = parse("plain", projectile("projectile_hit", null)).triggers().getFirst();
+        TriggerBinding launch = parse("plain", projectile("projectile_launch", null)).triggers().getFirst();
+
+        assertThat(hit.options().get(BuiltInTriggers.PER_HIT)).isEqualTo("hit");
+        assertThat(hit.options().names()).isEmpty();
+        assertThat(launch.options().get(BuiltInTriggers.PER_LAUNCH)).isEqualTo("projectile");
+        for (String per : List.of("hit", "projectile", "shot")) {
+            assertThat(parse("plain", projectile("projectile_hit", per)).triggers().getFirst().options()
+                .get(BuiltInTriggers.PER_HIT)).isEqualTo(per);
+        }
+        for (String per : List.of("projectile", "shot")) {
+            assertThat(parse("plain", projectile("projectile_launch", per)).triggers().getFirst().options()
+                .get(BuiltInTriggers.PER_LAUNCH)).isEqualTo(per);
+        }
+    }
+
+    @Test
+    void perIsReadOnProjectileFriendWithHitByDefault() throws Exception {
+        TriggerBinding friend = parse("plain", projectile("projectile_friend", null)).triggers().getFirst();
+
+        assertThat(friend.options().get(BuiltInTriggers.PER_FRIEND)).isEqualTo("hit");
+        for (String per : List.of("hit", "projectile", "shot")) {
+            assertThat(parse("plain", projectile("projectile_friend", per)).triggers().getFirst().options()
+                .get(BuiltInTriggers.PER_FRIEND)).isEqualTo(per);
+        }
+        assertThat(problems("plain", projectile("projectile_friend", "friend"))).singleElement()
+            .extracting(ConfigProblem::message)
+            .isEqualTo("triggers[0].per is \"friend\", which is not hit, projectile or shot;"
+                + " use one of: hit, projectile, shot.");
+    }
+
+    @Test
+    void perHitUnderProjectileLaunchIsRefusedNamingProjectileAndShot() throws Exception {
+        assertThat(problems("plain", projectile("projectile_launch", "hit"))).singleElement().satisfies(problem -> {
+            assertThat(problem.path()).isEqualTo("triggers[0].per");
+            assertThat(problem.message())
+                .isEqualTo("triggers[0].per is \"hit\", which is not projectile or shot; use shot.");
+        });
+        assertThat(problems("plain", projectile("projectile_hit", "volley"))).singleElement()
+            .extracting(ConfigProblem::message)
+            .isEqualTo("triggers[0].per is \"volley\", which is not hit, projectile or shot;"
+                + " use one of: hit, projectile, shot.");
+    }
+
+    @Test
+    void perUnderAnotherTriggerIsAnUnknownKey() throws Exception {
+        assertThat(problems("plain", projectile("melee_hit", "shot"))).singleElement().satisfies(problem -> {
+            assertThat(problem.path()).isEqualTo("triggers[0].per");
+            assertThat(problem.message()).isEqualTo("triggers[0].per is not a key a definition has; remove it.");
+        });
     }
 
     static Stream<Arguments> errors() {

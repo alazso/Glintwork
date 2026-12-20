@@ -84,6 +84,7 @@ info:
     damage_taken: "being hit"
     projectile_launch: "a shot"
     projectile_hit: "a shot that lands"
+    projectile_friend: "a shot that reaches a friend"
     block_break: "breaking a block"
     block_drop: "breaking a block"
     block_mined: "mining a block"
@@ -805,6 +806,9 @@ enchant:
   blindness:
     name: "Blindness"
     description: "A hit may blind the victim for 3 seconds."
+  boom:
+    name: "Boom"
+    description: "An arrow or trident that lands may hurt the hostile mobs and players within 3 blocks for 2.5 hearts."
   burnshield:
     name: "BurnShield"
     description: "Fire Resistance while worn."
@@ -826,6 +830,9 @@ enchant:
   dizzy:
     name: "Dizzy"
     description: "A hit may give the victim Nausea, longer with each level."
+  doctor:
+    name: "Doctor"
+    description: "An arrow or trident that flies through a friend heals them 1 heart, and half a heart more per level."
   doubledamage:
     name: "DoubleDamage"
     description: "A hit may deal double damage."
@@ -882,13 +889,16 @@ enchant:
     description: "Strength, Resistance and Slowness while worn."
   icefreeze:
     name: "IceFreeze"
-    description: "An arrow may give who it hits Slowness II for 5 seconds."
+    description: "An arrow or trident may give who it hits Slowness II for 5 seconds."
   insomnia:
     name: "Insomnia"
     description: "Nausea, Mining Fatigue and Slowness while worn. Being hit may deal the hit back to the attacker."
   lifesteal:
     name: "LifeSteal"
     description: "A hit may heal the attacker."
+  lightning:
+    name: "Lightning"
+    description: "An arrow or trident that lands may call down lightning on the hostile mobs and players within 2 blocks."
   lightweight:
     name: "LightWeight"
     description: "A hit may give the attacker Haste for 5 seconds."
@@ -901,6 +911,9 @@ enchant:
   molten:
     name: "Molten"
     description: "Being hit may set the attacker on fire, 2 seconds for each level."
+  multiarrow:
+    name: "MultiArrow"
+    description: "A shot may bring one extra arrow with each level, fanned out beside it."
   ninja:
     name: "Ninja"
     description: "Health Boost and Speed while worn."
@@ -921,13 +934,13 @@ enchant:
     description: "Being hit may poison the attacker for 3 seconds."
   piercing:
     name: "Piercing"
-    description: "An arrow may deal double damage."
+    description: "An arrow or trident may deal double damage."
   planter:
     name: "Planter"
     description: "Using the hoe on farmland or soul sand plants seeds 3 by 3 around it, off hand first, then the hotbar."
   pull:
     name: "Pull"
-    description: "An arrow may pull who it hits toward the shooter."
+    description: "An arrow or trident may pull who it hits toward the shooter."
   rekt:
     name: "Rekt"
     description: "A hit may deal double damage."
@@ -951,10 +964,13 @@ enchant:
     description: "A hit may give the victim Slowness and Mining Fatigue for 3 seconds."
   sniper:
     name: "Sniper"
-    description: "An arrow may give who it hits Poison II for 5 seconds."
+    description: "An arrow or trident may give who it hits Poison II for 5 seconds."
   springs:
     name: "Springs"
     description: "Jump Boost while worn."
+  sticky_shot:
+    name: "Sticky-Shot"
+    description: "An arrow or trident that lands may leave a cobweb there for 5 seconds, more often with each level."
   systemreboot:
     name: "SystemReboot"
     description: "A hit that would kill may be cancelled and the wearer healed in full."
@@ -981,7 +997,7 @@ enchant:
     description: "Mining an ore also breaks the ores connected to it, reaching further with each level."
   venom:
     name: "Venom"
-    description: "An arrow may poison who it hits for 2 seconds."
+    description: "An arrow or trident may poison who it hits for 2 seconds."
   viper:
     name: "Viper"
     description: "A hit may poison the victim for 5 seconds."
