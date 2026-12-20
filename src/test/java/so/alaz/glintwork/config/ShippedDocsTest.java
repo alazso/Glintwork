@@ -96,7 +96,7 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("boom", "lightning");
+        assertThat(added).containsExactlyInAnyOrder("boom", "lightning", "multiarrow");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -109,6 +109,21 @@ class ShippedDocsTest {
             + " of where it struck, once per shot.")
             .contains("Each entity Boom and Lightning reach besides the one struck is a damage event from the player,"
                 + " as a hit is.");
+    }
+
+    @Test
+    void theMultiArrowFileSaysItsExtraArrowsStrikeOnlyFoes() throws IOException {
+        assertThat(comments("src/main/resources/enchantments/multiarrow.yml")).contains("They strike only players who"
+            + " are not friends, hostile mobs nobody keeps and mobs attacking the shooter, fly through everything else"
+            + " (zombified piglins that are not angry and piglins included), change no block and vanish once they"
+            + " stick.");
+    }
+
+    @Test
+    void theReadmeSaysMultiArrowsExtraArrowsStrikeOnlyFoesAndChangeNoBlock() throws IOException {
+        assertThat(prose("README.md")).contains("MultiArrow is on main for 0.3.0 as well: on a bow or a crossbow, a"
+            + " shot may bring extra arrows beside it that take no arrows, cannot be picked up, strike only foes and"
+            + " change no block.");
     }
 
     @Test

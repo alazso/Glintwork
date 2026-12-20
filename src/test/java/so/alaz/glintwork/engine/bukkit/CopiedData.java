@@ -14,7 +14,7 @@ import org.bukkit.persistence.PersistentDataType;
  * A persistent data container held in a map that, as the server does, copies a nested container or a list when it
  * is stored and again when it is read, so a change to what was read is lost until it is stored back.
  */
-final class CopiedData implements PersistentDataContainer {
+public final class CopiedData implements PersistentDataContainer {
 
     private final Map<NamespacedKey, Object> values = new HashMap<>();
 

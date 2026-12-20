@@ -129,9 +129,48 @@ final class ShotData {
         data.set(INFO, PersistentDataType.TAG_CONTAINER, info);
     }
 
+    /**
+     * Writes on {@code extra} the record of an extra arrow an enchantment made beside {@code arrow}: the levels, the
+     * shot id, the launcher and the hand of {@code arrow}, with {@code extra} and {@code made} set, no turns and not
+     * landed. The shot id of an {@code arrow} whose record names none is its own id. Writes nothing when
+     * {@code arrow} carries no enchantments.
+     */
+    static void follow(Projectile arrow, Projectile extra) {
+        PersistentDataContainer from = arrow.getPersistentDataContainer();
+        PersistentDataContainer levels = from.get(SHOT, PersistentDataType.TAG_CONTAINER);
+        if (levels == null) {
+            return;
+        }
+        PersistentDataContainer own = from.get(INFO, PersistentDataType.TAG_CONTAINER);
+        PersistentDataContainer data = extra.getPersistentDataContainer();
+        PersistentDataContainer info = data.getAdapterContext().newPersistentDataContainer();
+        UUID lead = arrow.getUniqueId();
+        info.set(ID, PersistentDataType.STRING,
+            (own == null ? lead : id(own.get(ID, PersistentDataType.STRING), lead)).toString());
+        info.set(EXTRA, PersistentDataType.BOOLEAN, true);
+        info.set(MADE, PersistentDataType.BOOLEAN, true);
+        if (own != null) {
+            for (NamespacedKey key : new NamespacedKey[] {LAUNCHER, HAND}) {
+                String value = own.get(key, PersistentDataType.STRING);
+                if (value != null) {
+                    info.set(key, PersistentDataType.STRING, value);
+                }
+            }
+        }
+        data.set(SHOT, PersistentDataType.TAG_CONTAINER, levels);
+        data.set(INFO, PersistentDataType.TAG_CONTAINER, info);
+    }
+
     /** Whether {@code projectile} carries the enchantments of a launcher. */
     static boolean has(Projectile projectile) {
         return projectile.getPersistentDataContainer().has(SHOT, PersistentDataType.TAG_CONTAINER);
+    }
+
+    /** Whether {@code projectile} is an extra arrow an enchantment made, as its record says. */
+    static boolean made(Projectile projectile) {
+        PersistentDataContainer info = projectile.getPersistentDataContainer().get(INFO,
+            PersistentDataType.TAG_CONTAINER);
+        return info != null && info.getOrDefault(MADE, PersistentDataType.BOOLEAN, false);
     }
 
     /** The record of {@code projectile}, with no enchantments when it carries none. */

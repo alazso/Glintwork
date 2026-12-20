@@ -1,6 +1,7 @@
 package so.alaz.glintwork.engine.bukkit;
 
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -24,6 +25,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockReceiveGameEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
@@ -50,6 +52,7 @@ import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.OpenEvents;
 import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.Shot;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.platform.Scheduler;
@@ -60,8 +63,10 @@ import so.alaz.taffy.platform.Scheduler;
  * projectile_launch, projectile_hit on a block, block_break, block_drop and block_use, the effects that act on the
  * world are held until Glintwork's MONITOR handler and run only when the hit, the shot, the landing, the break, the
  * drop or the use stands. The held effects of a shot from a bow or crossbow wait for the MONITOR handler of the
- * launch event of its projectile. Every handler runs on the thread of its event, which owns the entities it reads.
- * The kill trigger of a killer that thread does not own runs on the thread of the killer.
+ * launch event of its projectile. The hits of a MultiArrow extra arrow on a block, and on an entity it does not
+ * strike, are cancelled before any other plugin sees them, and so are the vibrations of one stuck in a block. Every
+ * handler runs on the thread of its event, which owns the entities it reads. The kill trigger of a killer that thread
+ * does not own runs on the thread of the killer.
  */
 public final class TriggerListener implements Listener {
 
@@ -72,6 +77,8 @@ public final class TriggerListener implements Listener {
     private static final String BREAK = "break";
     private static final String DROP = "drop";
     private static final String USE = "use";
+    /** How long a MultiArrow extra arrow stays after it lands on a block: one tick. */
+    private static final Duration EXTRA_STAYS = Duration.ofMillis(50);
 
     /**
      * What a trigger handler keeps for one event until its MONITOR handler.
@@ -106,6 +113,8 @@ public final class TriggerListener implements Listener {
     private final Scheduler scheduler;
     private final BiFunction<Player, Block, @Nullable BlockFace> digs;
     private final BukkitDrops drops;
+    private final Extras extras;
+    private final ProjectileStats stats;
     private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
     private final OpenEvents<Launch> launches = new OpenEvents<>(Launch::abandon, System::nanoTime);
     private final ThreadLocal<Volleys> volleys = ThreadLocal.withInitial(Volleys::new);
@@ -114,20 +123,25 @@ public final class TriggerListener implements Listener {
      * @param pipeline runs the enchantments
      * @param equipment reads what an entity wears
      * @param registry gives the enchantments in effect
-     * @param scheduler runs the kill trigger on the thread of a killer the thread of the event does not own
+     * @param scheduler runs the kill trigger on the thread of a killer the thread of the event does not own, and
+     *     removes a MultiArrow extra arrow after it lands
      * @param digs takes the face a player was digging a block from, or gives {@code null} when the player did not
      *     dig it
      * @param drops reads the facts of a block drop, applies the drop transforms and counts them
+     * @param extras tells whom a MultiArrow extra arrow strikes
+     * @param stats counts the hits and removals of the extra arrows
      */
     public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
                            Scheduler scheduler, BiFunction<Player, Block, @Nullable BlockFace> digs,
-                           BukkitDrops drops) {
+                           BukkitDrops drops, Extras extras, ProjectileStats stats) {
         this.pipeline = pipeline;
         this.equipment = equipment;
         this.registry = registry;
         this.scheduler = scheduler;
         this.digs = digs;
         this.drops = drops;
+        this.extras = extras;
+        this.stats = stats;
     }
 
     private void fire(String trigger, LivingEntity actor, Consumer<Activation> seed) {
@@ -161,7 +175,7 @@ public final class TriggerListener implements Listener {
     }
 
     /** Whether {@code shooter} left the server, died or was removed after it launched a projectile. */
-    static boolean gone(LivingEntity shooter) {
+    public static boolean gone(LivingEntity shooter) {
         return shooter instanceof Player player ? !player.isOnline() : !shooter.isValid();
     }
 
@@ -352,6 +366,44 @@ public final class TriggerListener implements Listener {
     }
 
     /**
+     * Cancels the hit of a MultiArrow extra arrow on a block, so that no block reacts and no projectile_hit starts,
+     * and its hit on an entity it does not strike, so that it flies on. The weapon of an extra arrow that hits a block
+     * loses its enchantments first, so that none of them, a data pack's included, acts where it lands. LOWEST runs
+     * before every other plugin, and a plugin that ignores cancelled events never sees these hits.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onExtraHit(ProjectileHitEvent event) {
+        if (event.getEntity() instanceof AbstractArrow extra && ShotData.made(extra)
+            && (event.getHitBlock() != null || !extras.strikes(extra, event.getHitEntity()))) {
+            event.setCancelled(true);
+            stats.extraPassed(event.getHitBlock() == null);
+            if (event.getHitBlock() != null) {
+                disarm(extra);
+            }
+        }
+    }
+
+    /** Gives {@code extra} a copy of its weapon without enchantments; a missing or empty weapon stays as it is. */
+    private static void disarm(AbstractArrow extra) {
+        ItemStack weapon = extra.getWeapon();
+        if (weapon != null && !weapon.isEmpty()) {
+            weapon.removeEnchantments();
+            extra.setWeapon(weapon);
+        }
+    }
+
+    /**
+     * Cancels a vibration whose source is a MultiArrow extra arrow stuck in a block, such as the one its landing
+     * makes, so that no sculk sensor, sculk shrieker or warden answers it. LOWEST runs before every other plugin.
+     */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onExtraVibration(BlockReceiveGameEvent event) {
+        if (event.getEntity() instanceof AbstractArrow extra && extra.isInBlock() && ShotData.made(extra)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
      * projectile_hit for an arrow, spectral arrow or trident that lands on a block for the first time. A hit on an
      * entity arrives as damage, and a landing after one that stood starts nothing. Its conditions and chance are
      * decided here; its effects that act on the world wait for {@link #onProjectileHitOutcome}.
@@ -390,8 +442,9 @@ public final class TriggerListener implements Listener {
      * Runs or drops what projectile_hit held for this landing, then marks an arrow, spectral arrow or trident that
      * carries a shot record as landed once a landing of it on a block stood, so it starts nothing when it lands
      * again, such as after a piston or a player moved the block it stuck in. A cancelled landing leaves the projectile
-     * stuck and not landed. MONITOR runs after every plugin that may cancel the landing, and receives a cancelled
-     * landing too.
+     * stuck and not landed. A MultiArrow extra arrow that lands on a block, cancelled or not, is removed one tick
+     * later by the scheduler of the arrow. MONITOR runs after every plugin that may cancel the landing, and receives
+     * a cancelled landing too.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onProjectileHitOutcome(ProjectileHitEvent event) {
@@ -401,9 +454,14 @@ public final class TriggerListener implements Listener {
                 kept.pending().settle(event.isCancelled());
             }
         } finally {
-            if (!event.isCancelled() && event.getHitBlock() != null
-                && event.getEntity() instanceof AbstractArrow projectile && ShotData.has(projectile)) {
-                ShotData.markLanded(projectile);
+            if (event.getHitBlock() != null && event.getEntity() instanceof AbstractArrow projectile
+                && ShotData.has(projectile)) {
+                if (ShotData.made(projectile)) {
+                    scheduler.delayedEntity(projectile, projectile::remove, () -> { }, EXTRA_STAYS);
+                    stats.extraRemoved();
+                } else if (!event.isCancelled()) {
+                    ShotData.markLanded(projectile);
+                }
             }
         }
     }

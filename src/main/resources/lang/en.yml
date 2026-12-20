@@ -907,6 +907,9 @@ enchant:
   molten:
     name: "Molten"
     description: "Being hit may set the attacker on fire, 2 seconds for each level."
+  multiarrow:
+    name: "MultiArrow"
+    description: "A shot may bring one extra arrow with each level, fanned out beside it."
   ninja:
     name: "Ninja"
     description: "Health Boost and Speed while worn."

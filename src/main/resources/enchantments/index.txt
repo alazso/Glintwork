@@ -39,6 +39,7 @@ lightweight.yml
 maneuver.yml
 mermaid.yml
 molten.yml
+multiarrow.yml
 ninja.yml
 nutrition.yml
 obliterate.yml

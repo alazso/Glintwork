@@ -245,6 +245,54 @@ class ShotDataTest {
     }
 
     @Test
+    void anExtraArrowAnEnchantmentMadeFollowsTheRecordOfItsArrowAndIsMarkedMade() {
+        UUID extraId = UUID.nameUUIDFromBytes("extra".getBytes(StandardCharsets.UTF_8));
+        Arrow arrow = arrow(side);
+        ShotData.write(arrow, bow, new Shot(lead, side, true, false, "minecraft:crossbow"), EquipmentSlot.OFF_HAND);
+        assertThat(ShotData.turns(arrow).take("shot:boom#0#projectile_launch")).isTrue();
+        ShotData.markLanded(arrow);
+        Arrow extra = arrow(extraId);
+
+        Extras.follow(arrow, extra);
+
+        ShotData.Captured read = ShotData.read(extra, registry);
+        assertThat(read.enchants()).extracting(StoredEnchant::id, StoredEnchant::level)
+            .containsExactlyInAnyOrder(tuple("venom", 3), tuple("sniper", 2));
+        assertThat(read.shot()).isEqualTo(new Shot(lead, extraId, true, true, "minecraft:crossbow"));
+        assertThat(read.hand()).isEqualTo(EquipmentSlot.OFF_HAND);
+        assertThat(read.landed()).isFalse();
+        assertThat(info(extra).raw(new NamespacedKey("glintwork", "turns"))).isNull();
+        assertThat(ShotData.made(extra)).isTrue();
+        assertThat(ShotData.made(arrow)).isFalse();
+        assertThat(ShotData.read(arrow, registry).landed()).isTrue();
+    }
+
+    @Test
+    void anExtraOfAnOlderRecordLeadsWithTheIdOfItsArrowAndNamesNoLauncherOrHand() {
+        Arrow arrow = olderRecord(lead);
+        Arrow extra = arrow(side);
+
+        Extras.follow(arrow, extra);
+
+        ShotData.Captured read = ShotData.read(extra, registry);
+        assertThat(read.shot()).isEqualTo(new Shot(lead, side, true, true, null));
+        assertThat(read.hand()).isNull();
+        assertThat(read.enchants()).extracting(StoredEnchant::id).containsExactly("venom");
+        assertThat(ShotData.made(extra)).isTrue();
+    }
+
+    @Test
+    void nothingFollowsAnArrowWithoutEnchantments() {
+        Arrow extra = arrow(side);
+
+        Extras.follow(arrow(lead), extra);
+
+        assertThat(data(extra).isEmpty()).isTrue();
+        assertThat(ShotData.made(extra)).isFalse();
+        assertThat(ShotData.has(extra)).isFalse();
+    }
+
+    @Test
     void anEnchantmentNoFileDefinesIsReadAsMissing() {
         Arrow arrow = arrow(lead);
         ShotData.write(arrow, bow, new Shot(lead, lead, false, false, "minecraft:bow"), EquipmentSlot.HAND);

@@ -54,12 +54,16 @@ import org.bukkit.entity.Skeleton;
 import org.bukkit.entity.Snowball;
 import org.bukkit.entity.SpectralArrow;
 import org.bukkit.entity.Trident;
+import org.bukkit.entity.Villager;
+import org.bukkit.entity.Zombie;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockReceiveGameEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
@@ -69,6 +73,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -95,7 +100,9 @@ import so.alaz.glintwork.engine.OptionSchema;
 import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.ProjectileTurns;
+import so.alaz.glintwork.engine.Relations;
 import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.Shot;
 import so.alaz.glintwork.engine.Types;
@@ -103,9 +110,17 @@ import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.StoredEnchant;
+import so.alaz.glintwork.mechanic.FakeVolleys;
+import so.alaz.glintwork.mechanic.MultiArrow;
+import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.VolleyServer;
 import so.alaz.taffy.config.ConfigReader;
+import so.alaz.taffy.platform.Scheduler;
 
 class TriggerListenerTest {
+
+    /** Extra arrows that strike every player, as no relation source is on. */
+    private static final Extras NO_EXTRAS = new Extras(Relations.NONE, entity -> true);
 
     private static <T extends LivingEntity> T shooter(Class<T> type, boolean valid, boolean online) {
         return type.cast(Proxy.newProxyInstance(TriggerListenerTest.class.getClassLoader(), new Class<?>[] {type},
@@ -135,14 +150,14 @@ class TriggerListenerTest {
     private final Player player = mock(Player.class);
     private final BlockDropItemEvent event = mock(BlockDropItemEvent.class);
     private final TriggerListener listener = new TriggerListener(pipeline, equipment, () -> null, null,
-        (digger, block) -> null, drops);
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
 
     private final AtomicInteger digs = new AtomicInteger();
     private final TriggerListener mined = new TriggerListener(pipeline, equipment, () -> null, null,
         (digger, block) -> {
             digs.incrementAndGet();
             return BlockFace.UP;
-        }, drops);
+        }, drops, NO_EXTRAS, new ProjectileStats());
 
     private final List<Held> drill = List.of(new Held(Slot.MAIN_HAND, List.of()));
     private final DropBox dropBox = new DropBox("iron_ore", false, false, true, true);
@@ -858,7 +873,7 @@ class TriggerListenerTest {
         when(equipment.held(hoe, Slot.MAIN_HAND))
             .thenReturn(new Held(Slot.MAIN_HAND, StoredEnchant.of(ItemState.EMPTY.with("greenthumb", 1), registry)));
         TriggerListener uses = new TriggerListener(engine, equipment, () -> registry, null, (digger, block) -> null,
-            drops);
+            drops, NO_EXTRAS, new ProjectileStats());
         Player steve = Fakes.player("steve");
 
         PlayerInteractEvent denied = new PlayerInteractEvent(steve, Action.RIGHT_CLICK_BLOCK, hoe, field,
@@ -919,7 +934,7 @@ class TriggerListenerTest {
         Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null)));
     private final List<StoredEnchant> venom = StoredEnchant.of(ItemState.EMPTY.with("venom", 3), bows);
     private final TriggerListener shots = new TriggerListener(pipeline, equipment, () -> bows, null,
-        (digger, block) -> null, drops);
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
     private final Player archer = archer();
     private final ItemStack bow = launcher(Material.BOW);
     private final ItemStack crossbow = launcher(Material.CROSSBOW);
@@ -1113,7 +1128,7 @@ class TriggerListenerTest {
             List.of()));
         AtomicBoolean mobs = new AtomicBoolean();
         TriggerListener reading = new TriggerListener(pipeline, new EquipmentReader(items, () -> bows, mobs::get),
-            () -> bows, null, (digger, block) -> null, drops);
+            () -> bows, null, (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
         Skeleton skeleton = mock(Skeleton.class);
         when(skeleton.getUniqueId()).thenReturn(id("skeleton"));
         Arrow whileOff = projectile(Arrow.class, "while off");
@@ -1513,7 +1528,7 @@ class TriggerListenerTest {
     private final Pipeline engine = new Pipeline(() -> marked, markTypes(marks), new Random(7),
         (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> marks.add("error " + error));
     private final TriggerListener holding = new TriggerListener(engine, equipment, () -> marked, null,
-        (digger, block) -> null, drops);
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
 
     /** Puts Venom III of {@link #marked} on {@code launcher} of {@link #archer}. */
     private void markingVenomOn(ItemStack launcher) {
@@ -1742,7 +1757,7 @@ class TriggerListenerTest {
     private final Pipeline onceEngine = new Pipeline(() -> perShot, noteTypes(notes), new Random(7),
         (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error));
     private final TriggerListener once = new TriggerListener(onceEngine, equipment, () -> perShot, null,
-        (digger, block) -> null, drops);
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
 
     private static EngineTypes noteTypes(List<String> notes) {
         EngineTypes types = EngineTypes.empty();
@@ -1950,5 +1965,296 @@ class TriggerListenerTest {
         assertThat(taken).containsExactly(id("loosed").toString(), id("arrow").toString(), id("arrow").toString());
         assertThat(turnsOf(loosed)).isEqualTo(List.of("shot:venom#0#0"));
         assertThat(turnsOf(arrow)).isEqualTo(List.of("shot:venom#0#1", "shot:venom#0#2"));
+    }
+
+    /** An extra arrow an enchantment made beside an arrow {@link #archer} shot with Venom III, at 1.5 64.2 -3.5. */
+    private Arrow aMadeExtra(String name) {
+        Arrow extra = projectile(Arrow.class, name);
+        when(extra.getShooter()).thenReturn(archer);
+        when(extra.getLocation()).thenAnswer(call -> new Location(world, 1.5, 64.2, -3.5));
+        Extras.follow(aShotArrow("lead of " + name), extra);
+        return extra;
+    }
+
+    /** A zombie nobody keeps, which despawns when far away. */
+    @SuppressWarnings("deprecation")
+    private static Zombie aWildZombie(String name) {
+        Zombie zombie = mock(Zombie.class);
+        when(zombie.getUniqueId()).thenReturn(id(name));
+        when(zombie.getRemoveWhenFarAway()).thenReturn(true);
+        return zombie;
+    }
+
+    /** Sends {@code hit} through the hit handlers of {@code listener}, skipping those that ignore a cancelled hit. */
+    private static void hitThrough(TriggerListener listener, ProjectileHitEvent hit) {
+        listener.onExtraHit(hit);
+        if (!hit.isCancelled()) {
+            listener.onProjectileHit(hit);
+        }
+        listener.onProjectileHitOutcome(hit);
+    }
+
+    @Test
+    void aMadeExtrasBlockHitIsCancelledAtLowestAndRemovedATickLater() {
+        listening();
+        Scheduler scheduler = mock(Scheduler.class);
+        ProjectileStats stats = new ProjectileStats();
+        TriggerListener extras = new TriggerListener(pipeline, equipment, () -> bows, scheduler,
+            (digger, block) -> null, drops, NO_EXTRAS, stats);
+        Arrow extra = aMadeExtra("extra");
+        Arrow aimed = aShotArrow("aimed");
+        ProjectileHitEvent stuck = landing(extra);
+        ProjectileHitEvent landed = landing(aimed);
+
+        owningEveryEntity(() -> {
+            hitThrough(extras, stuck);
+            hitThrough(extras, landed);
+        });
+
+        assertThat(stuck.isCancelled()).isTrue();
+        assertThat(landed.isCancelled()).isFalse();
+        ArgumentCaptor<Runnable> removal = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).delayedEntity(eq(extra), removal.capture(), any(Runnable.class), eq(Duration.ofMillis(50)));
+        verify(scheduler, never()).delayedEntity(eq(aimed), any(), any(), any());
+        verify(extra, never()).remove();
+        removal.getValue().run();
+        verify(extra).remove();
+        verify(pipeline).fire(eq("projectile_hit"), eq(archer), any(), eq(landingPending), any());
+        verify(landingPending).settle(false);
+        assertThat(ShotData.read(extra, bows).landed()).isFalse();
+        assertThat(ShotData.read(aimed, bows).landed()).isTrue();
+        assertThat(stats.lines().getFirst().value()).isEqualTo("0 of 0 launched, 0 cancelled by a plugin, 0 refused"
+            + " on a trident, 0 passed through an entity, 1 block hits cancelled, 1 removed after landing");
+    }
+
+    @Test
+    void aMadeExtraIsRemovedAfterALandingAnotherPluginLetStand() {
+        Scheduler scheduler = mock(Scheduler.class);
+        TriggerListener extras = new TriggerListener(pipeline, equipment, () -> bows, scheduler,
+            (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
+        Arrow extra = aMadeExtra("extra");
+        ProjectileHitEvent stuck = landing(extra);
+
+        extras.onExtraHit(stuck);
+        stuck.setCancelled(false);
+        extras.onProjectileHitOutcome(stuck);
+
+        verify(scheduler).delayedEntity(eq(extra), any(), any(), eq(Duration.ofMillis(50)));
+        assertThat(ShotData.read(extra, bows).landed()).isFalse();
+    }
+
+    @Test
+    void aMadeExtraPassesThroughAVillagerAndStrikesAZombie() {
+        ProjectileStats stats = new ProjectileStats();
+        TriggerListener extras = new TriggerListener(pipeline, equipment, () -> bows, null,
+            (digger, block) -> null, drops, NO_EXTRAS, stats);
+        Arrow extra = aMadeExtra("extra");
+        Villager villager = mock(Villager.class);
+        when(villager.getUniqueId()).thenReturn(id("villager"));
+        Zombie zombie = aWildZombie("zombie");
+        ProjectileHitEvent throughVillager = new ProjectileHitEvent(extra, villager, null, null);
+        ProjectileHitEvent intoZombie = new ProjectileHitEvent(extra, zombie, null, null);
+        ProjectileHitEvent aimedAtVillager = new ProjectileHitEvent(aShotArrow("aimed"), villager, null, null);
+        EntityDamageByEntityEvent strike = aShotHit(extra);
+        when(strike.getEntity()).thenReturn(zombie);
+
+        for (ProjectileHitEvent hit : List.of(throughVillager, intoZombie, aimedAtVillager)) {
+            extras.onExtraHit(hit);
+        }
+        owningEveryEntity(() -> extras.onDamage(strike));
+
+        assertThat(throughVillager.isCancelled()).isTrue();
+        assertThat(intoZombie.isCancelled()).isFalse();
+        assertThat(aimedAtVillager.isCancelled()).isFalse();
+        ArgumentCaptor<Collection<Held>> held = helds();
+        ArgumentCaptor<Consumer<Activation>> seed = seeds();
+        verify(pipeline).fire(eq("projectile_hit"), eq(archer), held.capture(), eq(pending), seed.capture());
+        assertThat(held.getValue()).containsExactly(new Held(null, venom));
+        Activation activation = new Activation("projectile_hit", archer, "venom", 3, null);
+        seed.getValue().accept(activation);
+        assertThat(activation.get(Keys.SHOT)).contains(new Shot(id("lead of extra"), id("extra"), true, true,
+            "minecraft:bow"));
+        assertThat(activation.get(Keys.VICTIM)).containsSame(zombie);
+        assertThat(stats.lines().getFirst().value()).contains("1 passed through an entity, 0 block hits cancelled");
+    }
+
+    @Test
+    void aMadeExtraThatHitsABlockLosesTheEnchantmentsOfItsWeapon() {
+        Arrow stuck = aMadeExtra("stuck");
+        ItemStack stuckBow = launcher(Material.BOW);
+        when(stuck.getWeapon()).thenReturn(stuckBow);
+        Arrow emptyHanded = aMadeExtra("empty-handed");
+        ItemStack nothing = launcher(Material.AIR);
+        when(nothing.isEmpty()).thenReturn(true);
+        when(emptyHanded.getWeapon()).thenReturn(nothing);
+        Arrow through = aMadeExtra("through");
+        ItemStack throughBow = launcher(Material.BOW);
+        when(through.getWeapon()).thenReturn(throughBow);
+        Villager villager = mock(Villager.class);
+        when(villager.getUniqueId()).thenReturn(id("villager"));
+        Arrow striking = aMadeExtra("striking");
+        ItemStack strikingBow = launcher(Material.BOW);
+        when(striking.getWeapon()).thenReturn(strikingBow);
+        Arrow aimed = aShotArrow("aimed");
+        ItemStack aimedBow = launcher(Material.BOW);
+        when(aimed.getWeapon()).thenReturn(aimedBow);
+
+        shots.onExtraHit(landing(stuck));
+        shots.onExtraHit(landing(emptyHanded));
+        shots.onExtraHit(new ProjectileHitEvent(through, villager, null, null));
+        shots.onExtraHit(new ProjectileHitEvent(striking, aWildZombie("zombie"), null, null));
+        shots.onExtraHit(landing(aimed));
+
+        InOrder disarmed = inOrder(stuckBow, stuck);
+        disarmed.verify(stuckBow).removeEnchantments();
+        disarmed.verify(stuck).setWeapon(stuckBow);
+        for (ItemStack kept : List.of(nothing, throughBow, strikingBow, aimedBow)) {
+            verify(kept, never()).removeEnchantments();
+        }
+        for (Arrow arrow : List.of(emptyHanded, through, striking, aimed)) {
+            verify(arrow, never()).setWeapon(any());
+        }
+    }
+
+    /**
+     * Passes {@code event} to every handler of {@code listener} that takes it, as the server does: by priority, and
+     * not to a handler that ignores cancelled events while the event is cancelled.
+     */
+    private static void post(TriggerListener listener, Event event) throws ReflectiveOperationException {
+        for (EventPriority priority : EventPriority.values()) {
+            for (java.lang.reflect.Method method : TriggerListener.class.getMethods()) {
+                EventHandler handler = method.getAnnotation(EventHandler.class);
+                if (handler != null && handler.priority() == priority && method.getParameterTypes()[0].isInstance(event)
+                    && !(handler.ignoreCancelled() && event instanceof Cancellable cancellable
+                        && cancellable.isCancelled())) {
+                    method.invoke(listener, event);
+                }
+            }
+        }
+    }
+
+    /** A vibration from {@code source} that reaches a sculk sensor. */
+    private static BlockReceiveGameEvent vibration(Entity source) {
+        BlockReceiveGameEvent vibration = mock(BlockReceiveGameEvent.class);
+        when(vibration.getEntity()).thenReturn(source);
+        return vibration;
+    }
+
+    @Test
+    void aMadeExtraStuckInABlockMakesNoVibration() throws ReflectiveOperationException {
+        Arrow stuck = aMadeExtra("stuck");
+        when(stuck.isInBlock()).thenReturn(true);
+        Arrow aimed = aShotArrow("aimed");
+        when(aimed.isInBlock()).thenReturn(true);
+        BlockReceiveGameEvent landed = vibration(stuck);
+        List<BlockReceiveGameEvent> heard = List.of(vibration(aMadeExtra("striking")), vibration(aimed),
+            vibration(aWildZombie("zombie")), mock(BlockReceiveGameEvent.class));
+
+        post(shots, landed);
+        for (BlockReceiveGameEvent vibration : heard) {
+            post(shots, vibration);
+        }
+
+        verify(landed).setCancelled(true);
+        for (BlockReceiveGameEvent vibration : heard) {
+            verify(vibration, never()).setCancelled(anyBoolean());
+        }
+    }
+
+    @Test
+    void theVibrationHandlerRunsFirstAndLeavesCancelledVibrations() throws NoSuchMethodException {
+        EventHandler handler = TriggerListener.class.getMethod("onExtraVibration", BlockReceiveGameEvent.class)
+            .getAnnotation(EventHandler.class);
+
+        assertThat(handler.priority()).isEqualTo(EventPriority.LOWEST);
+        assertThat(handler.ignoreCancelled()).isTrue();
+    }
+
+    @Test
+    void theExtraArrowHandlerRunsFirstAndSeesEveryHit() throws NoSuchMethodException {
+        EventHandler handler = TriggerListener.class.getMethod("onExtraHit", ProjectileHitEvent.class)
+            .getAnnotation(EventHandler.class);
+
+        assertThat(handler.priority()).isEqualTo(EventPriority.LOWEST);
+        assertThat(handler.ignoreCancelled()).isFalse();
+    }
+
+    private final FakeVolleys volleys = new FakeVolleys();
+
+    /** The options of {@code multi_arrow} with {@code arrows} extra arrows. */
+    private static Options arrows(EngineTypes types, int arrows) {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("arrows", arrows);
+        return types.effects().find(MultiArrow.ID).orElseThrow().options()
+            .read(new ConfigReader(yaml, line -> { }), "");
+    }
+
+    private EngineTypes volleyTypes() {
+        EngineTypes types = noteTypes(notes);
+        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, new ProjectileStats()));
+        return types;
+    }
+
+    private final EngineTypes volleyTypes = volleyTypes();
+
+    /** MultiArrow with two extra arrows once per shot, Boom from {@link #perShot}, and Venom, which notes every hit. */
+    private final EnchantmentRegistry volleyed = EnchantmentRegistry.of(List.of(
+        new EnchantmentDefinition("multiarrow", true, 5, Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(
+            new TriggerBinding(BuiltInTriggers.PROJECTILE_LAUNCH, Scaled.constant(100), Duration.ZERO, false, false,
+                per(BuiltInTriggers.PER_LAUNCH, "shot"), List.of(),
+                List.of(new TypeUse(MultiArrow.ID, arrows(volleyTypes, 2))))), List.of(), null),
+        perShot.find("boom").orElseThrow(), perShot.find("venom").orElseThrow()));
+    private final Pipeline volleyEngine = new Pipeline(() -> volleyed, volleyTypes, new Random(7),
+        (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error));
+    private final TriggerListener volleying = new TriggerListener(volleyEngine, equipment, () -> volleyed, null,
+        (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats());
+
+    @Test
+    void aMultishotCrossbowWithMultiArrowShootsTheExtrasOnceAndAPerShotHitActsOnce() {
+        when(equipment.shot(archer, crossbow)).thenReturn(StoredEnchant.of(ItemState.EMPTY.with("multiarrow", 1)
+            .with("boom", 1).with("venom", 2), volleyed));
+        volleys.weapon = new VolleyServer.Weapon(true, false);
+        List<Arrow> volley = new ArrayList<>();
+        for (String name : List.of("centre", "left", "right")) {
+            Arrow arrow = aLoosedArrow(name);
+            when(arrow.getVelocity()).thenReturn(new Vector(0, 0, 3));
+            volley.add(arrow);
+            shotThrough(volleying, shoot(archer, crossbow, arrow, EquipmentSlot.HAND),
+                new ProjectileLaunchEvent(arrow));
+        }
+        Arrow centre = volley.getFirst();
+
+        assertThat(volleys.launches).hasSize(2).allSatisfy(launch -> assertThat(launch.arrow()).isSameAs(centre));
+        assertThat(volleys.launches).extracting(launch -> (double) Math.round(Math.toDegrees(launch.velocity()
+            .angle(new Vector(0, 0, 3))))).containsExactly(20.0, 20.0);
+        assertThat(volleyEngine.trace().of(archer.getUniqueId())).filteredOn(attempt -> attempt.enchantment()
+            .equals("multiarrow")).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.ONCE, Attempt.Outcome.ONCE);
+        List<AbstractArrow> extras = volleys.extras();
+        assertThat(extras).allSatisfy(extra -> assertThat(ShotData.read(extra, volleyed).shot())
+            .isEqualTo(new Shot(id("centre"), extra.getUniqueId(), true, true, "minecraft:crossbow")));
+
+        notes.clear();
+        Zombie zombie = aWildZombie("zombie");
+        List<AbstractArrow> striking = new ArrayList<>(extras);
+        striking.addAll(List.of(volley.get(1), volley.get(2), centre));
+        owningEveryEntity(() -> {
+            for (AbstractArrow arrow : striking) {
+                ProjectileHitEvent hit = new ProjectileHitEvent(arrow, zombie, null, null);
+                volleying.onExtraHit(hit);
+                assertThat(hit.isCancelled()).isFalse();
+                EntityDamageByEntityEvent strike = aStrike(arrow, zombie, false);
+                volleying.onDamage(strike);
+                volleying.onDamageOutcome(strike);
+            }
+        });
+
+        assertThat(notes).filteredOn(note -> note.startsWith("boom ")).containsExactly(note("boom", "projectile_hit",
+            "centre"));
+        assertThat(notes).filteredOn(note -> note.startsWith("venom ")).hasSize(5);
+        assertThat(volleyEngine.trace().of(archer.getUniqueId())).filteredOn(attempt -> attempt.enchantment()
+            .equals("boom") && attempt.trigger().equals("projectile_hit")).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.ONCE, Attempt.Outcome.ONCE, Attempt.Outcome.ONCE,
+                Attempt.Outcome.ONCE, Attempt.Outcome.FIRED);
     }
 }

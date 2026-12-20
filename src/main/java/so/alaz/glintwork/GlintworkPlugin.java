@@ -104,6 +104,7 @@ import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.WornDenials;
 import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.engine.bukkit.Extras;
 import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
@@ -201,8 +202,10 @@ import so.alaz.glintwork.mechanic.MinedFaces;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
+import so.alaz.glintwork.mechanic.ProjectileEffects;
 import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitVolleyServer;
 import so.alaz.glintwork.mechanic.bukkit.FaceListener;
 import so.alaz.glintwork.mechanic.bukkit.MinedFaceLookup;
 import so.alaz.glintwork.mechanic.bukkit.WearGuard;
@@ -382,7 +385,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().relations())), errors::report, Clock.systemUTC());
         protection = new ProtectionCheck(new BukkitProtectionServer(damageWatch), regions, relations,
             new ProbeCache(System::nanoTime), () -> settings.get().protection(), errors::report);
-        BuiltInEffects.register(types, host, names, protection, relations, new ProjectileStats());
+        ProjectileStats projectiles = new ProjectileStats();
+        BuiltInEffects.register(types, host, names, protection, relations, projectiles);
         BuiltInConditions.register(types, host, names, relations);
         MinedFaces minedFaces = new MinedFaces();
         miningLimit = new MiningLimit(() -> settings.get().engine().blocks(), System::nanoTime);
@@ -394,6 +398,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         FarmEffects.register(types, names, new FarmEffect.Context(protection, miningServer,
             new BukkitFarmServer(getServer().getMinecraftVersion()), () -> groups.get(), miningLimit, farming),
             new BlockEffect.Context(protection, miningServer, () -> groups.get(), miningLimit, farming.harvests()));
+        ProjectileEffects.register(types, new ProjectileEffects.Context(new BukkitVolleyServer(), projectiles));
         getServer().getPluginManager().registerEvents(new FaceListener(minedFaces), this);
         Predicate<ItemStack> silkTouch = tool -> tool.containsEnchantment(Enchantment.SILK_TOUCH);
         dropStats = new DropStats();
@@ -692,7 +697,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().engine().mobs());
         triggerListener = new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler,
             new MinedFaceLookup(minedFaces), new BukkitDrops(furnaceRecipes, new DropTransforms(dropStats), silkTouch,
-                getServer()::isOwnedByCurrentRegion));
+                getServer()::isOwnedByCurrentRegion), new Extras(relations, getServer()::isOwnedByCurrentRegion),
+            projectiles);
         getServer().getPluginManager().registerEvents(triggerListener, this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,

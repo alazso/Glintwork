@@ -11,6 +11,7 @@ import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
+import so.alaz.glintwork.mechanic.FakeVolleys;
 import so.alaz.glintwork.mechanic.FakeWorld;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
@@ -18,6 +19,7 @@ import so.alaz.glintwork.mechanic.FarmStats;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
+import so.alaz.glintwork.mechanic.ProjectileEffects;
 
 /** The built-in engine types, with the server names the enchantment files inside the plugin jar use. */
 public final class ShippedTypes {
@@ -47,8 +49,9 @@ public final class ShippedTypes {
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
+        ProjectileStats projectiles = new ProjectileStats();
         BuiltInEffects.register(types, host, names, new RecordingProtection(host.calls), Relations.NONE,
-            new ProjectileStats());
+            projectiles);
         BuiltInConditions.register(types, host, names, Relations.NONE);
         BuiltInState.register(types, new Marks(() -> 0L), host);
         MiningEffects.register(types, names, new BlockEffect.Context(new RecordingProtection(host.calls),
@@ -59,6 +62,7 @@ public final class ShippedTypes {
             new FakeFarm(world), () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming),
             new BlockEffect.Context(new RecordingProtection(host.calls), world, () -> ItemGroups.EMPTY,
                 new MiningLimit(() -> 64, () -> 0L), farming.harvests()));
+        ProjectileEffects.register(types, new ProjectileEffects.Context(new FakeVolleys(), projectiles));
         DropStats dropStats = new DropStats();
         DropEffects.register(types, new RandomGenerator() {
             @Override
