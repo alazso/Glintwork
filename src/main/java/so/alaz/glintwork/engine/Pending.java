@@ -22,6 +22,16 @@ public final class Pending {
     /** The note of an activation whose cooldown was given back. */
     static final String GIVEN_BACK = "The cooldown was given back.";
 
+    /** The events each thread settled as cancelled by a cancel an activation claimed. */
+    private static final ThreadLocal<Claimed> CLAIMED = ThreadLocal.withInitial(Claimed::new);
+
+    /** How many events one thread settled as cancelled by a cancel an activation claimed, and who claimed the last. */
+    private static final class Claimed {
+
+        private long count;
+        private String claimers = "";
+    }
+
     /**
      * The cooldown a fired activation started.
      *
@@ -89,12 +99,30 @@ public final class Pending {
     }
 
     /**
+     * How many events the calling thread settled as cancelled while an activation that fired on them claimed the
+     * cancel, as {@code damage_cancel} claims it. The count only grows, so reading it before and after a call tells
+     * whether an event the call caused on this thread ended that way.
+     */
+    public static long claimedCancels() {
+        return CLAIMED.get().count;
+    }
+
+    /**
+     * The ids of the enchantments that claimed the cancel of the last event {@link #claimedCancels} counted on the
+     * calling thread, joined by commas; empty before the first.
+     */
+    public static String lastClaimers() {
+        return CLAIMED.get().claimers;
+    }
+
+    /**
      * Settles the event once; a second call, or one after {@link #abandon}, does nothing. Each activation that fired
      * runs the effects it keeps when the event was not cancelled, or when it claimed the cancel itself; the entity
      * its trigger struck is then asked about like any other. The others run nothing, give back a cooldown they
      * started and are traced as cancelled. On a cancelled event every activation that took a turn gives it back,
      * also one that the cooldown or the chance roll ended, except one that claimed the cancel itself. Every attempt is
-     * traced and counted here, in the order the activations fired.
+     * traced and counted here, in the order the activations fired. A cancelled event whose cancel an activation that
+     * fired claimed counts in {@link #claimedCancels}.
      *
      * @param cancelled whether the event is cancelled once every plugin handled it
      */
@@ -107,6 +135,11 @@ public final class Pending {
             .filter(entry -> entry.ended() == null && entry.activation().claimsCancel())
             .map(entry -> entry.activation().enchantment()).distinct().collect(Collectors.joining(", ")) : "";
         String detail = "the " + event + " was cancelled" + (claimers.isEmpty() ? "" : " by " + claimers);
+        if (!claimers.isEmpty()) {
+            Claimed claimed = CLAIMED.get();
+            claimed.count++;
+            claimed.claimers = claimers;
+        }
         for (Entry entry : entries) {
             Attempt ended = entry.ended();
             if (ended != null) {

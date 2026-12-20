@@ -20,6 +20,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.config.ProtectionSettings;
+import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Protection;
 import so.alaz.glintwork.engine.Relations;
 import so.alaz.taffy.hooks.HookState;
@@ -112,9 +113,12 @@ public final class ProtectionCheck implements Protection {
         if (relation != null) {
             return count(Decision.deny(action, relation));
         }
+        long claimed = Pending.claimedCancels();
         return count(switch (server.damage(actor, target, amount, from)) {
             case DEALT -> Decision.allow(action);
-            case CANCELLED -> Decision.deny(action, "a plugin cancelled the damage");
+            case CANCELLED -> Pending.claimedCancels() == claimed
+                ? Decision.deny(action, "a plugin cancelled the damage")
+                : Decision.noEffect(action, "the damage was cancelled by " + Pending.lastClaimers());
             case REFUSED -> Decision.noEffect(action, REFUSED);
         });
     }

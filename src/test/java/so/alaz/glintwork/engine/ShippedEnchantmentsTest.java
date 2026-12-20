@@ -15,17 +15,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
 import java.util.function.DoubleUnaryOperator;
 import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
+import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -81,6 +84,7 @@ class ShippedEnchantmentsTest {
     private final FakeBreakXp xp = new FakeBreakXp();
     private final DropStats dropStats = new DropStats();
     private final PendingXp heldXp = new PendingXp(dropStats);
+    private final ProjectileStats projectiles = new ProjectileStats();
 
     ShippedEnchantmentsTest() throws Exception {
         Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
@@ -92,7 +96,7 @@ class ShippedEnchantmentsTest {
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names, protection, Relations.NONE);
+        BuiltInEffects.register(types, host, names, protection, Relations.NONE, projectiles);
         BuiltInConditions.register(types, host, names, Relations.NONE);
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
@@ -194,6 +198,7 @@ class ShippedEnchantmentsTest {
         "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
         "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow, CRL, 10, 30", "icefreeze, 1, bow, CRL, 25, 25",
+        "boom, 3, bow|crossbow|trident, CRL, 20, 40", "lightning, 1, bow|crossbow|trident, CRL, 25, 25",
         "sniper, 2, bow, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35", "vampire, 5, sword, CRL, 5, 25",
         "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
         "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
@@ -215,7 +220,7 @@ class ShippedEnchantmentsTest {
         described.add(id);
 
         assertThat(definition.maxLevel()).isEqualTo(max);
-        assertThat(definition.groups()).containsExactly(group);
+        assertThat(definition.groups()).containsExactlyInAnyOrder(group.split("\\|"));
         assertThat(definition.categories()).containsExactlyInAnyOrderElementsOf(switch (categories) {
             case "L" -> List.of("legendary");
             case "R" -> List.of("rare");
@@ -420,7 +425,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(68).containsExactlyElementsOf(
+        assertThat(listed).hasSize(70).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -703,6 +708,74 @@ class ShippedEnchantmentsTest {
         assertThat(fire("venom", 3, "projectile_hit", activation -> activation.set(Keys.VICTIM, victim)))
             .containsExactly("potion victim poison 2 40");
         assertThat(fire("venom", 3, "melee_hit", activation -> activation.set(Keys.VICTIM, victim))).isEmpty();
+    }
+
+    @Test
+    void theProjectileEnchantmentsThatActWhereAProjectileStruckActOncePerShot() {
+        assertThat(registry.all()).filteredOn(definition -> definition.triggers().stream().anyMatch(binding ->
+                binding.trigger().equals(BuiltInTriggers.PROJECTILE_HIT)
+                    && binding.options().get(BuiltInTriggers.PER_HIT).equals("shot")))
+            .extracting(EnchantmentDefinition::id).containsExactlyInAnyOrder("boom", "lightning");
+    }
+
+    /** A hit of {@code projectile} of the shot {@code lead}, whose turns {@code turns} keeps, at {@code place}. */
+    private Consumer<Activation> struck(UUID lead, UUID projectile, FakeTurns turns, Location place,
+                                        @Nullable LivingEntity hit) {
+        return activation -> {
+            activation.set(Keys.PLACE, place.clone()).set(Keys.TURNS, turns)
+                .set(Keys.SHOT, new Shot(lead, projectile, !lead.equals(projectile), false, "minecraft:crossbow"));
+            if (hit != null) {
+                activation.set(Keys.VICTIM, hit);
+            }
+        };
+    }
+
+    /** Fires {@code id} at level 1 on {@code projectile_hit} for the miner, a player, and returns the calls. */
+    private List<String> shot(String id, Consumer<Activation> seed) {
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(miner.getUniqueId());
+        mine(ItemState.EMPTY.with(id, 1), BuiltInTriggers.PROJECTILE_HIT, seed);
+        return List.copyOf(host.calls);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"boom, explosion, 3.0", "lightning, lightning, 2.0"})
+    void boomAndLightningHurtTheFoesAroundWhereTheAimedProjectileStruckOncePerShot(String id, String look,
+                                                                                   String radius) {
+        assertThat(registry.find(id).orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_HIT);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).isEmpty();
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo(AreaDamage.ID);
+                assertThat(use.options().toString()).contains("look=" + look, "foes=hostile");
+            });
+        });
+        LivingEntity zombie = Fakes.living("zombie");
+        host.standings.put("victim", new Host.Standing(Host.Standing.Kind.HOSTILE, false));
+        host.standings.put("zombie", new Host.Standing(Host.Standing.Kind.HOSTILE, false));
+        host.standings.put("stand", new Host.Standing(Host.Standing.Kind.STATUE, false));
+        host.nearby.addAll(List.of(zombie, Fakes.living("villager"), Fakes.living("stand")));
+        Location landing = new Location(null, 10, 64, 5);
+        String from = " by miner from (10.00, 64.00, 5.00)";
+        UUID lead = UUID.randomUUID();
+        FakeTurns leading = new FakeTurns();
+
+        assertThat(shot(id, struck(lead, UUID.randomUUID(), new FakeTurns(), landing, victim))).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
+        DamageBox hit = new DamageBox(6);
+        assertThat(shot(id, struck(lead, lead, leading, landing, victim).andThen(activation -> activation
+            .set(Keys.DAMAGE, hit)))).containsExactly(look + " at (10.00, 64.00, 5.00)",
+            "near (10.00, 64.00, 5.00) " + radius, "damage zombie 5.0" + from);
+        assertThat(hit.result()).isEqualTo(11);
+        assertThat(protection.asked).containsExactly("damage zombie");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(shot(id, struck(lead, lead, leading, landing, null))).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
+        assertThat(pipeline.trace().of(miner.getUniqueId()).getLast().detail())
+            .isEqualTo("once per shot: the projectile the shot began with had the turn");
+        assertThat(projectiles.lines().getFirst().toString()).contains("1 runs, 2 of 2 entities damaged");
     }
 
     @Test

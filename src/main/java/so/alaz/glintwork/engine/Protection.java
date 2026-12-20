@@ -58,7 +58,10 @@ public interface Protection {
         ALLOWED,
         /** A rule, a provider or a plugin's cancel stopped it. */
         DENIED,
-        /** The server applied nothing without any cancel, such as a damage during the hurt cooldown. */
+        /**
+         * The server applied nothing and no rule, provider or plugin refused it, such as a damage during the hurt
+         * cooldown, or one an enchantment cancelled with {@code damage_cancel}.
+         */
         NO_EFFECT
     }
 
@@ -163,7 +166,7 @@ public interface Protection {
      * double, Location)} with no place.
      *
      * @return allowed only when the server dealt it; {@link Outcome#NO_EFFECT} when the server refused it before
-     *     any event
+     *     any event or an enchantment cancelled its event with {@code damage_cancel}
      */
     default Decision damage(LivingEntity actor, LivingEntity target, double amount) {
         return damage(actor, target, amount, null);
@@ -176,7 +179,7 @@ public interface Protection {
      * @param from where the damage comes from, so the knockback points away from it; {@code null} for the position
      *     of {@code actor}
      * @return allowed only when the server dealt it; {@link Outcome#NO_EFFECT} when the server refused it before
-     *     any event
+     *     any event or an enchantment cancelled its event with {@code damage_cancel}, which the reason names
      */
     Decision damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from);
 

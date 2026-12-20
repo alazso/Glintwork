@@ -57,7 +57,9 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.2.0: kits and an importer for CrazyEnchantments settings.
+Not in 0.2.0: kits and an importer for CrazyEnchantments settings. Boom and Lightning are on main for 0.3.0: on a
+bow, a crossbow or a trident, an arrow or trident that lands may hurt the hostile mobs and players within a few
+blocks of where it struck, once per shot.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -65,6 +67,7 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
+Added on main for 0.3.0: boom and lightning.
 
 ## Install the alpha
 
@@ -105,7 +108,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 68 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 70 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -933,7 +936,8 @@ triggers:
 - Damage, a break or a launch that an enchantment causes starts no enchantment unless its trigger sets
   `on-generated: true`. One exception: a `damage_taken` trigger whose effects only change the hit
   (`damage_reduce`, `damage_cancel`, `damage_add`, `damage_multiply`) or heal the wearer also answers such damage,
-  so Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Cactus and Insomnia deal back.
+  so Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Boom and Lightning deal to the
+  entities around the one struck, and against the damage Cactus and Insomnia deal back.
 - `passive` gives a potion effect or changes an attribute for as long as the item is worn.
 - A number may grow with the level: `base` is the value at level 1, `per-level` is added for each further level,
   and `max` is the most it reaches.
@@ -971,7 +975,9 @@ it, so the effects of these triggers run in two parts:
 
 - The effects that change the event itself run when the trigger fires: `damage_multiply`, `damage_add`,
   `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break, `smelt_drops` and `pickup_drops` on a drop.
-  A plugin that cancels the event later undoes them with it.
+  On a hit, `area_damage` adds its damage to the hit at that point too, so the entity struck takes it with the hit,
+  through the same armor and shield, and the entities around take theirs once the hit stands. A plugin that cancels
+  the event later undoes them with it.
 - Every other effect waits until every plugin that may cancel the event has run (Glintwork runs them in its own
   MONITOR handler) and runs only when the event was not cancelled. The drops `pickup_drops` asked for go into the
   inventory at that point too. So Haste and Oxygenate give their potion effect only for a break that stands, and
@@ -1304,7 +1310,8 @@ The first three rules also stop fire on another entity before its event fires.
   that sets it, when WorldGuard is hooked and this is `allow`.
 
 An effect that comes from an arrow or a trident is judged on the entity the projectile struck, and the effects
-around it on the entities near that place. `/glintwork explain` names the reason for every effect that was stopped
+around it on the entities near that place. Each entity Boom and Lightning reach besides the one struck is a damage
+event from the player, as a hit is. `/glintwork explain` names the reason for every effect that was stopped
 or dealt nothing. `/glintwork diagnostics` shows whether WorldGuard is hooked, the check in use, whether WorldGuard's
 damage handlers run before Glintwork's, and how often each kind of action was allowed or stopped.
 

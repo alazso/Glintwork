@@ -47,7 +47,8 @@ public final class ShippedTypes {
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names, new RecordingProtection(host.calls), Relations.NONE);
+        BuiltInEffects.register(types, host, names, new RecordingProtection(host.calls), Relations.NONE,
+            new ProjectileStats());
         BuiltInConditions.register(types, host, names, Relations.NONE);
         BuiltInState.register(types, new Marks(() -> 0L), host);
         MiningEffects.register(types, names, new BlockEffect.Context(new RecordingProtection(host.calls),

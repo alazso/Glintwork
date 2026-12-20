@@ -100,6 +100,7 @@ import so.alaz.glintwork.engine.Host;
 import so.alaz.glintwork.engine.Marks;
 import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.WornDenials;
 import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
@@ -381,7 +382,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> settings.get().relations())), errors::report, Clock.systemUTC());
         protection = new ProtectionCheck(new BukkitProtectionServer(damageWatch), regions, relations,
             new ProbeCache(System::nanoTime), () -> settings.get().protection(), errors::report);
-        BuiltInEffects.register(types, host, names, protection, relations);
+        BuiltInEffects.register(types, host, names, protection, relations, new ProjectileStats());
         BuiltInConditions.register(types, host, names, relations);
         MinedFaces minedFaces = new MinedFaces();
         miningLimit = new MiningLimit(() -> settings.get().engine().blocks(), System::nanoTime);

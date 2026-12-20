@@ -59,6 +59,7 @@ import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
+import so.alaz.taffy.platform.DiagnosticReport;
 
 class AreaDamageTest {
 
@@ -67,6 +68,7 @@ class AreaDamageTest {
 
     private final RecordingHost host = new RecordingHost();
     private final RecordingProtection protection = new RecordingProtection(host);
+    private final ProjectileStats stats = new ProjectileStats();
     private final EngineTypes types = EngineTypes.empty();
     private final List<String> errors = new ArrayList<>();
     private final Map<String, Relations.Relation> relationOf = new HashMap<>();
@@ -80,13 +82,17 @@ class AreaDamageTest {
     private LivingEntity actor = alex;
     private int targets = 8;
     private Attempt last;
+    private Pipeline pipeline;
+    private Held held;
+    /** The damage of the hit of the last {@link #shot}: 6 before any effect. */
+    private DamageBox hit = new DamageBox(6);
 
     AreaDamageTest() {
         Names names = new Names(List::<String>of, List::<String>of, List::<String>of, List::<String>of,
             List::<String>of, List::<String>of, List::<String>of);
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names, protection, relations);
+        BuiltInEffects.register(types, host, names, protection, relations, stats);
         BuiltInConditions.register(types, host, names, relations);
         parser = new DefinitionParser(types, () -> new Vocabulary(Set.of("armor"), Set.of(), Set.of("common")));
         host.classify = true;
@@ -121,26 +127,60 @@ class AreaDamageTest {
         return yaml;
     }
 
-    /** Fires {@code effect} on {@code trigger} at level 1 with {@code seed} and returns the calls of the host. */
-    private List<String> fire(String trigger, String effect, Consumer<Activation> seed) throws Exception {
+    /** Makes the pipeline and the held item for {@code effect} on {@code trigger}, and clears what was recorded. */
+    private void load(String trigger, String effect) throws Exception {
         EnchantmentDefinition definition = parser.parse("sample", "sample.yml", yaml(file(trigger, effect))).entry();
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(definition));
-        Pipeline pipeline = new Pipeline(() -> registry, types, new Random(7), (who, id) -> false,
+        pipeline = new Pipeline(() -> registry, types, new Random(7), (who, id) -> false,
             () -> new Budget(targets, 4), (source, error) -> errors.add(source + ": " + error));
-        Held held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("sample", 1), registry));
+        held = new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("sample", 1), registry));
         host.calls.clear();
         host.rays.clear();
         protection.asked.clear();
+    }
+
+    /** Fires {@code effect} on {@code trigger} at level 1 with {@code seed} and returns the calls of the host. */
+    private List<String> fire(String trigger, String effect, Consumer<Activation> seed) throws Exception {
+        load(trigger, effect);
         pipeline.fire(trigger, actor, List.of(held), seed);
         assertThat(errors).isEmpty();
         last = pipeline.trace().of(actor.getUniqueId()).getLast();
         return List.copyOf(host.calls);
     }
 
-    /** Fires {@code effect} as a shot that struck {@code struck} at the landing spot. */
+    /** Fires {@code effect} as a shot that struck {@code struck} at the landing spot with a new {@link #hit}. */
     private List<String> shot(LivingEntity struck, String effect) throws Exception {
+        hit = new DamageBox(6);
         return fire("projectile_hit", effect, activation -> activation.set(Keys.VICTIM, struck)
-            .set(Keys.PLACE, landing.clone()));
+            .set(Keys.PLACE, landing.clone()).set(Keys.DAMAGE, hit));
+    }
+
+    /**
+     * Fires {@code effect} at level 1 as the listener fires projectile_hit for a shot that struck {@code struck} at the
+     * landing spot with a new {@link #hit}: what waits for the outcome of the hit is held in the pending returned.
+     */
+    private Pending heldShot(LivingEntity struck, String effect) throws Exception {
+        load("projectile_hit", effect);
+        hit = new DamageBox(6);
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire("projectile_hit", actor, List.of(held), pending, activation -> activation
+            .set(Keys.VICTIM, struck).set(Keys.PLACE, landing.clone()).set(Keys.DAMAGE, hit));
+        assertThat(errors).isEmpty();
+        return pending;
+    }
+
+    /** The value of the Area damage line of the diagnostics. */
+    private String areaLine() {
+        return stats.lines().stream().filter(line -> line.label().equals("Area damage")).findFirst().orElseThrow()
+            .value();
+    }
+
+    /** Ends the hit of the last {@link #heldShot} as the listener does at its MONITOR handler. */
+    private void outcome(Pending pending, boolean cancelled) {
+        hit.settle(hit.result());
+        pending.settle(cancelled);
+        assertThat(errors).isEmpty();
+        last = pipeline.trace().of(actor.getUniqueId()).getLast();
     }
 
     /** Fires {@code effect} as a shot that landed on a block at the landing spot. */
@@ -158,9 +198,9 @@ class AreaDamageTest {
     }
 
     @Test
-    void theStruckEntityTakesTheDamageThroughTheHostWithTheCentre() throws Exception {
-        assertThat(shot(zombie, "{type: area_damage}"))
-            .containsExactly("damage zombie 5.0 by Alex from landing", "near landing 3.0");
+    void theStruckEntityTakesTheDamageWithItsHitAndNoDamageOfItsOwn() throws Exception {
+        assertThat(shot(zombie, "{type: area_damage}")).containsExactly("near landing 3.0");
+        assertThat(hit.result()).isEqualTo(11);
         assertThat(protection.asked).isEmpty();
         assertThat(notes()).containsExactly("No entity within 3 blocks of the landing spot was reached besides the one"
             + " struck.");
@@ -172,9 +212,9 @@ class AreaDamageTest {
         Zombie second = living(Zombie.class, "second");
         near(zombie, alex, second, sam);
 
-        assertThat(shot(zombie, "{type: area_damage, amount: 4, radius: 5}")).containsExactly(
-            "damage zombie 4.0 by Alex from landing", "near landing 5.0", "damage second 4.0 by Alex from landing",
-            "damage Sam 4.0 by Alex from landing");
+        assertThat(shot(zombie, "{type: area_damage, amount: 4, radius: 5}")).containsExactly("near landing 5.0",
+            "damage second 4.0 by Alex from landing", "damage Sam 4.0 by Alex from landing");
+        assertThat(hit.result()).isEqualTo(10);
         assertThat(protection.asked).containsExactly("damage second", "damage Sam");
         assertThat(host.rays).containsExactly("landing > second", "landing > Sam");
         assertThat(notes()).isEmpty();
@@ -189,6 +229,7 @@ class AreaDamageTest {
         for (LivingEntity struck : List.of(living(Villager.class, "villager"), living(ArmorStand.class, "stand"),
             own)) {
             assertThat(shot(struck, "{type: area_damage}")).as(struck.getName()).containsExactly("near landing 3.0");
+            assertThat(hit.changed()).isFalse();
             assertThat(notes()).first().isEqualTo(note);
         }
         assertThat(shot(living(Mannequin.class, "mannequin"), "{type: area_damage, foes: all}"))
@@ -196,14 +237,144 @@ class AreaDamageTest {
         assertThat(notes()).first().isEqualTo("The entity struck is not one area_damage reaches with foes: all, so it"
             + " took no area damage.");
         assertThat(shot(living(Cow.class, "cow"), "{type: area_damage, foes: all}"))
-            .containsExactly("damage cow 5.0 by Alex from landing", "near landing 3.0");
+            .containsExactly("near landing 3.0");
+        assertThat(hit.result()).isEqualTo(11);
     }
 
     @Test
     void aKeptStruckEntityStillTakesIt() throws Exception {
         when(zombie.customName()).thenReturn(Component.text("Bob"));
-        assertThat(shot(zombie, "{type: area_damage}"))
-            .containsExactly("damage zombie 5.0 by Alex from landing", "near landing 3.0");
+        assertThat(shot(zombie, "{type: area_damage}")).containsExactly("near landing 3.0");
+        assertThat(hit.result()).isEqualTo(11);
+    }
+
+    @Test
+    void anArrowThatFallsBackOnItsShooterAddsNothingToItsHit() throws Exception {
+        near(sam);
+        assertThat(shot(alex, "{type: area_damage}")).containsExactly("near landing 3.0",
+            "damage Sam 5.0 by Alex from landing");
+        assertThat(hit.changed()).isFalse();
+        assertThat(protection.asked).containsExactly("damage Sam");
+        assertThat(notes()).containsExactly("The entity struck is the holder, whom area_damage never reaches, so it"
+            + " took no area damage.");
+
+        assertThat(shot(alex, "{type: area_damage, foes: all}")).doesNotContain("damage Alex 5.0 by Alex from landing");
+        assertThat(hit.changed()).isFalse();
+    }
+
+    @Test
+    void aMobsArrowThatFallsBackOnItUnderFoesAllAddsNothingToItsHit() throws Exception {
+        Skeleton skeleton = living(Skeleton.class, "skeleton");
+        actor = skeleton;
+        near(sam);
+
+        assertThat(shot(skeleton, "{type: area_damage, foes: all}")).containsExactly("near landing 3.0",
+            "damage Sam 5.0 by skeleton from landing");
+        assertThat(hit.changed()).isFalse();
+        assertThat(protection.asked).containsExactly("damage Sam");
+        assertThat(notes()).containsExactly("The entity struck is the holder, whom area_damage never reaches, so it"
+            + " took no area damage.");
+
+        Pending pending = heldShot(skeleton, "{type: area_damage, foes: all}");
+        assertThat(hit.changed()).isFalse();
+        outcome(pending, false);
+        assertThat(hit.changed()).isFalse();
+        assertThat(notes()).containsExactly("The entity struck is the holder, whom area_damage never reaches, so it"
+            + " took no area damage.");
+    }
+
+    @Test
+    void aHeldHitAddsTheShareWhenItFiresAndDealsTheEntityStruckNoDamageOfItsOwnOnceItStands() throws Exception {
+        Player low = living(Player.class, "Low");
+        when(low.getHealth()).thenReturn(4.0);
+        near(low, sam);
+
+        Pending pending = heldShot(low, "{type: area_damage}");
+        assertThat(hit.result()).isEqualTo(11);
+        assertThat(host.calls).isEmpty();
+        assertThat(protection.asked).isEmpty();
+
+        outcome(pending, false);
+        assertThat(host.calls).containsExactly("near landing 3.0", "damage Sam 5.0 by Alex from landing");
+        assertThat(protection.asked).containsExactly("damage Sam");
+        assertThat(last.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(areaLine()).startsWith("1 runs, 2 of 2 entities damaged");
+    }
+
+    @Test
+    void aHeldHitThatEndsCancelledDealsNothingAroundAndCountsNoRun() throws Exception {
+        near(sam);
+
+        Pending pending = heldShot(zombie, "{type: area_damage}");
+        assertThat(hit.result()).isEqualTo(11);
+        outcome(pending, true);
+
+        assertThat(host.calls).isEmpty();
+        assertThat(protection.asked).isEmpty();
+        assertThat(last.outcome()).isEqualTo(Attempt.Outcome.CANCELLED);
+        assertThat(areaLine()).startsWith("0 runs, 0 of 0 entities damaged");
+    }
+
+    @Test
+    void aHeldHitWhoseEntityStruckIsSparedAddsNothingAndNotesItOnce() throws Exception {
+        Pending pending = heldShot(living(Villager.class, "villager"), "{type: area_damage}");
+        assertThat(hit.changed()).isFalse();
+        outcome(pending, false);
+
+        assertThat(host.calls).containsExactly("near landing 3.0");
+        assertThat(notes()).containsExactly("The entity struck is not one area_damage reaches with foes: hostile, so it"
+            + " took no area damage.", "No entity within 3 blocks of the landing spot was reached besides the one"
+            + " struck.");
+        assertThat(areaLine()).startsWith("1 runs, 0 of 0 entities damaged");
+    }
+
+    @Test
+    void aHitWithoutTheCentreAtNamesAddsNothingToTheEntityStruckHeldOrNot() throws Exception {
+        String none = "The trigger projectile_hit has no attacker, so nothing happened to it.";
+        near(sam);
+
+        Pending pending = heldShot(zombie, "{type: area_damage, at: attacker}");
+        assertThat(hit.changed()).isFalse();
+        assertThat(hit.result()).isEqualTo(6);
+        outcome(pending, false);
+        assertThat(hit.result()).isEqualTo(6);
+        assertThat(host.calls).isEmpty();
+        assertThat(protection.asked).isEmpty();
+        assertThat(last.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(notes()).containsExactly(none);
+        assertThat(areaLine()).startsWith("1 runs, 0 of 0 entities damaged");
+
+        assertThat(shot(zombie, "{type: area_damage, at: attacker}")).isEmpty();
+        assertThat(hit.changed()).isFalse();
+        assertThat(protection.asked).isEmpty();
+        assertThat(notes()).containsExactly(none);
+        assertThat(areaLine()).startsWith("2 runs, 0 of 0 entities damaged");
+    }
+
+    @Test
+    void aStruckFriendTakesItWithTheHitAsTheHelpSaysWhileTheFriendsAroundAreSpared() throws Exception {
+        relationOf.put("Sam", Relations.Relation.FRIENDLY);
+        Player friend = living(Player.class, "Kim");
+        relationOf.put("Kim", Relations.Relation.FRIENDLY);
+        near(friend);
+
+        assertThat(shot(sam, "{type: area_damage}")).containsExactly("near landing 3.0");
+        assertThat(hit.result()).isEqualTo(11);
+        assertThat(protection.asked).isEmpty();
+        assertThat(notes()).containsExactly("1 friend near the landing spot was spared.",
+            "No entity within 3 blocks of the landing spot was reached besides the one struck.");
+
+        Effect effect = types.effects().find(AreaDamage.ID).orElseThrow();
+        assertThat(effect.description()).contains("The entity a hit struck takes it with the hit when foes reaches"
+            + " it, a named or leashed mob or a friend included, unless it is the holder, a statue or the holder's pet"
+            + " or mount. Around the centre, the holder, statues, the holder's pets and mount, named or leashed mobs"
+            + " that do not attack the holder, friends and entities behind a block are spared");
+        assertThat(effect.options().options()).filteredOn(option -> option.name().equals("foes")).singleElement()
+            .extracting(Option::description).asString().contains("Around the centre, the holder, statues, the"
+                + " holder's own pets and mount, kept mobs that do not attack the holder, friends and entities behind"
+                + " a block are never reached. The entity a hit struck takes it with the hit when its kind is reached,"
+                + " also when it is kept or a friend, unless it is the holder, a statue or the holder's own pet or"
+                + " mount.");
     }
 
     @Test
@@ -249,8 +420,8 @@ class AreaDamageTest {
     void statuesAreNeverReached() throws Exception {
         near(living(ArmorStand.class, "stand"), living(Mannequin.class, "mannequin"));
 
-        assertThat(shot(zombie, "{type: area_damage, foes: all}"))
-            .containsExactly("damage zombie 5.0 by Alex from landing", "near landing 3.0");
+        assertThat(shot(zombie, "{type: area_damage, foes: all}")).containsExactly("near landing 3.0");
+        assertThat(hit.result()).isEqualTo(11);
         assertThat(protection.asked).isEmpty();
         assertThat(host.rays).isEmpty();
         assertThat(notes()).containsExactly("No entity within 3 blocks of the landing spot was reached besides the one"
@@ -396,8 +567,9 @@ class AreaDamageTest {
         near(living(Zombie.class, "z1"), living(Zombie.class, "z2"), living(Zombie.class, "z3"),
             living(Zombie.class, "z4"), living(Zombie.class, "z5"));
 
-        assertThat(shot(zombie, "{type: area_damage}")).containsExactly("damage zombie 5.0 by Alex from landing",
-            "near landing 3.0", "damage z1 5.0 by Alex from landing", "damage z2 5.0 by Alex from landing");
+        assertThat(shot(zombie, "{type: area_damage}")).containsExactly("near landing 3.0",
+            "damage z1 5.0 by Alex from landing", "damage z2 5.0 by Alex from landing");
+        assertThat(hit.result()).isEqualTo(11);
         assertThat(notes()).containsExactly("The budget of targets or blocks ran out, so the effect stopped early.");
     }
 
@@ -436,7 +608,7 @@ class AreaDamageTest {
         near(sam);
         relationOf.put("Sam", Relations.Relation.FRIENDLY);
         fire("melee_hit", "{type: area_damage}", activation -> activation.set(Keys.VICTIM, zombie)
-            .set(Keys.PLACE, landing.clone()));
+            .set(Keys.PLACE, landing.clone()).set(Keys.DAMAGE, new DamageBox(6)));
         assertThat(notes()).containsExactly("1 friend near the victim was spared.",
             "No entity within 3 blocks of the victim was reached besides the one struck.");
 
@@ -455,8 +627,10 @@ class AreaDamageTest {
         assertThat(notes()).isEmpty();
 
         relationOf.put("Sam", Relations.Relation.FRIENDLY);
+        DamageBox melee = new DamageBox(6);
         assertThat(fire("melee_hit", "{type: area_damage, at: self}", activation -> activation.set(Keys.VICTIM, zombie)
-            .set(Keys.PLACE, landing.clone()))).containsExactly("damage zombie 5.0 by Alex from Alex", "near Alex 3.0");
+            .set(Keys.PLACE, landing.clone()).set(Keys.DAMAGE, melee))).containsExactly("near Alex 3.0");
+        assertThat(melee.result()).isEqualTo(11);
         assertThat(notes()).containsExactly("1 friend near the holder was spared.",
             "No entity within 3 blocks of the holder was reached besides the one struck.");
 
@@ -470,10 +644,16 @@ class AreaDamageTest {
     @Test
     void atPlaceWithoutAPlaceUsesTheVictim() throws Exception {
         near(sam);
-        assertThat(fire("melee_hit", "{type: area_damage}", activation -> activation.set(Keys.VICTIM, zombie)))
-            .containsExactly("damage zombie 5.0 by Alex from zombie", "near zombie 3.0",
-                "damage Sam 5.0 by Alex from zombie");
+        DamageBox melee = new DamageBox(6);
+        assertThat(fire("melee_hit", "{type: area_damage}", activation -> activation.set(Keys.VICTIM, zombie)
+            .set(Keys.DAMAGE, melee))).containsExactly("near zombie 3.0", "damage Sam 5.0 by Alex from zombie");
+        assertThat(melee.result()).isEqualTo(11);
         assertThat(notes()).isEmpty();
+
+        assertThat(fire("melee_hit", "{type: area_damage}", activation -> activation.set(Keys.VICTIM, zombie)))
+            .containsExactly("near zombie 3.0", "damage Sam 5.0 by Alex from zombie");
+        assertThat(notes()).containsExactly("The trigger melee_hit has no damage to add to, so the entity struck took"
+            + " no area damage.");
 
         host.foreign.add("Sam");
         assertThat(fire("damage_taken", "{type: area_damage}", activation -> activation.set(Keys.VICTIM, sam)))
@@ -505,6 +685,7 @@ class AreaDamageTest {
     void aStruckEntityAnotherThreadOwnsTakesNothing() throws Exception {
         host.foreign.add("zombie");
         assertThat(shot(zombie, "{type: area_damage}")).containsExactly("near landing 3.0");
+        assertThat(hit.changed()).isFalse();
         assertThat(notes()).first().isEqualTo("The victim is in a part of the world another thread runs, so nothing"
             + " happened to it.");
     }
@@ -552,6 +733,34 @@ class AreaDamageTest {
         landed("{type: area_damage}");
         assertThat(protection.asked).containsExactly("damage zombie");
         assertThat(notes()).containsExactly(KEPT_ONE);
+    }
+
+    @Test
+    void eachRunIsCountedForTheDiagnostics() throws Exception {
+        Zombie named = living(Zombie.class, "named");
+        when(named.customName()).thenReturn(Component.text("Bob"));
+        Zombie boated = living(Zombie.class, "boated");
+        when(boated.getVehicle()).thenReturn(mock(Boat.class));
+        Zombie second = living(Zombie.class, "second");
+        relationOf.put("Sam", Relations.Relation.FRIENDLY);
+        host.behind.add("walled");
+        near(named, boated, living(Zombie.class, "walled"), sam, second, living(Villager.class, "villager"));
+        shot(zombie, "{type: area_damage}");
+
+        near(zombie, second);
+        protection.answers.put(Protection.Action.DAMAGE_ENTITY,
+            Protection.Decision.deny(Protection.Action.DAMAGE_ENTITY, "a plugin cancelled the damage"));
+        landed("{type: area_damage}");
+        protection.answers.put(Protection.Action.DAMAGE_ENTITY,
+            Protection.Decision.noEffect(Protection.Action.DAMAGE_ENTITY, "the target is dead or gone"));
+        landed("{type: area_damage}");
+        near();
+        shot(living(Villager.class, "struck"), "{type: area_damage}");
+        fire("damage_taken", "{type: area_damage}", activation -> activation.set(Keys.ATTACKER, zombie));
+
+        assertThat(stats.lines()).extracting(Object::toString).containsExactly(new DiagnosticReport.Line(
+            "Area damage", "5 runs, 2 of 6 entities damaged, 1 spared, 2 kept, 1 behind blocks, 2 refused by"
+                + " protection, 2 dealt nothing").toString());
     }
 
     @Test

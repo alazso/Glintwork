@@ -102,9 +102,10 @@ public final class BuiltInEffects {
      * @param names the names option values are checked against
      * @param protection answers for an effect on an entity other than the actor and the direct target of the trigger
      * @param relations tells friends of the actor, whom an effect on the entities around a target spares
+     * @param projectiles counts the runs of {@code area_damage}
      */
     public static void register(EngineTypes types, Host host, Names names, Protection protection,
-                                Relations relations) {
+                                Relations relations, ProjectileStats projectiles) {
         TypeRegistry<Effect> effects = types.effects();
         TypeRegistry<Target> targets = types.targets();
         Option<String> self = BuiltInTargets.option(targets, "self");
@@ -196,7 +197,7 @@ public final class BuiltInEffects {
             OptionSchema.of(victim, STRIKE_DAMAGE, RADIUS), on(host, targets, victim, (target, use) ->
                 strike(host, protection, relations, target, use, use.options().get(victim),
                     use.scaled(STRIKE_DAMAGE), use.options().get(RADIUS)))));
-        effects.register(new AreaDamage(host, protection, relations, targets));
+        effects.register(new AreaDamage(host, protection, relations, targets, projectiles));
 
         effects.register(Types.effect("message", "Shows a text.", OptionSchema.of(self, TEXT, WHERE),
             on(host, targets, self, (target, use) -> {

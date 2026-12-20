@@ -144,8 +144,8 @@ public final class Pipeline {
 
     /**
      * Runs every enchantment of {@code held} that answers {@code trigger}. With {@code pending}, each activation that
-     * fires runs its EVENT effects now and keeps the others in {@code pending}, and every attempt is traced and counted
-     * when {@code pending} is settled.
+     * fires runs its EVENT effects and the {@link Effect#prepare} step of the others now and keeps the others in
+     * {@code pending}, and every attempt is traced and counted when {@code pending} is settled.
      *
      * @param actor the entity that wears, holds or shot the items
      * @param held the items that take part
@@ -226,6 +226,7 @@ public final class Pipeline {
                 if (pending == null || stage(use) == Effect.Stage.EVENT) {
                     run(activation, use);
                 } else {
+                    prepare(activation, use);
                     kept.add(use);
                 }
             }
@@ -331,6 +332,22 @@ public final class Pipeline {
         }
         try {
             effect.apply(activation, use.options());
+        } catch (RuntimeException | LinkageError error) {
+            report(activation, use, error);
+        }
+    }
+
+    /**
+     * Runs the step of the held effect {@code use} names that changes the event when the trigger fires; skips an
+     * effect that is no longer registered.
+     */
+    private void prepare(Activation activation, TypeUse use) {
+        Effect effect = types.effects().find(use.type()).orElse(null);
+        if (effect == null) {
+            return;
+        }
+        try {
+            effect.prepare(activation, use.options());
         } catch (RuntimeException | LinkageError error) {
             report(activation, use, error);
         }

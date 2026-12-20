@@ -62,7 +62,7 @@ class BuiltInTypesTest {
             () -> List.of("ores", "logs"));
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names, protection, relations);
+        BuiltInEffects.register(types, host, names, protection, relations, new ProjectileStats());
         BuiltInConditions.register(types, host, names, relations);
         parser = new DefinitionParser(types,
             () -> new Vocabulary(Set.of("armor", "sword", "axe"), Set.of(), Set.of("common")));

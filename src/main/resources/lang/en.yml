@@ -805,6 +805,9 @@ enchant:
   blindness:
     name: "Blindness"
     description: "A hit may blind the victim for 3 seconds."
+  boom:
+    name: "Boom"
+    description: "An arrow or trident that lands may hurt the hostile mobs and players within 3 blocks for 2.5 hearts."
   burnshield:
     name: "BurnShield"
     description: "Fire Resistance while worn."
@@ -889,6 +892,9 @@ enchant:
   lifesteal:
     name: "LifeSteal"
     description: "A hit may heal the attacker."
+  lightning:
+    name: "Lightning"
+    description: "An arrow or trident that lands may call down lightning on the hostile mobs and players within 2 blocks."
   lightweight:
     name: "LightWeight"
     description: "A hit may give the attacker Haste for 5 seconds."

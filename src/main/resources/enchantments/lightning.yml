@@ -1,0 +1,14 @@
+# An arrow or trident that lands may call down a lightning bolt that deals 2.5 hearts to the hostile mobs and
+# players within 2 blocks, once per shot. The bolt is only a look: it sets no fire and changes no mob. It reaches
+# and angers the mobs boom.yml names and spares what boom.yml spares. To reach villagers and animals too, set
+# foes: all.
+config-version: 1
+max-level: 1
+groups: [bow, crossbow, trident]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: projectile_hit
+    per: shot
+    chance: {base: 25, per-level: 10}
+    effects:
+      - {type: area_damage, amount: 5, radius: 2, look: lightning, foes: hostile}

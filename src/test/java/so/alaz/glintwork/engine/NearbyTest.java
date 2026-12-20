@@ -310,6 +310,10 @@ class NearbyTest {
     }
 
     private List<LivingEntity> around(LivingEntity skip, Predicate<Standing> kind) {
+        return reach(skip, kind).foes();
+    }
+
+    private Nearby.Reach reach(LivingEntity skip, Predicate<Standing> kind) {
         return Nearby.foes(host, relations, activation, host.spot("landing"), 5, "the landing spot", "sample", skip,
             kind);
     }
@@ -390,11 +394,29 @@ class NearbyTest {
     }
 
     @Test
+    void thePlaceFormCountsTheKeptTheSparedAndThoseBehindABlock() {
+        LivingEntity guard = Fakes.living("guard");
+        LivingEntity statue = Fakes.living("statue");
+        host.nearby.addAll(List.of(wolf, zombie, guard, sam, kim, lee, statue));
+        host.standings.put("wolf", new Standing(Kind.OTHER, true));
+        host.standings.put("zombie", new Standing(Kind.HOSTILE, true));
+        host.standings.put("guard", new Standing(Kind.ATTACKING, true));
+        host.standings.put("statue", new Standing(Kind.STATUE, false));
+        relations.answers.put("Sam", Relation.FRIENDLY);
+        relations.answers.put("Kim", Relation.UNKNOWN);
+        host.behind.add("Lee");
+
+        assertThat(reach(null, standing -> true)).isEqualTo(new Nearby.Reach(List.of(guard), 2, 2, 1));
+        assertThat(reach(null, standing -> standing.kind() != Kind.OTHER))
+            .isEqualTo(new Nearby.Reach(List.of(guard), 1, 2, 1));
+    }
+
+    @Test
     void thePlaceFormOfASpectatorReachesNoOne() {
         host.spectators.add("Alex");
         host.nearby.add(sam);
 
-        assertThat(around(null, standing -> true)).isEmpty();
+        assertThat(reach(null, standing -> true)).isSameAs(Nearby.Reach.NONE);
         assertThat(notes()).containsExactly("The effect reached no one near the landing spot: the player is in"
             + " spectator mode.");
         assertThat(host.calls).isEmpty();

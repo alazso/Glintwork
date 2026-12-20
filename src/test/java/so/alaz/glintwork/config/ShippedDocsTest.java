@@ -79,8 +79,9 @@ class ShippedDocsTest {
             + " an enchantment causes starts no enchantment unless its trigger sets `on-generated: true`.")
             .contains("One exception: a `damage_taken` trigger whose effects only change the hit (`damage_reduce`,"
                 + " `damage_cancel`, `damage_add`, `damage_multiply`) or heal the wearer also answers such damage, so"
-                + " Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Cactus and Insomnia"
-                + " deal back.");
+                + " Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Boom and Lightning"
+                + " deal to the entities around the one struck, and against the damage"
+                + " Cactus and Insomnia deal back.");
     }
 
     @Test
@@ -95,9 +96,19 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
+        assertThat(added).containsExactlyInAnyOrder("boom", "lightning");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
+    }
+
+    @Test
+    void theReadmeSaysBoomAndLightningHurtAsThePlayerOncePerShot() throws IOException {
+        assertThat(prose("README.md")).contains("Boom and Lightning are on main for 0.3.0: on a bow, a crossbow"
+            + " or a trident, an arrow or trident that lands may hurt the hostile mobs and players within a few blocks"
+            + " of where it struck, once per shot.")
+            .contains("Each entity Boom and Lightning reach besides the one struck is a damage event from the player,"
+                + " as a hit is.");
     }
 
     @Test

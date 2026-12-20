@@ -135,7 +135,7 @@ public final class Nearby {
     public static List<LivingEntity> foes(Host host, Relations relations, Activation activation,
                                           LivingEntity center, double radius, String around, String effect) {
         return foes(host, relations, activation, host.middle(center), radius, around, effect, center,
-            standing -> true);
+            standing -> true).foes();
     }
 
     /**
@@ -143,8 +143,8 @@ public final class Nearby {
      * first. Leaves out, without a note, the actor, {@code skip}, statues, the actor's own pets and mounts and those
      * who ride with it, players kept apart from the actor, and standings {@code kind} refuses. Leaves out with a note
      * kept mobs that do not attack the actor, friends of the actor, entities whose relation failed, and entities
-     * that no clear line joins to {@code center}. Takes one target of the budget for each entity it returns and
-     * stops when the budget runs out; what it leaves out takes nothing.
+     * that no clear line joins to {@code center}, and counts them. Takes one target of the budget for each entity it
+     * returns and stops when the budget runs out; what it leaves out takes nothing.
      *
      * @param center the place the effect comes from, owned by the calling thread
      * @param around names {@code center} in a note, such as {@code the landing spot}
@@ -153,14 +153,13 @@ public final class Nearby {
      * @param kind which standings the effect reaches
      * @throws IllegalArgumentException when {@code radius} is not above 0 and at most {@link #WIDEST}
      */
-    public static List<LivingEntity> foes(Host host, Relations relations, Activation activation, Location center,
-                                          double radius, String around, String effect, @Nullable LivingEntity skip,
-                                          Predicate<Standing> kind) {
+    public static Reach foes(Host host, Relations relations, Activation activation, Location center, double radius,
+                             String around, String effect, @Nullable LivingEntity skip, Predicate<Standing> kind) {
         check(radius);
         LivingEntity actor = activation.actor();
         if (host.spectating(actor)) {
             activation.note("The effect reached no one near " + around + ": " + SPECTATING + ".");
-            return List.of();
+            return Reach.NONE;
         }
         boolean alone = relations.friendless(actor) != null;
         List<LivingEntity> foes = new ArrayList<>();
@@ -231,7 +230,7 @@ public final class Nearby {
             activation.note("Part of the area near " + around + " is in a part of the world another thread runs, so"
                 + " the effect did not reach it.");
         }
-        return foes;
+        return new Reach(foes, kept, spared + failed, behind);
     }
 
     /**
@@ -361,6 +360,25 @@ public final class Nearby {
     /** {@code radius} without decimals when it is whole, and with one otherwise. */
     static String blocks(double radius) {
         return radius == Math.rint(radius) ? OptionTypes.plain(radius) : String.format(Locale.ROOT, "%.1f", radius);
+    }
+
+    /**
+     * The entities a harmful effect reaches around a place, and how many it left out for the reasons a note names.
+     *
+     * @param foes the entities reached, nearest first, each of which took one target of the budget
+     * @param kept the kept mobs left because they do not attack the actor
+     * @param spared the friends of the actor and the entities whose relation could not be told
+     * @param behind the entities that no clear line joins to the place
+     */
+    public record Reach(List<LivingEntity> foes, int kept, int spared, int behind) {
+
+        /** No entity reached and none left out. */
+        public static final Reach NONE = new Reach(List.of(), 0, 0, 0);
+
+        /** Copies the list. */
+        public Reach {
+            foes = List.copyOf(foes);
+        }
     }
 
     /** An entity found nearby and its squared distance from the place. */
