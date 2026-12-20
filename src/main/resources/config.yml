@@ -24,10 +24,11 @@ lore:
   glint: true
 
 engine:
-  # What one activation of an enchantment may affect before it stops. blocks is the most blocks one Blast,
-  # VeinMiner, TreeFeller or Harvester break takes beyond the block the player mined, and the most blocks one
-  # Tiller, Planter or GreenThumb use changes. It is also the most such blocks one player changes in each 50
-  # millisecond window.
+  # What one activation of an enchantment may affect before it stops. targets is the most entities one activation
+  # reaches beyond the one it hit, such as those lightning and area damage strike around a place. blocks is the most
+  # blocks one Blast, VeinMiner, TreeFeller or Harvester break takes beyond the block the player mined, and the most
+  # blocks one Tiller, Planter or GreenThumb use changes. It is also the most such blocks one player changes in each
+  # 50 millisecond window.
   budget:
     targets: 16
     blocks: 64

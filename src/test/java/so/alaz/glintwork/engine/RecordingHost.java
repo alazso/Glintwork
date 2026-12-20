@@ -4,12 +4,17 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.Slot;
 
 /** A host that writes down what it was asked to do and answers from what a test set. */
@@ -38,6 +43,36 @@ final class RecordingHost implements Host {
     String world = "world";
     /** Whether a heal raises the health {@link #health} reads, as on a server. */
     boolean healRaisesHealth;
+    /** The standing of each entity by name; one not listed stands as a player or as another living entity. */
+    final Map<String, Standing> standings = new HashMap<>();
+    /** Whether standings are read from the entities themselves, as on a server, instead of {@link #standings}. */
+    boolean classify;
+    /** The names of the entities a block hides from every place. */
+    final Set<String> behind = new HashSet<>();
+    /** Each line of sight asked for, as {@code from > name}. */
+    final List<String> rays = new ArrayList<>();
+    /** The named places, each the middle of the entity of that name or a place a test named. */
+    private final Map<String, Location> spots = new LinkedHashMap<>();
+
+    /** The place named {@code name}, made apart from every other named place on the first call. */
+    Location spot(String name) {
+        return spots.computeIfAbsent(name, key -> new Location(null, spots.size() * 100.0, 64, 0));
+    }
+
+    /** The name of {@code place}: the name it was made under, or its coordinates. */
+    String place(Location place) {
+        for (Map.Entry<String, Location> spot : spots.entrySet()) {
+            if (spot.getValue().equals(place)) {
+                return spot.getKey();
+            }
+        }
+        return coordinates(place);
+    }
+
+    /** The coordinates of {@code place}, rounded to two decimals. */
+    static String coordinates(Location place) {
+        return String.format(Locale.ROOT, "(%.2f, %.2f, %.2f)", place.getX(), place.getY(), place.getZ());
+    }
 
     @Override
     public boolean owned(LivingEntity entity) {
@@ -73,8 +108,9 @@ final class RecordingHost implements Host {
     }
 
     @Override
-    public void damage(LivingEntity target, double amount, LivingEntity cause) {
-        calls.add("damage " + target.getName() + " " + amount + " by " + cause.getName());
+    public void damage(LivingEntity target, double amount, LivingEntity cause, @Nullable Location from) {
+        calls.add("damage " + target.getName() + " " + amount + " by " + cause.getName()
+            + (from == null ? "" : " from " + place(from)));
     }
 
     @Override
@@ -99,9 +135,45 @@ final class RecordingHost implements Host {
     }
 
     @Override
+    public void lightning(Location place) {
+        calls.add("lightning at " + place(place));
+    }
+
+    @Override
+    public void explosion(Location place) {
+        calls.add("explosion at " + place(place));
+    }
+
+    @Override
+    public Location middle(LivingEntity entity) {
+        return spot(entity.getName()).clone();
+    }
+
+    @Override
     public Collection<LivingEntity> near(LivingEntity center, double radius) {
         calls.add("near " + center.getName() + " " + radius);
         return nearby;
+    }
+
+    @Override
+    public Collection<LivingEntity> near(Location place, double radius) {
+        calls.add("near " + place(place) + " " + radius);
+        return nearby;
+    }
+
+    @Override
+    public Standing standing(LivingEntity actor, LivingEntity found) {
+        if (classify) {
+            return Nearby.standing(actor, found);
+        }
+        return standings.getOrDefault(found.getName(),
+            new Standing(found instanceof Player ? Standing.Kind.PLAYER : Standing.Kind.OTHER, false));
+    }
+
+    @Override
+    public boolean clear(Location from, LivingEntity to) {
+        rays.add(place(from) + " > " + to.getName());
+        return !behind.contains(to.getName());
     }
 
     @Override

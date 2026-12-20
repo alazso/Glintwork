@@ -2,6 +2,7 @@ package so.alaz.glintwork.engine;
 
 import java.util.Collection;
 import java.util.Map;
+import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
 import org.jspecify.annotations.Nullable;
@@ -12,6 +13,35 @@ import so.alaz.glintwork.definition.Slot;
  * the thread that owns the entities of the activation.
  */
 public interface Host {
+
+    /**
+     * How an entity a search found stands to the actor of an activation.
+     *
+     * @param kind what the entity is to the actor
+     * @param kept whether someone keeps the entity: a mob with a custom name, on a leash, in a boat or a minecart, or
+     *     converting into another mob, or a hostile mob that will not despawn. Never true for a player
+     */
+    record Standing(Kind kind, boolean kept) {
+
+        /** What an entity is to the actor, the first of these that holds. */
+        public enum Kind {
+            /** An armor stand or a mannequin. */
+            STATUE,
+            /**
+             * A tamed animal the actor owns, an entity that carries the actor at any depth, or an entity that rides a
+             * mount carrying the actor.
+             */
+            OWN,
+            /** A player. */
+            PLAYER,
+            /** A mob whose target is the actor. */
+            ATTACKING,
+            /** A hostile mob. */
+            HOSTILE,
+            /** Any other living entity, such as a villager, an animal, a golem or the pet of someone else. */
+            OTHER
+        }
+    }
 
     /**
      * Whether the calling thread may read and change {@code entity}. On a server with one main thread that holds
@@ -41,7 +71,17 @@ public interface Host {
     void feed(LivingEntity target, int food, double saturation);
 
     /** Deals {@code amount} damage to {@code target} with {@code cause} as the attacker. */
-    void damage(LivingEntity target, double amount, LivingEntity cause);
+    default void damage(LivingEntity target, double amount, LivingEntity cause) {
+        damage(target, amount, cause, null);
+    }
+
+    /**
+     * Deals {@code amount} damage to {@code target} with {@code cause} as the attacker, as a hit of {@code cause}
+     * that came from {@code from}: the knockback points away from it.
+     *
+     * @param from where the damage comes from, or {@code null} for the position of {@code cause}
+     */
+    void damage(LivingEntity target, double amount, LivingEntity cause, @Nullable Location from);
 
     /** Sets {@code target} on fire for at least {@code ticks}. */
     void ignite(LivingEntity target, int ticks);
@@ -61,12 +101,46 @@ public interface Host {
     /** Shows a lightning bolt at {@code target} that harms nothing. */
     void lightning(LivingEntity target);
 
+    /** Shows a lightning bolt at {@code place} that harms nothing, sets no fire and changes no mob. */
+    void lightning(Location place);
+
+    /**
+     * Shows the particles and plays the sound of an explosion at {@code place}, with no explosion: nothing is
+     * harmed, broken or moved.
+     */
+    void explosion(Location place);
+
+    /** The middle of the bounding box of {@code entity}, a new location on each call. */
+    Location middle(LivingEntity entity);
+
     /**
      * The living entities within {@code radius} blocks of {@code center}. Those the calling thread owns come first,
      * alive and nearest first; those another thread owns follow, in no order, unread except for the ownership test,
      * and may lie slightly beyond {@code radius}. Runs on the thread that owns {@code center}.
      */
     Collection<LivingEntity> near(LivingEntity center, double radius);
+
+    /**
+     * The living entities whose bounding box comes within {@code radius} blocks of {@code place}. Those the calling
+     * thread owns come first, alive and nearest first by the nearest point of their box; those another thread owns
+     * follow, in no order, unread except for the ownership test, and may lie beyond {@code radius}. Runs on the
+     * thread that owns {@code place}.
+     */
+    Collection<LivingEntity> near(Location place, double radius);
+
+    /**
+     * How {@code found} stands to {@code actor}. Reads {@code found}, the entities it rides or carries, and only the
+     * id of {@code actor}. Runs on the thread that owns {@code found}.
+     */
+    Standing standing(LivingEntity actor, LivingEntity found);
+
+    /**
+     * Whether a line from {@code from} to the middle or to the top of the bounding box of {@code to} passes through
+     * no block that has a collision box; fluids and blocks without one, such as grass, do not count. False when a
+     * chunk the line crosses is not loaded or another thread owns it, and when {@code to} is in another world.
+     * Loads nothing. Runs on the thread that owns {@code from} and {@code to}.
+     */
+    boolean clear(Location from, LivingEntity to);
 
     /** Whether {@code entity} is a player in spectator mode. Runs on the thread that owns it. */
     boolean spectating(LivingEntity entity);

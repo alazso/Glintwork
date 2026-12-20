@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -23,10 +24,18 @@ final class RecordingProtection implements Protection {
     final Map<Action, Decision> answers = new EnumMap<>(Action.class);
     @Nullable Protection through;
     private final List<String> calls;
+    private final Function<Location, String> places;
 
     /** @param calls the calls of the host */
     RecordingProtection(List<String> calls) {
         this.calls = calls;
+        this.places = RecordingHost::coordinates;
+    }
+
+    /** @param host the host whose calls and named places are used */
+    RecordingProtection(RecordingHost host) {
+        this.calls = host.calls;
+        this.places = host::place;
     }
 
     private Decision answer(Action action) {
@@ -40,14 +49,15 @@ final class RecordingProtection implements Protection {
     }
 
     @Override
-    public Decision damage(LivingEntity actor, LivingEntity target, double amount) {
+    public Decision damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from) {
         asked.add("damage " + target.getName());
         if (through != null) {
-            return through.damage(actor, target, amount);
+            return through.damage(actor, target, amount, from);
         }
         Decision decision = answer(Action.DAMAGE_ENTITY);
         if (decision.allowed()) {
-            calls.add("damage " + target.getName() + " " + amount + " by " + actor.getName());
+            calls.add("damage " + target.getName() + " " + amount + " by " + actor.getName()
+                + (from == null ? "" : " from " + places.apply(from)));
         }
         return decision;
     }

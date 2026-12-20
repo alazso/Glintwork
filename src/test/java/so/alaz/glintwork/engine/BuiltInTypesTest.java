@@ -518,9 +518,9 @@ class BuiltInTypesTest {
     @Test
     void everyBuiltInTypeDescribesItself() {
         assertThat(types.targets().ids()).containsExactly("attacker", "self", "victim");
-        assertThat(types.effects().ids()).containsExactly("cleanse", "damage", "damage_add", "damage_cancel",
-            "damage_multiply", "damage_reduce", "extinguish", "feed", "heal", "ignite", "launch", "lightning",
-            "message", "particle", "potion", "pull", "push", "sound");
+        assertThat(types.effects().ids()).containsExactly("area_damage", "cleanse", "damage", "damage_add",
+            "damage_cancel", "damage_multiply", "damage_reduce", "extinguish", "feed", "heal", "ignite", "launch",
+            "lightning", "message", "particle", "potion", "pull", "push", "sound");
         assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "friendly",
             "health_at_most", "health_below", "item_group", "lethal", "sneaking", "target_type", "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());

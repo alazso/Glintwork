@@ -949,8 +949,14 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant` |
 | Targets | `self`, `victim`, `attacker` |
+
+`lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
+spot or a target with a choice of who it reaches. Around their target or centre, neither reaches the entities listed
+under [Friends](#friends), which also says what the entity a hit struck takes. `lightning` with a `radius` reaches
+every other living entity around its target, villagers and animals included, as `area_damage` does with
+`foes: all`.
 
 Some plugins fire a break event of their own class (a subclass of the server's break event) to test whether a player
 may break a block. `block_break` and `block_mined` answer no such event, so Experience adds no XP to it and Haste and
@@ -1317,8 +1323,8 @@ claim for it. WorldGuard does not run on Folia.
 
 Players on one scoreboard team count as friends when the team has friendly fire off. Effects that harm an entity
 other than the one an enchantment hit spare friends: harmful potion effects given, helpful ones removed, fire,
-pushes, pulls, launches, damage such as Cactus reflects, and lightning on the entities nearby. The `friendly`
-condition holds when its target is a friend of the player with the enchantment.
+pushes, pulls, launches, damage such as Cactus reflects, and lightning and area damage on the entities nearby. The
+`friendly` condition holds when its target is a friend of the player with the enchantment.
 
 To make two players friends:
 
@@ -1344,10 +1350,16 @@ has; `/team` changes only the main scoreboard. On Folia every player has the mai
 mob, an animal or another entity that is not a player is a friend when a team holds it with the player, as
 `/team join` does.
 
-Lightning on the entities nearby skips players in spectator mode and players the player with the enchantment cannot
-see. When a vanish plugin marks that player as vanished, it also skips players who cannot see them. A player who
-hides other players is still struck. A player in spectator mode strikes no entity nearby. When a mob has the
-enchantment, players a vanish plugin marks as vanished are skipped.
+Lightning and area damage on the entities nearby skip players in spectator mode and players the player with the
+enchantment cannot see. When a vanish plugin marks that player as vanished, they also skip players who cannot see
+them. A player who hides other players is still struck. A player in spectator mode strikes no entity nearby. When a
+mob has the enchantment, players a vanish plugin marks as vanished are skipped.
+
+Around their centre, lightning and area damage never reach armor stands, mannequins, the player's own pets, the
+mount they ride or the others on it, or an entity with a block between it and the centre. They leave mobs there that
+are named, leashed, in a boat or a minecart, converting, or hostile and kept from despawning, unless the mob attacks
+the player. Lightning strikes the entity a hit struck when it is the target, and area damage reaches a friend or such
+a mob that a hit struck when `foes` reaches its kind.
 
 `/glintwork explain` says when a friend was spared and when a relation could not be read. `/glintwork diagnostics`
 shows whether teams are read, failed reads, and how often each relation was answered.

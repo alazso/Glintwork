@@ -288,6 +288,19 @@ class ProtectionCheckTest {
     }
 
     @Test
+    void damageFromAPlaceIsDealtByTheServerFromThatPlaceAfterTheSameChecks() {
+        Location centre = new Location(null, 7, 64, 0);
+        Action action = Action.DAMAGE_ENTITY;
+        assertThat(check.damage(player, other, 3, centre)).isEqualTo(Decision.allow(action));
+        assertThat(server.calls).containsExactly("damage other 3.0 from 7.0");
+        server.dealt = ProtectionServer.Dealt.CANCELLED;
+        assertThat(check.damage(player, other, 3, centre)).isEqualTo(denied(action, "a plugin cancelled the damage"));
+        server.foreign.add(other);
+        assertThat(check.damage(player, other, 3, centre)).isEqualTo(denied(action, ProtectionCheck.THREAD));
+        assertThat(server.calls).hasSize(2);
+    }
+
+    @Test
     void damageSparesAFriendAndDeniesAnUnknownRelationBeforeAnyEvent() {
         Action action = Action.DAMAGE_ENTITY;
         List<String> asked = new ArrayList<>();
@@ -772,8 +785,8 @@ class ProtectionCheckTest {
         }
 
         @Override
-        public Dealt damage(LivingEntity actor, LivingEntity target, double amount) {
-            calls.add("damage " + target.getName() + " " + amount);
+        public Dealt damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from) {
+            calls.add("damage " + target.getName() + " " + amount + (from == null ? "" : " from " + from.getX()));
             return dealt;
         }
 

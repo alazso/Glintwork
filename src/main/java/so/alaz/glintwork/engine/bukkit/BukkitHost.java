@@ -5,20 +5,27 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Registry;
+import org.bukkit.SoundCategory;
+import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EntityEquipment;
@@ -26,16 +33,25 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.Host;
+import so.alaz.glintwork.engine.Nearby;
 import so.alaz.taffy.platform.Scheduler;
 
 /** Does what the built-in effects ask for on the running server. */
 public final class BukkitHost implements Host {
+
+    /** How far below the top of a bounding box the upper line of sight ends, so a ceiling above does not stop it. */
+    private static final double TOP_MARGIN = 0.05;
+    /** How far beyond the radius the search box reaches before each entity's box is measured. */
+    private static final double SEARCH_MARGIN = 2;
+    /** The volume of the sound of an explosion, as the server plays it for one. */
+    private static final float EXPLOSION_VOLUME = 4;
 
     private final Scheduler scheduler;
     private final Supplier<ItemGroups> groups;
@@ -98,10 +114,23 @@ public final class BukkitHost implements Host {
     }
 
     @Override
-    public void damage(LivingEntity target, double amount, LivingEntity cause) {
+    public void damage(LivingEntity target, double amount, LivingEntity cause, @Nullable Location from) {
         if (!target.isDead() && amount > 0) {
-            target.damage(amount, cause);
+            if (from == null) {
+                target.damage(amount, cause);
+            } else {
+                target.damage(amount, attack(cause, from));
+            }
         }
+    }
+
+    /**
+     * The damage of an attack of {@code cause}, a player's or a mob's as the server makes it for a hit, whose damage
+     * location is {@code from}: the knockback of the hit points away from it.
+     */
+    public static DamageSource attack(LivingEntity cause, Location from) {
+        return DamageSource.builder(cause instanceof HumanEntity ? DamageType.PLAYER_ATTACK : DamageType.MOB_ATTACK)
+            .withCausingEntity(cause).withDirectEntity(cause).withDamageLocation(from).build();
     }
 
     @Override
@@ -146,6 +175,26 @@ public final class BukkitHost implements Host {
         target.getWorld().strikeLightningEffect(target.getLocation());
     }
 
+    @Override
+    public void lightning(Location place) {
+        place.getWorld().strikeLightningEffect(place);
+    }
+
+    /** The pitch varies as the server varies it for an explosion. */
+    @Override
+    public void explosion(Location place) {
+        World world = place.getWorld();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        world.spawnParticle(Particle.EXPLOSION_EMITTER, place, 1);
+        world.playSound(place, "entity.generic.explode", SoundCategory.BLOCKS, EXPLOSION_VOLUME,
+            (1 + (random.nextFloat() - random.nextFloat()) * 0.2f) * 0.7f);
+    }
+
+    @Override
+    public Location middle(LivingEntity entity) {
+        return entity.getBoundingBox().getCenter().toLocation(entity.getWorld());
+    }
+
     /**
      * On Folia the nearby search may return entities of a neighbouring region; those are tested for ownership before
      * anything else of them is read, and are appended unread.
@@ -173,6 +222,56 @@ public final class BukkitHost implements Host {
         }
         near.addAll(foreign);
         return near;
+    }
+
+    /**
+     * The search asks the world for the living entities in a box {@link #SEARCH_MARGIN} wider than the radius, then
+     * {@link Nearby#within} measures the owned ones.
+     */
+    @Override
+    public Collection<LivingEntity> near(Location place, double radius) {
+        return Nearby.within(place, radius, place.getWorld().getNearbyLivingEntities(place, radius + SEARCH_MARGIN),
+            Bukkit::isOwnedByCurrentRegion);
+    }
+
+    @Override
+    public Standing standing(LivingEntity actor, LivingEntity found) {
+        return Nearby.standing(actor, found);
+    }
+
+    @Override
+    public boolean clear(Location from, LivingEntity to) {
+        World world = from.getWorld();
+        if (world == null || !world.equals(to.getWorld())) {
+            return false;
+        }
+        BoundingBox box = to.getBoundingBox();
+        Vector start = from.toVector();
+        Vector middle = box.getCenter();
+        Vector top = new Vector(middle.getX(), box.getMaxY() - TOP_MARGIN, middle.getZ());
+        return free(world, start, middle) || free(world, start, top);
+    }
+
+    /**
+     * Whether the line from {@code start} to {@code end} crosses only loaded chunks the calling thread owns and no
+     * block that has a collision box.
+     */
+    private static boolean free(World world, Vector start, Vector end) {
+        int fromX = (int) Math.floor(Math.min(start.getX(), end.getX())) >> 4;
+        int toX = (int) Math.floor(Math.max(start.getX(), end.getX())) >> 4;
+        int fromZ = (int) Math.floor(Math.min(start.getZ(), end.getZ())) >> 4;
+        int toZ = (int) Math.floor(Math.max(start.getZ(), end.getZ())) >> 4;
+        for (int cx = fromX; cx <= toX; cx++) {
+            for (int cz = fromZ; cz <= toZ; cz++) {
+                if (!Bukkit.isOwnedByCurrentRegion(world, cx, cz) || !world.isChunkLoaded(cx, cz)) {
+                    return false;
+                }
+            }
+        }
+        Vector direction = end.clone().subtract(start);
+        double length = direction.length();
+        return length < 1.0e-6 || world.rayTraceBlocks(start.toLocation(world), direction.multiply(1 / length),
+            length, FluidCollisionMode.NEVER, true) == null;
     }
 
     @Override

@@ -97,7 +97,7 @@ public final class ProtectionCheck implements Protection {
     }
 
     @Override
-    public Decision damage(LivingEntity actor, LivingEntity target, double amount) {
+    public Decision damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from) {
         Action action = Action.DAMAGE_ENTITY;
         if (amount <= 0) {
             return count(Decision.allow(action));
@@ -112,7 +112,7 @@ public final class ProtectionCheck implements Protection {
         if (relation != null) {
             return count(Decision.deny(action, relation));
         }
-        return count(switch (server.damage(actor, target, amount)) {
+        return count(switch (server.damage(actor, target, amount, from)) {
             case DEALT -> Decision.allow(action);
             case CANCELLED -> Decision.deny(action, "a plugin cancelled the damage");
             case REFUSED -> Decision.noEffect(action, REFUSED);

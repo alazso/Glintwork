@@ -59,11 +59,11 @@ final class ServerWithoutPlugins implements ProtectionServer {
     }
 
     @Override
-    public Dealt damage(LivingEntity actor, LivingEntity target, double amount) {
+    public Dealt damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from) {
         if (facts.invulnerable() || facts.gameMode() != null) {
             return Dealt.REFUSED;
         }
-        host.damage(target, amount, actor);
+        host.damage(target, amount, actor, from);
         return Dealt.DEALT;
     }
 

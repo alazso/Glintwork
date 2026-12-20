@@ -80,8 +80,13 @@ public interface ProtectionServer {
     /** Fires the probe of {@code actor} on {@code target}; {@code true} when no plugin cancelled it. */
     boolean probe(LivingEntity actor, LivingEntity target);
 
-    /** Deals {@code amount} as real damage from {@code actor}. */
-    Dealt damage(LivingEntity actor, LivingEntity target, double amount);
+    /**
+     * Deals {@code amount} as real damage from {@code actor}.
+     *
+     * @param from where the damage comes from, so the knockback points away from it; {@code null} for the position
+     *     of {@code actor}
+     */
+    Dealt damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from);
 
     /** Sets {@code target} on fire through the combust event of {@code actor}; {@code false} when cancelled. */
     boolean ignite(LivingEntity actor, LivingEntity target, int ticks);

@@ -101,7 +101,7 @@ final class FakePlacer implements Protection {
     }
 
     @Override
-    public Decision damage(LivingEntity actor, LivingEntity target, double amount) {
+    public Decision damage(LivingEntity actor, LivingEntity target, double amount, @Nullable Location from) {
         throw new UnsupportedOperationException("damage");
     }
 

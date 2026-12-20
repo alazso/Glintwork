@@ -70,7 +70,8 @@ class FriendsReachTest {
         types.effects().register(Types.effect("test_aura_potion", "Gives each foe nearby slowness.",
             OptionSchema.NONE, (activation, options) -> {
                 LivingEntity actor = activation.actor();
-                for (LivingEntity foe : Nearby.foes(host, relations, activation, actor, 5, "the player")) {
+                for (LivingEntity foe : Nearby.foes(host, relations, activation, actor, 5, "the player",
+                    "test_aura_potion")) {
                     if (protection.allows(Protection.Action.APPLY_EFFECT, actor, foe).allowed()) {
                         host.potion(foe, "slowness", 0, 20);
                     }

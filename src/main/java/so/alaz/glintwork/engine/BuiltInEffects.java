@@ -191,10 +191,12 @@ public final class BuiltInEffects {
 
         effects.register(Types.effect("lightning",
             "Shows a lightning bolt, which deals damage when damage is set and reaches the entities around the"
-                + " target when radius is set.",
+                + " target when radius is set. For damage around a landing spot with a choice of who it reaches, use"
+                + " area_damage.",
             OptionSchema.of(victim, STRIKE_DAMAGE, RADIUS), on(host, targets, victim, (target, use) ->
                 strike(host, protection, relations, target, use, use.options().get(victim),
                     use.scaled(STRIKE_DAMAGE), use.options().get(RADIUS)))));
+        effects.register(new AreaDamage(host, protection, relations, targets));
 
         effects.register(Types.effect("message", "Shows a text.", OptionSchema.of(self, TEXT, WHERE),
             on(host, targets, self, (target, use) -> {
@@ -308,7 +310,8 @@ public final class BuiltInEffects {
 
     /**
      * Shows the bolt and deals its damage to {@code target} and, within {@code radius}, to the foes of the actor
-     * {@link Nearby#foes} picks. The entities around the target always go through protection.
+     * {@link Nearby#foes(Host, Relations, Activation, LivingEntity, double, String, String)} picks. The entities
+     * around the target always go through protection.
      */
     private static void strike(Host host, Protection protection, Relations relations, LivingEntity target, Use use,
                                String id, double damage, double radius) {
@@ -327,7 +330,7 @@ public final class BuiltInEffects {
         int nothing = 0;
         String firstDenied = "";
         String firstNothing = "";
-        for (LivingEntity near : Nearby.foes(host, relations, activation, target, radius, "the " + id)) {
+        for (LivingEntity near : Nearby.foes(host, relations, activation, target, radius, "the " + id, "lightning")) {
             asked++;
             Protection.Decision decision = protection.damage(actor, near, damage);
             if (decision.outcome() == Protection.Outcome.DENIED && denied++ == 0) {
