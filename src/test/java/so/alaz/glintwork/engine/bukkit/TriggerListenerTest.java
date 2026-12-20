@@ -34,9 +34,11 @@ import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Boat;
@@ -88,10 +90,12 @@ import so.alaz.glintwork.engine.Fakes;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.OpenEvents;
+import so.alaz.glintwork.engine.Option;
 import so.alaz.glintwork.engine.OptionSchema;
 import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Pending;
 import so.alaz.glintwork.engine.Pipeline;
+import so.alaz.glintwork.engine.ProjectileTurns;
 import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.Shot;
 import so.alaz.glintwork.engine.Types;
@@ -99,6 +103,7 @@ import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.StoredEnchant;
+import so.alaz.taffy.config.ConfigReader;
 
 class TriggerListenerTest {
 
@@ -1701,5 +1706,249 @@ class TriggerListenerTest {
         assertThat(attempts()).extracting(Attempt::outcome)
             .containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED);
         assertThat(holding.held()).isZero();
+    }
+
+    /** The options of a projectile trigger whose schema holds {@code option}, with per set to {@code per}. */
+    private static Options per(Option<String> option, String per) {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("per", per);
+        return OptionSchema.of(option).read(new ConfigReader(yaml, line -> { }), "");
+    }
+
+    /** A binding of {@code trigger} that marks, with {@code options} and {@code cooldown}. */
+    private static TriggerBinding noting(String trigger, Options options, Duration cooldown) {
+        return new TriggerBinding(trigger, Scaled.constant(100), cooldown, false, options, List.of(),
+            List.of(new TypeUse("note", Options.NONE)));
+    }
+
+    /** What the note effect ran for: the enchantment, the trigger and the id of the projectile. */
+    private final List<String> notes = new ArrayList<>();
+
+    private static String note(String enchantment, String trigger, String projectile) {
+        return enchantment + " " + trigger + " " + id(projectile);
+    }
+
+    /**
+     * Boom, which notes a launch and a hit once per shot with a minute of cooldown on its hit, and Venom, which notes
+     * every hit.
+     */
+    private final EnchantmentRegistry perShot = EnchantmentRegistry.of(List.of(
+        new EnchantmentDefinition("boom", true, 3, Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(
+            noting(BuiltInTriggers.PROJECTILE_LAUNCH, per(BuiltInTriggers.PER_LAUNCH, "shot"), Duration.ZERO),
+            noting(BuiltInTriggers.PROJECTILE_HIT, per(BuiltInTriggers.PER_HIT, "shot"), Duration.ofMinutes(1))),
+            List.of(), null),
+        new EnchantmentDefinition("venom", true, 5, Set.of("bow"), Set.of(), Set.of(), Set.of(), List.of(
+            noting(BuiltInTriggers.PROJECTILE_HIT, Options.NONE, Duration.ZERO)), List.of(), null)));
+    private final Pipeline onceEngine = new Pipeline(() -> perShot, noteTypes(notes), new Random(7),
+        (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error));
+    private final TriggerListener once = new TriggerListener(onceEngine, equipment, () -> perShot, null,
+        (digger, block) -> null, drops);
+
+    private static EngineTypes noteTypes(List<String> notes) {
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        types.effects().register(Types.effect("note", "Records what it ran for.", OptionSchema.NONE,
+            (activation, options) -> notes.add(activation.enchantment() + " " + activation.trigger() + " "
+                + activation.get(Keys.PROJECTILE).orElseThrow().getUniqueId())));
+        return types;
+    }
+
+    /** Puts Boom I and Venom II of {@link #perShot} on {@code launcher} of {@link #archer}. */
+    private void boomAndVenomOn(ItemStack launcher) {
+        when(equipment.shot(archer, launcher)).thenReturn(StoredEnchant.of(ItemState.EMPTY.with("boom", 1)
+            .with("venom", 2), perShot));
+    }
+
+    /** The turns {@code projectile} took, as its glintwork:turns list holds them. */
+    private static Object turnsOf(Projectile projectile) {
+        CopiedData info = (CopiedData) ((CopiedData) projectile.getPersistentDataContainer())
+            .raw(new NamespacedKey("glintwork", "shot_info"));
+        Object turns = info == null ? null : info.raw(new NamespacedKey("glintwork", "turns"));
+        return turns == null ? List.of() : turns;
+    }
+
+    /** An arrow of {@link #archer} that the launch has not captured yet, at 2.5 64 0. */
+    private Arrow aLoosedArrow(String name) {
+        Arrow arrow = projectile(Arrow.class, name);
+        when(arrow.getShooter()).thenReturn(archer);
+        when(arrow.getLocation()).thenAnswer(call -> new Location(world, 2.5, 64, 0));
+        return arrow;
+    }
+
+    /** A hit of {@code projectile} on {@link #struck} for 6, cancelled by a plugin when {@code cancelled}. */
+    private static EntityDamageByEntityEvent aStrike(Projectile projectile, LivingEntity victim, boolean cancelled) {
+        EntityDamageByEntityEvent strike = mock(EntityDamageByEntityEvent.class);
+        when(strike.getEntity()).thenReturn(victim);
+        when(strike.getDamager()).thenReturn(projectile);
+        when(strike.getCause()).thenReturn(EntityDamageEvent.DamageCause.PROJECTILE);
+        when(strike.getDamage()).thenReturn(6.0);
+        when(strike.getFinalDamage()).thenReturn(6.0);
+        when(strike.isCancelled()).thenReturn(cancelled);
+        return strike;
+    }
+
+    private List<Attempt> onceAttempts(String enchantment) {
+        return onceEngine.trace().of(archer.getUniqueId()).stream()
+            .filter(attempt -> attempt.enchantment().equals(enchantment)).toList();
+    }
+
+    @Test
+    void aMultishotVolleyWithPerShotLetsOnlyTheCentreArrowStartTheEnchantment() {
+        boomAndVenomOn(crossbow);
+        List<Arrow> volley = new ArrayList<>();
+        for (String name : List.of("centre", "left", "right")) {
+            Arrow arrow = aLoosedArrow(name);
+            volley.add(arrow);
+            shotThrough(once, shoot(archer, crossbow, arrow, EquipmentSlot.HAND), new ProjectileLaunchEvent(arrow));
+        }
+        Arrow centre = volley.get(0);
+
+        assertThat(notes).containsExactly(note("boom", "projectile_launch", "centre"));
+        assertThat(turnsOf(centre)).isEqualTo(List.of("shot:boom#0#projectile_launch"));
+        assertThat(turnsOf(volley.get(1))).isEqualTo(List.of());
+
+        notes.clear();
+        LivingEntity zombie = mock(LivingEntity.class);
+        owningEveryEntity(() -> {
+            for (Arrow arrow : List.of(volley.get(1), volley.get(2), centre)) {
+                EntityDamageByEntityEvent strike = aStrike(arrow, zombie, false);
+                once.onDamage(strike);
+                once.onDamageOutcome(strike);
+            }
+        });
+
+        assertThat(notes).containsExactly(note("venom", "projectile_hit", "left"),
+            note("venom", "projectile_hit", "right"), note("boom", "projectile_hit", "centre"),
+            note("venom", "projectile_hit", "centre"));
+        assertThat(onceAttempts("boom")).extracting(Attempt::trigger, Attempt::outcome, Attempt::detail)
+            .containsExactly(
+                tuple("projectile_launch", Attempt.Outcome.FIRED, ""),
+                tuple("projectile_launch", Attempt.Outcome.ONCE,
+                    "once per shot: only the projectile the shot began with may start it"),
+                tuple("projectile_launch", Attempt.Outcome.ONCE,
+                    "once per shot: only the projectile the shot began with may start it"),
+                tuple("projectile_hit", Attempt.Outcome.ONCE,
+                    "once per shot: only the projectile the shot began with may start it"),
+                tuple("projectile_hit", Attempt.Outcome.ONCE,
+                    "once per shot: only the projectile the shot began with may start it"),
+                tuple("projectile_hit", Attempt.Outcome.FIRED, ""));
+        assertThat(onceAttempts("venom")).extracting(Attempt::outcome).containsOnly(Attempt.Outcome.FIRED)
+            .hasSize(3);
+        assertThat(turnsOf(centre)).isEqualTo(List.of("shot:boom#0#projectile_launch", "shot:boom#0#projectile_hit"));
+        assertThat(turnsOf(volley.get(2))).isEqualTo(List.of());
+    }
+
+    @Test
+    void aCancelledLaunchGivesTheTurnOfTheShotBack() {
+        boomAndVenomOn(bow);
+        Arrow arrow = aLoosedArrow("arrow");
+        EntityShootBowEvent shot = shoot(archer, bow, arrow, EquipmentSlot.HAND);
+        ProjectileLaunchEvent launch = new ProjectileLaunchEvent(arrow);
+
+        once.onShoot(shot);
+        once.onShootOutcome(shot);
+        once.onLaunch(launch);
+        assertThat(turnsOf(arrow)).isEqualTo(List.of("shot:boom#0#projectile_launch"));
+        launch.setCancelled(true);
+        once.onLaunchOutcome(launch);
+
+        assertThat(notes).isEmpty();
+        assertThat(turnsOf(arrow)).isEqualTo(List.of());
+        assertThat(onceAttempts("boom")).extracting(Attempt::outcome, Attempt::detail, Attempt::notes)
+            .containsExactly(tuple(Attempt.Outcome.CANCELLED, "the launch was cancelled",
+                List.of("The turn of the shot was given back.")));
+    }
+
+    @Test
+    void aHitAPluginCancelledGivesTheTurnBackSoTheLandingRolls() {
+        boomAndVenomOn(bow);
+        Arrow arrow = aLoosedArrow("arrow");
+        shotThrough(once, shoot(archer, bow, arrow, EquipmentSlot.HAND), new ProjectileLaunchEvent(arrow));
+        notes.clear();
+        EntityDamageByEntityEvent refused = aStrike(arrow, struck, true);
+        ProjectileHitEvent landing = landing(arrow);
+
+        owningEveryEntity(() -> {
+            once.onDamage(refused);
+            assertThat(turnsOf(arrow)).isEqualTo(List.of("shot:boom#0#projectile_launch",
+                "shot:boom#0#projectile_hit"));
+            once.onDamageOutcome(refused);
+            assertThat(turnsOf(arrow)).isEqualTo(List.of("shot:boom#0#projectile_launch"));
+            once.onProjectileHit(landing);
+        });
+        once.onProjectileHitOutcome(landing);
+
+        assertThat(notes).containsExactly(note("boom", "projectile_hit", "arrow"),
+            note("venom", "projectile_hit", "arrow"));
+        assertThat(onceAttempts("boom")).extracting(Attempt::trigger, Attempt::outcome, Attempt::notes)
+            .containsExactly(
+                tuple("projectile_launch", Attempt.Outcome.FIRED, List.of()),
+                tuple("projectile_hit", Attempt.Outcome.CANCELLED, List.of("The cooldown was given back.",
+                    "The turn of the shot was given back.")),
+                tuple("projectile_hit", Attempt.Outcome.FIRED, List.of()));
+        assertThat(turnsOf(arrow)).isEqualTo(List.of("shot:boom#0#projectile_launch", "shot:boom#0#projectile_hit"));
+    }
+
+    @Test
+    void aTridentThatStrikesAMobAndThenLandsActsOncePerShot() {
+        ItemStack thrown = launcher(Material.TRIDENT);
+        Trident trident = projectile(Trident.class, "trident");
+        when(trident.getShooter()).thenReturn(archer);
+        when(trident.getItemStack()).thenReturn(thrown);
+        when(trident.getLocation()).thenAnswer(call -> new Location(world, 0, 65, 0));
+        when(archer.getActiveItemHand()).thenReturn(EquipmentSlot.OFF_HAND);
+        boomAndVenomOn(thrown);
+        ProjectileLaunchEvent launch = new ProjectileLaunchEvent(trident);
+        once.onLaunch(launch);
+        once.onLaunchOutcome(launch);
+        notes.clear();
+        EntityDamageByEntityEvent strike = aStrike(trident, struck, false);
+        ProjectileHitEvent landing = landing(trident);
+
+        owningEveryEntity(() -> {
+            once.onDamage(strike);
+            once.onDamageOutcome(strike);
+            once.onProjectileHit(landing);
+        });
+        once.onProjectileHitOutcome(landing);
+
+        assertThat(notes).containsExactly(note("boom", "projectile_hit", "trident"),
+            note("venom", "projectile_hit", "trident"), note("venom", "projectile_hit", "trident"));
+        assertThat(onceAttempts("boom")).extracting(Attempt::trigger, Attempt::outcome, Attempt::detail)
+            .containsExactly(
+                tuple("projectile_launch", Attempt.Outcome.FIRED, ""),
+                tuple("projectile_hit", Attempt.Outcome.FIRED, ""),
+                tuple("projectile_hit", Attempt.Outcome.ONCE,
+                    "once per shot: the projectile the shot began with had the turn"));
+        assertThat(ShotData.read(trident, perShot).landed()).isTrue();
+    }
+
+    @Test
+    void everyProjectileTriggerSeedsTheTurnsOfItsProjectile() {
+        listening();
+        when(equipment.shot(archer, bow)).thenReturn(venom);
+        Arrow loosed = projectile(Arrow.class, "loosed");
+        shots.onShoot(shoot(archer, bow, loosed, EquipmentSlot.HAND));
+        Arrow arrow = aShotArrow("arrow");
+        EntityDamageByEntityEvent strike = aShotHit(arrow);
+        ProjectileHitEvent landing = landing(arrow);
+        owningEveryEntity(() -> {
+            shots.onDamage(strike);
+            shots.onProjectileHit(landing);
+        });
+
+        ArgumentCaptor<Consumer<Activation>> seed = seeds();
+        verify(pipeline, times(3)).fire(anyString(), eq(archer), any(), any(), seed.capture());
+        List<String> taken = new ArrayList<>();
+        for (Consumer<Activation> each : seed.getAllValues()) {
+            Activation activation = new Activation("projectile_hit", archer, "venom", 3, null);
+            each.accept(activation);
+            ProjectileTurns turns = activation.get(Keys.TURNS).orElseThrow();
+            assertThat(turns.take("shot:venom#0#" + taken.size())).isTrue();
+            taken.add(activation.get(Keys.PROJECTILE).orElseThrow().getUniqueId().toString());
+        }
+        assertThat(taken).containsExactly(id("loosed").toString(), id("arrow").toString(), id("arrow").toString());
+        assertThat(turnsOf(loosed)).isEqualTo(List.of("shot:venom#0#0"));
+        assertThat(turnsOf(arrow)).isEqualTo(List.of("shot:venom#0#1", "shot:venom#0#2"));
     }
 }

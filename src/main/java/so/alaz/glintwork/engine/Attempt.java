@@ -33,13 +33,18 @@ public record Attempt(long millis, String trigger, String enchantment, int level
         DENIED,
         /** A condition did not hold. */
         CONDITION,
+        /**
+         * The attempt was refused because the enchantment acts once per projectile or per shot, as the {@code per}
+         * option of its trigger says.
+         */
+        ONCE,
         /** The cooldown had not run out. */
         COOLDOWN,
         /** The chance roll failed. */
         CHANCE,
         /**
          * The event was cancelled after the attempt fired: the effects that act on the world did not run, and a
-         * cooldown the attempt started was given back.
+         * cooldown the attempt started and a turn it took were given back.
          */
         CANCELLED
     }

@@ -28,8 +28,9 @@ import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.platform.CooldownManager;
 
 /**
- * Runs the enchantments that answer a trigger: the deny permission, the conditions, the cooldown, one chance
- * roll, then the effects inside an {@link Execution} frame.
+ * Runs the enchantments that answer a trigger: the deny permission, the conditions, the turn the {@code per} option
+ * of a projectile trigger asks for, the cooldown, one chance roll, then the effects inside an {@link Execution} frame.
+ * A turn stays taken when the cooldown or the roll then ends the attempt.
  *
  * <p>An event that arrives while a frame is open on the thread was caused by Glintwork. It activates only
  * triggers with {@code on-generated: true}, and only from a frame of depth 0, so a chain is at most two
@@ -37,7 +38,8 @@ import so.alaz.taffy.platform.CooldownManager;
  * outcome, and counted each time.
  *
  * <p>With a {@link Pending}, the effects whose stage is OUTCOME wait in it until the trigger settles the event, and
- * the attempts of that event are traced and counted then.
+ * the attempts of that event are traced and counted then. An event that ends cancelled gives back the turns its
+ * attempts took.
  *
  * <p>{@link #fire} is called on the thread of the event. The other methods may be called from any thread.
  */
@@ -185,6 +187,15 @@ public final class Pipeline {
         String key = stored.id() + "#" + index + "#" + binding.trigger();
         Duration cooldown = binding.cooldown();
         Attempt ended = check(activation, stored, binding, outer, seed);
+        Turns.Taken taken = null;
+        if (ended == null) {
+            Turns.Claim claim = Turns.claim(activation, binding, key);
+            if (claim instanceof Turns.Refused refused) {
+                ended = end(activation, Attempt.Outcome.ONCE, refused.detail());
+            } else if (claim instanceof Turns.Taken turn) {
+                taken = turn;
+            }
+        }
         CooldownManager cooldowns = null;
         if (ended == null && !cooldown.isZero() && !cooldown.isNegative()) {
             cooldowns = this.cooldowns.computeIfAbsent(actor, id -> new CooldownManager());
@@ -197,7 +208,7 @@ public final class Pipeline {
         }
         if (ended != null) {
             return new Pending.Entry(actor, activation.trigger(), key, outer, activation, ended, null, List.of(), null,
-                System.nanoTime() - started);
+                taken, System.nanoTime() - started);
         }
         Pending.Cooldown refund = null;
         if (cooldowns != null) {
@@ -220,7 +231,7 @@ public final class Pipeline {
             }
         });
         return new Pending.Entry(actor, activation.trigger(), key, outer, activation, null, frame, List.copyOf(kept),
-            refund, System.nanoTime() - started);
+            refund, taken, System.nanoTime() - started);
     }
 
     /** The attempt when the activation ends before its cooldown, or {@code null} when it goes on. */

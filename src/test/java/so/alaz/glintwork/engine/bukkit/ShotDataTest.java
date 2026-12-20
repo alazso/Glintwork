@@ -3,12 +3,14 @@ package so.alaz.glintwork.engine.bukkit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Trident;
@@ -16,8 +18,10 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.engine.ProjectileTurns;
 import so.alaz.glintwork.engine.Shot;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
@@ -184,6 +188,19 @@ class ShotDataTest {
         assertThat(info(arrow).raw(turns)).isEqualTo(List.of("projectile:venom#0#projectile_hit"));
         assertThat(ShotData.turns(arrow).take("shot:boom#0#projectile_hit")).isTrue();
         assertThat(ShotData.read(arrow, registry).shot().launcher()).isEqualTo("minecraft:bow");
+    }
+
+    @Test
+    void theTurnsAskTheServerWhetherTheCallingThreadOwnsTheProjectile() {
+        Arrow arrow = arrow(lead);
+        ProjectileTurns turns = ShotData.turns(arrow);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(arrow)).thenReturn(true, false);
+
+            assertThat(turns.owned()).isTrue();
+            assertThat(turns.owned()).isFalse();
+        }
     }
 
     @Test

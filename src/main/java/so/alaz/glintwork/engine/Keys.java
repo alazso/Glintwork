@@ -46,6 +46,8 @@ public final class Keys {
     public static final ContextKey<BlockFace> FACE = ContextKey.of("face");
     /** The shot of the projectile launched or the one that hit, as captured at its launch. */
     public static final ContextKey<Shot> SHOT = ContextKey.of("shot");
+    /** The turns the projectile of {@link #SHOT} took, which the {@code per} option of its trigger reads and takes. */
+    public static final ContextKey<ProjectileTurns> TURNS = ContextKey.of("turns");
     /**
      * The place where the trigger happened: where the projectile was when it struck an entity or landed on a block,
      * or the middle of the entity a melee hit struck. Each activation gets its own copy.

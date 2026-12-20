@@ -69,7 +69,18 @@ class EngineTypesTest {
                 + " as a chest or a door, and no plugin denied the use.");
         assertThat(types.triggers().all()).allSatisfy(trigger -> {
             assertThat(trigger.description()).endsWith(".");
-            assertThat(trigger.options()).isEqualTo(OptionSchema.NONE);
+            assertThat(trigger.options()).isEqualTo(switch (trigger.id()) {
+                case BuiltInTriggers.PROJECTILE_LAUNCH -> OptionSchema.of(BuiltInTriggers.PER_LAUNCH);
+                case BuiltInTriggers.PROJECTILE_HIT -> OptionSchema.of(BuiltInTriggers.PER_HIT);
+                default -> OptionSchema.NONE;
+            });
+        });
+        assertThat(BuiltInTriggers.PER_HIT.fallback()).isEqualTo("hit");
+        assertThat(BuiltInTriggers.PER_LAUNCH.fallback()).isEqualTo("projectile");
+        assertThat(List.of(BuiltInTriggers.PER_HIT, BuiltInTriggers.PER_LAUNCH)).allSatisfy(per -> {
+            assertThat(per.name()).isEqualTo("per");
+            assertThat(per.required()).isFalse();
+            assertThat(per.description()).startsWith("How often a ").endsWith(".");
         });
         assertThat(types.effects().ids()).isEmpty();
         assertThat(types.conditions().noun()).isEqualTo("a condition");

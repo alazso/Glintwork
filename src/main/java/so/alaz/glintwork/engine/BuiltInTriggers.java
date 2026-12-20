@@ -1,10 +1,14 @@
 package so.alaz.glintwork.engine;
 
+import java.util.List;
+
 /** The triggers that ship with the plugin. */
 public final class BuiltInTriggers {
 
     /** The holder hits an entity in melee. */
     public static final String MELEE_HIT = "melee_hit";
+    /** The holder launches a projectile. */
+    public static final String PROJECTILE_LAUNCH = "projectile_launch";
     /** A projectile the holder launched hits an entity or a block. */
     public static final String PROJECTILE_HIT = "projectile_hit";
     /** The holder digs a block and no plugin cancelled the break. */
@@ -19,6 +23,18 @@ public final class BuiltInTriggers {
      */
     public static final String BLOCK_USE = "block_use";
 
+    /** How often the hits of the projectiles of one shot may start an enchantment: hit, projectile or shot. */
+    public static final Option<String> PER_HIT = Option.optional("per",
+        OptionTypes.choice("hit, projectile or shot", () -> List.of("hit", "projectile", "shot")), "hit",
+        "How often a hit may start the enchantment: hit, for every hit; projectile, once for each projectile; shot,"
+            + " once, and only for the projectile the shot began with, so the side arrows of Multishot and the extra"
+            + " arrows of MultiArrow never start it.");
+    /** How often the launches of the projectiles of one shot may start an enchantment: projectile or shot. */
+    public static final Option<String> PER_LAUNCH = Option.optional("per",
+        OptionTypes.choice("projectile or shot", () -> List.of("projectile", "shot")), "projectile",
+        "How often a launch may start the enchantment: projectile, for every projectile; shot, only for the"
+            + " projectile the shot began with, such as the middle arrow of Multishot.");
+
     private BuiltInTriggers() {
     }
 
@@ -26,8 +42,10 @@ public final class BuiltInTriggers {
     public static void register(TypeRegistry<EngineType> triggers) {
         triggers.register(TypeSpec.of(MELEE_HIT, "The holder hits an entity in melee."));
         triggers.register(TypeSpec.of("damage_taken", "The wearer takes damage."));
-        triggers.register(TypeSpec.of("projectile_launch", "The holder launches a projectile."));
-        triggers.register(TypeSpec.of(PROJECTILE_HIT, "A projectile the holder launched hits an entity or a block."));
+        triggers.register(new TypeSpec(PROJECTILE_LAUNCH, "The holder launches a projectile.",
+            OptionSchema.of(PER_LAUNCH)));
+        triggers.register(new TypeSpec(PROJECTILE_HIT, "A projectile the holder launched hits an entity or a block.",
+            OptionSchema.of(PER_HIT)));
         triggers.register(TypeSpec.of(BLOCK_BREAK, "The holder breaks a block."));
         triggers.register(TypeSpec.of(BLOCK_DROP, "A block the holder broke drops its items."));
         triggers.register(TypeSpec.of(BLOCK_MINED, "The holder digs a block and no plugin cancelled the break."));

@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Projectile;
 import org.bukkit.inventory.EquipmentSlot;
@@ -13,6 +14,7 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.engine.ProjectileTurns;
 import so.alaz.glintwork.engine.Shot;
 import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemState;
@@ -24,7 +26,7 @@ import so.alaz.glintwork.item.StoredEnchant;
  * {@code glintwork:shot_info} holds the shot id, whether the projectile is an extra of its shot and whether an
  * enchantment made it, the launcher's item type, the hand, the turns the projectile took and whether it has landed on
  * a block. A projectile with {@code glintwork:shot} and no {@code glintwork:shot_info} reads as the lead of its own
- * shot with no launcher and no hand. Every method runs on the thread that owns the projectile.
+ * shot with no launcher and no hand. Every method but {@link Turns#owned} runs on the thread that owns the projectile.
  */
 final class ShotData {
 
@@ -55,7 +57,7 @@ final class ShotData {
     }
 
     /** The turns a projectile took, kept in its {@code glintwork:turns} list. */
-    static final class Turns {
+    static final class Turns implements ProjectileTurns {
 
         private final Projectile projectile;
 
@@ -63,8 +65,8 @@ final class ShotData {
             this.projectile = projectile;
         }
 
-        /** Takes {@code turn}: false when the projectile already took it, true when it is now taken. */
-        boolean take(String turn) {
+        @Override
+        public boolean take(String turn) {
             PersistentDataContainer info = info(projectile);
             List<String> taken = turns(info);
             if (taken.contains(turn)) {
@@ -76,14 +78,19 @@ final class ShotData {
             return true;
         }
 
-        /** Gives {@code turn} back, so it may be taken again; nothing happens when it is not taken. */
-        void giveBack(String turn) {
+        @Override
+        public void giveBack(String turn) {
             PersistentDataContainer info = info(projectile);
             List<String> taken = turns(info);
             if (taken.remove(turn)) {
                 info.set(TURNS, PersistentDataType.LIST.strings(), taken);
                 projectile.getPersistentDataContainer().set(INFO, PersistentDataType.TAG_CONTAINER, info);
             }
+        }
+
+        @Override
+        public boolean owned() {
+            return Bukkit.isOwnedByCurrentRegion(projectile);
         }
 
         private static List<String> turns(PersistentDataContainer info) {

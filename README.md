@@ -923,6 +923,13 @@ triggers:
 - `triggers` says what happens on an event. Each has a `chance`, an optional `cooldown`, optional `conditions`
   that must all hold, and `effects` that run in order, except that on the triggers of
   [When effects run](#when-effects-run) the effects that change the event run first.
+- `projectile_launch` and `projectile_hit` also take `per`, which says how often the projectiles of one shot may
+  start the enchantment. The three arrows of Multishot are one shot, led by the middle arrow. `hit`, the default on
+  `projectile_hit`, lets every hit start it. `projectile`, the default on `projectile_launch`, lets each projectile
+  start it once. `shot` lets only the projectile the shot began with start it, once, so the side arrows never do.
+  Under `projectile` and `shot` the turn is taken once the conditions hold, before the cooldown and the chance, so a
+  projectile whose roll failed does not roll again. `/glintwork explain` shows an attempt that `per` refused as
+  `once`. A shot, a hit or a landing that a plugin cancels gives its turn back.
 - `passive` gives a potion effect or changes an attribute for as long as the item is worn.
 - A number may grow with the level: `base` is the value at level 1, `per-level` is added for each further level,
   and `max` is the most it reaches.

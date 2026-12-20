@@ -205,7 +205,8 @@ public final class TriggerListener implements Listener {
                     pipeline.fire("projectile_hit", attacker, List.of(new Held(null, shot.enchants())), pending,
                         activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, victim)
                             .set(Keys.DAMAGE, damage).set(Keys.CAUSE, cause).set(Keys.PROJECTILE, projectile)
-                            .set(Keys.SHOT, shot.shot()).set(Keys.PLACE, projectile.getLocation()));
+                            .set(Keys.SHOT, shot.shot()).set(Keys.TURNS, ShotData.turns(projectile))
+                            .set(Keys.PLACE, projectile.getLocation()));
                 }
             }
             double finalShare = event.getDamage() <= 0 ? 1
@@ -341,7 +342,8 @@ public final class TriggerListener implements Listener {
         Pending pending = pipeline.pending(LAUNCH);
         try {
             pipeline.fire("projectile_launch", shooter, List.of(new Held(EquipmentReader.slot(hand), stored)), pending,
-                activation -> activation.set(Keys.EVENT, event).set(Keys.PROJECTILE, projectile).set(Keys.SHOT, shot));
+                activation -> activation.set(Keys.EVENT, event).set(Keys.PROJECTILE, projectile).set(Keys.SHOT, shot)
+                    .set(Keys.TURNS, ShotData.turns(projectile)));
         } finally {
             if (!pending.isEmpty()) {
                 launches.keep(key, new Launch(pending, projectile));
@@ -371,7 +373,8 @@ public final class TriggerListener implements Listener {
         try {
             pipeline.fire("projectile_hit", shooter, List.of(new Held(null, shot.enchants())), pending, activation -> {
                 activation.set(Keys.EVENT, (Event) event).set(Keys.PROJECTILE, projectile).set(Keys.BLOCK, block)
-                    .set(Keys.SHOT, shot.shot()).set(Keys.PLACE, projectile.getLocation());
+                    .set(Keys.SHOT, shot.shot()).set(Keys.TURNS, ShotData.turns(projectile))
+                    .set(Keys.PLACE, projectile.getLocation());
                 if (face != null) {
                     activation.set(Keys.FACE, face);
                 }
