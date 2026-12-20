@@ -4,7 +4,7 @@ All notable changes to Glintwork are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows
 [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-20
 
 ### Added
 - Enchantments are read from `plugins/Glintwork/enchantments`, one `<id>.yml` file each. A file with a mistake
