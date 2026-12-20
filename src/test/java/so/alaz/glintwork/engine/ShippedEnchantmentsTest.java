@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -23,6 +24,7 @@ import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.LivingEntity;
@@ -64,6 +66,7 @@ import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakeVolleys;
+import so.alaz.glintwork.mechanic.FakeWebs;
 import so.alaz.glintwork.mechanic.FakeWorld;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
@@ -72,7 +75,9 @@ import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.MultiArrow;
+import so.alaz.glintwork.mechanic.Pos;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.StickyWeb;
 
 /** The enchantment files inside the plugin jar, read with the built-in types. */
 class ShippedEnchantmentsTest {
@@ -94,6 +99,7 @@ class ShippedEnchantmentsTest {
     private final PendingXp heldXp = new PendingXp(dropStats);
     private final ProjectileStats projectiles = new ProjectileStats();
     private final FakeVolleys volleys = new FakeVolleys();
+    private final FakeWebs webs = new FakeWebs();
 
     ShippedEnchantmentsTest() throws Exception {
         Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
@@ -115,7 +121,8 @@ class ShippedEnchantmentsTest {
         FarmEffects.register(types, names, new FarmEffect.Context(protection, world, new FakeFarm(world),
             () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming), new BlockEffect.Context(protection,
             world, () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming.harvests()));
-        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, projectiles));
+        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, webs.placer(), webs,
+            webs.ledger(projectiles), projectiles));
         DropEffects.register(types, new RandomGenerator() {
             @Override
             public long nextLong() {
@@ -209,7 +216,7 @@ class ShippedEnchantmentsTest {
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
         "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow, CRL, 10, 30", "icefreeze, 1, bow, CRL, 25, 25",
         "boom, 3, bow|crossbow|trident, CRL, 20, 40", "lightning, 1, bow|crossbow|trident, CRL, 25, 25",
-        "multiarrow, 5, bow|crossbow, CRL, 25, 65",
+        "multiarrow, 5, bow|crossbow, CRL, 25, 65", "sticky_shot, 3, bow|crossbow|trident, CRL, 10, 30",
         "sniper, 2, bow, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35", "vampire, 5, sword, CRL, 5, 25",
         "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
         "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
@@ -436,7 +443,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(71).containsExactlyElementsOf(
+        assertThat(listed).hasSize(72).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -726,7 +733,7 @@ class ShippedEnchantmentsTest {
         assertThat(registry.all()).filteredOn(definition -> definition.triggers().stream().anyMatch(binding ->
                 binding.trigger().equals(BuiltInTriggers.PROJECTILE_HIT)
                     && binding.options().get(BuiltInTriggers.PER_HIT).equals("shot")))
-            .extracting(EnchantmentDefinition::id).containsExactlyInAnyOrder("boom", "lightning");
+            .extracting(EnchantmentDefinition::id).containsExactlyInAnyOrder("boom", "lightning", "sticky_shot");
     }
 
     @Test
@@ -824,7 +831,42 @@ class ShippedEnchantmentsTest {
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
         assertThat(pipeline.trace().of(miner.getUniqueId()).getLast().detail())
             .isEqualTo("once per shot: the projectile the shot began with had the turn");
-        assertThat(projectiles.lines().getLast().toString()).contains("1 runs, 2 of 2 entities damaged");
+        assertThat(projectiles.lines().get(1).toString()).contains("1 runs, 2 of 2 entities damaged");
+    }
+
+    @Test
+    void stickyShotLeavesAWebForFiveSecondsWhereTheAimedProjectileLandedOncePerShot() {
+        assertThat(registry.find("sticky_shot").orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_HIT);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.conditions()).isEmpty();
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo(StickyWeb.ID);
+                assertThat(use.options().toString()).isEqualTo("{duration=PT5S}");
+            });
+        });
+        Pos ground = new Pos(10, 63, 5);
+        webs.set(ground, "grass_block").set(ground.offset(0, 1, 0), "short_grass");
+        Location landing = new Location(null, 10.5, 64, 5.5);
+        Consumer<Activation> onTheGround = activation -> activation.set(Keys.BLOCK, webs.block(ground))
+            .set(Keys.FACE, BlockFace.UP);
+        UUID lead = UUID.randomUUID();
+        FakeTurns leading = new FakeTurns();
+
+        assertThat(shot("sticky_shot", struck(lead, UUID.randomUUID(), new FakeTurns(), landing, null)
+            .andThen(onTheGround))).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
+        assertThat(webs.places()).isEmpty();
+        shot("sticky_shot", struck(lead, lead, leading, landing, null).andThen(onTheGround));
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(webs.places()).containsExactly("place cobweb at 10 64 5 against 10 63 5 from HAND with the cobweb");
+        shot("sticky_shot", struck(lead, lead, leading, landing, null).andThen(onTheGround));
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.ONCE);
+        assertThat(projectiles.lines().get(2).value()).isEqualTo("1 placed, 0 refused, 1 waiting now (at most 512"
+            + " new)");
+
+        webs.pass(Duration.ofSeconds(5));
+        assertThat(webs.type(ground.offset(0, 1, 0))).isEqualTo("short_grass");
     }
 
     @Test

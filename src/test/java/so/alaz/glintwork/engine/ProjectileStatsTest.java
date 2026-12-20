@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import org.bukkit.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.engine.ProjectileStats.WebDrop;
+import so.alaz.glintwork.engine.ProjectileStats.WebRemoval;
 import so.alaz.taffy.platform.DiagnosticReport;
 
 class ProjectileStatsTest {
@@ -18,12 +20,16 @@ class ProjectileStatsTest {
     }
 
     @Test
-    void aFreshCountShowsTheExtraArrowAndAreaLinesAtZero() {
+    void aFreshCountShowsEveryLineAtZero() {
         assertThat(new ProjectileStats().lines()).extracting(Object::toString).containsExactly(
             extras("0 of 0 launched, 0 cancelled by a plugin, 0 refused on a trident, 0 passed through an entity, 0"
                 + " block hits cancelled, 0 removed after landing"),
             line("Area damage", "0 runs, 0 of 0 entities damaged, 0 spared, 0 kept, 0 behind blocks, 0 refused by"
-                + " protection, 0 dealt nothing"));
+                + " protection, 0 dealt nothing"),
+            line("Webs", "0 placed, 0 refused, 0 waiting now (at most 512 new)"),
+            line("Webs removed", "0 on time, 0 when their chunk loaded, 0 at shutdown, 0 already gone, 0 left for a"
+                + " later load"),
+            line("Web drops stopped", "0 broken by a player, 0 broken by a piston or a fluid, 0 kept from a blast"));
     }
 
     @Test
@@ -40,7 +46,7 @@ class ProjectileStatsTest {
 
         assertThat(stats.lines().getFirst()).hasToString(extras("4 of 5 launched, 1 cancelled by a plugin, 1 refused"
             + " on a trident, 2 passed through an entity, 1 block hits cancelled, 1 removed after landing"));
-        assertThat(stats.lines().getLast().value()).startsWith("0 runs");
+        assertThat(stats.lines().get(1).value()).startsWith("0 runs");
     }
 
     @Test
@@ -55,8 +61,37 @@ class ProjectileStatsTest {
         stats.area(Nearby.Reach.NONE, false, 0, 0);
         stats.area(new Nearby.Reach(List.of(zombie), 0, 4, 0), false, 0, 1);
 
-        assertThat(stats.lines().getLast()).hasToString(
+        assertThat(stats.lines().get(1).toString()).isEqualTo(
             line("Area damage", "4 runs, 2 of 5 entities damaged, 5 spared, 3 kept, 3 behind blocks, 1 refused by"
                 + " protection, 2 dealt nothing"));
+    }
+
+    @Test
+    void theWebsAddUpAndTheWaitingOnesAreReadAtEachReport() {
+        ProjectileStats stats = new ProjectileStats();
+        int[] waiting = {7};
+        stats.websWaiting(() -> waiting[0]);
+        stats.webPlaced();
+        stats.webPlaced();
+        stats.webRefused();
+        int count = 1;
+        for (WebRemoval how : WebRemoval.values()) {
+            for (int time = 0; time < count; time++) {
+                stats.webRemoved(how);
+            }
+            count++;
+        }
+        stats.webDropStopped(WebDrop.PLAYER);
+        stats.webDropStopped(WebDrop.BLAST);
+        stats.webDropStopped(WebDrop.BLAST);
+        assertThat(stats.lines().get(2).toString()).isEqualTo(
+            line("Webs", "2 placed, 1 refused, 7 waiting now (at most 512 new)"));
+
+        waiting[0] = 3;
+        assertThat(stats.lines()).extracting(Object::toString).containsSequence(
+            line("Webs", "2 placed, 1 refused, 3 waiting now (at most 512 new)"),
+            line("Webs removed", "1 on time, 2 when their chunk loaded, 3 at shutdown, 4 already gone, 5 left for a"
+                + " later load"),
+            line("Web drops stopped", "1 broken by a player, 0 broken by a piston or a fluid, 2 kept from a blast"));
     }
 }

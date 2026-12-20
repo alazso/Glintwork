@@ -111,6 +111,7 @@ import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.mechanic.FakeVolleys;
+import so.alaz.glintwork.mechanic.FakeWebs;
 import so.alaz.glintwork.mechanic.MultiArrow;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
 import so.alaz.glintwork.mechanic.VolleyServer;
@@ -2191,7 +2192,10 @@ class TriggerListenerTest {
 
     private EngineTypes volleyTypes() {
         EngineTypes types = noteTypes(notes);
-        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, new ProjectileStats()));
+        ProjectileStats stats = new ProjectileStats();
+        FakeWebs webs = new FakeWebs();
+        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, webs.placer(), webs,
+            webs.ledger(stats), stats));
         return types;
     }
 

@@ -964,6 +964,9 @@ enchant:
   springs:
     name: "Springs"
     description: "Jump Boost while worn."
+  sticky_shot:
+    name: "Sticky-Shot"
+    description: "An arrow or trident that lands may leave a cobweb there for 5 seconds, more often with each level."
   systemreboot:
     name: "SystemReboot"
     description: "A hit that would kill may be cancelled and the wearer healed in full."

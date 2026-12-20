@@ -58,6 +58,7 @@ smokebomb.yml
 snare.yml
 sniper.yml
 springs.yml
+sticky_shot.yml
 systemreboot.yml
 telepathy.yml
 tiller.yml

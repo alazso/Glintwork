@@ -2,6 +2,7 @@ package so.alaz.glintwork.engine;
 
 import java.util.List;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.IntSupplier;
 import so.alaz.taffy.platform.DiagnosticReport;
 
 /**
@@ -10,6 +11,30 @@ import so.alaz.taffy.platform.DiagnosticReport;
  * from any thread.
  */
 public final class ProjectileStats {
+
+    /** How a web of Sticky-Shot left the memory of the plugin. */
+    public enum WebRemoval {
+        /** It was removed at its time. */
+        ON_TIME,
+        /** It was removed when its chunk loaded after its time. */
+        LOADED,
+        /** It was removed at shutdown. */
+        SHUTDOWN,
+        /** Its spot held no cobweb any more, or its chunk no longer recorded it, so no block was changed. */
+        GONE,
+        /** Its chunk was not loaded or another thread owned it, so its record waits in the chunk for the next load. */
+        LEFT
+    }
+
+    /** Who did not get the drops of a recorded web. */
+    public enum WebDrop {
+        /** A player broke it. */
+        PLAYER,
+        /** A piston, a fluid or the server, as for a wither or a command, destroyed it. */
+        FORCED,
+        /** A blast reached it and left it. */
+        BLAST
+    }
 
     private final LongAdder extrasAsked = new LongAdder();
     private final LongAdder extrasCancelled = new LongAdder();
@@ -25,6 +50,19 @@ public final class ProjectileStats {
     private final LongAdder areaBehind = new LongAdder();
     private final LongAdder areaRefused = new LongAdder();
     private final LongAdder areaNothing = new LongAdder();
+    private final LongAdder websPlaced = new LongAdder();
+    private final LongAdder websRefused = new LongAdder();
+    private final LongAdder[] websRemoved = adders(WebRemoval.values().length);
+    private final LongAdder[] webDrops = adders(WebDrop.values().length);
+    private volatile IntSupplier websWaiting = () -> 0;
+
+    private static LongAdder[] adders(int count) {
+        LongAdder[] adders = new LongAdder[count];
+        for (int index = 0; index < count; index++) {
+            adders[index] = new LongAdder();
+        }
+        return adders;
+    }
 
     /**
      * Counts one run of {@code area_damage}. The entities it found are those of {@code reach} and, when
@@ -76,6 +114,31 @@ public final class ProjectileStats {
         extrasRemoved.increment();
     }
 
+    /** Counts a web of Sticky-Shot placed and recorded. */
+    public void webPlaced() {
+        websPlaced.increment();
+    }
+
+    /** Counts a spot where Sticky-Shot placed no web. */
+    public void webRefused() {
+        websRefused.increment();
+    }
+
+    /** Counts a web of Sticky-Shot that left the memory of the plugin, and how. */
+    public void webRemoved(WebRemoval how) {
+        websRemoved[how.ordinal()].increment();
+    }
+
+    /** Counts a recorded web of Sticky-Shot whose drops were stopped, and who did not get them. */
+    public void webDropStopped(WebDrop who) {
+        webDrops[who.ordinal()].increment();
+    }
+
+    /** Reads the webs of Sticky-Shot that wait to be removed from {@code waiting}, at each call of {@link #lines}. */
+    public void websWaiting(IntSupplier waiting) {
+        websWaiting = waiting;
+    }
+
     /** The lines of the diagnostics section on projectiles. */
     public List<DiagnosticReport.Line> lines() {
         long asked = extrasAsked.sum();
@@ -88,6 +151,23 @@ public final class ProjectileStats {
             + areaDamaged.sum() + " of " + areaFound.sum() + " entities damaged, " + areaSpared.sum() + " spared, "
             + areaKept.sum() + " kept, " + areaBehind.sum() + " behind blocks, " + areaRefused.sum()
             + " refused by protection, " + areaNothing.sum() + " dealt nothing");
-        return List.of(extras, area);
+        return List.of(extras, area,
+            new DiagnosticReport.Line("Webs", websPlaced.sum() + " placed, " + websRefused.sum() + " refused, "
+                + websWaiting.getAsInt() + " waiting now (at most 512 new)"),
+            new DiagnosticReport.Line("Webs removed", removed(WebRemoval.ON_TIME) + " on time, "
+                + removed(WebRemoval.LOADED) + " when their chunk loaded, " + removed(WebRemoval.SHUTDOWN)
+                + " at shutdown, " + removed(WebRemoval.GONE) + " already gone, " + removed(WebRemoval.LEFT)
+                + " left for a later load"),
+            new DiagnosticReport.Line("Web drops stopped", drops(WebDrop.PLAYER) + " broken by a player, "
+                + drops(WebDrop.FORCED) + " broken by a piston or a fluid, " + drops(WebDrop.BLAST)
+                + " kept from a blast"));
+    }
+
+    private long removed(WebRemoval how) {
+        return websRemoved[how.ordinal()].sum();
+    }
+
+    private long drops(WebDrop who) {
+        return webDrops[who.ordinal()].sum();
     }
 }

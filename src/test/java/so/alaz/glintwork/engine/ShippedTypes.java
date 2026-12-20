@@ -12,6 +12,7 @@ import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakeVolleys;
+import so.alaz.glintwork.mechanic.FakeWebs;
 import so.alaz.glintwork.mechanic.FakeWorld;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
@@ -62,7 +63,9 @@ public final class ShippedTypes {
             new FakeFarm(world), () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming),
             new BlockEffect.Context(new RecordingProtection(host.calls), world, () -> ItemGroups.EMPTY,
                 new MiningLimit(() -> 64, () -> 0L), farming.harvests()));
-        ProjectileEffects.register(types, new ProjectileEffects.Context(new FakeVolleys(), projectiles));
+        FakeWebs webs = new FakeWebs();
+        ProjectileEffects.register(types, new ProjectileEffects.Context(new FakeVolleys(),
+            new RecordingProtection(host.calls), webs, webs.ledger(projectiles), projectiles));
         DropStats dropStats = new DropStats();
         DropEffects.register(types, new RandomGenerator() {
             @Override

@@ -206,6 +206,7 @@ import so.alaz.glintwork.mechanic.ProjectileEffects;
 import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitVolleyServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitWebs;
 import so.alaz.glintwork.mechanic.bukkit.FaceListener;
 import so.alaz.glintwork.mechanic.bukkit.MinedFaceLookup;
 import so.alaz.glintwork.mechanic.bukkit.WearGuard;
@@ -276,6 +277,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private MiningLimit miningLimit;
     private MiningStats mining;
     private FarmStats farming;
+    private @Nullable BukkitWebs webs;
     private DropStats dropStats;
     private FurnaceRecipes furnaceRecipes;
     private RecipeListener recipeListener;
@@ -398,7 +400,12 @@ public final class GlintworkPlugin extends JavaPlugin {
         FarmEffects.register(types, names, new FarmEffect.Context(protection, miningServer,
             new BukkitFarmServer(getServer().getMinecraftVersion()), () -> groups.get(), miningLimit, farming),
             new BlockEffect.Context(protection, miningServer, () -> groups.get(), miningLimit, farming.harvests()));
-        ProjectileEffects.register(types, new ProjectileEffects.Context(new BukkitVolleyServer(), projectiles));
+        BukkitWebs webStore = new BukkitWebs(scheduler, getServer(), InstantSource.system(), projectiles);
+        webs = webStore;
+        ProjectileEffects.register(types, new ProjectileEffects.Context(new BukkitVolleyServer(), protection,
+            webStore, webStore.ledger(), projectiles));
+        getServer().getPluginManager().registerEvents(webStore, this);
+        webStore.sweep();
         getServer().getPluginManager().registerEvents(new FaceListener(minedFaces), this);
         Predicate<ItemStack> silkTouch = tool -> tool.containsEnchantment(Enchantment.SILK_TOUCH);
         dropStats = new DropStats();
@@ -914,6 +921,9 @@ public final class GlintworkPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (webs != null) {
+            Shutdown.closeQuietly("remove the webs", webs::close, getLogger(), errors);
+        }
         if (worn != null && scheduler != null && scheduler.mode() != Scheduler.Mode.FOLIA) {
             getServer().getOnlinePlayers().forEach(worn::clear);
         }

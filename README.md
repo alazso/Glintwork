@@ -60,7 +60,9 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 Not in 0.2.0: kits and an importer for CrazyEnchantments settings. Boom and Lightning are on main for 0.3.0: on a
 bow, a crossbow or a trident, an arrow or trident that lands may hurt the hostile mobs and players within a few
 blocks of where it struck, once per shot. MultiArrow is on main for 0.3.0 as well: on a bow or a crossbow, a shot
-may bring extra arrows beside it that take no arrows, cannot be picked up, strike only foes and change no block.
+may bring extra arrows beside it that take no arrows, cannot be picked up, strike only foes and change no block. So
+is Sticky-Shot: an arrow or trident that lands may leave a cobweb for 5 seconds where it struck, once per shot;
+every web is removed, also after a restart, and never drops string.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -68,7 +70,7 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: boom, lightning and multiarrow.
+Added on main for 0.3.0: boom, lightning, multiarrow and sticky_shot.
 
 ## Install the alpha
 
@@ -109,7 +111,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 71 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 72 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -954,7 +956,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -1312,9 +1314,11 @@ The first three rules also stop fire on another entity before its event fires.
 
 An effect that comes from an arrow or a trident is judged on the entity the projectile struck, and the effects
 around it on the entities near that place. Each entity Boom and Lightning reach besides the one struck is a damage
-event from the player, as a hit is. `/glintwork explain` names the reason for every effect that was stopped
-or dealt nothing. `/glintwork diagnostics` shows whether WorldGuard is hooked, the check in use, whether WorldGuard's
-damage handlers run before Glintwork's, and how often each kind of action was allowed or stopped.
+event from the player, as a hit is. Sticky-Shot places its web with the server's place event for the player who
+shot, holding a cobweb, so a region where the player may not build gets no web. `/glintwork explain` names the
+reason for every effect that was stopped or dealt nothing. `/glintwork diagnostics` shows whether WorldGuard is
+hooked, the check in use, whether WorldGuard's damage handlers run before Glintwork's, and how often each kind of
+action was allowed or stopped.
 
 ### Tested protection plugins
 

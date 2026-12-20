@@ -758,7 +758,7 @@ class AreaDamageTest {
         shot(living(Villager.class, "struck"), "{type: area_damage}");
         fire("damage_taken", "{type: area_damage}", activation -> activation.set(Keys.ATTACKER, zombie));
 
-        assertThat(stats.lines().getLast()).hasToString(new DiagnosticReport.Line(
+        assertThat(stats.lines()).extracting(Object::toString).contains(new DiagnosticReport.Line(
             "Area damage", "5 runs, 2 of 6 entities damaged, 1 spared, 2 kept, 1 behind blocks, 2 refused by"
                 + " protection, 2 dealt nothing").toString());
     }

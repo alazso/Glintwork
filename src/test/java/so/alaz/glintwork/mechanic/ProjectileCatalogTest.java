@@ -19,12 +19,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Arrow;
@@ -110,15 +112,18 @@ class ProjectileCatalogTest {
         : Relations.Relation.NEUTRAL;
     private final FakeVolleys volleys = new FakeVolleys();
     private final ProjectileStats stats = new ProjectileStats();
+    /** The blocks around the spots where Sticky-Shot's arrows land. */
+    private final FakeWebs webs = new FakeWebs();
+    private WebLedger ledger;
     private Catalog catalog;
 
     /**
      * The jar's {@code groups.yml}, {@code categories.yml} and index, and of its enchantment files only Boom's,
-     * Lightning's and MultiArrow's.
+     * Lightning's, MultiArrow's and Sticky-Shot's.
      */
     private static InputStream projectiles(String name) {
         return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/boom.yml",
-            "enchantments/lightning.yml", "enchantments/multiarrow.yml").contains(name)
+            "enchantments/lightning.yml", "enchantments/multiarrow.yml", "enchantments/sticky_shot.yml").contains(name)
             ? null : ProjectileCatalogTest.class.getResourceAsStream("/" + name);
     }
 
@@ -167,11 +172,14 @@ class ProjectileCatalogTest {
                     calls.add("damage " + ((LivingEntity) arguments[1]).getName());
                     yield Protection.Decision.allow(Protection.Action.DAMAGE_ENTITY);
                 }
+                case "placeBlock" -> webs.place((LivingEntity) arguments[0], (Block) arguments[1],
+                    (BlockData) arguments[2], (Protection.Use) arguments[3]);
                 case "hashCode" -> 0;
                 default -> throw new UnsupportedOperationException(method.getName());
             });
         BuiltInEffects.register(types, host, names, protection, relations, stats);
-        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, stats));
+        ledger = webs.ledger(stats);
+        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, protection, webs, ledger, stats));
         Logger logger = Logger.getAnonymousLogger();
         logger.setUseParentHandlers(false);
         catalog = Catalog.load(folder, ProjectileCatalogTest::projectiles, types, new TestMaterials(), logger);
@@ -200,6 +208,39 @@ class ProjectileCatalogTest {
         }
         lines.addAll(TestActivations.notes(activation));
         return lines;
+    }
+
+    /**
+     * Runs the effects of the shipped Sticky-Shot at level 1 for an arrow Steve shot, as the hit of the aimed arrow
+     * of a shot, with {@code seed} naming where it struck; returns the places asked for and then the notes.
+     */
+    private List<String> stick(Consumer<Activation> seed) {
+        TriggerBinding binding = catalog.enchantments().find("sticky_shot").orElseThrow().triggers().getFirst();
+        assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_HIT);
+        assertThat(binding.options().get(BuiltInTriggers.PER_HIT)).isEqualTo("shot");
+        Activation activation = new Activation(BuiltInTriggers.PROJECTILE_HIT, steve, "sticky_shot", 1, null);
+        seed.accept(activation);
+        TestActivations.open(activation, new Budget(16, 64));
+        webs.places.clear();
+        for (TypeUse use : binding.effects()) {
+            types.effects().find(use.type()).orElseThrow().apply(activation, use.options());
+        }
+        List<String> lines = new ArrayList<>(webs.places());
+        lines.addAll(TestActivations.notes(activation));
+        return lines;
+    }
+
+    /** Sticky-Shot for an arrow that landed on the {@code face} of the block at {@code hit}. */
+    private List<String> land(Pos hit, BlockFace face) {
+        return stick(activation -> activation.set(Keys.PLACE, webs.feet(hit)).set(Keys.BLOCK, webs.block(hit))
+            .set(Keys.FACE, face));
+    }
+
+    /** Sticky-Shot for an arrow that struck a zombie standing at {@code feet}. */
+    private List<String> strike(Pos feet) {
+        Zombie zombie = mob(Zombie.class, "zombie");
+        when(zombie.getLocation()).thenReturn(webs.feet(feet));
+        return stick(activation -> activation.set(Keys.PLACE, webs.feet(feet)).set(Keys.VICTIM, zombie));
     }
 
     @Test
@@ -347,5 +388,119 @@ class ProjectileCatalogTest {
         verify(scheduler, never()).delayedEntity(eq(aimed), any(), any(), any());
         assertThat(stats.lines().getFirst().value()).endsWith("0 passed through an entity, 10 block hits cancelled,"
             + " 10 removed after landing");
+    }
+
+    @Test
+    void stickyShotWebsGoIntoALawnAndSnowAndComeBackAsTheyWere() throws Exception {
+        load();
+        webs.fill(new Pos(0, 63, 0), new Pos(12, 63, 4), "grass_block");
+        webs.set(new Pos(2, 64, 2), "short_grass").set(new Pos(4, 64, 2), "fern").snow(new Pos(6, 64, 2), 1)
+            .snow(new Pos(8, 64, 2), 3).set(new Pos(10, 64, 2), "poppy").set(new Pos(12, 64, 2), "tall_grass");
+        String placed = " against ";
+
+        assertThat(land(new Pos(2, 63, 2), BlockFace.UP)).containsExactly(
+            "place cobweb at 2 64 2 against 2 63 2 from HAND with the cobweb");
+        assertThat(land(new Pos(4, 63, 2), BlockFace.UP)).singleElement().asString().contains(placed);
+        assertThat(land(new Pos(6, 63, 2), BlockFace.UP)).singleElement().asString().contains(placed);
+        assertThat(strike(new Pos(1, 64, 1))).containsExactly(
+            "place cobweb at 1 64 1 against 1 63 1 from HAND with the cobweb");
+        assertThat(land(new Pos(8, 63, 2), BlockFace.UP))
+            .containsExactly("No web was placed: the spot holds snow of 3 layers, which a web never replaces.");
+        assertThat(land(new Pos(10, 63, 2), BlockFace.UP))
+            .containsExactly("No web was placed: the spot holds poppy, which a web never replaces.");
+        assertThat(land(new Pos(12, 63, 2), BlockFace.UP))
+            .containsExactly("No web was placed: the spot holds tall_grass, which a web never replaces.");
+        assertThat(ledger.waiting()).isEqualTo(4);
+
+        webs.pass(Duration.ofSeconds(5));
+
+        assertThat(webs.type(new Pos(2, 64, 2))).isEqualTo("short_grass");
+        assertThat(webs.type(new Pos(4, 64, 2))).isEqualTo("fern");
+        assertThat(webs.type(new Pos(6, 64, 2))).isEqualTo("snow");
+        assertThat(webs.layers(new Pos(6, 64, 2))).isEqualTo(1);
+        assertThat(webs.type(new Pos(1, 64, 1))).isEqualTo("air");
+        assertThat(webs.layers(new Pos(8, 64, 2))).isEqualTo(3);
+        assertThat(webs.chunks).isEmpty();
+        assertThat(ledger.waiting()).isZero();
+    }
+
+    @Test
+    void stickyShotKeepsOffChorusTreesAndTheHeadOfABuddedPiston() throws Exception {
+        load();
+        webs.fill(new Pos(0, 63, 0), new Pos(24, 63, 4), "stone");
+        webs.set(new Pos(2, 63, 2), "end_stone").fill(new Pos(2, 64, 2), new Pos(2, 65, 2), "chorus_plant")
+            .set(new Pos(3, 65, 2), "chorus_plant").set(new Pos(4, 65, 2), "chorus_flower");
+        webs.facing(new Pos(20, 64, 2), "sticky_piston", BlockFace.EAST).facing(new Pos(21, 64, 2), "piston_head",
+            BlockFace.EAST);
+
+        assertThat(land(new Pos(2, 65, 2), BlockFace.UP))
+            .containsExactly("No web was placed: a chorus_plant beside the spot could break.");
+        assertThat(land(new Pos(2, 64, 2), BlockFace.EAST))
+            .containsExactly("No web was placed: a chorus_plant beside the spot could break.");
+        assertThat(land(new Pos(4, 63, 2), BlockFace.UP))
+            .containsExactly("No web was placed: a chorus_flower beside the spot could break.");
+        assertThat(land(new Pos(7, 63, 2), BlockFace.UP)).containsExactly(
+            "place cobweb at 7 64 2 against 7 63 2 from HAND with the cobweb");
+        assertThat(land(new Pos(22, 63, 2), BlockFace.UP))
+            .containsExactly("No web was placed: a piston_head beside the spot could fire.");
+        assertThat(land(new Pos(21, 64, 2), BlockFace.UP))
+            .containsExactly("No web was placed: a piston_head beside the spot could fire.");
+        assertThat(land(new Pos(22, 63, 3), BlockFace.UP)).containsExactly(
+            "place cobweb at 22 64 3 against 22 63 3 from HAND with the cobweb");
+        assertThat(webs.type(new Pos(2, 66, 2))).isEqualTo("air");
+        assertThat(ledger.waiting()).isEqualTo(2);
+    }
+
+    @Test
+    void stickyShotKeepsOffFarmsPathsCactusFarmsAndRedstone() throws Exception {
+        load();
+        webs.fill(new Pos(0, 63, 0), new Pos(40, 63, 10), "grass_block");
+        webs.fill(new Pos(0, 63, 0), new Pos(4, 63, 4), "farmland");
+        webs.set(new Pos(1, 64, 1), "wheat");
+        webs.fill(new Pos(6, 63, 0), new Pos(6, 63, 10), "dirt_path");
+        webs.set(new Pos(10, 63, 5), "sand").set(new Pos(10, 64, 5), "cactus").set(new Pos(10, 65, 5), "cactus");
+        webs.facing(new Pos(14, 64, 5), "observer", BlockFace.WEST).set(new Pos(14, 64, 6), "redstone_wire");
+        webs.facing(new Pos(18, 64, 5), "observer", BlockFace.EAST);
+        webs.facing(new Pos(22, 64, 5), "piston", BlockFace.UP).facing(new Pos(26, 64, 5), "sticky_piston",
+            BlockFace.NORTH).facing(new Pos(30, 64, 5), "dispenser", BlockFace.EAST)
+            .facing(new Pos(34, 65, 5), "dropper", BlockFace.DOWN);
+        webs.set(new Pos(38, 64, 4), "cactus").set(new Pos(38, 63, 4), "sand");
+
+        assertThat(land(new Pos(1, 63, 1), BlockFace.UP))
+            .containsExactly("No web was placed: the spot holds wheat, which a web never replaces.");
+        assertThat(land(new Pos(2, 63, 2), BlockFace.UP))
+            .containsExactly("No web was placed: the block below is farmland, which turns to dirt under a web.");
+        assertThat(strike(new Pos(3, 64, 3)))
+            .containsExactly("No web was placed: the block below is farmland, which turns to dirt under a web.");
+        assertThat(land(new Pos(6, 63, 4), BlockFace.UP))
+            .containsExactly("No web was placed: the block below is dirt_path, which turns to dirt under a web.");
+        assertThat(land(new Pos(10, 64, 5), BlockFace.WEST))
+            .containsExactly("No web was placed: a cactus beside the spot would break.");
+        assertThat(land(new Pos(13, 63, 5), BlockFace.UP))
+            .containsExactly("No web was placed: an observer watches the spot.");
+        assertThat(land(new Pos(17, 63, 5), BlockFace.UP)).singleElement().asString().startsWith("place cobweb");
+        assertThat(land(new Pos(22, 63, 4), BlockFace.UP))
+            .containsExactly("No web was placed: a piston beside the spot could fire.");
+        assertThat(land(new Pos(26, 64, 5), BlockFace.SOUTH))
+            .containsExactly("No web was placed: a sticky_piston beside the spot could fire.");
+        assertThat(land(new Pos(31, 63, 5), BlockFace.UP))
+            .containsExactly("No web was placed: a dispenser beside the spot could fire.");
+        assertThat(land(new Pos(34, 63, 5), BlockFace.UP))
+            .containsExactly("No web was placed: a dropper beside the spot could fire.");
+        assertThat(land(new Pos(37, 63, 5), BlockFace.UP)).singleElement().asString().startsWith("place cobweb");
+        assertThat(ledger.waiting()).isEqualTo(2);
+    }
+
+    @Test
+    void stickyShotPlacesNoWebWhereTheShooterMayNotBuild() throws Exception {
+        load();
+        webs.fill(new Pos(0, 63, 0), new Pos(4, 63, 4), "grass_block");
+        webs.refusals.put(new Pos(2, 64, 2), "WorldGuard denies building here");
+
+        assertThat(land(new Pos(2, 63, 2), BlockFace.UP)).containsExactly(
+            "place cobweb at 2 64 2 against 2 63 2 from HAND with the cobweb",
+            "Protection stopped cobweb at the landing spot: WorldGuard denies building here.");
+        assertThat(webs.type(new Pos(2, 64, 2))).isEqualTo("air");
+        assertThat(ledger.waiting()).isZero();
     }
 }

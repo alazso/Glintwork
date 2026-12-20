@@ -51,7 +51,9 @@ class MultiArrowTest {
 
     MultiArrowTest() {
         BuiltInTriggers.register(types.triggers());
-        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, stats));
+        FakeWebs webs = new FakeWebs();
+        ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, webs.placer(), webs,
+            webs.ledger(stats), stats));
         parser = new DefinitionParser(types, () -> new Vocabulary(Set.of("bow"), Set.of(), Set.of("common")));
         when(arrow.getUniqueId()).thenReturn(UUID.randomUUID());
         when(arrow.getPersistentDataContainer()).thenReturn(new CopiedData());

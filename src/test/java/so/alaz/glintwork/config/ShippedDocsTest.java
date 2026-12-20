@@ -87,8 +87,8 @@ class ShippedDocsTest {
     @Test
     void theReadmeListsAndCountsTheShippedEnchantments() throws IOException {
         String readme = prose("README.md");
-        Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z, ]+)\\.(?: Added on main for"
-            + " 0\\.3\\.0: ([a-z, ]+)\\.)?").matcher(readme);
+        Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z_, ]+)\\.(?: Added on main for"
+            + " 0\\.3\\.0: ([a-z_, ]+)\\.)?").matcher(readme);
         assertThat(lists.find()).as("the lists of shipped enchantments").isTrue();
         List<String> released = ids(lists.group(1));
         List<String> added = lists.group(2) == null ? List.of() : ids(lists.group(2));
@@ -96,7 +96,7 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("boom", "lightning", "multiarrow");
+        assertThat(added).containsExactlyInAnyOrder("boom", "lightning", "multiarrow", "sticky_shot");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -124,6 +124,17 @@ class ShippedDocsTest {
         assertThat(prose("README.md")).contains("MultiArrow is on main for 0.3.0 as well: on a bow or a crossbow, a"
             + " shot may bring extra arrows beside it that take no arrows, cannot be picked up, strike only foes and"
             + " change no block.");
+    }
+
+    @Test
+    void theReadmeSaysStickyShotWebsArePlacedAsTheShooterAndAlwaysRemoved() throws IOException {
+        assertThat(prose("README.md")).contains("So is Sticky-Shot: an arrow or trident that lands may leave a cobweb"
+            + " for 5 seconds where it struck, once per shot; every web is removed, also after a restart, and never"
+            + " drops string.")
+            .contains("Sticky-Shot places its web with the server's place event for the player who shot, holding a"
+                + " cobweb, so a region where the player may not build gets no web.");
+        assertThat(comments("src/main/resources/config.yml")).contains("the most blocks one Tiller, Planter or"
+            + " GreenThumb use changes; a Sticky-Shot web takes one.");
     }
 
     @Test
