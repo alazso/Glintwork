@@ -76,15 +76,15 @@ class ShippedDocsTest {
     @Test
     void theReadmeListsAndCountsTheShippedEnchantments() throws IOException {
         String readme = prose("README.md");
-        Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z, ]+)\\. Added on main for 0\\.3\\.0:"
-            + " ([a-z, ]+)\\.").matcher(readme);
+        Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z, ]+)\\.(?: Added on main for"
+            + " 0\\.3\\.0: ([a-z, ]+)\\.)?").matcher(readme);
         assertThat(lists.find()).as("the lists of shipped enchantments").isTrue();
         List<String> released = ids(lists.group(1));
-        List<String> added = ids(lists.group(2));
+        List<String> added = lists.group(2) == null ? List.of() : ids(lists.group(2));
         List<String> shipped = shipped();
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
-        assertThat(added).containsExactlyInAnyOrder("greenthumb", "harvester", "planter", "tiller");
+        assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");

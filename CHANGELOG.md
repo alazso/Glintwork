@@ -26,9 +26,10 @@ All notable changes to Glintwork are documented here. The format follows
   is hidden (`lore.hide-level-at-max-one`) and the glint (`lore.glint`).
 - `lang/en.yml` holds the lore line templates and the names of enchantments and categories. Renaming an
   enchantment there changes how it is shown and never which enchantment an item holds.
-- Enchantments act on fourteen triggers: melee hit, damage taken, projectile launch and hit, block break, block
-  mined and block drop, interact, kill, death, equipment change, sneak, moving to another block and fishing. Each
-  trigger has a `chance` and a `cooldown`, and the enchantments of a bow travel with its arrow.
+- Enchantments act on fifteen triggers: melee hit, damage taken, projectile launch and hit, block break, block
+  mined and block drop, interact, using the item on a block, kill, death, equipment change, sneak, moving to
+  another block and fishing. Each trigger has a `chance` and a `cooldown`, and the enchantments of a bow travel
+  with its arrow.
 - Damage and other events that an enchantment causes activate no enchantment, so two reflecting enchantments end
   after one exchange. A trigger with `on-generated: true` answers such an event once.
 - A player with the permission `glintwork.deny.<id>` set gets nothing from that enchantment: no trigger runs and
@@ -48,12 +49,12 @@ All notable changes to Glintwork are documented here. The format follows
   `item_group`.
 - A value outside the range of its option, such as a potion longer than one hour or more than 1024 damage, is an
   error when the file is read, with the range in the message.
-- 64 enchantments ship in the `enchantments` folder, with the levels, categories and chances of
+- 68 enchantments ship in the `enchantments` folder, with the levels, categories and chances of
   CrazyEnchantments: the potion effects of worn armor, the sword, axe and bow effects on a hit, the armor effects
-  on being hit, the mining tools Blast, VeinMiner and TreeFeller, and the drop tools AutoSmelt, Furnace,
-  Experience and Telepathy. The categories of the mining and drop tools are Glintwork's own. Each
-  file is written once. `received-enchantments.txt` lists the files a server already got, so a deleted file stays
-  deleted and a later version adds only its new files.
+  on being hit, the mining tools Blast, VeinMiner and TreeFeller, the farming tools GreenThumb, Harvester, Tiller
+  and Planter, and the drop tools AutoSmelt, Furnace, Experience and Telepathy. The categories of the mining,
+  farming and drop tools are Glintwork's own. Each file is written once. `received-enchantments.txt` lists the
+  files a server already got, so a deleted file stays deleted and a later version adds only its new files.
 - The effect `mark` and the condition `marked` let an enchantment remember something for a time, as Rocket does
   for its eight seconds without fall damage. The condition `health_at_most` compares with a number of half
   hearts, and `push` and `pull` take `from` to name who the movement is measured from.
@@ -451,10 +452,10 @@ All notable changes to Glintwork are documented here. The format follows
   from the budget of the run or the player's limit.
 - A Blast, VeinMiner or TreeFeller run stops when the enchanted tool leaves the main hand, the player picks another
   hotbar slot, or the tool changes in anything but its damage.
-- `groups.yml` has `block-groups`: block ids and vanilla block tags for the mining enchantments, with `include` and
-  `exclude`. The shipped block groups are `ores`, `tree_logs`, `fungus_stems`, `tree_leaves`, `fungus_caps` and
-  `blast_blocks`. A shipped block group the file leaves out keeps its default, so an existing `groups.yml` needs no
-  edit.
+- `groups.yml` has `block-groups`: block ids and vanilla block tags for the mining and farming enchantments, with
+  `include` and `exclude`. The shipped block groups are `ores`, `tree_logs`, `fungus_stems`, `tree_leaves`,
+  `fungus_caps`, `blast_blocks`, `farm_crops`, `tillable` and `soil`. A shipped block group the file leaves out
+  keeps its default, so an existing `groups.yml` needs no edit.
 - The `block_mined` trigger answers a block the player dug once no plugin cancelled the break; a dig the player
   stopped, a cancelled left click and a cancelled break leave nothing a later break could answer. The `block_group`
   condition tests the block of the trigger, and the `area_break`, `vein_break` and `tree_break` effects break blocks
@@ -482,3 +483,18 @@ All notable changes to Glintwork are documented here. The format follows
   The Drops section of `/glintwork diagnostics` counts a drop only when it stands.
 - `/glintwork explain` lists the answers of one enchantment to the events of one run, such as each block of a
   Blast, once for each outcome. `/glintwork diagnostics` has a Drops section.
+- Four farming enchantments for hoes. Tiller tills the grass and dirt around a block the hoe tills, 3 by 3.
+  Planter plants the farmland or soul sand the hoe is used on and the soil around it, 3 by 3, with seeds, carrots,
+  potatoes or nether wart from the off hand, then the hotbar, and takes exactly one for each planted block once the
+  server's place event for it stands. Harvester breaks the grown crops around a grown crop the player breaks; young
+  crops stay. GreenThumb may grow a crop 3 stages on a use of the hoe, for 1 durability. Each block goes through the
+  server's own place, break, grow or fertilize event, so protection plugins decide on every block.
+- The crops, the blocks Tiller tills and the soil Planter plants on are the block groups `farm_crops`, `tillable`
+  and `soil` in `groups.yml`. `farm_crops` holds wheat, carrots, potatoes, beetroots and nether wart; melon and
+  pumpkin stems, cocoa, sweet berry bushes, torchflower crops and pitcher crops can be added.
+- The `block_use` trigger answers the holder using the item on a block. Its effects run only when no plugin denied
+  the use, and a use that a plugin denies gives back the cooldown.
+- `engine.budget.blocks` also limits the blocks the farming enchantments change in one use and in each 50
+  millisecond window.
+- `/glintwork diagnostics` has a Farming section: crops harvested, blocks tilled and planted, seeds taken, stages
+  grown, refused blocks and why runs stopped.

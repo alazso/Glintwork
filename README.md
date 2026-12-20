@@ -12,15 +12,16 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 
 ## What works in 0.2.0
 
-- **64 enchantments** with the levels, categories and chances of CrazyEnchantments: the potion effects of worn
+- **68 enchantments** with the levels, categories and chances of CrazyEnchantments: the potion effects of worn
   armor, the sword, axe and bow effects on a hit, the armor effects on being hit, the mining tools Blast,
-  VeinMiner and TreeFeller, and the drop tools AutoSmelt, Furnace, Experience and Telepathy. The categories of
-  the mining and drop tools are Glintwork's own.
+  VeinMiner and TreeFeller, the farming tools GreenThumb, Harvester, Tiller and Planter (see
+  [Farming enchantments](#farming-enchantments)), and the drop tools AutoSmelt, Furnace, Experience and
+  Telepathy. The categories of the mining, farming and drop tools are Glintwork's own.
 - **Protection plugins and friends.** An effect that reaches an entity other than the one an enchantment hit asks
   first: damage and fire go through the server's own events, and harmful potion effects, pushes and pulls follow
   the rules of [Protection](#protection), WorldGuard regions included. Players on a scoreboard team with friendly
-  fire off are friends and spare each other (see [Friends](#friends)). The mining tools break each block as the
-  player would, so protection decides on every block.
+  fire off are friends and spare each other (see [Friends](#friends)). The mining and farming tools change each
+  block through the server's own events, as the player would, so protection decides on every block.
 - **Enchantment books.** A book holds an enchantment, a level, a success percent and a destroy percent. Pick it
   up and click it on an item to apply it. Success is rolled first, and only a book that fails can destroy the
   item, with its destroy percent, in the order CrazyEnchantments rolls them. See
@@ -56,16 +57,14 @@ repository (see [Build](#build)) and use it on a copy of your server, never on t
 - **Languages.** Every message, enchantment name and description is in `lang/en.yml`, and each player can see
   their own language.
 
-Not in 0.2.0: kits and an importer for CrazyEnchantments settings. The farming tools GreenThumb, Harvester,
-Tiller and Planter are on main for 0.3.0; see [Farming enchantments](#farming-enchantments).
+Not in 0.2.0: kits and an importer for CrazyEnchantments settings.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
-fastturn, feedme, fortify, freeze, furnace, gears, glowing, haste, hulk, icefreeze, insomnia, lifesteal,
-lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate, paingiver, piercing,
-pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs, systemreboot, telepathy, trap,
-treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither. Added on main for 0.3.0: greenthumb,
-harvester, planter and tiller.
+fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harvester, haste, hulk, icefreeze,
+insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
+paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
+systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
 
 ## Install the alpha
 
