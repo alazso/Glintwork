@@ -57,15 +57,18 @@ import so.alaz.taffy.platform.Scheduler;
 /**
  * Turns server events into triggers. A cancelled event fires nothing, and neither does a subclass of
  * {@link BlockBreakEvent}, which plugins fire to test whether a player may break a block. On the damage triggers,
- * block_break, block_drop and block_use, the effects that act on the world are held until Glintwork's MONITOR
- * handler and run only when the hit, the break, the drop or the use stands. Every handler runs on the thread of its
- * event, which owns the entities it reads. The kill trigger of a killer that thread does not own runs on the thread
- * of the killer.
+ * projectile_launch, projectile_hit on a block, block_break, block_drop and block_use, the effects that act on the
+ * world are held until Glintwork's MONITOR handler and run only when the hit, the shot, the landing, the break, the
+ * drop or the use stands. The held effects of a shot from a bow or crossbow wait for the MONITOR handler of the
+ * launch event of its projectile. Every handler runs on the thread of its event, which owns the entities it reads.
+ * The kill trigger of a killer that thread does not own runs on the thread of the killer.
  */
 public final class TriggerListener implements Listener {
 
     private static final String HIT = "hit";
     private static final String DAMAGE = "damage";
+    private static final String LAUNCH = "launch";
+    private static final String LANDING = "landing";
     private static final String BREAK = "break";
     private static final String DROP = "drop";
     private static final String USE = "use";
@@ -84,6 +87,19 @@ public final class TriggerListener implements Listener {
         }
     }
 
+    /**
+     * What projectile_launch keeps for one projectile until the MONITOR handler of its launch event.
+     *
+     * @param pending the activations of the launch
+     * @param projectile the projectile the launch captured
+     */
+    private record Launch(Pending pending, AbstractArrow projectile) {
+
+        private void abandon() {
+            pending.abandon();
+        }
+    }
+
     private final Pipeline pipeline;
     private final EquipmentReader equipment;
     private final Supplier<EnchantmentRegistry> registry;
@@ -91,6 +107,7 @@ public final class TriggerListener implements Listener {
     private final BiFunction<Player, Block, @Nullable BlockFace> digs;
     private final BukkitDrops drops;
     private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
+    private final OpenEvents<Launch> launches = new OpenEvents<>(Launch::abandon, System::nanoTime);
     private final ThreadLocal<Volleys> volleys = ThreadLocal.withInitial(Volleys::new);
 
     /**
@@ -125,9 +142,9 @@ public final class TriggerListener implements Listener {
         }
     }
 
-    /** The events whose held effects wait for their MONITOR handler, on every thread. */
+    /** The events whose held effects wait for their MONITOR handler, on every thread, launches included. */
     public long held() {
-        return open.held();
+        return open.held() + launches.held();
     }
 
     /**
@@ -242,7 +259,8 @@ public final class TriggerListener implements Listener {
 
     /**
      * projectile_launch for an arrow or spectral arrow a bow or crossbow shoots, and the capture of the launcher's
-     * enchantments on it. A firework rocket a crossbow shoots carries nothing.
+     * enchantments on it. A firework rocket a crossbow shoots carries nothing. Its conditions and chance are decided
+     * here; its effects that act on the world wait for the launch of the arrow, in {@link #onLaunchOutcome}.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent event) {
@@ -253,24 +271,60 @@ public final class TriggerListener implements Listener {
         EquipmentSlot hand = event.getHand();
         Volleys.Grouped grouped = volleys.get().next(shooter.getUniqueId(), shooter.getTicksLived(), hand,
             arrow.getUniqueId());
-        launched(event, shooter, event.getBow(), hand, arrow, grouped);
+        launched(event, event, shooter, event.getBow(), hand, arrow, grouped);
+    }
+
+    /**
+     * Drops what projectile_launch held for a shot a plugin cancelled, or whose arrow a plugin replaced with another
+     * projectile or removed, and keeps what it held for a standing shot until the launch event of the arrow. MONITOR
+     * runs after every plugin that may cancel the shot, and receives a cancelled shot too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onShootOutcome(EntityShootBowEvent event) {
+        Launch kept = launches.take(event);
+        if (kept == null) {
+            return;
+        }
+        // isDead is false for a projectile the server has not added yet and true once a plugin removed it.
+        if (event.isCancelled() || event.getProjectile() != kept.projectile() || kept.projectile().isDead()) {
+            kept.pending().settle(true);
+        } else {
+            launches.keep(kept.projectile(), kept);
+        }
     }
 
     /**
      * projectile_launch for a thrown trident, and the capture of its enchantments. The trident is a shot of its own,
-     * from the hand the thrower was using.
+     * from the hand the thrower was using. Its conditions and chance are decided here; its effects that act on the
+     * world wait for {@link #onLaunchOutcome}.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onLaunch(ProjectileLaunchEvent event) {
         if (event.getEntity() instanceof Trident trident && trident.getShooter() instanceof LivingEntity shooter
             && capturing()) {
-            launched(event, shooter, trident.getItemStack(), shooter.getActiveItemHand(), trident,
+            launched(event, trident, shooter, trident.getItemStack(), shooter.getActiveItemHand(), trident,
                 new Volleys.Grouped(trident.getUniqueId(), false));
         }
     }
 
-    private void launched(Event event, LivingEntity shooter, @Nullable ItemStack launcher, EquipmentSlot hand,
-                          AbstractArrow projectile, Volleys.Grouped grouped) {
+    /**
+     * Runs or drops what projectile_launch held for this projectile. The launch counts as cancelled when a plugin
+     * cancelled it. MONITOR runs after every plugin that may cancel the launch, and receives a cancelled launch too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onLaunchOutcome(ProjectileLaunchEvent event) {
+        Launch kept = launches.take(event.getEntity());
+        if (kept != null) {
+            kept.pending().settle(event.isCancelled());
+        }
+    }
+
+    /**
+     * Captures the shot on {@code projectile} and fires projectile_launch, keeping what it held under {@code key}
+     * until the next outcome handler of the launch.
+     */
+    private void launched(Event event, Object key, LivingEntity shooter, @Nullable ItemStack launcher,
+                          EquipmentSlot hand, AbstractArrow projectile, Volleys.Grouped grouped) {
         if (launcher == null) {
             return;
         }
@@ -281,13 +335,24 @@ public final class TriggerListener implements Listener {
         Shot shot = new Shot(grouped.shot(), projectile.getUniqueId(), grouped.extra(), false,
             launcher.getType().getKey().asString());
         ShotData.write(projectile, stored, shot, hand);
-        pipeline.fire("projectile_launch", shooter, List.of(new Held(EquipmentReader.slot(hand), stored)),
-            activation -> activation.set(Keys.EVENT, event).set(Keys.PROJECTILE, projectile).set(Keys.SHOT, shot));
+        if (!pipeline.listens("projectile_launch")) {
+            return;
+        }
+        Pending pending = pipeline.pending(LAUNCH);
+        try {
+            pipeline.fire("projectile_launch", shooter, List.of(new Held(EquipmentReader.slot(hand), stored)), pending,
+                activation -> activation.set(Keys.EVENT, event).set(Keys.PROJECTILE, projectile).set(Keys.SHOT, shot));
+        } finally {
+            if (!pending.isEmpty()) {
+                launches.keep(key, new Launch(pending, projectile));
+            }
+        }
     }
 
     /**
      * projectile_hit for an arrow, spectral arrow or trident that lands on a block for the first time. A hit on an
-     * entity arrives as damage, and a landing after one that stood starts nothing.
+     * entity arrives as damage, and a landing after one that stood starts nothing. Its conditions and chance are
+     * decided here; its effects that act on the world wait for {@link #onProjectileHitOutcome}.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onProjectileHit(ProjectileHitEvent event) {
@@ -302,25 +367,41 @@ public final class TriggerListener implements Listener {
             return;
         }
         BlockFace face = event.getHitBlockFace();
-        pipeline.fire("projectile_hit", shooter, List.of(new Held(null, shot.enchants())), activation -> {
-            activation.set(Keys.EVENT, (Event) event).set(Keys.PROJECTILE, projectile).set(Keys.BLOCK, block)
-                .set(Keys.SHOT, shot.shot()).set(Keys.PLACE, projectile.getLocation());
-            if (face != null) {
-                activation.set(Keys.FACE, face);
+        Pending pending = pipeline.pending(LANDING);
+        try {
+            pipeline.fire("projectile_hit", shooter, List.of(new Held(null, shot.enchants())), pending, activation -> {
+                activation.set(Keys.EVENT, (Event) event).set(Keys.PROJECTILE, projectile).set(Keys.BLOCK, block)
+                    .set(Keys.SHOT, shot.shot()).set(Keys.PLACE, projectile.getLocation());
+                if (face != null) {
+                    activation.set(Keys.FACE, face);
+                }
+            });
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, null, null));
             }
-        });
+        }
     }
 
     /**
-     * Marks an arrow, spectral arrow or trident that carries a shot record as landed once a landing of it on a block
-     * stood, so it starts nothing when it lands again, such as after a piston or a player moved the block it stuck
-     * in. MONITOR runs after every plugin that may cancel the landing, and receives a cancelled landing too.
+     * Runs or drops what projectile_hit held for this landing, then marks an arrow, spectral arrow or trident that
+     * carries a shot record as landed once a landing of it on a block stood, so it starts nothing when it lands
+     * again, such as after a piston or a player moved the block it stuck in. A cancelled landing leaves the projectile
+     * stuck and not landed. MONITOR runs after every plugin that may cancel the landing, and receives a cancelled
+     * landing too.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onProjectileHitOutcome(ProjectileHitEvent event) {
-        if (!event.isCancelled() && event.getHitBlock() != null && event.getEntity() instanceof AbstractArrow projectile
-            && ShotData.has(projectile)) {
-            ShotData.markLanded(projectile);
+        Open kept = open.take(event);
+        try {
+            if (kept != null) {
+                kept.pending().settle(event.isCancelled());
+            }
+        } finally {
+            if (!event.isCancelled() && event.getHitBlock() != null
+                && event.getEntity() instanceof AbstractArrow projectile && ShotData.has(projectile)) {
+                ShotData.markLanded(projectile);
+            }
         }
     }
 
