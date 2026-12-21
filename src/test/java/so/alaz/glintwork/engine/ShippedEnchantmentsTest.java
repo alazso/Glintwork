@@ -232,7 +232,7 @@ class ShippedEnchantmentsTest {
         "multiarrow, 5, bow|crossbow, CRL, 25, 65", "sticky_shot, 3, bow|crossbow|trident, CRL, 10, 30",
         "doctor, 3, bow|crossbow|trident, CRL, 100, 100",
         "sniper, 2, bow|crossbow|trident, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35",
-        "vampire, 5, sword, CRL, 5, 25",
+        "vampire, 5, sword, CRL, 5, 25", "headless, 5, sword, CRL, 10, 50", "decapitation, 5, axe, CRL, 10, 50",
         "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
         "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
         "doubledamage, 3, sword, CRL, 5, 7", "fastturn, 2, sword, CRL, 5, 10", "rekt, 3, axe, CRL, 5, 7",
@@ -466,7 +466,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(77).containsExactlyElementsOf(
+        assertThat(listed).hasSize(79).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1277,6 +1277,80 @@ class ShippedEnchantmentsTest {
             "knock zombie from miner 0.7 0.4");
         assertThat(hit.changed()).isFalse();
         assertThat(protection.asked).containsExactly("move_entity zombie");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    /**
+     * Fires kill for the miner, a player, holding {@code held} in the main hand, into the death {@code box} of the
+     * victim, seeded as the listener seeds it, and lets the death stand.
+     */
+    private DeathBox kill(ItemState held, DeathBox box) {
+        host.calls.clear();
+        pipeline.forget(miner.getUniqueId());
+        Pending pending = pipeline.pending("death");
+        pipeline.fire(BuiltInTriggers.KILL, miner, List.of(tool(held)), pending, activation -> activation
+            .set(Keys.VICTIM, victim).set(Keys.VICTIM_TYPE, box.victimType()).set(Keys.DEATH, box));
+        pending.settle(false);
+        assertThat(errors).isEmpty();
+        assertThat(host.calls).isEmpty();
+        return box;
+    }
+
+    /** The death of an entity of {@code type} that drops {@code xp} and no head. */
+    private static DeathBox death(String type, int xp) {
+        return new DeathBox(type, null, xp, Set.of(), Set.of());
+    }
+
+    @Test
+    void headlessDropsTheZombieHeadOnAKill() {
+        DeathBox zombie = kill(ItemState.EMPTY.with("headless", 1), death("zombie", 5));
+
+        assertThat(zombie.head()).isEqualTo("zombie_head");
+        assertThat(zombie.xp()).isEqualTo(5);
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes()).containsExactly("Added a zombie_head to the drops.");
+
+        DeathBox player = kill(ItemState.EMPTY.with("headless", 1),
+            new DeathBox("player", UUID.randomUUID(), 7, Set.of(), Set.of()));
+        assertThat(player.head()).isEqualTo(DeathBox.PLAYER_HEAD);
+
+        DeathBox cow = kill(ItemState.EMPTY.with("headless", 5), death("cow", 3));
+        assertThat(cow.changed()).isFalse();
+        assertThat(last(miner).notes()).containsExactly("heads.yml lists no head for cow.");
+    }
+
+    @Test
+    void headlessAddsOneHeadPerDeathWhenTwoUsesAsk() {
+        DeathBox zombie = kill(ItemState.EMPTY.with("headless", 5).with("decapitation", 5), death("zombie", 5));
+
+        assertThat(zombie.head()).isEqualTo("zombie_head");
+        assertThat(pipeline.trace().of(miner.getUniqueId())).extracting(Attempt::outcome, Attempt::notes)
+            .containsExactly(tuple(Attempt.Outcome.FIRED, List.of("Added a zombie_head to the drops.")),
+                tuple(Attempt.Outcome.FIRED, List.of("Another enchantment already added a head to this death.")));
+
+        DeathBox skull = kill(ItemState.EMPTY.with("headless", 5),
+            new DeathBox("wither_skeleton", null, 5, Set.of("wither_skeleton_skull"), Set.of()));
+        assertThat(skull.changed()).isFalse();
+        assertThat(last(miner).notes()).containsExactly("The drops already hold this head, so drop_head adds none.");
+    }
+
+    @Test
+    void decapitationIsHeadlessOnAnAxe() {
+        EnchantmentDefinition headless = registry.find("headless").orElseThrow();
+        EnchantmentDefinition decapitation = registry.find("decapitation").orElseThrow();
+
+        assertThat(headless.groups()).containsExactly("sword");
+        assertThat(decapitation.groups()).containsExactly("axe");
+        assertThat(decapitation.maxLevel()).isEqualTo(headless.maxLevel());
+        assertThat(decapitation.categories()).isEqualTo(headless.categories());
+        assertThat(decapitation.triggers()).hasToString(headless.triggers().toString());
+        assertThat(headless.triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.KILL);
+            assertThat(binding.onGenerated()).isTrue();
+        });
+
+        DeathBox skeleton = kill(ItemState.EMPTY.with("decapitation", 3), death("wither_skeleton", 5));
+        assertThat(skeleton.head()).isEqualTo("wither_skeleton_skull");
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
     }
 

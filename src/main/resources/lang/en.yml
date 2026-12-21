@@ -840,6 +840,9 @@ enchant:
   cyborg:
     name: "Cyborg"
     description: "Speed, Strength II and Jump Boost while worn."
+  decapitation:
+    name: "Decapitation"
+    description: "An axe kill may drop the head of the mob or player killed."
   dizzy:
     name: "Dizzy"
     description: "A hit may give the victim Nausea, longer with each level."
@@ -897,6 +900,9 @@ enchant:
   haste:
     name: "Haste"
     description: "Breaking a block gives Haste for 5 seconds."
+  headless:
+    name: "Headless"
+    description: "A kill may drop the head of the mob or player killed."
   hulk:
     name: "Hulk"
     description: "Strength, Resistance and Slowness while worn."

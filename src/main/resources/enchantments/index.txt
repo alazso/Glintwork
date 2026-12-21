@@ -13,6 +13,7 @@ confusion.yml
 crouch.yml
 cursed.yml
 cyborg.yml
+decapitation.yml
 dizzy.yml
 doctor.yml
 doubledamage.yml
@@ -32,6 +33,7 @@ glowing.yml
 greenthumb.yml
 harvester.yml
 haste.yml
+headless.yml
 hulk.yml
 icefreeze.yml
 insomnia.yml

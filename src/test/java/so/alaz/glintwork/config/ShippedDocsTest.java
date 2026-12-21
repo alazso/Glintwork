@@ -178,8 +178,8 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "doctor", "leadership", "lightning",
-            "multiarrow", "paralyze", "sticky_shot", "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "decapitation", "doctor", "headless",
+            "leadership", "lightning", "multiarrow", "paralyze", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -245,6 +245,30 @@ class ShippedDocsTest {
         assertThat(comments("src/main/resources/enchantments/leadership.yml")).contains("A melee hit by the wearer may"
             + " deal a quarter heart more for each friend within 8 blocks, counting at most 8 friends, so at most 2"
             + " hearts more.");
+    }
+
+    @Test
+    void theReadmeSaysHeadlessAndDecapitationDropOneHeadThatJoinsTheDrops() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So are Headless and Decapitation: a kill with a sword or an axe may drop the head"
+            + " `heads.yml` lists for the mob or player killed.");
+        String kills = section(readme, "### Kills and deaths");
+        assertThat(kills).contains("A sword kill may drop the head of the mob or player killed: 10% of the kills at"
+            + " level I and 10% more with each level, so half of them at level V.")
+            .contains("A wither skeleton drops its skull at `odds: 25`, a quarter of the chance, so in 12.5% of the"
+                + " kills at level V.")
+            .contains("A death drops at most one head, also when two enchantments ask for one, and none when its drops"
+                + " already hold that head")
+            .contains("The head joins the drops at the HIGH priority of the death event, so a graves plugin that"
+                + " collects the drops later keeps it with the rest, and one that collects them earlier leaves it at"
+                + " the body. Under keepInventory it still drops at the body.");
+        YamlConfiguration heads = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/heads.yml").toFile());
+        assertThat(heads.getConfigurationSection("heads").getKeys(false)).isNotEmpty()
+            .allSatisfy(entity -> assertThat(kills).contains(" " + entity.replace('_', ' ')));
+        for (String file : List.of("headless.yml", "decapitation.yml")) {
+            assertThat(comments(ENCHANTMENTS.resolve(file).toString())).contains("One head per death at most, none"
+                + " when the drops already hold that head, and never for armor stands or mannequins.");
+        }
     }
 
     @Test
