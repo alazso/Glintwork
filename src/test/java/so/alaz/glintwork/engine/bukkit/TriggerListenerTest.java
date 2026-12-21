@@ -107,6 +107,7 @@ import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DropBox;
 import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.Execution;
 import so.alaz.glintwork.engine.Fakes;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
@@ -2803,8 +2804,16 @@ class TriggerListenerTest {
 
     /** An enchantment that answers {@code trigger} with a minute of cooldown and the effect {@code tell}. */
     private static EnchantmentDefinition telling(String id, String trigger) {
+        return telling(id, trigger, false);
+    }
+
+    /**
+     * An enchantment that answers {@code trigger} with a minute of cooldown and the effect {@code tell}, also on an
+     * event an enchantment caused when {@code onGenerated} says so.
+     */
+    private static EnchantmentDefinition telling(String id, String trigger, boolean onGenerated) {
         return new EnchantmentDefinition(id, true, 1, Set.of("sword"), Set.of(), Set.of(), Set.of(),
-            List.of(new TriggerBinding(trigger, Scaled.constant(100), Duration.ofMinutes(1), false, false,
+            List.of(new TriggerBinding(trigger, Scaled.constant(100), Duration.ofMinutes(1), onGenerated, false,
                 Options.NONE, List.of(), List.of(new TypeUse("tell", Options.NONE)))), List.of(), null);
     }
 
@@ -2855,9 +2864,17 @@ class TriggerListenerTest {
 
     /** Sends {@code death} through both death handlers, cancelled between them when {@code cancelled} says so. */
     private void diedThrough(EntityDeathEvent death, boolean cancelled) {
-        dying.onDeath(death);
+        diedThrough(dying, death, cancelled);
+    }
+
+    /**
+     * Sends {@code death} through both death handlers of {@code listener}, cancelled between them when
+     * {@code cancelled} says so.
+     */
+    private static void diedThrough(TriggerListener listener, EntityDeathEvent death, boolean cancelled) {
+        listener.onDeath(death);
         death.setCancelled(cancelled);
-        dying.onDeathOutcome(death);
+        listener.onDeathOutcome(death);
     }
 
     private List<Attempt> trace(LivingEntity actor) {
@@ -3053,5 +3070,35 @@ class TriggerListenerTest {
                 List.of("The cooldown was given back.")));
         assertThat(trace(zombie)).hasSize(3).extracting(Attempt::outcome).containsOnly(Attempt.Outcome.CANCELLED);
         assertThat(dying.held()).isZero();
+    }
+
+    @Test
+    void aFarKillOfAGeneratedDeathIsGenerated() {
+        List<String> told = new ArrayList<>();
+        EnchantmentRegistry generated = EnchantmentRegistry.of(List.of(telling("rush", BuiltInTriggers.KILL),
+            telling("keep", BuiltInTriggers.KILL, true)));
+        Pipeline engine = new Pipeline(() -> generated, tellTypes(told), new Random(7), (actor, id) -> false,
+            () -> new Budget(8, 4), (source, error) -> told.add("error " + error), new ProjectileStats());
+        TriggerListener far = new TriggerListener(engine, equipment, () -> generated, deathScheduler,
+            (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine));
+        when(equipment.held(steve)).thenReturn(List.of(new Held(Slot.MAIN_HAND,
+            StoredEnchant.of(ItemState.EMPTY.with("rush", 1).with("keep", 1), generated))));
+        when(steve.isValid()).thenReturn(true);
+        EntityDeathEvent death = death(zombie, steve);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(any(Entity.class))).thenReturn(false);
+            Execution.run(new Execution.Frame("boom", 0, new Budget(8, 4)), () -> diedThrough(far, death, false));
+        }
+        ArgumentCaptor<Runnable> kill = ArgumentCaptor.forClass(Runnable.class);
+        verify(deathScheduler).entity(eq(steve), kill.capture());
+        owningEveryEntity(() -> kill.getValue().run());
+
+        assertThat(told).containsExactly("kill Steve of zombie");
+        assertThat(engine.trace().of(steve.getUniqueId())).extracting(Attempt::enchantment, Attempt::outcome,
+            Attempt::detail).containsExactlyInAnyOrder(
+                tuple("rush", Attempt.Outcome.GENERATED, "the event was caused by boom and on-generated is not set"),
+                tuple("keep", Attempt.Outcome.FIRED, ""));
+        assertThat(Execution.generated()).isFalse();
     }
 }

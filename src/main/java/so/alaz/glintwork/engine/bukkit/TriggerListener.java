@@ -52,6 +52,7 @@ import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DropBox;
+import so.alaz.glintwork.engine.Execution;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.Keys;
 import so.alaz.glintwork.engine.OpenEvents;
@@ -804,14 +805,15 @@ public final class TriggerListener implements Listener {
 
     /**
      * What starts the kill trigger of {@code killer}, whom the thread of the death of {@code dead} does not own, on the
-     * thread of the killer. A killer that died or left by then starts nothing.
+     * thread of the killer. A killer that died or left by then starts nothing. The kill runs inside a copy of the
+     * activation open at the death, so a death an enchantment caused reaches the killer as a caused kill.
      */
     private Runnable far(Player killer, LivingEntity dead) {
-        Runnable kill = () -> {
+        Runnable kill = Execution.away(() -> {
             if (!killer.isDead() && killer.isValid()) {
                 fire(BuiltInTriggers.KILL, killer, activation -> activation.set(Keys.VICTIM, dead));
             }
-        };
+        });
         return () -> scheduler.entity(killer, kill);
     }
 
