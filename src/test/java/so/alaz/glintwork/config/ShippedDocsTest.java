@@ -179,7 +179,8 @@ class ShippedDocsTest {
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "decapitation", "doctor", "headless",
-            "inquisitive", "leadership", "lightning", "multiarrow", "paralyze", "sticky_shot", "stormcaller");
+            "inquisitive", "leadership", "lightning", "multiarrow", "paralyze", "recover", "sticky_shot",
+            "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -285,6 +286,22 @@ class ShippedDocsTest {
         assertThat(inquisitive.get("players")).isEqualTo(false);
         assertThat(comments(ENCHANTMENTS.resolve("inquisitive.yml").toString())).contains("at most 1000 points more"
             + " per death. Players killed drop their usual XP. To multiply what players drop too, set players: true.");
+    }
+
+    @Test
+    void theReadmeSaysRecoverGivesItsPotionsOnceTheKillStands() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is Recover: armor that gives the wearer Absorption and Regeneration for each"
+            + " kill.");
+        assertThat(section(readme, "### Kills and deaths")).contains("On armor, every kill gives the wearer Absorption"
+            + " I (2 hearts) for 10 seconds and Regeneration II for 5 seconds, whether a mob or a player was killed."
+            + " On several pieces it gives them once per kill.")
+            .contains("gives its potion effects only once the death stands: a plugin that cancels the death, as a mob"
+                + " stacker or a minigame that revives players does, leaves the wearer without them. Destroying an"
+                + " armor stand or a mannequin gives nothing.");
+        assertThat(comments(ENCHANTMENTS.resolve("recover.yml").toString())).contains("gives the wearer 2 hearts of"
+            + " Absorption for 10 seconds and Regeneration II for 5 seconds, once the kill stands. Destroying an armor"
+            + " stand or a mannequin gives nothing. Worn on several pieces, it gives them once.");
     }
 
     @Test

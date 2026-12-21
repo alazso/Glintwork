@@ -243,7 +243,7 @@ class ShippedEnchantmentsTest {
         "savior, 5, armor, CRL, 15, 35", "maneuver, 3, armor, M, 10, 20", "crouch, 3, armor, M, 10, 20",
         "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
         "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "stormcaller, 5, armor, CRL, 10, 30",
-        "leadership, 5, armor, CRL, 10, 30", "adrenaline, 3, boots, M, 15, 25",
+        "leadership, 5, armor, CRL, 10, 30", "recover, 1, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
@@ -467,7 +467,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(80).containsExactlyElementsOf(
+        assertThat(listed).hasSize(81).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1286,15 +1286,23 @@ class ShippedEnchantmentsTest {
      * victim, seeded as the listener seeds it, and lets the death stand.
      */
     private DeathBox kill(ItemState held, DeathBox box) {
+        assertThat(killing(List.of(tool(held)), box, false)).isEmpty();
+        return box;
+    }
+
+    /**
+     * Fires kill for the miner, a player, with the enchantments of {@code items}, into the death {@code box} of the
+     * victim, seeded as the listener seeds it, settles the death cancelled or not and returns the calls.
+     */
+    private List<String> killing(List<Held> items, DeathBox box, boolean cancelled) {
         host.calls.clear();
         pipeline.forget(miner.getUniqueId());
         Pending pending = pipeline.pending("death");
-        pipeline.fire(BuiltInTriggers.KILL, miner, List.of(tool(held)), pending, activation -> activation
+        pipeline.fire(BuiltInTriggers.KILL, miner, items, pending, activation -> activation
             .set(Keys.VICTIM, victim).set(Keys.VICTIM_TYPE, box.victimType()).set(Keys.DEATH, box));
-        pending.settle(false);
+        pending.settle(cancelled);
         assertThat(errors).isEmpty();
-        assertThat(host.calls).isEmpty();
-        return box;
+        return List.copyOf(host.calls);
     }
 
     /** The death of an entity of {@code type} that drops {@code xp} and no head. */
@@ -1385,6 +1393,35 @@ class ShippedEnchantmentsTest {
         assertThat(kill(ItemState.EMPTY.with("inquisitive", 5), death("ender_dragon", 500)).xp()).isEqualTo(1500);
         assertThat(last(miner).notes()).containsExactly("The death drops 1500 XP instead of 500.");
         assertThat(kill(ItemState.EMPTY.with("inquisitive", 5), death("blaze", 200)).xp()).isEqualTo(1200);
+    }
+
+    @Test
+    void recoverGivesAbsorptionAndRegenerationToTheKiller() {
+        List<String> potions = List.of("potion miner absorption 0 200", "potion miner regeneration 1 100");
+
+        assertThat(killing(wornOn("recover", 1, Slot.CHEST), death("zombie", 5), false))
+            .containsExactlyElementsOf(potions);
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(killing(wornOn("recover", 1, Slot.FEET),
+            new DeathBox("player", UUID.randomUUID(), 7, Set.of(), Set.of()), false))
+            .containsExactlyElementsOf(potions);
+        assertThat(registry.find("recover").orElseThrow().triggers()).singleElement()
+            .satisfies(binding -> assertThat(binding.onGenerated()).isTrue());
+    }
+
+    @Test
+    void recoverGivesItsPotionsOnceForFourPieces() {
+        assertThat(killing(wornOn("recover", 1, Slot.HEAD, Slot.CHEST, Slot.LEGS, Slot.FEET), death("zombie", 5),
+            false)).containsExactly("potion miner absorption 0 200", "potion miner regeneration 1 100");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes()).containsExactly("On 4 items; it counts once, at its highest level, 1.");
+    }
+
+    @Test
+    void recoverRunsNothingWhenTheDeathIsCancelled() {
+        assertThat(killing(wornOn("recover", 1, Slot.CHEST), death("zombie", 5), true)).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(last(miner).detail()).isEqualTo("the death was cancelled");
     }
 
     /** Fires melee_hit for the attacker and damage_taken for the victim into one held hit, as the listener does. */

@@ -969,6 +969,9 @@ enchant:
   pull:
     name: "Pull"
     description: "An arrow or trident may pull who it hits toward the shooter."
+  recover:
+    name: "Recover"
+    description: "A kill gives 2 hearts of Absorption for 10 seconds and Regeneration II for 5 seconds."
   rekt:
     name: "Rekt"
     description: "A hit may deal double damage."

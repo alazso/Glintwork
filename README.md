@@ -74,7 +74,8 @@ players within 2 blocks with a lightning look, and armor hit in melee may strike
 and players within 2 blocks of it with a lightning look. So is BattleCry: an axe hit may push the hostile mobs and
 players within 3 blocks away. So is Leadership: armor that may add a quarter heart to the wearer's hit for each
 friend nearby. So are Headless and Decapitation: a kill with a sword or an axe may drop the head `heads.yml` lists
-for the mob or player killed. So is Inquisitive: a sword kill may multiply the XP a mob drops.
+for the mob or player killed. So is Inquisitive: a sword kill may multiply the XP a mob drops. So is Recover: armor
+that gives the wearer Absorption and Regeneration for each kill.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -83,7 +84,7 @@ insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, o
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
 Added on main for 0.3.0: battlecry, boom, decapitation, doctor, headless, inquisitive, leadership, lightning,
-multiarrow, paralyze, sticky_shot and stormcaller.
+multiarrow, paralyze, recover, sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -125,7 +126,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 80 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 81 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -1493,11 +1494,12 @@ The effects of this section act on the entities around a fight, on the drops of 
 hits. `area_push` spares friends around its centre, while `friends_potion` and `damage_per_friend` count only
 friends; [Friends](#friends) says who counts as one.
 
-Headless and Decapitation may add a head to the drops of a kill with `drop_head`, and Inquisitive may multiply its
-XP with `kill_xp`; see [Kills and deaths](#kills-and-deaths). Paralyze and StormCaller strike the foes around a
-fight with `area_damage` and a lightning bolt that is only a look, and BattleCry pushes them away with `area_push`;
-see [Lightning and pushes](#lightning-and-pushes). Leadership may add to the wearer's hits for each friend nearby
-with `damage_per_friend`; see [Friends nearby](#friends-nearby).
+Headless and Decapitation may add a head to the drops of a kill with `drop_head`, Inquisitive may multiply its XP
+with `kill_xp`, and Recover gives the wearer Absorption and Regeneration for it; see
+[Kills and deaths](#kills-and-deaths). Paralyze and StormCaller strike the foes around a fight with `area_damage`
+and a lightning bolt that is only a look, and BattleCry pushes them away with `area_push`; see
+[Lightning and pushes](#lightning-and-pushes). Leadership may add to the wearer's hits for each friend nearby with
+`damage_per_friend`; see [Friends nearby](#friends-nearby).
 
 ### Combat effects
 
@@ -1600,6 +1602,8 @@ what it did to each hit.
 - **Inquisitive.** A sword kill may make a mob drop more XP: twice as much at level I and once more with each
   level, so six times as much at level V. It takes effect on half of the kills at level I, three in four at level
   II and every kill from level III.
+- **Recover.** On armor, every kill gives the wearer Absorption I (2 hearts) for 10 seconds and Regeneration II for
+  5 seconds, whether a mob or a player was killed. On several pieces it gives them once per kill.
 
 The head is the one `heads.yml` lists for the entity killed: a zombie head for a zombie, a husk, a drowned or a
 zombie villager, a skeleton skull for a skeleton, a stray, a bogged or a parched, a wither skeleton skull for a
@@ -1619,6 +1623,11 @@ Inquisitive adds at most 1000 points to one death, so a drop of 500 points becom
 player killed drops their usual XP; set `players: true` in the file to multiply it too. A death that drops no XP
 still drops none, and Inquisitive and another `kill_xp` on one death do not add up: the one that gives the most XP
 counts. A plugin that cancels the death takes the extra XP away with it.
+
+Recover answers every kill the server credits to the wearer, also when the last damage came from an enchantment,
+and gives its potion effects only once the death stands: a plugin that cancels the death, as a mob stacker or a
+minigame that revives players does, leaves the wearer without them. Destroying an armor stand or a mannequin gives
+nothing.
 
 ### Lightning and pushes
 
