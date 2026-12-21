@@ -26,6 +26,8 @@ import java.util.logging.Level;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -208,8 +210,12 @@ import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.RageEffects;
+import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitHarm;
 import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
 import so.alaz.glintwork.mechanic.bukkit.BukkitVolleyServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitWebs;
 import so.alaz.glintwork.mechanic.bukkit.FaceListener;
@@ -286,6 +292,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private @Nullable BukkitWebs webs;
     private DropStats dropStats;
     private DeathStats deathStats;
+    private @Nullable RageStore rages;
     private FurnaceRecipes furnaceRecipes;
     private RecipeListener recipeListener;
     private RelationProvider relations;
@@ -422,6 +429,9 @@ public final class GlintworkPlugin extends JavaPlugin {
             new BukkitBreakXp(silkTouch));
         deathStats = new DeathStats();
         DeathEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), () -> headsFile.get().table());
+        RageStore rageStore = rages = new RageStore(System::nanoTime);
+        BukkitRageView rageView = new BukkitRageView(this::rageLine);
+        RageEffects.register(types, new RageEffects.Context(host, rageStore, rageView, BukkitHarm::harmed));
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);
@@ -713,6 +723,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         pipeline.onForget(miningLimit::forget);
         wornDenials = new WornDenials(pipeline.trace());
         pipeline.onForget(wornDenials::forget);
+        pipeline.onForget(rageStore::forget);
+        pipeline.onForget(rageView::forget);
         if (protection.allowIgnoresRegions()) {
             getLogger().warning(ALLOW_WARNING);
         }
@@ -952,6 +964,15 @@ public final class GlintworkPlugin extends JavaPlugin {
         scheduler.delayedRegion(location, task, Duration.ofMillis(50));
     }
 
+    /** The line {@code key} in the language of {@code player} with {@code tags}, or {@code null} when it is empty. */
+    private @Nullable Component rageLine(Player player, String key, Map<String, String> tags) {
+        if (messages.template(player.locale(), key).isBlank()) {
+            return null;
+        }
+        return messages.render(player.locale(), key, tags.entrySet().stream()
+            .map(tag -> Placeholder.unparsed(tag.getKey(), tag.getValue())).toArray(TagResolver[]::new));
+    }
+
     @Override
     public void onDisable() {
         if (webs != null) {
@@ -975,6 +996,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         }
         if (economy != null) {
             Shutdown.closeQuietly("stop watching the economy", economy::close, getLogger(), errors);
+        }
+        if (rages != null) {
+            rages.clear();
         }
         if (scheduler != null) {
             Shutdown.closeQuietly("stop the scheduled tasks", scheduler::close, getLogger(), errors);

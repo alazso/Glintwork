@@ -13,6 +13,7 @@ import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.drop.HeadTable;
 import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FakeRageView;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakeVolleys;
 import so.alaz.glintwork.mechanic.FakeWebs;
@@ -24,6 +25,8 @@ import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.RageEffects;
+import so.alaz.glintwork.mechanic.RageStore;
 
 /** The built-in engine types, with the server names the enchantment files inside the plugin jar use. */
 public final class ShippedTypes {
@@ -89,6 +92,8 @@ public final class ShippedTypes {
         };
         DropEffects.register(types, scripted, dropStats, new PendingXp(dropStats), new FakeBreakXp());
         DeathEffects.register(types, scripted, () -> new HeadTable(Map.of()));
+        RageEffects.register(types, new RageEffects.Context(host, new RageStore(() -> 0L), new FakeRageView(),
+            event -> true));
         return types;
     }
 }

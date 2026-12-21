@@ -1,6 +1,6 @@
 /**
- * Built-in mechanics that a definition cannot express: mining, farming, projectiles, hits on players, summons and
- * flight.
+ * Built-in mechanics that a definition cannot express: mining, farming, projectiles, hits on players, rage, summons
+ * and flight.
  *
  * <p>Mining: the effects area_break, vein_break and tree_break plan the blocks one break takes behind a port that
  * never loads a chunk, then break them through the protection check. The classes that read the server are in the
@@ -10,5 +10,8 @@
  *
  * <p>Hits on players: PvpEffect holds the rules every effect on the player a hit struck follows, and reads the
  * entities and the hit through a port.
+ *
+ * <p>Rage: the effect rage multiplies the hits of a holder by the rage RageStore keeps for it in memory, and shows it
+ * through a port that never writes in chat.
  */
 package so.alaz.glintwork.mechanic;

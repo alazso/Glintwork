@@ -31,7 +31,7 @@ public final class AreaDamage implements Effect {
     /** The value of {@code foes} that reaches every living entity a harmful effect may reach. */
     public static final String ALL = "all";
     /** The value of {@code foes} that reaches players, mobs attacking the holder and, for a player, hostile mobs. */
-    static final String HOSTILE = "hostile";
+    public static final String HOSTILE = "hostile";
 
     private static final String EXPLOSION = "explosion";
     private static final String LIGHTNING = "lightning";
@@ -193,7 +193,7 @@ public final class AreaDamage implements Effect {
      * Which standings {@code foes} reaches for {@code actor}: under {@code hostile} players, mobs attacking the actor
      * and, for a player actor, hostile mobs; under {@code all} every standing but statues and the actor's own.
      */
-    static Predicate<Standing> reach(String foes, LivingEntity actor) {
+    public static Predicate<Standing> reach(String foes, LivingEntity actor) {
         boolean all = ALL.equals(foes);
         boolean player = actor instanceof Player;
         return standing -> switch (standing.kind()) {

@@ -964,7 +964,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -988,7 +988,8 @@ death after Glintwork has seen it, so the effects of these triggers run in two p
   `damage_per_friend`, `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break, `smelt_drops` and
   `pickup_drops` on a drop, `drop_head` and `kill_xp` on a kill. On a hit, `area_damage` adds its damage to the hit
   at that point too, so the entity struck takes it with the hit, through the same armor and shield, and the
-  entities around take theirs once the hit stands. A plugin that cancels the event later undoes them with it.
+  entities around take theirs once the hit stands. `rage` multiplies the hit at that point too, and builds once the
+  hit stands. A plugin that cancels the event later undoes them with it.
 - Every other effect waits until every plugin that may cancel the event has run (Glintwork runs them in its own
   MONITOR handler) and runs only when the event was not cancelled. The drops `pickup_drops` asked for go into the
   inventory at that point too. So Haste and Oxygenate give their potion effect only for a break that stands, and
@@ -1480,9 +1481,9 @@ world the shooter is in, an extra arrow passes through every player and a Doctor
 
 ## Combat enchantments
 
-The effects of this section act on the entities around a fight and on the drops of a kill. `area_push` spares
-friends around its centre, while `friends_potion` and `damage_per_friend` count only friends; [Friends](#friends)
-says who counts as one.
+The effects of this section act on the entities around a fight, on the drops of a kill and on the holder's own
+hits. `area_push` spares friends around its centre, while `friends_potion` and `damage_per_friend` count only
+friends; [Friends](#friends) says who counts as one.
 
 ### Combat effects
 
@@ -1493,6 +1494,7 @@ says who counts as one.
 | `damage_per_friend` | Adds to the damage of a hit for each friend near the holder |
 | `drop_head` | Adds the head `heads.yml` lists for the entity killed to the drops of the death |
 | `kill_xp` | Multiplies the XP the entity killed drops |
+| `rage` | Builds with each melee hit of the holder that stands and hurts a foe, and multiplies the later hits |
 
 `area_push` reaches whom `area_damage` reaches (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach),
 with the holder in place of the shooter and the centre in place of the landing spot). The entity a hit struck is
@@ -1529,6 +1531,21 @@ at most `most` points to it. Two uses on one death do not add up: the one that g
 player killed stays as it is unless `players` is `true`. `/glintwork explain` says why either left a death as it
 was.
 
+`rage` loads under `melee_hit` only and never runs with `on-generated: true`. Each hit of the holder that stands
+and takes health or absorption from a foe builds rage by one hit, up to `hits`, and each later hit is multiplied by
+1 plus `step` for each hit built: with the defaults at level I, by 1.1 after one hit and by 1.5 from the sixth hit
+on. It multiplies the hit when the trigger fires, as `damage_multiply` does, so it does not multiply what
+`damage_add` or `area_damage` adds, and a plugin that cancels the hit undoes it. It builds only once the hit
+stands. A foe is a player, a mob attacking the holder or, for a player holder, a hostile mob, named or leashed ones
+included; with `foes: all` it is any living entity but statues and the holder's own pets and mount. A hit a shield
+or full resistance stops, a hit on an entity that is no foe and a hit an enchantment caused neither use nor build
+rage. Rage belongs to the holder, not to the item, so two items with `rage` share it, each with its own `step` and
+`hits`. It ends `idle` after the last hit that built it, and when the holder leaves the server or, for a mob, is
+removed. With `display: action_bar` it shows above the hotbar after each hit that builds it, as `combat.rage.bar`
+in `lang/en.yml` writes it, and `display: none` shows nothing. It never writes in chat, and a mob holder is shown
+nothing. It takes nothing from `engine.budget.targets` and asks no protection. `/glintwork explain` shows what it
+did to each hit.
+
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
 | `at` | `area_push` | `self` | The centre: `self`, `victim` or `attacker`. The entity at the centre is pushed away from the holder, the others away from the centre |
@@ -1548,6 +1565,11 @@ was.
 | `factor` | `kill_xp` | required | What the XP of the death is multiplied by, from 1 to 100 |
 | `players` | `kill_xp` | `false` | Whether the XP of a player killed is multiplied too |
 | `most` | `kill_xp` | `1000` | The most XP points it adds to one death, from 1 to 100000 |
+| `step` | `rage` | `{base: 0.1, per-level: 0.05}` | What each hit built adds to the multiplier of the later hits, from 0 to 1 |
+| `hits` | `rage` | `5` | The most hits that build rage, from 1 to 10 |
+| `idle` | `rage` | `5s` | How long rage lasts after the last hit that built it, from 1 second to 1 minute |
+| `foes` | `rage` | `hostile` | `hostile` or `all`: whose hits count, as the paragraph above says |
+| `display` | `rage` | `action_bar` | Where rage shows: `action_bar`, above the hotbar, or `none`. Never in chat |
 
 ## Protection
 

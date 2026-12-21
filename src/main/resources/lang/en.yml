@@ -782,6 +782,13 @@ command:
     done: "<green>Wrote <file>."
     failed: "<red>The diagnostics file could not be written: <file>"
 
+# What combat enchantments show. rage.bar shows above the hotbar after each hit that builds rage: <multiplier> is
+# what the next hit is multiplied by, <hits> the hits that built it and <most> the most that build it. An empty line
+# shows nothing.
+combat:
+  rage:
+    bar: "<red>Rage <white>x<multiplier></white> <dark_gray>(<hits>/<most>)"
+
 # The enchantments: the name item lore and books show, and what a book says the enchantment does.
 # An enchantment without a name here shows its id.
 enchant:
