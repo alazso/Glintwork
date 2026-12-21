@@ -13,9 +13,11 @@ import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Trident;
@@ -63,13 +65,13 @@ import so.alaz.taffy.platform.Scheduler;
 /**
  * Turns server events into triggers. A cancelled event fires nothing, and neither does a subclass of
  * {@link BlockBreakEvent}, which plugins fire to test whether a player may break a block. On the damage triggers,
- * projectile_launch, projectile_hit on a block, block_break, block_drop and block_use, the effects that act on the
- * world are held until Glintwork's MONITOR handler and run only when the hit, the shot, the landing, the break, the
- * drop or the use stands. The held effects of a shot from a bow or crossbow wait for the MONITOR handler of the
- * launch event of its projectile. The hits of a MultiArrow extra arrow on a block, and on an entity it does not
- * strike, are cancelled before any other plugin sees them, and so are the vibrations of one stuck in a block. Every
- * handler runs on the thread of its event, which owns the entities it reads. The kill trigger of a killer that thread
- * does not own runs on the thread of the killer.
+ * projectile_launch, projectile_hit on a block, block_break, block_drop, block_use, kill and death, the effects that
+ * act on the world are held until Glintwork's MONITOR handler and run only when the hit, the shot, the landing, the
+ * break, the drop, the use or the death stands. The held effects of a shot from a bow or crossbow wait for the
+ * MONITOR handler of the launch event of its projectile. The hits of a MultiArrow extra arrow on a block, and on an
+ * entity it does not strike, are cancelled before any other plugin sees them, and so are the vibrations of one stuck
+ * in a block. Every handler runs on the thread of its event, which owns the entities it reads. The kill trigger of a
+ * killer that thread does not own runs on the thread of the killer once the death stands.
  */
 public final class TriggerListener implements Listener {
 
@@ -80,6 +82,7 @@ public final class TriggerListener implements Listener {
     private static final String BREAK = "break";
     private static final String DROP = "drop";
     private static final String USE = "use";
+    private static final String DEATH = "death";
     /** How long a MultiArrow extra arrow stays after it lands on a block: one tick. */
     private static final Duration EXTRA_STAYS = Duration.ofMillis(50);
     /**
@@ -115,6 +118,20 @@ public final class TriggerListener implements Listener {
         }
     }
 
+    /**
+     * What kill and death keep for one death until its MONITOR handler.
+     *
+     * @param pending the activations of the death
+     * @param far starts the kill trigger of a killer the thread of the death does not own on the thread of the
+     *     killer, or {@code null} when there is none to start
+     */
+    private record Death(Pending pending, @Nullable Runnable far) {
+
+        private void abandon() {
+            pending.abandon();
+        }
+    }
+
     private final Pipeline pipeline;
     private final EquipmentReader equipment;
     private final Supplier<EnchantmentRegistry> registry;
@@ -126,14 +143,15 @@ public final class TriggerListener implements Listener {
     private final FriendTrace friends;
     private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
     private final OpenEvents<Launch> launches = new OpenEvents<>(Launch::abandon, System::nanoTime);
+    private final OpenEvents<Death> dying = new OpenEvents<>(Death::abandon, System::nanoTime);
     private final ThreadLocal<Volleys> volleys = ThreadLocal.withInitial(Volleys::new);
 
     /**
      * @param pipeline runs the enchantments
      * @param equipment reads what an entity wears
      * @param registry gives the enchantments in effect
-     * @param scheduler runs the kill trigger on the thread of a killer the thread of the event does not own, and
-     *     removes a MultiArrow extra arrow after it lands
+     * @param scheduler runs the kill trigger on the thread of a killer the thread of the death does not own once the
+     *     death stands, and removes a MultiArrow extra arrow after it lands
      * @param digs takes the face a player was digging a block from, or gives {@code null} when the player did not
      *     dig it
      * @param drops reads the facts of a block drop, applies the drop transforms and counts them
@@ -168,9 +186,9 @@ public final class TriggerListener implements Listener {
         }
     }
 
-    /** The events whose held effects wait for their MONITOR handler, on every thread, launches included. */
+    /** The events whose held effects wait for their MONITOR handler, on every thread, launches and deaths included. */
     public long held() {
-        return open.held() + launches.held();
+        return open.held() + launches.held() + dying.held();
     }
 
     /**
@@ -745,25 +763,76 @@ public final class TriggerListener implements Listener {
     }
 
     /**
-     * kill for the killer and death for the entity that died. A killer the thread of the event does not own gets
-     * its kill on its own thread, without the event, and is not the attacker of the death.
+     * kill for the killer and death for the entity that died, player deaths included. Their conditions and chance are
+     * decided here; their effects that act on the world wait for {@link #onDeathOutcome}, as a plugin that cancels
+     * the death brings the entity back. An armor stand or a mannequin starts neither. An entity that killed itself
+     * starts no kill and is not the attacker of its death, and a killer that is dead starts no kill. A killer the
+     * thread of the event does not own is not the attacker of the death, and gets its kill on its own thread once the
+     * death stands, without the event.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
         LivingEntity dead = event.getEntity();
-        Player killer = dead.getKiller();
-        boolean owned = killer != null && Bukkit.isOwnedByCurrentRegion(killer);
-        if (owned) {
-            fire("kill", killer, activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.VICTIM, dead));
-        } else if (killer != null && !pipeline.standingBy() && pipeline.listens("kill")) {
-            scheduler.entity(killer, () -> fire("kill", killer, activation -> activation.set(Keys.VICTIM, dead)));
+        if (dead instanceof ArmorStand || dead instanceof Mannequin) {
+            return;
         }
-        fire("death", dead, activation -> {
-            activation.set(Keys.EVENT, (Event) event);
-            if (owned) {
-                activation.set(Keys.ATTACKER, killer);
+        Player found = dead.getKiller();
+        Player killer = found == null || found.equals(dead) ? null : found;
+        boolean owned = killer != null && Bukkit.isOwnedByCurrentRegion(killer);
+        Pending pending = pipeline.pending(DEATH);
+        Runnable far = null;
+        try {
+            if (owned && !killer.isDead()) {
+                fire(BuiltInTriggers.KILL, killer, pending, activation -> activation.set(Keys.EVENT, (Event) event)
+                    .set(Keys.VICTIM, dead));
             }
-        });
+            fire(BuiltInTriggers.DEATH, dead, pending, activation -> {
+                activation.set(Keys.EVENT, (Event) event);
+                if (owned) {
+                    activation.set(Keys.ATTACKER, killer);
+                }
+            });
+            if (killer != null && !owned && !pipeline.standingBy() && pipeline.listens(BuiltInTriggers.KILL)) {
+                far = far(killer, dead);
+            }
+        } finally {
+            if (!pending.isEmpty() || far != null) {
+                dying.keep(event, new Death(pending, far));
+            }
+        }
+    }
+
+    /**
+     * What starts the kill trigger of {@code killer}, whom the thread of the death of {@code dead} does not own, on the
+     * thread of the killer. A killer that died or left by then starts nothing.
+     */
+    private Runnable far(Player killer, LivingEntity dead) {
+        Runnable kill = () -> {
+            if (!killer.isDead() && killer.isValid()) {
+                fire(BuiltInTriggers.KILL, killer, activation -> activation.set(Keys.VICTIM, dead));
+            }
+        };
+        return () -> scheduler.entity(killer, kill);
+    }
+
+    /**
+     * Runs or drops what kill and death held for this death, and starts the kill trigger of a far killer once the
+     * death stands. MONITOR runs after every plugin that may cancel the death, and receives a cancelled death too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDeathOutcome(EntityDeathEvent event) {
+        Death kept = dying.take(event);
+        if (kept == null) {
+            return;
+        }
+        Runnable far = kept.far();
+        try {
+            if (!event.isCancelled() && far != null) {
+                far.run();
+            }
+        } finally {
+            kept.pending().settle(event.isCancelled());
+        }
     }
 
     /** sneak. */

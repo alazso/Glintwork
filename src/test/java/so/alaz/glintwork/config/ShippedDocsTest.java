@@ -140,6 +140,22 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysKillAndDeathEffectsWaitForTheDeathToStand() throws IOException {
+        assertThat(section(prose("README.md"), "### When effects run"))
+            .contains("On `melee_hit`, `projectile_launch`, `projectile_hit`, `damage_taken`, `block_break`,"
+                + " `block_drop`, `block_use`, `kill` and `death`, other plugins can still cancel the hit, the shot,"
+                + " the landing, the break, the drop, the use or the death after Glintwork has seen it, so the effects"
+                + " of these triggers run in two parts:")
+            .contains("A plugin that cancels a death brings the entity back, as a mob stacker or a minigame that"
+                + " revives players does, so the waiting effects of `kill` and `death` run only for a death that"
+                + " stands. An armor stand or a mannequin starts neither `kill` nor `death`. An entity that kills"
+                + " itself, such as with its own arrow, starts no `kill` and is not the `attacker` of its death, and a"
+                + " killer that is already dead starts no `kill`.")
+            .contains("When the hit, the shot, the landing, the break, the drop, the use or the death ends cancelled,"
+                + " the enchantment does nothing else and its cooldown is not used");
+    }
+
+    @Test
     void theReadmeListsAndCountsTheShippedEnchantments() throws IOException {
         String readme = prose("README.md");
         Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z_, ]+)\\.(?: Added on main for"
