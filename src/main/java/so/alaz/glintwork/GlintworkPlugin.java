@@ -293,6 +293,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private DropStats dropStats;
     private DeathStats deathStats;
     private @Nullable RageStore rages;
+    private @Nullable BukkitRageView rageView;
     private FurnaceRecipes furnaceRecipes;
     private RecipeListener recipeListener;
     private RelationProvider relations;
@@ -430,8 +431,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         deathStats = new DeathStats();
         DeathEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), () -> headsFile.get().table());
         RageStore rageStore = rages = new RageStore(System::nanoTime);
-        BukkitRageView rageView = new BukkitRageView(this::rageLine);
-        RageEffects.register(types, new RageEffects.Context(host, rageStore, rageView, BukkitHarm::harmed));
+        BukkitRageView rageDisplay = rageView = new BukkitRageView(scheduler, rageStore, this::rageLine);
+        RageEffects.register(types, new RageEffects.Context(host, rageStore, rageDisplay, BukkitHarm::harmed));
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);
@@ -724,7 +725,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         wornDenials = new WornDenials(pipeline.trace());
         pipeline.onForget(wornDenials::forget);
         pipeline.onForget(rageStore::forget);
-        pipeline.onForget(rageView::forget);
+        pipeline.onForget(rageDisplay::forget);
         if (protection.allowIgnoresRegions()) {
             getLogger().warning(ALLOW_WARNING);
         }
@@ -996,6 +997,11 @@ public final class GlintworkPlugin extends JavaPlugin {
         }
         if (economy != null) {
             Shutdown.closeQuietly("stop watching the economy", economy::close, getLogger(), errors);
+        }
+        BukkitRageView bars = rageView;
+        if (bars != null && scheduler != null && scheduler.mode() != Scheduler.Mode.FOLIA) {
+            Shutdown.closeQuietly("hide the rage bars", () -> bars.close(getServer().getOnlinePlayers()), getLogger(),
+                errors);
         }
         if (rages != null) {
             rages.clear();

@@ -782,9 +782,10 @@ command:
     done: "<green>Wrote <file>."
     failed: "<red>The diagnostics file could not be written: <file>"
 
-# What combat enchantments show. rage.bar shows above the hotbar after each hit that builds rage: <multiplier> is
-# what the next hit is multiplied by, <hits> the hits that built it and <most> the most that build it. An empty line
-# shows nothing.
+# What combat enchantments show. rage.bar shows above the hotbar after each hit that builds rage, or is the title of
+# the boss bar under display: boss_bar: <multiplier> is what the next hit is multiplied by, <hits> the hits that
+# built it and <most> the most that build it. An empty line shows nothing above the hotbar and leaves the boss bar
+# without a title.
 combat:
   rage:
     bar: "<red>Rage <white>x<multiplier></white> <dark_gray>(<hits>/<most>)"

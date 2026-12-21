@@ -38,6 +38,8 @@ public final class Rage implements Effect {
     public static final String ID = "rage";
     /** The value of {@code display} that shows rage above the hotbar. */
     public static final String ACTION_BAR = "action_bar";
+    /** The value of {@code display} that shows rage in a boss bar at the top of the screen. */
+    public static final String BOSS_BAR = "boss_bar";
     /** The value of {@code display} that shows nothing. */
     public static final String NONE = "none";
     /** The most hits that may build rage. */
@@ -58,8 +60,9 @@ public final class Rage implements Effect {
         "Whose hits count: hostile, players, mobs attacking the holder and, for a player holder, hostile mobs; all,"
             + " every living entity. Statues and the holder's own pets and mount never count.");
     private static final Option<String> DISPLAY = Option.optional("display",
-        OptionTypes.choice("a display", () -> List.of(ACTION_BAR, NONE)), ACTION_BAR,
-        "Where rage shows: action_bar, above the hotbar; none, nowhere. Never in chat.");
+        OptionTypes.choice("a display", () -> List.of(ACTION_BAR, BOSS_BAR, NONE)), ACTION_BAR,
+        "Where rage shows: action_bar, above the hotbar; boss_bar, in a bar at the top of the screen; none, nowhere."
+            + " Never in chat.");
     private static final OptionSchema SCHEMA = OptionSchema.of(STEP, HITS, IDLE, FOES, DISPLAY);
 
     private final Host host;
@@ -93,8 +96,8 @@ public final class Rage implements Effect {
     @Override
     public String description() {
         return "Each melee hit that stands and hurts a foe builds rage, and each later hit deals more damage, up to"
-            + " the most hits. Rage belongs to the holder, runs out after the idle time and shows above the hotbar,"
-            + " never in chat.";
+            + " the most hits. Rage belongs to the holder, runs out after the idle time and shows above the hotbar or"
+            + " in a boss bar, never in chat.";
     }
 
     @Override

@@ -316,6 +316,15 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeNamesEveryDisplayOfRageAndSaysTheBossBarHidesWhenRageEnds() throws IOException {
+        assertThat(line(section(read("README.md"), "## Combat enchantments"), "| `display` | `" + Rage.ID + "` |"))
+            .contains("`" + Rage.ACTION_BAR + "`", "`" + Rage.BOSS_BAR + "`", "`" + Rage.NONE + "`", "Never in chat");
+        assertThat(section(prose("README.md"), "## Combat enchantments")).contains("`display: boss_bar` shows that"
+            + " line instead as the title of a red bar at the top of the screen, which fills as hits build rage, is"
+            + " full at `hits` and hides when rage ends. `display: none` shows nothing. It never writes in chat");
+    }
+
+    @Test
     void theProjectileSectionOfTheReadmeNamesEveryValueOfPerAndItsDefaults() throws IOException {
         String projectiles = section(read("README.md"), "## Projectile enchantments");
         for (Option<String> per : List.of(BuiltInTriggers.PER_HIT, BuiltInTriggers.PER_LAUNCH,

@@ -27,6 +27,18 @@ public interface RageView {
     /** Shows the rage of {@code holder} after a hit raised it. Runs on the thread that owns {@code holder}. */
     void shown(LivingEntity holder, Shown shown);
 
+    /**
+     * Shows that damage to {@code holder} ended its rage, which showed as {@code display}, and hides what showed it.
+     * Runs on the thread that owns {@code holder}.
+     */
+    void lost(LivingEntity holder, String display);
+
+    /**
+     * Hides what shows the rage of {@code holder}, as when it dies or changes world. Runs on the thread that owns
+     * {@code holder}.
+     */
+    void ended(LivingEntity holder);
+
     /** Drops what the view keeps of {@code holder}. Callable from any thread; reads no entity. */
     void forget(UUID holder);
 }

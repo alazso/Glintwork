@@ -23,6 +23,7 @@ import org.bukkit.event.Event;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
@@ -513,13 +514,14 @@ class RageTest {
         assertThat(line("Hits rage made stronger")).isEqualTo("1");
     }
 
-    @Test
-    void aDisplayOfNoneIsPassedToTheView() throws Exception {
-        load("{type: rage, display: none}");
+    @ParameterizedTest
+    @ValueSource(strings = {Rage.BOSS_BAR, Rage.NONE})
+    void theDisplayOfTheFileIsPassedToTheView(String display) throws Exception {
+        load("{type: rage, display: " + display + "}");
 
         hit(2);
 
-        assertThat(view.calls).containsExactly("shown Steve none x1.15 1/5");
+        assertThat(view.calls).containsExactly("shown Steve " + display + " x1.15 1/5");
     }
 
     @Test

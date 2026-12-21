@@ -1542,9 +1542,10 @@ or full resistance stops, a hit on an entity that is no foe and a hit an enchant
 rage. Rage belongs to the holder, not to the item, so two items with `rage` share it, each with its own `step` and
 `hits`. It ends `idle` after the last hit that built it, and when the holder leaves the server or, for a mob, is
 removed. With `display: action_bar` it shows above the hotbar after each hit that builds it, as `combat.rage.bar`
-in `lang/en.yml` writes it, and `display: none` shows nothing. It never writes in chat, and a mob holder is shown
-nothing. It takes nothing from `engine.budget.targets` and asks no protection. `/glintwork explain` shows what it
-did to each hit.
+in `lang/en.yml` writes it. `display: boss_bar` shows that line instead as the title of a red bar at the top of the
+screen, which fills as hits build rage, is full at `hits` and hides when rage ends. `display: none` shows nothing.
+It never writes in chat, and a mob holder is shown nothing. It takes nothing from `engine.budget.targets` and asks
+no protection. `/glintwork explain` shows what it did to each hit.
 
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
@@ -1569,7 +1570,7 @@ did to each hit.
 | `hits` | `rage` | `5` | The most hits that build rage, from 1 to 10 |
 | `idle` | `rage` | `5s` | How long rage lasts after the last hit that built it, from 1 second to 1 minute |
 | `foes` | `rage` | `hostile` | `hostile` or `all`: whose hits count, as the paragraph above says |
-| `display` | `rage` | `action_bar` | Where rage shows: `action_bar`, above the hotbar, or `none`. Never in chat |
+| `display` | `rage` | `action_bar` | Where rage shows: `action_bar`, above the hotbar, `boss_bar`, in a bar at the top of the screen, or `none`. Never in chat |
 
 ## Protection
 
