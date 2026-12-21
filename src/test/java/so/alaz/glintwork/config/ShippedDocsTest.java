@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.engine.AreaDamage;
 import so.alaz.glintwork.engine.AreaPush;
+import so.alaz.glintwork.engine.BuiltInEffects;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Nearby;
@@ -257,13 +258,26 @@ class ShippedDocsTest {
         String combat = section(read("README.md"), "## Combat enchantments");
         EngineTypes types = ShippedTypes.of(Set.of());
         assertThat(combat).contains("### Combat effects");
-        for (String id : List.of(AreaPush.ID)) {
+        for (String id : List.of(AreaPush.ID, BuiltInEffects.FRIENDS_POTION)) {
             assertThat(combat).contains("| `" + id + "` |");
             for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
                 assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())
                     .contains(option.fallback() == null ? "| required |" : "| `" + shown(option.fallback()) + "` |");
             }
         }
+    }
+
+    @Test
+    void theReadmeSaysFriendsPotionReachesOnlyFriendsAndNeverTheAttackerOrTheVictim() throws IOException {
+        assertThat(section(prose("README.md"), "## Combat enchantments")).contains("`area_push` spares friends around"
+            + " its centre, and `friends_potion` reaches only friends; [Friends](#friends) says who counts as one.")
+            .contains("Only friends count, so for a player on no team it reaches no one besides the holder, and"
+                + " `/glintwork explain` says why.")
+            .contains("It never gives them to the attacker or the victim of the trigger, even a friend, so a killer who"
+                + " is a friend gains nothing from a `death` trigger. Each friend takes one of"
+                + " `engine.budget.targets`, and the holder takes none.")
+            .contains("a harmful or neutral one, and `instant_health`, which hurts the undead, is refused when the"
+                + " file loads.");
     }
 
     @Test

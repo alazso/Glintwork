@@ -32,8 +32,8 @@ import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
 
 /**
- * An ally effect and a harmful aura built on {@link Nearby}, through the real relation provider over scoreboard
- * teams and the real protection check on a server without protection plugins.
+ * An ally effect, a harmful aura and the built-in effects that count friends, built on {@link Nearby}, through the
+ * real relation provider over scoreboard teams and the real protection check on a server without protection plugins.
  */
 class FriendsReachTest {
 
@@ -58,6 +58,10 @@ class FriendsReachTest {
         EngineTypes types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
+        host.beneficial.addAll(Set.of("speed", "regeneration"));
+        BuiltInEffects.register(types, host, new Names(() -> List.of("speed", "regeneration", "poison"),
+            List::<String>of, List::<String>of, List::<String>of, List::<String>of, List::<String>of,
+            List::<String>of), protection, relations, new ProjectileStats());
         types.effects().register(Types.effect("test_ally_potion", "Gives each friend nearby speed.",
             OptionSchema.NONE, (activation, options) -> {
                 for (LivingEntity friend : Nearby.friends(host, relations, activation, 5)) {
@@ -79,8 +83,10 @@ class FriendsReachTest {
             }));
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(Set.of("armor"), Set.of(), Set.of("common")));
-        registry = EnchantmentRegistry.of(List.of(definition(parser, "ally", "test_ally_potion"),
-            definition(parser, "aura", "test_aura_potion")));
+        registry = EnchantmentRegistry.of(List.of(definition(parser, "ally", "{type: test_ally_potion}"),
+            definition(parser, "aura", "{type: test_aura_potion}"),
+            definition(parser, "rally", "{type: friends_potion, potions: [speed, regeneration], duration: 5s}"),
+            definition(parser, "lead", "{type: friends_potion, potions: speed, duration: 5s, holder: true}")));
         pipeline = new Pipeline(() -> registry, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
             (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         host.nearby.addAll(List.of(alex, sam, kim));
@@ -90,7 +96,7 @@ class FriendsReachTest {
         throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.loadFromString("config-version: 1\nmax-level: 1\ngroups: [armor]\ntriggers:\n  - trigger: sneak\n"
-            + "    effects: [{type: " + effect + "}]\n");
+            + "    effects: [" + effect + "]\n");
         return parser.parse(id, id + ".yml", yaml).entry();
     }
 
@@ -118,6 +124,40 @@ class FriendsReachTest {
         assertThat(notes).containsExactly("1 friend near the player was spared.");
         assertThat(fire(sam, "aura")).containsExactly("potion Kim slowness 0 20");
         assertThat(notes).containsExactly("1 friend near the player was spared.");
+    }
+
+    @Test
+    void friendsPotionReachesTeamMatesWithFriendlyFireOffOnly() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        board.main.put("Kim", new TeamBoard.Team("blue", false));
+
+        assertThat(fire(alex, "rally")).containsExactly("potion Sam speed 0 100", "potion Sam regeneration 0 100");
+        assertThat(notes).isEmpty();
+
+        TeamBoard.Team rank = new TeamBoard.Team("rank", true);
+        board.main.put("Alex", rank);
+        board.main.put("Sam", rank);
+        board.main.put("Kim", rank);
+        assertThat(fire(alex, "rally")).isEmpty();
+        assertThat(notes).containsExactly("No friend was found: the team rank of the player has friendly fire on, and"
+            + " relations.scoreboard-teams counts only teams with friendly fire off.");
+    }
+
+    @Test
+    void theActorIsNeverItsOwnFriendWhenTheSearchReturnsIt() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        board.main.put("Kim", RED);
+        assertThat(host.nearby).first().isEqualTo(alex);
+
+        assertThat(fire(alex, "rally")).containsExactly("potion Sam speed 0 100", "potion Sam regeneration 0 100",
+            "potion Kim speed 0 100", "potion Kim regeneration 0 100");
+        assertThat(fire(alex, "lead")).containsExactly("potion Alex speed 0 100", "potion Sam speed 0 100",
+            "potion Kim speed 0 100");
+        assertThat(notes).isEmpty();
+        assertThat(host.reads).filteredOn(read -> read.contains("Alex")).isNotEmpty()
+            .allMatch(read -> read.startsWith("spectating ") || read.startsWith("hidden "));
     }
 
     @Test

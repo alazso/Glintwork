@@ -28,6 +28,13 @@ public final class ShippedTypes {
     /** The block groups of the shipped {@code groups.yml}. */
     public static final Set<String> BLOCK_GROUPS = Set.of("ores", "tree_logs", "fungus_stems", "tree_leaves",
         "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil");
+    /** The potion effects the shipped files may name. */
+    public static final List<String> POTIONS = List.of("night_vision", "health_boost", "poison", "water_breathing",
+        "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
+        "blindness", "nausea", "wither", "hunger", "weakness", "regeneration", "absorption");
+    /** The potion effects of {@link #POTIONS} the server counts as beneficial. */
+    public static final Set<String> BENEFICIAL = Set.of("night_vision", "health_boost", "water_breathing",
+        "fire_resistance", "speed", "strength", "resistance", "jump_boost", "haste", "regeneration", "absorption");
 
     private ShippedTypes() {
     }
@@ -41,9 +48,8 @@ public final class ShippedTypes {
     public static EngineTypes of(Set<String> groups) {
         EngineTypes types = EngineTypes.empty();
         RecordingHost host = new RecordingHost();
-        Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
-            "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
-            "blindness", "nausea", "wither", "hunger", "weakness"), () -> List.of("zombie"),
+        host.beneficial.addAll(BENEFICIAL);
+        Names names = new Names(() -> POTIONS, () -> List.of("zombie"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
             () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups,
             () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElse(BLOCK_GROUPS));

@@ -963,7 +963,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -1479,14 +1479,15 @@ world the shooter is in, an extra arrow passes through every player and a Doctor
 
 ## Combat enchantments
 
-The effects of this section act on the entities around a fight. Around their centre they spare friends;
-[Friends](#friends) says who counts as one.
+The effects of this section act on the entities around a fight. `area_push` spares friends around its centre, and
+`friends_potion` reaches only friends; [Friends](#friends) says who counts as one.
 
 ### Combat effects
 
 | Effect | Does |
 | --- | --- |
 | `area_push` | Pushes the entities around the holder, the victim or the attacker away from it |
+| `friends_potion` | Gives the friends near the holder helpful potion effects for a time, and the holder too with `holder: true` |
 
 `area_push` reaches whom `area_damage` reaches (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach),
 with the holder in place of the shooter and the centre in place of the landing spot). The entity a hit struck is
@@ -1496,6 +1497,15 @@ speed of the entity on its next tick, so it replaces the sideways knockback of a
 not lessen it. `area_push` loads under any trigger and never runs with `on-generated: true`. `/glintwork explain`
 says whom it left and why.
 
+`friends_potion` gives every listed potion effect to each player within `radius` of the holder that
+[Friends](#friends) makes a friend, nearest first. Only friends count, so for a player on no team it reaches no one
+besides the holder, and `/glintwork explain` says why. Players in spectator mode, players the holder cannot see and
+players who cannot see the holder never count. It never gives them to the attacker or the victim of the trigger,
+even a friend, so a killer who is a friend gains nothing from a `death` trigger. Each friend takes one of
+`engine.budget.targets`, and the holder takes none. It asks no protection, since every potion effect it gives
+helps: a harmful or neutral one, and `instant_health`, which hurts the undead, is refused when the file loads.
+`friends_potion` loads under any trigger, `on-generated: true` included.
+
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
 | `at` | `area_push` | `self` | The centre: `self`, `victim` or `attacker`. The entity at the centre is pushed away from the holder, the others away from the centre |
@@ -1503,6 +1513,12 @@ says whom it left and why.
 | `power` | `area_push` | `0.7` | The speed away from the centre, in blocks a tick, from 0 to 10. `0.7` is about a hit with Knockback I |
 | `lift` | `area_push` | `0.4` | The upward speed, in blocks a tick, from 0 to 10 |
 | `foes` | `area_push` | `hostile` | `hostile` or `all`, as in [Who Boom and Lightning reach](#who-boom-and-lightning-reach) |
+| `potions` | `friends_potion` | required | The helpful potion effects, such as `speed` or `regeneration` |
+| `level` | `friends_potion` | `{base: 1, per-level: 1}` | The level of the potion effects, from 1 to 256: the level of the enchantment unless set |
+| `duration` | `friends_potion` | required | How long they last, 1 hour at most |
+| `duration-per-level` | `friends_potion` | `0s` | What each level above the first adds to the duration |
+| `radius` | `friends_potion` | `8` | How far from the holder a friend may be, from 1 to 16 blocks |
+| `holder` | `friends_potion` | `false` | Whether the holder gets them too |
 
 ## Protection
 

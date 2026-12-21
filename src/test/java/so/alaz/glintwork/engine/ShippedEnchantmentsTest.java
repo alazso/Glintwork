@@ -103,9 +103,8 @@ class ShippedEnchantmentsTest {
     private final FakeWebs webs = new FakeWebs();
 
     ShippedEnchantmentsTest() throws Exception {
-        Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
-            "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
-            "blindness", "nausea", "wither", "hunger", "weakness"), () -> List.of("zombie"),
+        host.beneficial.addAll(ShippedTypes.BENEFICIAL);
+        Names names = new Names(() -> ShippedTypes.POTIONS, () -> List.of("zombie"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
             () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups(),
             () -> ShippedTypes.BLOCK_GROUPS);
