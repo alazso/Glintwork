@@ -74,7 +74,7 @@ players within 2 blocks with a lightning look, and armor hit in melee may strike
 and players within 2 blocks of it with a lightning look. So is BattleCry: an axe hit may push the hostile mobs and
 players within 3 blocks away. So is Leadership: armor that may add a quarter heart to the wearer's hit for each
 friend nearby. So are Headless and Decapitation: a kill with a sword or an axe may drop the head `heads.yml` lists
-for the mob or player killed.
+for the mob or player killed. So is Inquisitive: a sword kill may multiply the XP a mob drops.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -82,8 +82,8 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: battlecry, boom, decapitation, doctor, headless, leadership, lightning, multiarrow,
-paralyze, sticky_shot and stormcaller.
+Added on main for 0.3.0: battlecry, boom, decapitation, doctor, headless, inquisitive, leadership, lightning,
+multiarrow, paralyze, sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -125,7 +125,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 79 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 80 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -1493,11 +1493,11 @@ The effects of this section act on the entities around a fight, on the drops of 
 hits. `area_push` spares friends around its centre, while `friends_potion` and `damage_per_friend` count only
 friends; [Friends](#friends) says who counts as one.
 
-Headless and Decapitation may add a head to the drops of a kill with `drop_head`; see
-[Kills and deaths](#kills-and-deaths). Paralyze and StormCaller strike the foes around a fight with `area_damage`
-and a lightning bolt that is only a look, and BattleCry pushes them away with `area_push`; see
-[Lightning and pushes](#lightning-and-pushes). Leadership may add to the wearer's hits for each friend nearby with
-`damage_per_friend`; see [Friends nearby](#friends-nearby).
+Headless and Decapitation may add a head to the drops of a kill with `drop_head`, and Inquisitive may multiply its
+XP with `kill_xp`; see [Kills and deaths](#kills-and-deaths). Paralyze and StormCaller strike the foes around a
+fight with `area_damage` and a lightning bolt that is only a look, and BattleCry pushes them away with `area_push`;
+see [Lightning and pushes](#lightning-and-pushes). Leadership may add to the wearer's hits for each friend nearby
+with `damage_per_friend`; see [Friends nearby](#friends-nearby).
 
 ### Combat effects
 
@@ -1597,6 +1597,9 @@ what it did to each hit.
 - **Headless.** A sword kill may drop the head of the mob or player killed: 10% of the kills at level I and 10%
   more with each level, so half of them at level V.
 - **Decapitation.** The same on an axe.
+- **Inquisitive.** A sword kill may make a mob drop more XP: twice as much at level I and once more with each
+  level, so six times as much at level V. It takes effect on half of the kills at level I, three in four at level
+  II and every kill from level III.
 
 The head is the one `heads.yml` lists for the entity killed: a zombie head for a zombie, a husk, a drowned or a
 zombie villager, a skeleton skull for a skeleton, a stray, a bogged or a parched, a wither skeleton skull for a
@@ -1611,6 +1614,11 @@ plugin that collects the drops later keeps it with the rest, and one that collec
 body. Under keepInventory it still drops at the body. A plugin that cancels the death takes the head away with it,
 and armor stands and mannequins never drop one. To change which entities drop a head and at what odds, edit
 `heads.yml` and run `/glintwork reload`.
+
+Inquisitive adds at most 1000 points to one death, so a drop of 500 points becomes 1500 at level V, not 3000. A
+player killed drops their usual XP; set `players: true` in the file to multiply it too. A death that drops no XP
+still drops none, and Inquisitive and another `kill_xp` on one death do not add up: the one that gives the most XP
+counts. A plugin that cancels the death takes the extra XP away with it.
 
 ### Lightning and pushes
 

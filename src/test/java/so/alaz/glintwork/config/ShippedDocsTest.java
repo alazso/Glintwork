@@ -179,7 +179,7 @@ class ShippedDocsTest {
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "decapitation", "doctor", "headless",
-            "leadership", "lightning", "multiarrow", "paralyze", "sticky_shot", "stormcaller");
+            "inquisitive", "leadership", "lightning", "multiarrow", "paralyze", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -269,6 +269,22 @@ class ShippedDocsTest {
             assertThat(comments(ENCHANTMENTS.resolve(file).toString())).contains("One head per death at most, none"
                 + " when the drops already hold that head, and never for armor stands or mannequins.");
         }
+    }
+
+    @Test
+    void theReadmeSaysInquisitiveMultipliesTheXpOfAMobUpToTheCap() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is Inquisitive: a sword kill may multiply the XP a mob drops.");
+        assertThat(section(readme, "### Kills and deaths")).contains("A sword kill may make a mob drop more XP: twice"
+            + " as much at level I and once more with each level, so six times as much at level V.")
+            .contains("Inquisitive adds at most 1000 points to one death, so a drop of 500 points becomes 1500 at level"
+                + " V, not 3000. A player killed drops their usual XP; set `players: true` in the file to multiply it"
+                + " too.");
+        Map<?, ?> inquisitive = firstEffect("inquisitive");
+        assertThat(inquisitive.get("most")).isEqualTo(1000);
+        assertThat(inquisitive.get("players")).isEqualTo(false);
+        assertThat(comments(ENCHANTMENTS.resolve("inquisitive.yml").toString())).contains("at most 1000 points more"
+            + " per death. Players killed drop their usual XP. To multiply what players drop too, set players: true.");
     }
 
     @Test

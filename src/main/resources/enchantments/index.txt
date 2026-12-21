@@ -36,6 +36,7 @@ haste.yml
 headless.yml
 hulk.yml
 icefreeze.yml
+inquisitive.yml
 insomnia.yml
 leadership.yml
 lifesteal.yml

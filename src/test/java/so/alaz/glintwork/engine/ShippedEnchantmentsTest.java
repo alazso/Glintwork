@@ -233,6 +233,7 @@ class ShippedEnchantmentsTest {
         "doctor, 3, bow|crossbow|trident, CRL, 100, 100",
         "sniper, 2, bow|crossbow|trident, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35",
         "vampire, 5, sword, CRL, 5, 25", "headless, 5, sword, CRL, 10, 50", "decapitation, 5, axe, CRL, 10, 50",
+        "inquisitive, 5, sword, CRL, 50, 100",
         "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
         "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
         "doubledamage, 3, sword, CRL, 5, 7", "fastturn, 2, sword, CRL, 5, 10", "rekt, 3, axe, CRL, 5, 7",
@@ -466,7 +467,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(79).containsExactlyElementsOf(
+        assertThat(listed).hasSize(80).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1352,6 +1353,38 @@ class ShippedEnchantmentsTest {
         DeathBox skeleton = kill(ItemState.EMPTY.with("decapitation", 3), death("wither_skeleton", 5));
         assertThat(skeleton.head()).isEqualTo("wither_skeleton_skull");
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void inquisitiveGivesTwiceTheXpAtLevelOneAndSixTimesAtFive() {
+        DeathBox one = kill(ItemState.EMPTY.with("inquisitive", 1), death("zombie", 10));
+
+        assertThat(one.xp()).isEqualTo(20);
+        assertThat(one.head()).isNull();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes()).containsExactly("The death drops 20 XP instead of 10.");
+
+        assertThat(kill(ItemState.EMPTY.with("inquisitive", 5), death("zombie", 10)).xp()).isEqualTo(60);
+        assertThat(last(miner).notes()).containsExactly("The death drops 60 XP instead of 10.");
+    }
+
+    @Test
+    void inquisitiveLeavesAPlayerVictimAlone() {
+        DeathBox player = kill(ItemState.EMPTY.with("inquisitive", 5),
+            new DeathBox("player", UUID.randomUUID(), 7, Set.of(), Set.of()));
+
+        assertThat(player.changed()).isFalse();
+        assertThat(player.xp()).isEqualTo(7);
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes())
+            .containsExactly("The victim is a player and players is off, so its XP stays as it is.");
+    }
+
+    @Test
+    void inquisitiveAddsAtMostTheCapOnABossSizedDrop() {
+        assertThat(kill(ItemState.EMPTY.with("inquisitive", 5), death("ender_dragon", 500)).xp()).isEqualTo(1500);
+        assertThat(last(miner).notes()).containsExactly("The death drops 1500 XP instead of 500.");
+        assertThat(kill(ItemState.EMPTY.with("inquisitive", 5), death("blaze", 200)).xp()).isEqualTo(1200);
     }
 
     /** Fires melee_hit for the attacker and damage_taken for the victim into one held hit, as the listener does. */
