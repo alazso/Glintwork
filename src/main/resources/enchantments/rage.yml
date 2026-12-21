@@ -1,0 +1,23 @@
+# Each hit that stands and hurts a player, a hostile mob or a mob attacking the holder builds rage, and each later
+# hit deals more damage: 10% more for each hit built at level I, 15% at level II and 20% at level III, for up to 5
+# hits, so at most 1.5, 1.75 or 2 times the damage. It multiplies the damage of the hit, not what other
+# enchantments add to it. A hit a shield or full resistance stops neither uses nor builds it. Rage ends 5 seconds
+# after the last hit that built it, when another entity damages the holder, and when the holder dies, changes world
+# or leaves; fall, fire, poison and damage the holder causes themselves do not end it unless reset is any. Hits on
+# statues, the holder's pets and mount, and villagers and animals that do not attack the holder neither use nor
+# build it; foes: all counts villagers and animals too. It shows above the hotbar and never in chat;
+# display: boss_bar shows a bar at the top of the screen instead, and display: none shows nothing.
+config-version: 1
+max-level: 3
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    effects:
+      - type: rage
+        step: {base: 0.1, per-level: 0.05}
+        hits: 5
+        idle: 5s
+        foes: hostile
+        reset: attacked
+        display: action_bar

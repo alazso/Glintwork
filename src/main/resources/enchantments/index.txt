@@ -60,6 +60,7 @@ paralyze.yml
 piercing.yml
 planter.yml
 pull.yml
+rage.yml
 recover.yml
 rekt.yml
 revenge.yml

@@ -184,7 +184,7 @@ class ShippedDocsTest {
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "demonforged",
             "disarmer", "disorder", "doctor", "headless", "inquisitive", "leadership", "lightning", "multiarrow",
-            "paralyze", "recover", "revenge", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
+            "paralyze", "rage", "recover", "revenge", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -458,6 +458,31 @@ class ShippedDocsTest {
             .contains("who must be a player in survival or adventure mode");
         assertThat(firstEffect("skillswipe")).isEqualTo(Map.of("type", XpSteal.ID, "points", Map.of("base", 5,
             "per-level", 1)));
+    }
+
+    @Test
+    void theReadmeSaysRageShowsAboveTheHotbarAndNeverInChat() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is Rage: each sword hit that lands builds a multiplier for the later hits,"
+            + " shown above the hotbar and never in chat.");
+        assertThat(section(readme, "### Rage")).contains("On a sword, every hit that stands and hurts a foe builds"
+            + " rage, and each later hit deals more damage: 10% more for each hit built at level I, 15% at level II and"
+            + " 20% at level III, for up to 5 hits, so 1.5, 1.75 or 2 times the damage from the sixth hit on.")
+            .contains("Hits on armor stands, mannequins, the holder's pets and mount, and villagers, animals and golems"
+                + " that do not attack the holder neither use nor build rage")
+            .contains("It ends 5 seconds after the last hit that built it, when damage another entity deals takes"
+                + " health or absorption from the holder")
+            .contains("Fall, fire, lava, poison and damage the holder causes themselves leave it")
+            .contains("Rage shows above the hotbar after each hit that builds it, such as `Rage x1.1 (1/5)` after the"
+                + " first hit at level I")
+            .contains("Rage never writes in chat.");
+        assertThat(comments(ENCHANTMENTS.resolve("rage.yml").toString())).contains("It shows above the hotbar and"
+            + " never in chat; display: boss_bar shows a bar at the top of the screen instead, and display: none shows"
+            + " nothing.")
+            .contains("10% more for each hit built at level I, 15% at level II and 20% at level III, for up to 5 hits,"
+                + " so at most 1.5, 1.75 or 2 times the damage.");
+        assertThat(firstEffect("rage")).isEqualTo(Map.of("type", Rage.ID, "step", Map.of("base", 0.1, "per-level",
+            0.05), "hits", 5, "idle", "5s", "foes", "hostile", "reset", Rage.ATTACKED, "display", Rage.ACTION_BAR));
     }
 
     @Test

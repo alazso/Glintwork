@@ -1,6 +1,7 @@
 package so.alaz.glintwork.mechanic;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -97,13 +98,15 @@ class CombatCatalogTest {
     private final Player alex = mob(Player.class, "Alex");
     private final Relations relations = (actor, other) -> other == alex ? Relations.Relation.FRIENDLY
         : Relations.Relation.NEUTRAL;
+    private final RageStore rages = new RageStore(() -> 0L);
     private Catalog catalog;
 
     /** The jar's {@code groups.yml}, {@code categories.yml} and index, and of its enchantment files only these. */
     private static InputStream combat(String name) {
         return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/battlecry.yml",
-            "enchantments/paralyze.yml", "enchantments/selfdestruct.yml", "enchantments/stormcaller.yml").contains(name)
-            ? null : CombatCatalogTest.class.getResourceAsStream("/" + name);
+            "enchantments/paralyze.yml", "enchantments/rage.yml", "enchantments/selfdestruct.yml",
+            "enchantments/stormcaller.yml").contains(name) ? null
+            : CombatCatalogTest.class.getResourceAsStream("/" + name);
     }
 
     /** A living entity of {@code type} named {@code name}; a hostile one despawns when far away, as most do. */
@@ -182,6 +185,7 @@ class CombatCatalogTest {
             });
         BuiltInEffects.register(types, host, names, protection, relations, new ProjectileStats());
         BuiltInConditions.register(types, host, names, relations);
+        RageEffects.register(types, new RageEffects.Context(host, rages, new FakeRageView(), event -> true));
         Logger logger = Logger.getAnonymousLogger();
         logger.setUseParentHandlers(false);
         catalog = Catalog.load(folder, CombatCatalogTest::combat, types, new TestMaterials(), logger);
@@ -257,6 +261,34 @@ class CombatCatalogTest {
     private List<String> selfDestruct(Player killer) {
         return run(binding("selfdestruct", BuiltInTriggers.DEATH), new Activation(BuiltInTriggers.DEATH, steve,
             "selfdestruct", 1, Slot.CHEST).set(Keys.ATTACKER, killer).set(Keys.ATTACKER_TYPE, "player"), steve, null);
+    }
+
+    /**
+     * Runs the shipped Rage at level 1 for a sword hit of Steve's on {@code struck} whose damage is 7, as the listener
+     * runs it for a hit that stands: the multiplier when the trigger fires and the build once the hit landed. Gives
+     * the damage the hit landed with.
+     */
+    private double rage(LivingEntity struck) {
+        TriggerBinding binding = binding("rage", BuiltInTriggers.MELEE_HIT);
+        assertThat(binding.conditions()).isEmpty();
+        DamageBox hit = new DamageBox(7);
+        Activation activation = TestActivations.open(new Activation(BuiltInTriggers.MELEE_HIT, steve, "rage", 1,
+            Slot.MAIN_HAND).set(Keys.VICTIM, struck).set(Keys.DAMAGE, hit).set(Keys.CAUSE, "entity_attack"),
+            new Budget(16, 64));
+        for (TypeUse use : binding.effects()) {
+            types.effects().find(use.type()).orElseThrow().prepare(activation, use.options());
+        }
+        hit.settle(hit.result());
+        for (TypeUse use : binding.effects()) {
+            types.effects().find(use.type()).orElseThrow().apply(activation, use.options());
+        }
+        return hit.result();
+    }
+
+    /** The value of the line on rage labelled {@code label}. */
+    private String rageLine(String label) {
+        return rages.lines(() -> 0).stream().filter(line -> line.label().equals(label)).findFirst().orElseThrow()
+            .value();
     }
 
     @Test
@@ -513,5 +545,39 @@ class CombatCatalogTest {
         assertThat(battleCry(zombie)).containsExactly("knock zombie from Steve 0.7 0.4", "move_entity open",
             "knock open from Steve 0.7 0.4",
             "1 entity near the holder was behind a block, so area_push did not reach it.");
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void rageInADisplayRoomTradingHallAndPenNeitherBoostsNorBuilds() throws Exception {
+        load();
+        Villager librarian = mob(Villager.class, "librarian");
+        when(librarian.customName()).thenReturn(Component.text("Librarian"));
+        Villager farmer = mob(Villager.class, "farmer");
+        Wolf pet = mob(Wolf.class, "pet");
+        UUID owner = steve.getUniqueId();
+        when(pet.getOwnerUniqueId()).thenReturn(owner);
+        Camel camel = mob(Camel.class, "camel");
+        when(camel.getPassengers()).thenReturn(List.of(steve));
+        Zombie leashed = mob(Zombie.class, "leashed");
+        when(leashed.isLeashed()).thenReturn(true);
+        Zombie zombie = mob(Zombie.class, "zombie");
+        List<LivingEntity> spared = List.of(mob(ArmorStand.class, "stand"), mob(Mannequin.class, "mannequin"),
+            librarian, farmer, mob(Cow.class, "cow"), mob(Sheep.class, "sheep"), mob(Pig.class, "pig"),
+            mob(IronGolem.class, "golem"), pet, camel);
+
+        for (LivingEntity struck : spared) {
+            assertThat(rage(struck)).as(struck.getName()).isEqualTo(7);
+        }
+        assertThat(rages.hits(steve.getUniqueId())).isZero();
+        assertThat(rage(zombie)).isEqualTo(7);
+        assertThat(rage(leashed)).isCloseTo(7.7, within(1e-9));
+        assertThat(rage(farmer)).isEqualTo(7);
+        assertThat(rage(zombie)).isCloseTo(8.4, within(1e-9));
+
+        assertThat(rages.hits(steve.getUniqueId())).isEqualTo(3);
+        assertThat(rageLine("Hits that built rage")).isEqualTo("3");
+        assertThat(rageLine("Hits rage made stronger")).isEqualTo("2");
+        assertThat(rageLine("Hits rage left alone")).isEqualTo(Integer.toString(spared.size() + 1));
     }
 }

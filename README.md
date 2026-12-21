@@ -81,7 +81,8 @@ Haste. So is SelfDestruct: armor that, when a player kills the wearer, sets off 
 and players within 3 blocks and leaves every item and block alone. So is Disarmer: a sword hit on a player may move
 one of their armor pieces into their inventory, and with no room nothing moves. So is Disorder: a sword hit on a
 player may shuffle their hotbar. So is DemonForged: an axe hit on a player may wear down one of their armor pieces.
-So is SkillSwipe: a sword hit on a player may move some of their experience points to the attacker.
+So is SkillSwipe: a sword hit on a player may move some of their experience points to the attacker. So is Rage:
+each sword hit that lands builds a multiplier for the later hits, shown above the hotbar and never in chat.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -90,8 +91,8 @@ insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, o
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
 Added on main for 0.3.0: battlecry, boom, charge, decapitation, demonforged, disarmer, disorder, doctor, headless,
-inquisitive, leadership, lightning, multiarrow, paralyze, recover, revenge, selfdestruct, skillswipe, sticky_shot
-and stormcaller.
+inquisitive, leadership, lightning, multiarrow, paralyze, rage, recover, revenge, selfdestruct, skillswipe,
+sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -133,7 +134,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 88 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 89 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -1512,7 +1513,8 @@ and a lightning bolt that is only a look, and BattleCry pushes them away with `a
 may move an armor piece of a player a sword hit struck into their inventory with `disarm`, Disorder may shuffle
 their hotbar with `hotbar_shuffle`, DemonForged may wear down an armor piece of a player an axe hit struck with
 `armor_wear`, and SkillSwipe may move experience points of a player a sword hit struck to the attacker with
-`xp_steal`; see [Hits on players](#hits-on-players).
+`xp_steal`; see [Hits on players](#hits-on-players). Rage builds with the sword hits that land and makes the later
+ones stronger with `rage`; see [Rage](#rage).
 
 ### Combat effects
 
@@ -1801,6 +1803,33 @@ Mending, and no experience change event fires for them. The attacker must be a p
 mode, so a mob, a creative player and a non-player character move nothing. SkillSwipe leaves alone a hit a shield
 blocks, a victim in creative or spectator mode, a non-player character and every entity that is no player. It moves
 no item, so it also moves the points of a player with a container open, and a hit that would kill still moves them.
+
+### Rage
+
+- **Rage.** On a sword, every hit that stands and hurts a foe builds rage, and each later hit deals more damage:
+  10% more for each hit built at level I, 15% at level II and 20% at level III, for up to 5 hits, so 1.5, 1.75 or 2
+  times the damage from the sixth hit on. The first hit deals its usual damage.
+
+A foe is a player, a hostile mob or a mob attacking the holder, also when it is named or leashed. Hits on armor
+stands, mannequins, the holder's pets and mount, and villagers, animals and golems that do not attack the holder
+neither use nor build rage, so a display room, a trading hall or an animal pen never charges it; with `foes: all`
+in the file villagers and animals count too. A hit a shield or full resistance stops, a hit a plugin or a region
+cancels, a dodge of Maneuver and the damage an enchantment deals, such as Paralyze around the victim, neither use
+nor build it. Rage multiplies the damage of the hit itself, not what other enchantments add to it, such as the
+share of Paralyze or what Leadership adds.
+
+Rage belongs to the player, not to the sword, so switching items keeps it and two swords with Rage share it, each
+with its own numbers. It ends 5 seconds after the last hit that built it, when damage another entity deals takes
+health or absorption from the holder, such as a hit, an arrow, an explosion or Thorns, and when the holder dies,
+changes world or leaves the server. Fall, fire, lava, poison and damage the holder causes themselves leave it; set
+`reset: any` in the file to end it on any damage. A teleport within a world keeps it.
+
+Rage shows above the hotbar after each hit that builds it, such as `Rage x1.1 (1/5)` after the first hit at level
+I, and `Rage lost` shows there when damage ends it; `combat.rage.bar` and `combat.rage.lost` in `lang/en.yml` write
+these lines. Set `display: boss_bar` in the file to show it in a red bar at the top of the screen instead, which
+fills with each hit and hides when rage ends, or `display: none` to show nothing. Rage never writes in chat. A mob
+that holds a Rage sword while `engine.mobs` is on uses it too, counting its hits on players and on mobs attacking
+it, and is shown nothing. `/glintwork explain` shows what rage did to each hit.
 
 ## Protection
 

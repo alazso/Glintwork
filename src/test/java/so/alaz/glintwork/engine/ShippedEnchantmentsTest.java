@@ -1,6 +1,7 @@
 package so.alaz.glintwork.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -73,6 +74,7 @@ import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakePvp;
+import so.alaz.glintwork.mechanic.FakeRageView;
 import so.alaz.glintwork.mechanic.FakeVolleys;
 import so.alaz.glintwork.mechanic.FakeWebs;
 import so.alaz.glintwork.mechanic.FakeWorld;
@@ -87,6 +89,8 @@ import so.alaz.glintwork.mechanic.Pos;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
 import so.alaz.glintwork.mechanic.PvpEffects;
 import so.alaz.glintwork.mechanic.PvpStats;
+import so.alaz.glintwork.mechanic.RageEffects;
+import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.StickyWeb;
 
 /** The enchantment files inside the plugin jar, read with the built-in types. */
@@ -110,6 +114,9 @@ class ShippedEnchantmentsTest {
     private final ProjectileStats projectiles = new ProjectileStats();
     private final FakeVolleys volleys = new FakeVolleys();
     private final FakeWebs webs = new FakeWebs();
+    private final RageStore rages = new RageStore(() -> 0L);
+    /** What rage showed, kept apart from the calls of {@link #host}. */
+    private final FakeRageView rageView = new FakeRageView();
 
     ShippedEnchantmentsTest() throws Exception {
         host.beneficial.addAll(ShippedTypes.BENEFICIAL);
@@ -154,6 +161,7 @@ class ShippedEnchantmentsTest {
         ItemGroups jarGroups = ItemGroups.read(groupsYaml, "groups.yml", new TestMaterials());
         PvpEffects.register(types, names, new PvpEffects.Context(new FakePvp(host.calls), () -> jarGroups, scripted,
             new PvpStats()));
+        RageEffects.register(types, new RageEffects.Context(host, rages, rageView, event -> true));
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -166,6 +174,7 @@ class ShippedEnchantmentsTest {
         RandomGenerator alwaysPasses = () -> 0L;
         pipeline = new Pipeline(() -> registry, types, alwaysPasses, (actor, id) -> false, () -> new Budget(8, 8),
             (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
+        pipeline.onForget(rages::forget);
     }
 
     private static Set<String> groups() {
@@ -233,7 +242,7 @@ class ShippedEnchantmentsTest {
         "blast, 3, pickaxe, CRL, 100, 100", "veinminer, 6, pickaxe, CRL, 100, 100", "treefeller, 5, axe, CRL, 100, 100",
         "slowmo, 3, sword, CRL, 5, 15", "blindness, 2, sword, CRL, 5, 6", "viper, 3, sword, CRL, 10, 20",
         "disarmer, 3, sword, CRL, 5, 7", "disorder, 1, sword, CRL, 1, 1", "demonforged, 5, axe, CRL, 10, 30",
-        "skillswipe, 5, sword, CRL, 5, 25",
+        "skillswipe, 5, sword, CRL, 5, 25", "rage, 3, sword, CRL, 100, 100",
         "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "paralyze, 3, sword, CRL, 15, 25",
         "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
@@ -489,7 +498,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(88).containsExactlyElementsOf(
+        assertThat(listed).hasSize(89).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1621,6 +1630,85 @@ class ShippedEnchantmentsTest {
             assertThat(attempt.notes()).containsExactly("disarm acts only on the entity a hit that stands struck.");
         });
         assertThat(errors).isEmpty();
+    }
+
+    /**
+     * A melee hit of the attacker, holding Rage at {@code level}, on the victim, whose damage is 10 and which stands;
+     * gives the damage it lands with.
+     */
+    private double raging(int level) {
+        DamageBox box = new DamageBox(10);
+        Pending pending = hit(List.of(held("rage", level, Slot.MAIN_HAND)), List.of(), box);
+        double landed = box.result();
+        box.settle(landed);
+        pending.settle(false);
+        return landed;
+    }
+
+    /** The value of the line on rage labelled {@code label}. */
+    private String rageLine(String label) {
+        return rages.lines(() -> 0).stream().filter(line -> line.label().equals(label)).findFirst().orElseThrow()
+            .value();
+    }
+
+    @Test
+    void rageMakesEachHitThatStandsStrongerUpToDoubleAtLevelThree() {
+        stands("victim", Host.Standing.Kind.ATTACKING);
+        List<Double> landed = new ArrayList<>();
+        for (int each = 0; each < 7; each++) {
+            landed.add(raging(3));
+        }
+
+        assertThat(landed).zipSatisfy(List.of(10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 20.0),
+            (hit, expected) -> assertThat(hit).isCloseTo(expected, within(1e-9)));
+        assertThat(rages.hits(attacker.getUniqueId())).isEqualTo(5);
+        assertThat(rageView.calls).hasSize(7).startsWith("shown attacker action_bar x1.2 1/5")
+            .endsWith("shown attacker action_bar x2 5/5");
+        assertThat(rageLine("Hits rage made stronger")).isEqualTo("6");
+        assertThat(host.calls).isEmpty();
+    }
+
+    @Test
+    void rageSendsNoChatLineByDefault() {
+        stands("victim", Host.Standing.Kind.HOSTILE);
+
+        assertThat(swing("rage", 3, new DamageBox(10))).isEmpty();
+        assertThat(rageView.calls).containsExactly("shown miner action_bar x1.2 1/5");
+        assertThat(registry.find("rage").orElseThrow().triggers().getFirst().effects()).singleElement()
+            .satisfies(use -> assertThat(use.options().toString()).contains("display=action_bar"));
+    }
+
+    @Test
+    void aManeuverDodgeBuildsNoRage() {
+        stands("victim", Host.Standing.Kind.ATTACKING);
+        assertThat(raging(3)).isEqualTo(10);
+        DamageBox dodged = new DamageBox(10);
+        Pending pending = hit(List.of(held("rage", 3, Slot.MAIN_HAND)), List.of(held("maneuver", 3, Slot.CHEST)),
+            dodged);
+
+        assertThat(dodged.cancelled()).isTrue();
+        dodged.settle(dodged.result());
+        pending.settle(true);
+
+        assertThat(rages.hits(attacker.getUniqueId())).isOne();
+        assertThat(last(attacker).outcome()).isEqualTo(Attempt.Outcome.CANCELLED);
+        assertThat(last(attacker).detail()).isEqualTo("the hit was cancelled by maneuver");
+        assertThat(raging(3)).isCloseTo(12, within(1e-9));
+        assertThat(rageLine("Hits that built rage")).isEqualTo("2");
+        assertThat(rageLine("Hits rage made stronger")).isEqualTo("1");
+    }
+
+    @Test
+    void rageIsGoneAfterTheHolderLeaves() {
+        stands("victim", Host.Standing.Kind.ATTACKING);
+        raging(3);
+        assertThat(raging(3)).isCloseTo(12, within(1e-9));
+
+        pipeline.forget(attacker.getUniqueId());
+
+        assertThat(rages.holds(attacker.getUniqueId())).isFalse();
+        assertThat(rageLine("Rage ended by death, world change or leaving")).isEqualTo("1");
+        assertThat(raging(3)).isEqualTo(10);
     }
 
     @Test

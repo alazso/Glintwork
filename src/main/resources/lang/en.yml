@@ -981,6 +981,9 @@ enchant:
   pull:
     name: "Pull"
     description: "An arrow or trident may pull who it hits toward the shooter."
+  rage:
+    name: "Rage"
+    description: "Each hit builds rage for more damage, up to double at level III. Being hit or 5 idle seconds end it."
   recover:
     name: "Recover"
     description: "A kill gives 2 hearts of Absorption for 10 seconds and Regeneration II for 5 seconds."
