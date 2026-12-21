@@ -81,16 +81,30 @@ public final class OptionTypes {
 
     /** A length of time, as {@link Durations} reads it. */
     public static OptionType<Duration> duration() {
-        return new Simple<>(Durations.EXPECTED,
-            value -> value instanceof String || value instanceof Number ? Durations.parseOrNull(value) : null);
+        return new Simple<>(Durations.EXPECTED, OptionTypes::length);
     }
 
     /** A length of time of {@code longest} at most. */
     public static OptionType<Duration> duration(Duration longest) {
         return new Simple<>(Durations.EXPECTED + ", " + Durations.format(longest) + " at most", value -> {
-            Duration read = value instanceof String || value instanceof Number ? Durations.parseOrNull(value) : null;
+            Duration read = length(value);
             return read != null && read.compareTo(longest) <= 0 ? read : null;
         });
+    }
+
+    /** A length of time from {@code shortest} to {@code longest}, both included. */
+    public static OptionType<Duration> duration(Duration shortest, Duration longest) {
+        String expected = Durations.EXPECTED + ", from " + Durations.format(shortest) + " to "
+            + Durations.format(longest);
+        return new Simple<>(expected, value -> {
+            Duration read = length(value);
+            return read != null && read.compareTo(shortest) >= 0 && read.compareTo(longest) <= 0 ? read : null;
+        });
+    }
+
+    /** {@code value} read as a length of time, or {@code null} when it is none. */
+    private static @Nullable Duration length(@Nullable Object value) {
+        return value instanceof String || value instanceof Number ? Durations.parseOrNull(value) : null;
     }
 
     /** {@code true} or {@code false}. */
