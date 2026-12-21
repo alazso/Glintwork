@@ -260,7 +260,7 @@ public final class BuiltInEffects {
      * The entity the trigger already let the actor act on: the victim of melee_hit and projectile_hit, unless the
      * activation's own cancel of the hit stands.
      */
-    static Optional<LivingEntity> direct(Activation activation) {
+    public static Optional<LivingEntity> direct(Activation activation) {
         String trigger = activation.trigger();
         return !activation.cancelStands()
             && (BuiltInTriggers.MELEE_HIT.equals(trigger) || BuiltInTriggers.PROJECTILE_HIT.equals(trigger))
