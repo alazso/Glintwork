@@ -1008,6 +1008,10 @@ The conditions of every enchantment are tested when the trigger fires, before an
 world. A condition sees the damage the effects that change the hit left, but not a heal, a mark or a potion effect
 another enchantment gives on the same hit.
 
+An enchantment on several items, such as Savior on four armor pieces, counts once per trigger, at its highest level:
+one chance roll, one cooldown and one run. Its conditions are tested on the item that holds that level, the first of
+head, chest, legs, feet, main hand and off hand when several do. `/glintwork explain` shows how many items hold it.
+
 When the hit, the shot, the landing, the break, the drop or the use ends cancelled, the enchantment does nothing else
 and its cooldown is not used, and `/glintwork explain` shows the attempt as `cancelled`. An enchantment whose own
 `damage_cancel` cancelled the hit counts as fired: it still runs its other effects, its cooldown is used and

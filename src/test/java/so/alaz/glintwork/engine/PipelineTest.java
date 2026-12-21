@@ -15,6 +15,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.random.RandomGenerator;
 import org.bukkit.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
@@ -83,6 +84,9 @@ class PipelineTest {
             (activation, options) -> ran.add("mend " + activation.actor().getName())));
         types.conditions().register(Types.condition("tagged", "The actor is tagged.", OptionSchema.NONE,
             (a, o) -> tags.contains(a.actor().getName())));
+        types.effects().register(Types.effect("where", "Records the level and the slot it ran with.",
+            OptionSchema.NONE, (activation, options) -> ran.add(activation.enchantment() + " " + activation.level()
+                + " " + activation.slot().map(Slot::id).orElse("none"))));
     }
 
     private static TypeUse use(String type) {
@@ -524,6 +528,109 @@ class PipelineTest {
 
         assertThat(ran).containsExactly("alex:awake");
         assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.INACTIVE, Attempt.Outcome.FIRED);
+    }
+
+    /** The items of {@code items} in slot order, as the equipment reader gives them. */
+    private List<Held> heldOn(Map<Slot, ItemState> items) {
+        EnchantmentRegistry registry = EnchantmentRegistry.of(definitions.values());
+        List<Held> held = new ArrayList<>();
+        for (Slot slot : Slot.values()) {
+            if (items.containsKey(slot)) {
+                held.add(new Held(slot, StoredEnchant.of(items.get(slot), registry)));
+            }
+        }
+        return held;
+    }
+
+    /** One item in each slot of {@code levels}, in slot order, each holding {@code id} at its level. */
+    private List<Held> heldOn(String id, Map<Slot, Integer> levels) {
+        Map<Slot, ItemState> items = new HashMap<>();
+        levels.forEach((slot, level) -> items.put(slot, ItemState.EMPTY.with(id, level)));
+        return heldOn(items);
+    }
+
+    /** Fires damage_taken for alex wearing {@code held}, hit by steve. */
+    private void hitWearing(List<Held> held) {
+        pipeline.fire("damage_taken", alex, held, activation -> activation.set(Keys.ATTACKER, steve));
+    }
+
+    @Test
+    void anEnchantmentOnSeveralItemsMakesOneAttemptAtItsHighestLevel() {
+        simple("guard", "where");
+
+        hitWearing(heldOn("guard", Map.of(Slot.HEAD, 2, Slot.CHEST, 5, Slot.FEET, 3)));
+
+        assertThat(ran).containsExactly("guard 5 chest");
+        assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::outcome, Attempt::level)
+            .containsExactly(tuple(Attempt.Outcome.FIRED, 5));
+        assertThat(pipeline.stats().totals().get("damage_taken").attempts()).isEqualTo(1);
+    }
+
+    @Test
+    void itemsOfEqualLevelCountOnceForTheFirstSlot() {
+        simple("guard", "where");
+
+        hitWearing(heldOn("guard", Map.of(Slot.LEGS, 3, Slot.HEAD, 3)));
+        hitWearing(heldOn("guard", Map.of(Slot.OFF_HAND, 3, Slot.FEET, 3, Slot.MAIN_HAND, 3)));
+
+        assertThat(ran).containsExactly("guard 3 head", "guard 3 feet");
+    }
+
+    @Test
+    void theChanceIsRolledOnceForAnEnchantmentOnSeveralItems() {
+        define("guard", true, binding("damage_taken", Scaled.constant(50), Duration.ZERO, false, List.of(), "mark"));
+        int[] draws = {0};
+        RandomGenerator counting = () -> {
+            draws[0]++;
+            return 0L;
+        };
+        Pipeline counted = new Pipeline(() -> EnchantmentRegistry.of(definitions.values()), types, counting,
+            (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> errors.add(source), projectiles);
+
+        counted.fire("damage_taken", alex, heldOn("guard", Map.of(Slot.HEAD, 1, Slot.CHEST, 1, Slot.LEGS, 1,
+            Slot.FEET, 1)), activation -> activation.set(Keys.ATTACKER, steve));
+
+        assertThat(draws[0]).isEqualTo(1);
+        assertThat(ran).containsExactly("alex:guard");
+    }
+
+    @Test
+    void differentEnchantmentsOnSeveralItemsEachMakeTheirAttempt() {
+        simple("guard", "where");
+        simple("thorns", "where");
+        simple("lone", "where");
+
+        hitWearing(heldOn(Map.of(Slot.HEAD, ItemState.EMPTY.with("guard", 1).with("thorns", 2),
+            Slot.CHEST, ItemState.EMPTY.with("guard", 2).with("lone", 1),
+            Slot.FEET, ItemState.EMPTY.with("thorns", 1))));
+
+        assertThat(ran).containsExactly("thorns 2 head", "guard 2 chest", "lone 1 chest");
+    }
+
+    @Test
+    void theAttemptNotesTheOtherItems() {
+        simple("guard", "mark");
+        simple("lone", "mark");
+
+        hitWearing(heldOn(Map.of(Slot.HEAD, ItemState.EMPTY.with("guard", 2),
+            Slot.CHEST, ItemState.EMPTY.with("guard", 5),
+            Slot.FEET, ItemState.EMPTY.with("guard", 3).with("lone", 1))));
+
+        assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::enchantment, Attempt::notes)
+            .containsExactly(tuple("guard", List.of("On 3 items; it counts once, at its highest level, 5.")),
+                tuple("lone", List.of()));
+    }
+
+    @Test
+    void aDisabledEnchantmentOnSeveralItemsIsTracedOnce() {
+        define("asleep", false, binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of(), "mark"));
+        simple("awake", "mark");
+
+        hitWearing(heldOn("asleep", Map.of(Slot.HEAD, 1, Slot.CHEST, 2, Slot.LEGS, 2)));
+
+        assertThat(ran).isEmpty();
+        assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::outcome, Attempt::level)
+            .containsExactly(tuple(Attempt.Outcome.INACTIVE, 2));
     }
 
     @Test

@@ -1115,6 +1115,37 @@ class ShippedEnchantmentsTest {
         return new Held(slot, StoredEnchant.of(ItemState.EMPTY.with(id, level), registry));
     }
 
+    /** One item in each of {@code slots}, each holding {@code id} at {@code level}. */
+    private List<Held> wornOn(String id, int level, Slot... slots) {
+        return Arrays.stream(slots).map(slot -> held(id, level, slot)).toList();
+    }
+
+    @Test
+    void saviorOnFourPiecesHalvesTheHitOnce() {
+        DamageBox hit = new DamageBox(10);
+
+        pipeline.fire("damage_taken", self, wornOn("savior", 5, Slot.HEAD, Slot.CHEST, Slot.LEGS, Slot.FEET),
+            activation -> activation.set(Keys.ATTACKER, attacker).set(Keys.CAUSE, "entity_attack")
+                .set(Keys.DAMAGE, hit));
+
+        assertThat(errors).isEmpty();
+        assertThat(hit.result()).isEqualTo(5);
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void enlightenedOnFourPiecesHealsOnce() {
+        host.calls.clear();
+        List<Held> pieces = new ArrayList<>(wornOn("enlightened", 2, Slot.HEAD, Slot.CHEST));
+        pieces.addAll(wornOn("enlightened", 4, Slot.LEGS, Slot.FEET));
+
+        pipeline.fire("damage_taken", self, pieces, activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, new DamageBox(10)));
+
+        assertThat(errors).isEmpty();
+        assertThat(host.calls).containsExactly("heal self 4.0");
+    }
+
     /** Fires melee_hit for the attacker and damage_taken for the victim into one held hit, as the listener does. */
     private Pending hit(List<Held> striking, List<Held> struck, DamageBox box) {
         host.calls.clear();

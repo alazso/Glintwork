@@ -131,6 +131,15 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysAnEnchantmentOnSeveralItemsCountsOnce() throws IOException {
+        assertThat(section(prose("README.md"), "### When effects run")).contains("An enchantment on several items,"
+            + " such as Savior on four armor pieces, counts once per trigger, at its highest level: one chance roll,"
+            + " one cooldown and one run. Its conditions are tested on the item that holds that level, the first of"
+            + " head, chest, legs, feet, main hand and off hand when several do. `/glintwork explain` shows how many"
+            + " items hold it.");
+    }
+
+    @Test
     void theReadmeListsAndCountsTheShippedEnchantments() throws IOException {
         String readme = prose("README.md");
         Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z_, ]+)\\.(?: Added on main for"
