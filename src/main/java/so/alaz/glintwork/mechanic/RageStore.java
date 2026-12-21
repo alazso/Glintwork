@@ -12,11 +12,11 @@ import org.jetbrains.annotations.Nullable;
 import so.alaz.taffy.platform.DiagnosticReport;
 
 /**
- * The rage of each holder of the effect {@code rage}: the hits that built it and when it runs out. A rage runs out
- * its idle time after the hit that last raised it. The first call that finds a rage that ran out drops it, and a new
- * holder sweeps out every rage that ran out once {@value #SWEEP} holders are kept, so a rage that ran out counts as
- * ended after idle time whichever call drops it. Nothing is kept across a restart. Safe to use from any thread; the
- * rage of a holder is raised and ended on the thread that owns the holder.
+ * The rage of each holder of the effect {@code rage}: the hits that built it, when it runs out and which damage to the
+ * holder ends it. A rage runs out its idle time after the hit that last raised it. The first call that finds a rage
+ * that ran out drops it, and a new holder sweeps out every rage that ran out once {@value #SWEEP} holders are kept, so
+ * a rage that ran out counts as ended after idle time whichever call drops it. Nothing is kept across a restart. Safe
+ * to use from any thread; the rage of a holder is raised and ended on the thread that owns the holder.
  */
 public final class RageStore {
 
@@ -29,8 +29,9 @@ public final class RageStore {
      * @param hits the hits that built it, 1 or more
      * @param until when it runs out, on the clock of the store
      * @param display where the hit that last raised it shows rage, such as {@code action_bar}
+     * @param reset which damage to the holder ends it: {@code attacked}, damage another entity deals, or {@code any}
      */
-    public record Stack(int hits, long until, String display) {
+    public record Stack(int hits, long until, String display, String reset) {
     }
 
     private final Map<UUID, Stack> stacks = new ConcurrentHashMap<>();
@@ -39,6 +40,7 @@ public final class RageStore {
     private final LongAdder stronger = new LongAdder();
     private final LongAdder leftAlone = new LongAdder();
     private final LongAdder unharmed = new LongAdder();
+    private final LongAdder damaged = new LongAdder();
     private final LongAdder ranOut = new LongAdder();
     private final LongAdder ended = new LongAdder();
 
@@ -67,9 +69,10 @@ public final class RageStore {
      * @param most the most hits that build rage, 1 or more
      * @param idle how long the rage lasts after this hit
      * @param display where this hit shows rage
+     * @param reset which damage to the holder ends the rage after this hit: {@code attacked} or {@code any}
      * @return the rage after the hit
      */
-    public Stack raise(UUID holder, int most, Duration idle, String display) {
+    public Stack raise(UUID holder, int most, Duration idle, String display, String reset) {
         long now = nanos.getAsLong();
         if (stacks.size() >= SWEEP && !stacks.containsKey(holder)) {
             sweep(now);
@@ -82,7 +85,7 @@ public final class RageStore {
             } else if (before != null) {
                 hits = before.hits();
             }
-            return new Stack(Math.max(hits, Math.min(hits + 1, most)), now + idle.toNanos(), display);
+            return new Stack(Math.max(hits, Math.min(hits + 1, most)), now + idle.toNanos(), display, reset);
         });
     }
 
@@ -99,6 +102,22 @@ public final class RageStore {
     /** Counts a hit on a foe that took neither health nor absorption, which built no rage. */
     public void unharmed() {
         unharmed.increment();
+    }
+
+    /**
+     * Ends the rage of {@code holder} for damage that took health or absorption from it, when the rage ends on that
+     * damage: any damage under {@code reset: any}, and under {@code reset: attacked} only damage another entity dealt.
+     *
+     * @param byEntity whether an entity other than {@code holder} caused the damage
+     * @return the rage that ended, or {@code null} when it had none, it ran out or it does not end on this damage
+     */
+    public @Nullable Stack hurt(UUID holder, boolean byEntity) {
+        Stack stack = live(holder, nanos.getAsLong());
+        if (stack == null || !(byEntity || Rage.ANY.equals(stack.reset())) || !stacks.remove(holder, stack)) {
+            return null;
+        }
+        damaged.increment();
+        return stack;
     }
 
     /**
@@ -138,6 +157,7 @@ public final class RageStore {
             new DiagnosticReport.Line("Hits rage made stronger", Long.toString(stronger.sum())),
             new DiagnosticReport.Line("Hits rage left alone", Long.toString(leftAlone.sum())),
             new DiagnosticReport.Line("Hits that dealt no damage", Long.toString(unharmed.sum())),
+            new DiagnosticReport.Line("Rage ended by damage", Long.toString(damaged.sum())),
             new DiagnosticReport.Line("Rage ended after idle time", Long.toString(ranOut.sum())),
             new DiagnosticReport.Line("Rage ended by death, world change or leaving", Long.toString(ended.sum())),
             new DiagnosticReport.Line("Rage bars shown", Integer.toString(bars.getAsInt())));

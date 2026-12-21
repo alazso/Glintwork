@@ -12,6 +12,7 @@
  * entities and the hit through a port.
  *
  * <p>Rage: the effect rage multiplies the hits of a holder by the rage RageStore keeps for it in memory, and shows it
- * through a port that never writes in chat.
+ * through a port that never writes in chat. A listener in the bukkit subpackage ends it on damage, death and a change
+ * of world.
  */
 package so.alaz.glintwork.mechanic;

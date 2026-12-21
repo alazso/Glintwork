@@ -220,6 +220,7 @@ import so.alaz.glintwork.mechanic.bukkit.BukkitVolleyServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitWebs;
 import so.alaz.glintwork.mechanic.bukkit.FaceListener;
 import so.alaz.glintwork.mechanic.bukkit.MinedFaceLookup;
+import so.alaz.glintwork.mechanic.bukkit.RageListener;
 import so.alaz.glintwork.mechanic.bukkit.WearGuard;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
@@ -433,6 +434,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         RageStore rageStore = rages = new RageStore(System::nanoTime);
         BukkitRageView rageDisplay = rageView = new BukkitRageView(scheduler, rageStore, this::rageLine);
         RageEffects.register(types, new RageEffects.Context(host, rageStore, rageDisplay, BukkitHarm::harmed));
+        getServer().getPluginManager().registerEvents(new RageListener(rageStore, rageDisplay), this);
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);

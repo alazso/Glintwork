@@ -785,10 +785,12 @@ command:
 # What combat enchantments show. rage.bar shows above the hotbar after each hit that builds rage, or is the title of
 # the boss bar under display: boss_bar: <multiplier> is what the next hit is multiplied by, <hits> the hits that
 # built it and <most> the most that build it. An empty line shows nothing above the hotbar and leaves the boss bar
-# without a title.
+# without a title. rage.lost shows above the hotbar under display: action_bar when damage ends rage; an empty line
+# shows nothing.
 combat:
   rage:
     bar: "<red>Rage <white>x<multiplier></white> <dark_gray>(<hits>/<most>)"
+    lost: "<gray>Rage lost"
 
 # The enchantments: the name item lore and books show, and what a book says the enchantment does.
 # An enchantment without a name here shows its id.

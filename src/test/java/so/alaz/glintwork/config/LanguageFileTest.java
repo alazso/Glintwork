@@ -377,6 +377,8 @@ class LanguageFileTest {
         assertThat(placeholders(english.get(BukkitRageView.BAR)))
             .isEqualTo(new RageView.Shown(Rage.ACTION_BAR, 1.2, 1, 5).tags().keySet())
             .containsExactlyInAnyOrder("multiplier", "hits", "most");
+        assertThat(english).containsKey(BukkitRageView.LOST);
+        assertThat(placeholders(english.get(BukkitRageView.LOST))).isEmpty();
     }
 
     @Test

@@ -26,7 +26,11 @@ class RageStoreTest {
     }
 
     private RageStore.Stack raise(UUID holder) {
-        return rages.raise(holder, 5, IDLE, "action_bar");
+        return raise(holder, Rage.ATTACKED);
+    }
+
+    private RageStore.Stack raise(UUID holder, String reset) {
+        return rages.raise(holder, 5, IDLE, Rage.ACTION_BAR, reset);
     }
 
     private void pass(Duration time) {
@@ -52,13 +56,14 @@ class RageStoreTest {
     @Test
     void aRageThatCountsMoreThanTheMostOfAnotherWeaponKeepsItsHits() {
         for (int hit = 0; hit < 8; hit++) {
-            rages.raise(steve, 10, IDLE, "action_bar");
+            rages.raise(steve, 10, IDLE, Rage.ACTION_BAR, Rage.ATTACKED);
         }
 
-        RageStore.Stack stack = rages.raise(steve, 5, IDLE, "none");
+        RageStore.Stack stack = rages.raise(steve, 5, IDLE, Rage.NONE, Rage.ANY);
 
         assertThat(stack.hits()).isEqualTo(8);
-        assertThat(stack.display()).isEqualTo("none");
+        assertThat(stack.display()).isEqualTo(Rage.NONE);
+        assertThat(stack.reset()).isEqualTo(Rage.ANY);
     }
 
     @Test
@@ -201,7 +206,7 @@ class RageStoreTest {
         rages.unharmed();
 
         assertThat(rages.lines(() -> 4)).extracting(DiagnosticReport.Line::value)
-            .containsExactly("0", "0", "2", "1", "3", "0", "0", "4");
+            .containsExactly("0", "0", "2", "1", "3", "0", "0", "0", "4");
     }
 
     @Test
@@ -209,7 +214,50 @@ class RageStoreTest {
         assertThat(rages.lines(() -> 0)).extracting(DiagnosticReport.Line::label, DiagnosticReport.Line::value)
             .containsExactly(tuple("Holders with rage", "0"), tuple("Hits that built rage", "0"),
                 tuple("Hits rage made stronger", "0"), tuple("Hits rage left alone", "0"),
-                tuple("Hits that dealt no damage", "0"), tuple("Rage ended after idle time", "0"),
+                tuple("Hits that dealt no damage", "0"), tuple("Rage ended by damage", "0"),
+                tuple("Rage ended after idle time", "0"),
                 tuple("Rage ended by death, world change or leaving", "0"), tuple("Rage bars shown", "0"));
+    }
+
+    @Test
+    void damageFromAnEntityEndsARageThatEndsWhenAttacked() {
+        raise(steve);
+        raise(steve);
+
+        RageStore.Stack ended = rages.hurt(steve, true);
+
+        assertThat(ended).isNotNull();
+        assertThat(ended.hits()).isEqualTo(2);
+        assertThat(ended.display()).isEqualTo(Rage.ACTION_BAR);
+        assertThat(rages.hits(steve)).isZero();
+        assertThat(rages.hurt(steve, true)).isNull();
+        assertThat(line("Rage ended by damage")).isEqualTo("1");
+        assertThat(line("Rage ended by death, world change or leaving")).isEqualTo("0");
+    }
+
+    @Test
+    void otherDamageEndsItOnlyWhenItEndsOnAnyDamage() {
+        raise(steve);
+        raise(alex, Rage.ANY);
+
+        assertThat(rages.hurt(steve, false)).isNull();
+        assertThat(rages.hurt(alex, false)).isNotNull();
+
+        assertThat(rages.hits(steve)).isOne();
+        assertThat(rages.hits(alex)).isZero();
+        assertThat(rages.hurt(id("Sam"), true)).isNull();
+        assertThat(line("Rage ended by damage")).isEqualTo("1");
+    }
+
+    @Test
+    void damageAfterTheRageRanOutEndsNothing() {
+        raise(steve);
+        pass(IDLE);
+
+        assertThat(rages.hurt(steve, true)).isNull();
+
+        assertThat(rages.holds(steve)).isFalse();
+        assertThat(line("Rage ended by damage")).isEqualTo("0");
+        assertThat(line("Rage ended after idle time")).isEqualTo("1");
     }
 }

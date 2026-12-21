@@ -25,12 +25,14 @@ import so.alaz.glintwork.engine.Scaled;
 /**
  * The effect {@value #ID}: each melee hit of the holder that stands and hurts a foe builds rage by one hit, up to
  * {@code hits}, and each later hit is multiplied by one plus {@code step} for each hit built. The rage belongs to the
- * holder, not to the item, and runs out {@code idle} after the last hit that built it. It multiplies the hit when the
- * trigger fires, in {@link #prepare}, so a cancel of the hit voids it, and builds only once the hit stands, in
- * {@link #apply}. It acts only under {@code melee_hit}, never on a hit an enchantment caused, and only on the damage
- * of the hit, so it asks no protection and takes nothing from the budget. A hit on an entity {@code foes} does not
- * reach, a hit on an entity another thread runs and a hit that took neither health nor absorption neither use nor
- * build rage. It shows through a {@link RageView}, never in chat.
+ * holder, not to the item, and runs out {@code idle} after the last hit that built it. Damage to the holder ends it as
+ * {@code reset} says, and so do the holder's death and a change of world, which a listener outside this package
+ * reports to the {@link RageStore}. It multiplies the hit when the trigger fires, in {@link #prepare}, so a cancel of
+ * the hit voids it, and builds only once the hit stands, in {@link #apply}. It acts only under {@code melee_hit},
+ * never on a hit an enchantment caused, and only on the damage of the hit, so it asks no protection and takes nothing
+ * from the budget. A hit on an entity {@code foes} does not reach, a hit on an entity another thread runs and a hit
+ * that took neither health nor absorption neither use nor build rage. It shows through a {@link RageView}, never in
+ * chat.
  */
 public final class Rage implements Effect {
 
@@ -42,6 +44,10 @@ public final class Rage implements Effect {
     public static final String BOSS_BAR = "boss_bar";
     /** The value of {@code display} that shows nothing. */
     public static final String NONE = "none";
+    /** The value of {@code reset} under which only damage another entity deals ends rage. */
+    public static final String ATTACKED = "attacked";
+    /** The value of {@code reset} under which any damage ends rage. */
+    public static final String ANY = "any";
     /** The most hits that may build rage. */
     static final int MOST = 10;
 
@@ -59,11 +65,15 @@ public final class Rage implements Effect {
         OptionTypes.choice("a reach", () -> List.of(AreaDamage.HOSTILE, AreaDamage.ALL)), AreaDamage.HOSTILE,
         "Whose hits count: hostile, players, mobs attacking the holder and, for a player holder, hostile mobs; all,"
             + " every living entity. Statues and the holder's own pets and mount never count.");
+    private static final Option<String> RESET = Option.optional("reset",
+        OptionTypes.choice("a reset", () -> List.of(ATTACKED, ANY)), ATTACKED,
+        "Which damage to the holder ends rage, when it takes health or absorption: attacked, damage another entity"
+            + " deals; any, any damage, fall, fire, poison and damage the holder causes themselves included.");
     private static final Option<String> DISPLAY = Option.optional("display",
         OptionTypes.choice("a display", () -> List.of(ACTION_BAR, BOSS_BAR, NONE)), ACTION_BAR,
         "Where rage shows: action_bar, above the hotbar; boss_bar, in a bar at the top of the screen; none, nowhere."
             + " Never in chat.");
-    private static final OptionSchema SCHEMA = OptionSchema.of(STEP, HITS, IDLE, FOES, DISPLAY);
+    private static final OptionSchema SCHEMA = OptionSchema.of(STEP, HITS, IDLE, FOES, RESET, DISPLAY);
 
     private final Host host;
     private final RageStore rages;
@@ -96,8 +106,9 @@ public final class Rage implements Effect {
     @Override
     public String description() {
         return "Each melee hit that stands and hurts a foe builds rage, and each later hit deals more damage, up to"
-            + " the most hits. Rage belongs to the holder, runs out after the idle time and shows above the hotbar or"
-            + " in a boss bar, never in chat.";
+            + " the most hits. Rage belongs to the holder and ends after the idle time, when damage to the holder ends"
+            + " it as reset says, and when the holder dies or changes world. It shows above the hotbar or in a boss"
+            + " bar, never in chat.";
     }
 
     @Override
@@ -173,7 +184,8 @@ public final class Rage implements Effect {
         LivingEntity holder = activation.actor();
         int most = most(activation, options);
         String display = options.get(DISPLAY);
-        int hits = Math.min(rages.raise(holder.getUniqueId(), most, options.get(IDLE), display).hits(), most);
+        int hits = Math.min(rages.raise(holder.getUniqueId(), most, options.get(IDLE), display, options.get(RESET))
+            .hits(), most);
         double next = multiplier(activation, options, hits);
         activation.note("Rage is at " + hits + " of " + most + " hits; the next hit deals " + times(next)
             + " times the damage.");

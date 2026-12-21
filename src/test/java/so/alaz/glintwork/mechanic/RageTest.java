@@ -427,6 +427,7 @@ class RageTest {
         "{type: rage, idle: 0s} | triggers[0].effects[0].idle",
         "{type: rage, idle: 2m} | triggers[0].effects[0].idle",
         "{type: rage, foes: none} | triggers[0].effects[0].foes",
+        "{type: rage, reset: never} | triggers[0].effects[0].reset",
     })
     void anOptionOutsideItsRangeIsRefused(String effect, String path) {
         ConfigLoadException failure = catchThrowableOfType(ConfigLoadException.class, () -> parser.parse("rage",
@@ -438,10 +439,25 @@ class RageTest {
     @Test
     void theDefaultsAreTheShippedNumbers() {
         assertThat(rage().options().options()).extracting(Option::name)
-            .containsExactly("step", "hits", "idle", "foes", "display");
+            .containsExactly("step", "hits", "idle", "foes", "reset", "display");
         assertThat(rage().options().options()).extracting(option -> (Object) option.fallback()).containsExactly(
-            new Scaled(0.1, 0.05, 0, 1), Scaled.constant(5), Duration.ofSeconds(5), "hostile", "action_bar");
+            new Scaled(0.1, 0.05, 0, 1), Scaled.constant(5), Duration.ofSeconds(5), "hostile", "attacked",
+            "action_bar");
         assertThat(rage().description()).contains("never in chat");
+    }
+
+    @Test
+    void theResetOfTheFileDecidesWhichDamageEndsTheRage() throws Exception {
+        hit(1);
+        assertThat(rages.hurt(steve.getUniqueId(), false)).isNull();
+        assertThat(rages.hits(steve.getUniqueId())).isOne();
+        assertThat(rages.hurt(steve.getUniqueId(), true)).isNotNull();
+
+        load("{type: rage, reset: any}");
+        hit(1);
+        assertThat(rages.hurt(steve.getUniqueId(), false)).isNotNull();
+        assertThat(rages.hits(steve.getUniqueId())).isZero();
+        assertThat(hit(1)).isEqualTo(10);
     }
 
     @Test

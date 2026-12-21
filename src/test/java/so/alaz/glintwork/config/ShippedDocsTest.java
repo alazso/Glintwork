@@ -40,6 +40,7 @@ import so.alaz.glintwork.mechanic.SeedPlant;
 import so.alaz.glintwork.mechanic.SoilTill;
 import so.alaz.glintwork.mechanic.StickyWeb;
 import so.alaz.glintwork.mechanic.WebLedger;
+import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
 import so.alaz.taffy.platform.DiagnosticReport;
 
 class ShippedDocsTest {
@@ -321,7 +322,21 @@ class ShippedDocsTest {
             .contains("`" + Rage.ACTION_BAR + "`", "`" + Rage.BOSS_BAR + "`", "`" + Rage.NONE + "`", "Never in chat");
         assertThat(section(prose("README.md"), "## Combat enchantments")).contains("`display: boss_bar` shows that"
             + " line instead as the title of a red bar at the top of the screen, which fills as hits build rage, is"
-            + " full at `hits` and hides when rage ends. `display: none` shows nothing. It never writes in chat");
+            + " full at `hits` and hides when rage ends. `display: none` shows nothing.")
+            .contains("It never writes in chat, and a mob holder is shown nothing.");
+    }
+
+    @Test
+    void theReadmeSaysWhatEndsRage() throws IOException {
+        assertThat(section(prose("README.md"), "## Combat enchantments")).contains("It ends `idle` after the last hit"
+            + " that built it, when the holder dies or changes world, and when the holder leaves the server or, for a"
+            + " mob, is removed. Damage to the holder that takes health or absorption ends it as `reset` says: with"
+            + " `reset: " + Rage.ATTACKED + "`, damage another entity deals, such as a hit, an arrow, an explosion or"
+            + " Thorns, while fall, fire, poison and damage the holder causes themselves leave it; with `reset: "
+            + Rage.ANY + "`, any damage. A hit a shield or full resistance stops and damage a plugin cancels end"
+            + " nothing.")
+            .contains("When damage ends rage under `display: " + Rage.ACTION_BAR + "`, `" + BukkitRageView.LOST
+                + "` shows above the hotbar.");
     }
 
     @Test

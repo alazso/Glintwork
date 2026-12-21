@@ -17,10 +17,11 @@ import so.alaz.taffy.platform.Scheduler;
 
 /**
  * Shows the rage of a player with the line {@value #BAR} of the language file. Under {@code display: action_bar} the
- * line shows above the hotbar once for each hit that built the rage, and nothing when the line is empty. Under
- * {@code display: boss_bar} it is the title of a red boss bar that fills with the hits built and hides when the rage
- * runs out, ends or shows elsewhere; one delayed task per player, which follows the player, hides it once the rage
- * runs out. It shows nothing to a mob and nothing under {@code display: none}. It has no way to write in chat.
+ * line shows above the hotbar once for each hit that built the rage, and nothing when the line is empty; when damage
+ * ends the rage, the line {@value #LOST} shows there. Under {@code display: boss_bar} it is the title of a red boss bar
+ * that fills with the hits built and hides when the rage runs out, ends or shows elsewhere; one delayed task per
+ * player, which follows the player, hides it once the rage runs out. It shows nothing to a mob and nothing under
+ * {@code display: none}. It has no way to write in chat.
  *
  * <p>The bar of a player is shown, changed and hidden on the thread that owns the player. {@link #forget} and
  * {@link #bars} are callable from any thread.
@@ -29,6 +30,8 @@ public final class BukkitRageView implements RageView {
 
     /** The key of the line that shows the rage of a player. */
     public static final String BAR = "combat.rage.bar";
+    /** The key of the line that shows above the hotbar that damage ended the rage of a player. */
+    public static final String LOST = "combat.rage.lost";
 
     /** Gives the lines of the language file. */
     @FunctionalInterface
@@ -88,8 +91,15 @@ public final class BukkitRageView implements RageView {
 
     @Override
     public void lost(LivingEntity holder, String display) {
-        if (holder instanceof Player player) {
-            hide(player);
+        if (!(holder instanceof Player player)) {
+            return;
+        }
+        hide(player);
+        if (Rage.ACTION_BAR.equals(display)) {
+            Component line = lines.line(player, LOST, Map.of());
+            if (line != null) {
+                player.sendActionBar(line);
+            }
         }
     }
 

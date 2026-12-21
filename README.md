@@ -1540,12 +1540,17 @@ stands. A foe is a player, a mob attacking the holder or, for a player holder, a
 included; with `foes: all` it is any living entity but statues and the holder's own pets and mount. A hit a shield
 or full resistance stops, a hit on an entity that is no foe and a hit an enchantment caused neither use nor build
 rage. Rage belongs to the holder, not to the item, so two items with `rage` share it, each with its own `step` and
-`hits`. It ends `idle` after the last hit that built it, and when the holder leaves the server or, for a mob, is
-removed. With `display: action_bar` it shows above the hotbar after each hit that builds it, as `combat.rage.bar`
-in `lang/en.yml` writes it. `display: boss_bar` shows that line instead as the title of a red bar at the top of the
-screen, which fills as hits build rage, is full at `hits` and hides when rage ends. `display: none` shows nothing.
-It never writes in chat, and a mob holder is shown nothing. It takes nothing from `engine.budget.targets` and asks
-no protection. `/glintwork explain` shows what it did to each hit.
+`hits`. It ends `idle` after the last hit that built it, when the holder dies or changes world, and when the holder
+leaves the server or, for a mob, is removed. Damage to the holder that takes health or absorption ends it as
+`reset` says: with `reset: attacked`, damage another entity deals, such as a hit, an arrow, an explosion or Thorns,
+while fall, fire, poison and damage the holder causes themselves leave it; with `reset: any`, any damage. A hit a
+shield or full resistance stops and damage a plugin cancels end nothing. With `display: action_bar` it shows above
+the hotbar after each hit that builds it, as `combat.rage.bar` in `lang/en.yml` writes it. `display: boss_bar`
+shows that line instead as the title of a red bar at the top of the screen, which fills as hits build rage, is full
+at `hits` and hides when rage ends. `display: none` shows nothing. When damage ends rage under
+`display: action_bar`, `combat.rage.lost` shows above the hotbar. It never writes in chat, and a mob holder is
+shown nothing. It takes nothing from `engine.budget.targets` and asks no protection. `/glintwork explain` shows
+what it did to each hit.
 
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
@@ -1570,6 +1575,7 @@ no protection. `/glintwork explain` shows what it did to each hit.
 | `hits` | `rage` | `5` | The most hits that build rage, from 1 to 10 |
 | `idle` | `rage` | `5s` | How long rage lasts after the last hit that built it, from 1 second to 1 minute |
 | `foes` | `rage` | `hostile` | `hostile` or `all`: whose hits count, as the paragraph above says |
+| `reset` | `rage` | `attacked` | Which damage to the holder ends rage: `attacked`, damage another entity deals, or `any`, any damage |
 | `display` | `rage` | `action_bar` | Where rage shows: `action_bar`, above the hotbar, `boss_bar`, in a bar at the top of the screen, or `none`. Never in chat |
 
 ## Protection
