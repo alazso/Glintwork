@@ -828,6 +828,9 @@ enchant:
   cactus:
     name: "Cactus"
     description: "Being hit may damage the attacker."
+  charge:
+    name: "Charge"
+    description: "Killing a player gives the killer and their friends within 8 blocks Speed II, longer with each level."
   confusion:
     name: "Confusion"
     description: "A hit may give the victim Nausea, longer with each level."
@@ -975,6 +978,9 @@ enchant:
   rekt:
     name: "Rekt"
     description: "A hit may deal double damage."
+  revenge:
+    name: "Revenge"
+    description: "On death, the friends within 8 blocks get Speed, Regeneration and Haste for 10 seconds."
   rocket:
     name: "Rocket"
     description: "Being hit at 4 hearts or less may throw the wearer back, safe from fall damage for 8 seconds."

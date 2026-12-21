@@ -75,7 +75,9 @@ and players within 2 blocks of it with a lightning look. So is BattleCry: an axe
 players within 3 blocks away. So is Leadership: armor that may add a quarter heart to the wearer's hit for each
 friend nearby. So are Headless and Decapitation: a kill with a sword or an axe may drop the head `heads.yml` lists
 for the mob or player killed. So is Inquisitive: a sword kill may multiply the XP a mob drops. So is Recover: armor
-that gives the wearer Absorption and Regeneration for each kill.
+that gives the wearer Absorption and Regeneration for each kill. So are Charge and Revenge: on a sword, killing a
+player gives the killer and their friends nearby Speed, and dying gives the friends nearby Speed, Regeneration and
+Haste.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -83,8 +85,8 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: battlecry, boom, decapitation, doctor, headless, inquisitive, leadership, lightning,
-multiarrow, paralyze, recover, sticky_shot and stormcaller.
+Added on main for 0.3.0: battlecry, boom, charge, decapitation, doctor, headless, inquisitive, leadership,
+lightning, multiarrow, paralyze, recover, revenge, sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -126,7 +128,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 81 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 83 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -1495,11 +1497,12 @@ hits. `area_push` spares friends around its centre, while `friends_potion` and `
 friends; [Friends](#friends) says who counts as one.
 
 Headless and Decapitation may add a head to the drops of a kill with `drop_head`, Inquisitive may multiply its XP
-with `kill_xp`, and Recover gives the wearer Absorption and Regeneration for it; see
+with `kill_xp`, and Recover gives the wearer Absorption and Regeneration for it; Charge and Revenge give potion
+effects to the friends nearby with `friends_potion`, on a kill of a player and on the death of the holder; see
 [Kills and deaths](#kills-and-deaths). Paralyze and StormCaller strike the foes around a fight with `area_damage`
 and a lightning bolt that is only a look, and BattleCry pushes them away with `area_push`; see
 [Lightning and pushes](#lightning-and-pushes). Leadership may add to the wearer's hits for each friend nearby with
-`damage_per_friend`; see [Friends nearby](#friends-nearby).
+`damage_per_friend`, and [Friends nearby](#friends-nearby) says whom Leadership, Charge and Revenge count.
 
 ### Combat effects
 
@@ -1604,6 +1607,10 @@ what it did to each hit.
   II and every kill from level III.
 - **Recover.** On armor, every kill gives the wearer Absorption I (2 hearts) for 10 seconds and Regeneration II for
   5 seconds, whether a mob or a player was killed. On several pieces it gives them once per kill.
+- **Charge.** On a sword, killing a player gives the killer and their friends within 8 blocks Speed II for 5
+  seconds at level I and 2 seconds more with each level, so 13 seconds at level V. Killing a mob gives nothing.
+- **Revenge.** On a sword, the death of the holder, from any cause, gives their friends within 8 blocks of where
+  they fell Speed I, Regeneration I and Haste I for 10 seconds. The holder and the killer get nothing.
 
 The head is the one `heads.yml` lists for the entity killed: a zombie head for a zombie, a husk, a drowned or a
 zombie villager, a skeleton skull for a skeleton, a stray, a bogged or a parched, a wither skeleton skull for a
@@ -1624,10 +1631,10 @@ player killed drops their usual XP; set `players: true` in the file to multiply 
 still drops none, and Inquisitive and another `kill_xp` on one death do not add up: the one that gives the most XP
 counts. A plugin that cancels the death takes the extra XP away with it.
 
-Recover answers every kill the server credits to the wearer, also when the last damage came from an enchantment,
-and gives its potion effects only once the death stands: a plugin that cancels the death, as a mob stacker or a
-minigame that revives players does, leaves the wearer without them. Destroying an armor stand or a mannequin gives
-nothing.
+Recover and Charge answer every kill the server credits to the player, also when the last damage came from an
+enchantment, and Revenge answers every death of its holder: a fall, lava, a mob or a player. They give their potion
+effects only once the death stands: a plugin that cancels the death, as a mob stacker or a minigame that revives
+players does, leaves everyone without them. Destroying an armor stand or a mannequin gives nothing.
 
 ### Lightning and pushes
 
@@ -1673,6 +1680,11 @@ Only friends count, by default the players on the wearer's scoreboard team with 
 [Friends](#friends)), so for a player on no team Leadership adds nothing, and `/glintwork explain` says why. Players
 in spectator mode, players the wearer cannot see, players who cannot see the wearer and the victim of the hit never
 count. What Leadership adds is not multiplied by `damage_multiply` or `rage`, as with `damage_add`.
+
+Charge and Revenge count friends the same way, within 8 blocks of the killer or of where the holder fell, and give
+each friend the potion effects once, taking one of `engine.budget.targets` for each. For a player on no team,
+Charge speeds up the killer alone and Revenge gives nothing, and `/glintwork explain` says why. They never give to
+the player killed or to the killer of the holder, even a friend.
 
 ## Protection
 

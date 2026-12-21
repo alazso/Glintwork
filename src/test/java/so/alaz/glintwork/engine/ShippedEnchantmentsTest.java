@@ -109,7 +109,7 @@ class ShippedEnchantmentsTest {
 
     ShippedEnchantmentsTest() throws Exception {
         host.beneficial.addAll(ShippedTypes.BENEFICIAL);
-        Names names = new Names(() -> ShippedTypes.POTIONS, () -> List.of("zombie"),
+        Names names = new Names(() -> ShippedTypes.POTIONS, () -> List.of("zombie", "player"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
             () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups(),
             () -> ShippedTypes.BLOCK_GROUPS);
@@ -233,7 +233,7 @@ class ShippedEnchantmentsTest {
         "doctor, 3, bow|crossbow|trident, CRL, 100, 100",
         "sniper, 2, bow|crossbow|trident, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35",
         "vampire, 5, sword, CRL, 5, 25", "headless, 5, sword, CRL, 10, 50", "decapitation, 5, axe, CRL, 10, 50",
-        "inquisitive, 5, sword, CRL, 50, 100",
+        "inquisitive, 5, sword, CRL, 50, 100", "charge, 5, sword, CRL, 100, 100", "revenge, 1, sword, CRL, 100, 100",
         "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
         "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
         "doubledamage, 3, sword, CRL, 5, 7", "fastturn, 2, sword, CRL, 5, 10", "rekt, 3, axe, CRL, 5, 7",
@@ -467,7 +467,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(81).containsExactlyElementsOf(
+        assertThat(listed).hasSize(83).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1422,6 +1422,22 @@ class ShippedEnchantmentsTest {
         assertThat(killing(wornOn("recover", 1, Slot.CHEST), death("zombie", 5), true)).isEmpty();
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.CANCELLED);
         assertThat(last(miner).detail()).isEqualTo("the death was cancelled");
+    }
+
+    @Test
+    void chargeFiresOnlyForAPlayerVictim() {
+        DeathBox player = new DeathBox("player", UUID.randomUUID(), 7, Set.of(), Set.of());
+
+        assertThat(killing(List.of(tool(ItemState.EMPTY.with("charge", 5))), death("zombie", 5), false)).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.CONDITION);
+        assertThat(killing(List.of(tool(ItemState.EMPTY.with("charge", 5))), player, false))
+            .containsExactly("potion miner speed 1 260");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes()).containsExactly("No friend was found: no relation source is on.");
+        assertThat(killing(List.of(tool(ItemState.EMPTY.with("charge", 1))), player, false))
+            .containsExactly("potion miner speed 1 100");
+        assertThat(killing(List.of(tool(ItemState.EMPTY.with("charge", 5))), player, true)).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.CANCELLED);
     }
 
     /** Fires melee_hit for the attacker and damage_taken for the victim into one held hit, as the listener does. */

@@ -1,0 +1,13 @@
+# When the holder dies, from any cause, their friends within 8 blocks of where they fell get Speed, Regeneration
+# and Haste for 10 seconds. Friends are the players the relations in config.yml make friends, such as the members
+# of a scoreboard team with friendly fire off. The killer gets nothing, even as a friend. Nothing happens when a
+# plugin cancels the death.
+config-version: 1
+max-level: 1
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: death
+    on-generated: true
+    effects:
+      - {type: friends_potion, potions: [speed, regeneration, haste], level: 1, duration: 10s, radius: 8}

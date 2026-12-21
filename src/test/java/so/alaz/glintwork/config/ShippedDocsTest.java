@@ -178,9 +178,9 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "decapitation", "doctor", "headless",
-            "inquisitive", "leadership", "lightning", "multiarrow", "paralyze", "recover", "sticky_shot",
-            "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "doctor",
+            "headless", "inquisitive", "leadership", "lightning", "multiarrow", "paralyze", "recover", "revenge",
+            "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -296,12 +296,31 @@ class ShippedDocsTest {
         assertThat(section(readme, "### Kills and deaths")).contains("On armor, every kill gives the wearer Absorption"
             + " I (2 hearts) for 10 seconds and Regeneration II for 5 seconds, whether a mob or a player was killed."
             + " On several pieces it gives them once per kill.")
-            .contains("gives its potion effects only once the death stands: a plugin that cancels the death, as a mob"
-                + " stacker or a minigame that revives players does, leaves the wearer without them. Destroying an"
+            .contains("They give their potion effects only once the death stands: a plugin that cancels the death, as"
+                + " a mob stacker or a minigame that revives players does, leaves everyone without them. Destroying an"
                 + " armor stand or a mannequin gives nothing.");
         assertThat(comments(ENCHANTMENTS.resolve("recover.yml").toString())).contains("gives the wearer 2 hearts of"
             + " Absorption for 10 seconds and Regeneration II for 5 seconds, once the kill stands. Destroying an armor"
             + " stand or a mannequin gives nothing. Worn on several pieces, it gives them once.");
+    }
+
+    @Test
+    void theReadmeSaysChargeAndRevengeGiveFriendsButNeverTheVictimOrTheKiller() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So are Charge and Revenge: on a sword, killing a player gives the killer and their"
+            + " friends nearby Speed, and dying gives the friends nearby Speed, Regeneration and Haste.");
+        assertThat(section(readme, "### Kills and deaths")).contains("On a sword, killing a player gives the killer and"
+            + " their friends within 8 blocks Speed II for 5 seconds at level I and 2 seconds more with each level, so"
+            + " 13 seconds at level V. Killing a mob gives nothing.")
+            .contains("On a sword, the death of the holder, from any cause, gives their friends within 8 blocks of"
+                + " where they fell Speed I, Regeneration I and Haste I for 10 seconds. The holder and the killer get"
+                + " nothing.");
+        assertThat(section(readme, "### Friends nearby")).contains("For a player on no team, Charge speeds up the"
+            + " killer alone and Revenge gives nothing, and `/glintwork explain` says why. They never give to the"
+            + " player killed or to the killer of the holder, even a friend.");
+        assertThat(comments(ENCHANTMENTS.resolve("charge.yml").toString())).contains("Killing a mob gives nothing.");
+        assertThat(comments(ENCHANTMENTS.resolve("revenge.yml").toString()))
+            .contains("The killer gets nothing, even as a friend.");
     }
 
     @Test

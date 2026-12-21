@@ -55,7 +55,7 @@ public final class ShippedTypes {
         EngineTypes types = EngineTypes.empty();
         RecordingHost host = new RecordingHost();
         host.beneficial.addAll(BENEFICIAL);
-        Names names = new Names(() -> POTIONS, () -> List.of("zombie"),
+        Names names = new Names(() -> POTIONS, () -> List.of("zombie", "player"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
             () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups,
             () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElse(BLOCK_GROUPS));

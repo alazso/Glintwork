@@ -1,0 +1,20 @@
+# Killing a player gives the killer and their friends within 8 blocks Speed II for 5 seconds, 2 seconds more with
+# each level, once the kill stands. Friends are the players the relations in config.yml make friends, such as the
+# members of a scoreboard team with friendly fire off. Killing a mob gives nothing.
+config-version: 1
+max-level: 5
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: kill
+    on-generated: true
+    conditions:
+      - {type: target_type, target: victim, types: [player]}
+    effects:
+      - type: friends_potion
+        potions: [speed]
+        level: 2
+        duration: 5s
+        duration-per-level: 2s
+        radius: 8
+        holder: true
