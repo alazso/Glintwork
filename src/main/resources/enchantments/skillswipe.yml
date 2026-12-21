@@ -1,0 +1,15 @@
+# A hit on a player may take 5 experience points from them at level I, and one more with each level, and give them
+# to the attacker, who must be a player in survival or adventure mode. A player with fewer points gives what they
+# have. Points are moved, never made: the attacker gains exactly what the other player loses, on the bar, not into
+# Mending. A hit a shield blocks, a player in creative or spectator mode and a non-player character are left alone.
+config-version: 1
+max-level: 5
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 5, per-level: 5}
+    conditions:
+      - {type: target_type, types: [player]}
+    effects:
+      - {type: xp_steal, points: {base: 5, per-level: 1}}

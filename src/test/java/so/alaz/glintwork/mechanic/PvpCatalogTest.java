@@ -2,6 +2,7 @@ package so.alaz.glintwork.mechanic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -94,7 +95,8 @@ class PvpCatalogTest {
     /** The jar's {@code groups.yml}, {@code categories.yml} and index, and of its enchantment files only these. */
     private static InputStream pvp(String name) {
         return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/disarmer.yml",
-            "enchantments/disorder.yml", "enchantments/demonforged.yml").contains(name) ? null
+            "enchantments/disorder.yml", "enchantments/demonforged.yml", "enchantments/skillswipe.yml").contains(name)
+            ? null
             : PvpCatalogTest.class.getResourceAsStream("/" + name);
     }
 
@@ -337,17 +339,25 @@ class PvpCatalogTest {
     }
 
     @Test
-    void aZombieHolderDisarmsAPlayer() throws Exception {
+    void aZombieHolderDisarmsAPlayerAndStealsNoPoints() throws Exception {
         load();
         Zombie zombie = mob(Zombie.class, "zombie");
         Dressed alex = player("Alex");
+        when(alex.player().getLevel()).thenReturn(10);
 
         assertThat(disarmer(zombie, alex.player())).containsExactly("target_type holds");
+        assertThat(fire("skillswipe", zombie, alex.player())).containsExactly("target_type holds",
+            "The holder is not a player in survival or adventure mode, so no points moved.");
 
         assertThat(alex.slots().get(EquipmentSlot.FEET)).isNull();
         assertThat(alex.slots().get(9)).isEqualTo(TestPvpServers.stack(Material.IRON_BOOTS));
         assertThat(line()).isEqualTo("1 pieces moved, 0 left on for want of a free slot, 0 hits with nothing to take,"
             + " 0 hits left alone");
+        verify(alex.player(), never()).setLevel(anyInt());
+        verify(alex.player(), never()).setExp(anyFloat());
+        verifyNoInteractions(zombie);
+        assertThat(line("XP steal")).isEqualTo("0 points moved in 0 steals, 0 hits on victims without points, 1 hits"
+            + " left alone");
     }
 
     @Test
@@ -443,5 +453,36 @@ class PvpCatalogTest {
         verify(alex.inventory(), never()).setItem(anyInt(), any());
         assertThat(line("Armor wear")).isEqualTo("1 pieces worn, 0 broke, 0 spared by Unbreaking or a plugin, 0 hits"
             + " with nothing to wear, 0 hits left alone");
+    }
+
+    @Test
+    void skillswipeMovesPointsFromAPlayerInAMinecartToTheAttackerAndNoneToACreativeOne() throws Exception {
+        load();
+        Dressed alex = player("Alex");
+        when(alex.player().getLevel()).thenReturn(10);
+        Minecart minecart = mock(Minecart.class);
+        when(alex.player().getVehicle()).thenReturn(minecart);
+
+        assertThat(fire("skillswipe", steve, alex.player())).containsExactly("target_type holds");
+
+        verify(alex.player()).setLevel(9);
+        verify(alex.player()).setExp(20f / 25);
+        verify(steve).setLevel(0);
+        verify(steve).setExp(5f / 7);
+        verify(steve, never()).giveExp(anyInt());
+        verifyNoInteractions(minecart);
+
+        Dressed bob = player("Bob");
+        when(bob.player().getGameMode()).thenReturn(GameMode.CREATIVE);
+        when(alex.player().getLevel()).thenReturn(9);
+        when(alex.player().getExp()).thenReturn(20f / 25);
+
+        assertThat(fire("skillswipe", bob.player(), alex.player())).containsExactly("target_type holds",
+            "The holder is not a player in survival or adventure mode, so no points moved.");
+
+        verify(alex.player()).setLevel(anyInt());
+        verify(bob.player(), never()).setLevel(anyInt());
+        assertThat(line("XP steal")).isEqualTo("5 points moved in 1 steals, 0 hits on victims without points, 1 hits"
+            + " left alone");
     }
 }

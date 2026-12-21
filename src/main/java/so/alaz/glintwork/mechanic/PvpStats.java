@@ -22,6 +22,10 @@ public final class PvpStats {
     private final LongAdder spared = new LongAdder();
     private final LongAdder nothingToWear = new LongAdder();
     private final LongAdder wearLeftAlone = new LongAdder();
+    private final LongAdder pointsMoved = new LongAdder();
+    private final LongAdder steals = new LongAdder();
+    private final LongAdder noPoints = new LongAdder();
+    private final LongAdder stealLeftAlone = new LongAdder();
 
     /** Counts a piece {@code disarm} moved into the inventory. */
     void moved() {
@@ -83,6 +87,25 @@ public final class PvpStats {
         wearLeftAlone.increment();
     }
 
+    /** Counts a move of {@code points} experience points {@code xp_steal} made. */
+    void stolen(long points) {
+        pointsMoved.add(points);
+        steals.increment();
+    }
+
+    /** Counts a hit {@code xp_steal} found the victim without experience points on. */
+    void noPoints() {
+        noPoints.increment();
+    }
+
+    /**
+     * Counts a hit {@code xp_steal} left alone by the rules of every effect on the player a hit struck, or for a
+     * holder that may not gain points.
+     */
+    void stealLeftAlone() {
+        stealLeftAlone.increment();
+    }
+
     /** The lines of the diagnostics on the effects on the player a hit struck. */
     public List<DiagnosticReport.Line> lines() {
         return List.of(
@@ -93,6 +116,8 @@ public final class PvpStats {
                 + " empty, " + shuffleLeftAlone.sum() + " hits left alone"),
             new DiagnosticReport.Line("Armor wear", worn.sum() + " pieces worn, " + broke.sum() + " broke, "
                 + spared.sum() + " spared by Unbreaking or a plugin, " + nothingToWear.sum()
-                + " hits with nothing to wear, " + wearLeftAlone.sum() + " hits left alone"));
+                + " hits with nothing to wear, " + wearLeftAlone.sum() + " hits left alone"),
+            new DiagnosticReport.Line("XP steal", pointsMoved.sum() + " points moved in " + steals.sum() + " steals, "
+                + noPoints.sum() + " hits on victims without points, " + stealLeftAlone.sum() + " hits left alone"));
     }
 }

@@ -81,6 +81,7 @@ Haste. So is SelfDestruct: armor that, when a player kills the wearer, sets off 
 and players within 3 blocks and leaves every item and block alone. So is Disarmer: a sword hit on a player may move
 one of their armor pieces into their inventory, and with no room nothing moves. So is Disorder: a sword hit on a
 player may shuffle their hotbar. So is DemonForged: an axe hit on a player may wear down one of their armor pieces.
+So is SkillSwipe: a sword hit on a player may move some of their experience points to the attacker.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -89,8 +90,8 @@ insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, o
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
 Added on main for 0.3.0: battlecry, boom, charge, decapitation, demonforged, disarmer, disorder, doctor, headless,
-inquisitive, leadership, lightning, multiarrow, paralyze, recover, revenge, selfdestruct, sticky_shot and
-stormcaller.
+inquisitive, leadership, lightning, multiarrow, paralyze, recover, revenge, selfdestruct, skillswipe, sticky_shot
+and stormcaller.
 
 ## Install the alpha
 
@@ -132,7 +133,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 87 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 88 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -979,7 +980,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `disarm`, `hotbar_shuffle`, `armor_wear`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `disarm`, `hotbar_shuffle`, `armor_wear`, `xp_steal`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -1509,8 +1510,9 @@ and a lightning bolt that is only a look, and BattleCry pushes them away with `a
 [Lightning and pushes](#lightning-and-pushes). Leadership may add to the wearer's hits for each friend nearby with
 `damage_per_friend`, and [Friends nearby](#friends-nearby) says whom Leadership, Charge and Revenge count. Disarmer
 may move an armor piece of a player a sword hit struck into their inventory with `disarm`, Disorder may shuffle
-their hotbar with `hotbar_shuffle`, and DemonForged may wear down an armor piece of a player an axe hit struck with
-`armor_wear`; see [Hits on players](#hits-on-players).
+their hotbar with `hotbar_shuffle`, DemonForged may wear down an armor piece of a player an axe hit struck with
+`armor_wear`, and SkillSwipe may move experience points of a player a sword hit struck to the attacker with
+`xp_steal`; see [Hits on players](#hits-on-players).
 
 ### Combat effects
 
@@ -1525,6 +1527,7 @@ their hotbar with `hotbar_shuffle`, and DemonForged may wear down an armor piece
 | `disarm` | Moves one armor piece of the player a hit struck into a free slot of their inventory, never into the hand |
 | `hotbar_shuffle` | Gives each hotbar slot of the player a hit struck the item of another slot, the hand included |
 | `armor_wear` | Takes durability from one armor piece of the player a hit struck, as the server wears armor; a piece worn out breaks |
+| `xp_steal` | Moves experience points from the player a hit struck to the holder, onto the bar and never into Mending |
 
 `area_push` reaches whom `area_damage` reaches (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach),
 with the holder in place of the shooter and the centre in place of the landing spot). The entity a hit struck is
@@ -1614,6 +1617,16 @@ their own arrow struck, and wears a player with a container open or an item on t
 kill. It asks no protection and takes nothing from `engine.budget.targets`. `/glintwork explain` says why it wore
 nothing.
 
+`xp_steal` loads, acts and leaves players alone as `armor_wear` does, and asks more of the holder: a player in
+survival or adventure mode that is no non-player character, so a mob, a creative player and a Citizens character
+move nothing. It moves `points` experience points, rounded to a whole number, from the player a hit struck to the
+holder, counted as the game counts them: a player with fewer points gives what they have, and a holder near the
+most points Glintwork counts takes only what fits, so the holder gains exactly what the other player loses. It
+writes the level and the bar of both players, each only when it still reads what it read before the move, and never
+through the server's way of giving experience, so Mending repairs nothing with the points. A player above level
+21863 moves nothing. It asks no protection and takes nothing from `engine.budget.targets`. `/glintwork explain`
+says why it moved nothing.
+
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
 | `at` | `area_push` | `self` | The centre: `self`, `victim` or `attacker`. The entity at the centre is pushed away from the holder, the others away from the centre |
@@ -1642,6 +1655,7 @@ nothing.
 | `pieces` | `disarm` | `[armor]` | The item groups of the pieces it may take, such as `armor` or `helmet`. A piece with Curse of Binding and the item a gliding player glides with are never taken |
 | `amount` | `armor_wear` | `5` | The durability it takes from the piece before Unbreaking, from 1 to 1000, rounded to a whole number |
 | `pieces` | `armor_wear` | `[armor]` | The item groups of the pieces it may wear, such as `armor` or `helmet`. A piece without durability, an unbreakable piece and the item a gliding player glides with are never worn |
+| `points` | `xp_steal` | `5` | The experience points it moves, from 1 to 1000, rounded to a whole number |
 
 ### Kills and deaths
 
@@ -1758,6 +1772,9 @@ the player killed or to the killer of the holder, even a friend.
 - **DemonForged.** An axe hit on a player may wear down one of the armor pieces they wear, picked at random: 5
   durability at level I and 5 more with each level, so 25 at level V, on 10% of the hits at level I and 5% more
   with each level, so 30% at level V.
+- **SkillSwipe.** A sword hit on a player may move 5 of their experience points to the attacker at level I and one
+  more with each level, so 9 at level V, on 5% of the hits at level I and 5% more with each level, so 25% at level
+  V.
 
 The piece goes into the first empty slot of the main inventory, then of the hotbar, never into the slot in the
 player's hand, where a right click would put it straight back on. With no free slot the piece stays on, so Disarmer
@@ -1777,6 +1794,13 @@ piece worn out breaks as from any wear. An unbreakable piece is never picked, an
 counts, so an elytra, a carved pumpkin and a head are not worn. DemonForged leaves alone a hit a shield blocks, a
 player in creative or spectator mode, a non-player character and every entity that is no player. It moves no item,
 so it also wears a player with a container open, and a hit that would kill still wears the piece.
+
+SkillSwipe moves points and makes none: the attacker gains exactly what the other player loses, counted as the game
+counts them, and a player with fewer points gives what they have. The points go onto the attacker's bar, never into
+Mending, and no experience change event fires for them. The attacker must be a player in survival or adventure
+mode, so a mob, a creative player and a non-player character move nothing. SkillSwipe leaves alone a hit a shield
+blocks, a victim in creative or spectator mode, a non-player character and every entity that is no player. It moves
+no item, so it also moves the points of a player with a container open, and a hit that would kill still moves them.
 
 ## Protection
 

@@ -1002,6 +1002,9 @@ enchant:
   shockwave:
     name: "Shockwave"
     description: "Being hit may throw the attacker back."
+  skillswipe:
+    name: "SkillSwipe"
+    description: "A hit on a player may move 5 of their experience points to the attacker, one more with each level."
   slowmo:
     name: "SlowMo"
     description: "A hit may slow the victim for 3 seconds."

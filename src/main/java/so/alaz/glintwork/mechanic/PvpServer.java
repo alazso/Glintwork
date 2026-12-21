@@ -7,6 +7,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.Event;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.hook.XpBars;
 
 /**
  * What the effects on the player a hit struck read from the server. Every method runs on the thread that owns the
@@ -137,4 +138,16 @@ public interface PvpServer {
      * server wears armor, only when the slot still holds what {@code before} copied. A piece worn out breaks.
      */
     Wear wear(LivingEntity player, Slot slot, int amount, Snapshot before);
+
+    /** The level and the bar of {@code player}, or {@code null} for an entity that is no player. */
+    @Nullable XpBars.Bar xp(LivingEntity player);
+
+    /**
+     * Writes {@code after} as the level and the bar of {@code player}, only when they still read {@code before}. No
+     * point goes through the server's way of giving experience, so Mending repairs nothing and the lifetime count of
+     * the player stays as it is.
+     *
+     * @return whether the level and the bar were written
+     */
+    boolean xp(LivingEntity player, XpBars.Bar before, XpBars.Bar after);
 }

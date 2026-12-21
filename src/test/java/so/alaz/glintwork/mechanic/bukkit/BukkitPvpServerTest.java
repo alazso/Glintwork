@@ -3,6 +3,8 @@ package so.alaz.glintwork.mechanic.bukkit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -42,6 +44,7 @@ import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.hook.XpBars;
 import so.alaz.glintwork.mechanic.PvpServer;
 
 class BukkitPvpServerTest {
@@ -461,6 +464,38 @@ class BukkitPvpServerTest {
 
         verify(player, never()).damageItemStack(any(EquipmentSlot.class), anyInt());
         verifyNoInteractions(zombie);
+    }
+
+    @Test
+    void xpIsWrittenToTheBarAndNeverThroughGiveExp() {
+        when(player.getLevel()).thenReturn(10);
+        when(player.getExp()).thenReturn(0.5f);
+
+        assertThat(server.xp(player)).isEqualTo(new XpBars.Bar(10, 0.5f));
+        assertThat(server.xp(player, new XpBars.Bar(10, 0.5f), new XpBars.Bar(9, 0.25f))).isTrue();
+
+        verify(player).setLevel(9);
+        verify(player).setExp(0.25f);
+        verify(player, never()).giveExp(anyInt());
+        verify(player, never()).giveExp(anyInt(), anyBoolean());
+        verify(player, never()).giveExpLevels(anyInt());
+        verify(player, never()).setTotalExperience(anyInt());
+        Zombie zombie = mock(Zombie.class);
+        assertThat(server.xp(zombie)).isNull();
+        assertThat(server.xp(zombie, new XpBars.Bar(0, 0), new XpBars.Bar(1, 0))).isFalse();
+        verifyNoInteractions(zombie);
+    }
+
+    @Test
+    void aBarThatChangedIsNotWritten() {
+        when(player.getLevel()).thenReturn(10);
+        when(player.getExp()).thenReturn(0.5f);
+
+        assertThat(server.xp(player, new XpBars.Bar(10, 0.25f), new XpBars.Bar(9, 0))).isFalse();
+        assertThat(server.xp(player, new XpBars.Bar(11, 0.5f), new XpBars.Bar(9, 0))).isFalse();
+
+        verify(player, never()).setLevel(anyInt());
+        verify(player, never()).setExp(anyFloat());
     }
 
     @Test

@@ -20,11 +20,13 @@ class PvpStatsTest {
         + " left alone");
     private static final String WEAR_AT_ZERO = line("Armor wear", "0 pieces worn, 0 broke, 0 spared by Unbreaking or"
         + " a plugin, 0 hits with nothing to wear, 0 hits left alone");
+    private static final String STEAL_AT_ZERO = line("XP steal", "0 points moved in 0 steals, 0 hits on victims"
+        + " without points, 0 hits left alone");
 
     @Test
     void aFreshCountShowsTheLinesInTheirOrderAtZero() {
         assertThat(new PvpStats().lines()).extracting(Object::toString).containsExactly(DISARM_AT_ZERO,
-            SHUFFLE_AT_ZERO, WEAR_AT_ZERO);
+            SHUFFLE_AT_ZERO, WEAR_AT_ZERO, STEAL_AT_ZERO);
     }
 
     @Test
@@ -51,7 +53,7 @@ class PvpStatsTest {
 
         assertThat(stats.lines()).extracting(Object::toString).containsExactly(
             line("Disarm", "3 pieces moved, 2 left on for want of a free slot, 1 hits with nothing to take, 4 hits"
-                + " left alone"), SHUFFLE_AT_ZERO, WEAR_AT_ZERO);
+                + " left alone"), SHUFFLE_AT_ZERO, WEAR_AT_ZERO, STEAL_AT_ZERO);
     }
 
     @Test
@@ -66,7 +68,7 @@ class PvpStatsTest {
         stats.shuffleLeftAlone();
 
         assertThat(stats.lines()).extracting(Object::toString).containsExactly(DISARM_AT_ZERO,
-            line("Hotbar shuffle", "2 hotbars shuffled, 1 empty, 3 hits left alone"), WEAR_AT_ZERO);
+            line("Hotbar shuffle", "2 hotbars shuffled, 1 empty, 3 hits left alone"), WEAR_AT_ZERO, STEAL_AT_ZERO);
     }
 
     @Test
@@ -91,6 +93,25 @@ class PvpStatsTest {
 
         assertThat(stats.lines()).extracting(Object::toString).containsExactly(DISARM_AT_ZERO, SHUFFLE_AT_ZERO,
             line("Armor wear", "5 pieces worn, 1 broke, 2 spared by Unbreaking or a plugin, 3 hits with nothing to"
-                + " wear, 4 hits left alone"));
+                + " wear, 4 hits left alone"), STEAL_AT_ZERO);
+    }
+
+    @Test
+    void eachCountOfXpStealAddsUpInItsLine() {
+        PvpStats stats = new PvpStats();
+
+        stats.stolen(5);
+        stats.stolen(9);
+        stats.stolen(3);
+        stats.noPoints();
+        stats.noPoints();
+        stats.stealLeftAlone();
+        stats.stealLeftAlone();
+        stats.stealLeftAlone();
+        stats.stealLeftAlone();
+
+        assertThat(stats.lines()).extracting(Object::toString).containsExactly(DISARM_AT_ZERO, SHUFFLE_AT_ZERO,
+            WEAR_AT_ZERO, line("XP steal", "17 points moved in 3 steals, 2 hits on victims without points, 4 hits"
+                + " left alone"));
     }
 }

@@ -67,6 +67,7 @@ rocket.yml
 savior.yml
 selfdestruct.yml
 shockwave.yml
+skillswipe.yml
 slowmo.yml
 smokebomb.yml
 snare.yml

@@ -22,6 +22,7 @@ import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.hook.XpBars;
 import so.alaz.glintwork.mechanic.PvpServer;
 
 /**
@@ -223,6 +224,23 @@ public final class BukkitPvpServer implements PvpServer {
             return Wear.BROKE;
         }
         return registries.lost(after) > lost ? Wear.WORN : Wear.SPARED;
+    }
+
+    /** {@inheritDoc} An entity that is no player has no bar. */
+    @Override
+    public @Nullable XpBars.Bar xp(LivingEntity player) {
+        return player instanceof Player found ? new XpBars.Bar(found.getLevel(), found.getExp()) : null;
+    }
+
+    /** {@inheritDoc} It sets the level and the bar, never through {@code giveExp}. */
+    @Override
+    public boolean xp(LivingEntity player, XpBars.Bar before, XpBars.Bar after) {
+        if (!(player instanceof Player found) || !before.equals(new XpBars.Bar(found.getLevel(), found.getExp()))) {
+            return false;
+        }
+        found.setLevel(after.level());
+        found.setExp(after.progress());
+        return true;
     }
 
     /** Whether {@code from} names each hotbar slot once. */

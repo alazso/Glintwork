@@ -43,6 +43,7 @@ import so.alaz.glintwork.mechanic.SeedPlant;
 import so.alaz.glintwork.mechanic.SoilTill;
 import so.alaz.glintwork.mechanic.StickyWeb;
 import so.alaz.glintwork.mechanic.WebLedger;
+import so.alaz.glintwork.mechanic.XpSteal;
 import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
 import so.alaz.taffy.platform.DiagnosticReport;
 
@@ -183,7 +184,7 @@ class ShippedDocsTest {
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "demonforged",
             "disarmer", "disorder", "doctor", "headless", "inquisitive", "leadership", "lightning", "multiarrow",
-            "paralyze", "recover", "revenge", "selfdestruct", "sticky_shot", "stormcaller");
+            "paralyze", "recover", "revenge", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -436,6 +437,30 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysSkillSwipeMovesPointsAndMakesNone() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is SkillSwipe: a sword hit on a player may move some of their experience"
+            + " points to the attacker.");
+        assertThat(section(readme, "### Hits on players")).contains("A sword hit on a player may move 5 of their"
+            + " experience points to the attacker at level I and one more with each level, so 9 at level V, on 5% of"
+            + " the hits at level I and 5% more with each level, so 25% at level V.")
+            .contains("SkillSwipe moves points and makes none: the attacker gains exactly what the other player loses,"
+                + " counted as the game counts them, and a player with fewer points gives what they have.")
+            .contains("The points go onto the attacker's bar, never into Mending")
+            .contains("The attacker must be a player in survival or adventure mode, so a mob, a creative player and a"
+                + " non-player character move nothing.");
+        assertThat(section(readme, "## Combat enchantments")).contains("`xp_steal` loads, acts and leaves players"
+            + " alone as `armor_wear` does, and asks more of the holder")
+            .contains("never through the server's way of giving experience, so Mending repairs nothing with the"
+                + " points.");
+        assertThat(comments(ENCHANTMENTS.resolve("skillswipe.yml").toString())).contains("Points are moved, never"
+            + " made: the attacker gains exactly what the other player loses, on the bar, not into Mending.")
+            .contains("who must be a player in survival or adventure mode");
+        assertThat(firstEffect("skillswipe")).isEqualTo(Map.of("type", XpSteal.ID, "points", Map.of("base", 5,
+            "per-level", 1)));
+    }
+
+    @Test
     void theMultiArrowFileSaysItsExtraArrowsStrikeOnlyFoes() throws IOException {
         assertThat(comments("src/main/resources/enchantments/multiarrow.yml")).contains("They strike only players who"
             + " are not friends, hostile mobs nobody keeps and mobs attacking the shooter, fly through everything else"
@@ -510,7 +535,7 @@ class ShippedDocsTest {
         EngineTypes types = ShippedTypes.of(Set.of());
         assertThat(combat).contains("### Combat effects");
         for (String id : List.of(AreaPush.ID, BuiltInEffects.FRIENDS_POTION, BuiltInEffects.DAMAGE_PER_FRIEND,
-            DeathEffects.HEAD, DeathEffects.XP, Rage.ID, Disarm.ID, HotbarShuffle.ID, ArmorWear.ID)) {
+            DeathEffects.HEAD, DeathEffects.XP, Rage.ID, Disarm.ID, HotbarShuffle.ID, ArmorWear.ID, XpSteal.ID)) {
             assertThat(combat).contains("| `" + id + "` |");
             for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
                 assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())

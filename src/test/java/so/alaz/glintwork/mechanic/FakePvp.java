@@ -17,6 +17,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.Event;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.hook.XpBars;
+import so.alaz.glintwork.hook.XpMath;
 
 /**
  * The server of the effects on the player a hit struck, for tests without a server. It answers for an entity by its
@@ -28,8 +29,9 @@ import so.alaz.glintwork.hook.XpBars;
  * <p>{@code victim} wears an iron helmet, chestplate, leggings and boots, holds a stone sword in hotbar slot 0, which
  * it has selected, has every other inventory slot empty and shows level 10 with an empty bar. {@code self} wears
  * nothing, holds nothing and shows level 0. Each write is written down in the calls, such as
- * {@code disarm victim feet > 9}, {@code shuffle victim 8 0 1 2 3 4 5 6 7} or {@code wear victim head 5}; reads are
- * not. A piece worn becomes what {@link #wearing} says.
+ * {@code disarm victim feet > 9}, {@code shuffle victim 8 0 1 2 3 4 5 6 7}, {@code wear victim head 5} or
+ * {@code xp victim 160 > 155}, the points before and after; reads are not. A piece worn becomes what {@link #wearing}
+ * says.
  */
 public final class FakePvp implements PvpServer {
 
@@ -52,7 +54,7 @@ public final class FakePvp implements PvpServer {
     public final Map<String, Integer> selected = new HashMap<>();
     /** The item type each entity holds in its off hand, by name, which no write changes. */
     public final Map<String, String> offHand = new HashMap<>();
-    /** The experience bar of each player, by name. */
+    /** The experience bar of each player, by name; an entity without one has no bar. */
     public final Map<String, XpBars.Bar> xp = new HashMap<>(Map.of("victim", new XpBars.Bar(10, 0),
         "self", new XpBars.Bar(0, 0)));
     /** Runs at the start of each write, as a plugin that changes the inventory right before it would. */
@@ -189,6 +191,24 @@ public final class FakePvp implements PvpServer {
             worn.remove(slot);
         }
         return wearing;
+    }
+
+    @Override
+    public XpBars.Bar xp(LivingEntity player) {
+        return xp.get(player.getName());
+    }
+
+    @Override
+    public boolean xp(LivingEntity player, XpBars.Bar before, XpBars.Bar after) {
+        meanwhile.run();
+        String name = player.getName();
+        if (!before.equals(xp.get(name))) {
+            return false;
+        }
+        xp.put(name, after);
+        calls.add("xp " + name + " " + XpMath.points(before.level(), before.progress()) + " > "
+            + XpMath.points(after.level(), after.progress()));
+        return true;
     }
 
     /**
