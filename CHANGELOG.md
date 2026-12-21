@@ -32,11 +32,32 @@ All notable changes to Glintwork are documented here. The format follows
   once per friend and shot.
 - `/glintwork diagnostics` has a Projectiles section: shots, landings, extra arrows, turns, area damage, webs and
   friends reached.
+- Sixteen combat enchantments. Headless (sword) and Decapitation (axe) may drop the head of the mob or player
+  killed, as `heads.yml` lists it. Inquisitive (sword) may make a mob drop more XP. Recover (armor) gives Absorption
+  and Regeneration for every kill. Charge (sword) gives Speed to the killer of a player and their friends nearby.
+  Revenge (sword) gives Speed, Regeneration and Haste to the holder's friends near where they died. SelfDestruct
+  (armor) sets off a blast where the wearer fell when a player kills them. Paralyze (sword) may slow the victim and
+  strike the foes around it with a lightning bolt that is only a look, and StormCaller (armor) may do the same to a
+  melee attacker. BattleCry (axe) may push the foes around the holder away. Leadership (armor) may add to the
+  wearer's hits for each friend nearby. Disarmer (sword) may move an armor piece of a player struck into their
+  inventory, Disorder (sword) may shuffle their hotbar, DemonForged (axe) may wear down one of their armor pieces,
+  and SkillSwipe (sword) may move some of their experience points to the attacker. Rage (sword) builds with each
+  hit that lands on a foe and makes the later hits stronger, shown above the hotbar.
+- `heads.yml` lists the head each entity drops for Headless and Decapitation, with their odds.
+- The effects `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `disarm`,
+  `hotbar_shuffle`, `armor_wear`, `xp_steal` and `rage`.
+- `/glintwork diagnostics` has a Combat section: kills and deaths, pushes, friends counted, hits on players and
+  rage.
 
 ### Changed
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment
   causes, so Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Cactus and Insomnia deal
   back and the damage Boom and Lightning deal around the entity struck.
+- An enchantment on several worn or held items makes one attempt per trigger, at its highest level. Savior on four
+  pieces no longer halves a hit four times, and Maneuver, Enlightened, Cactus, Insomnia and PainGiver on several
+  pieces answer once per hit.
+- `kill` and `death` run their effects once the death stands, so a death a plugin cancels runs nothing.
+  Destroying an armor stand or a mannequin starts neither, and a player who kills themselves starts no `kill`.
 
 ## [0.2.0] - 2026-12-20
 
