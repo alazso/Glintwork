@@ -72,7 +72,8 @@ a friend of the player who shot it heals the friend instead of hurting them, onc
 Paralyze and StormCaller are on main for 0.3.0: a sword hit may slow its victim and strike the hostile mobs and
 players within 2 blocks with a lightning look, and armor hit in melee may strike the attacker and the hostile mobs
 and players within 2 blocks of it with a lightning look. So is BattleCry: an axe hit may push the hostile mobs and
-players within 3 blocks away.
+players within 3 blocks away. So is Leadership: armor that may add a quarter heart to the wearer's hit for each
+friend nearby.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -80,7 +81,8 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: battlecry, boom, doctor, lightning, multiarrow, paralyze, sticky_shot and stormcaller.
+Added on main for 0.3.0: battlecry, boom, doctor, leadership, lightning, multiarrow, paralyze, sticky_shot and
+stormcaller.
 
 ## Install the alpha
 
@@ -122,7 +124,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 76 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 77 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -1491,7 +1493,8 @@ hits. `area_push` spares friends around its centre, while `friends_potion` and `
 friends; [Friends](#friends) says who counts as one.
 
 Paralyze and StormCaller strike the foes around a fight with `area_damage` and a lightning bolt that is only a
-look, and BattleCry pushes them away with `area_push`; see [Lightning and pushes](#lightning-and-pushes).
+look, and BattleCry pushes them away with `area_push`; see [Lightning and pushes](#lightning-and-pushes). Leadership
+may add to the wearer's hits for each friend nearby with `damage_per_friend`; see [Friends nearby](#friends-nearby).
 
 ### Combat effects
 
@@ -1619,6 +1622,17 @@ leaves whom they spare. With `foes: all` in the file it pushes villagers and ani
 besides the victim is pushed only when protection allows moving it (see [Protection](#protection)), and takes one of
 `engine.budget.targets`. The push sets the speed of each entity on its next tick, so for the victim it takes the
 place of the sideways knockback of the hit, a sprinting hit included, and knockback resistance does not lessen it.
+
+### Friends nearby
+
+- **Leadership.** On armor, a melee hit by the wearer may deal 0.5 more damage (a quarter heart) for each friend
+  within 8 blocks of the wearer, counting at most 8 friends, so at most 4 more (2 hearts). An arrow or a trident
+  sets nothing off. On several pieces it adds once per hit, at its highest level.
+
+Only friends count, by default the players on the wearer's scoreboard team with friendly fire off (see
+[Friends](#friends)), so for a player on no team Leadership adds nothing, and `/glintwork explain` says why. Players
+in spectator mode, players the wearer cannot see, players who cannot see the wearer and the victim of the hit never
+count. What Leadership adds is not multiplied by `damage_multiply` or `rage`, as with `damage_add`.
 
 ## Protection
 

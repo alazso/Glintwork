@@ -178,8 +178,8 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "doctor", "lightning", "multiarrow",
-            "paralyze", "sticky_shot", "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "doctor", "leadership", "lightning",
+            "multiarrow", "paralyze", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -230,6 +230,21 @@ class ShippedDocsTest {
                 + " [Protection](#protection)), and takes one of `engine.budget.targets`.");
         assertThat(comments("src/main/resources/enchantments/battlecry.yml")).contains("away from the one who hit,"
             + " about as far as a hit with Knockback I.");
+    }
+
+    @Test
+    void theReadmeSaysLeadershipCountsOnlyTheFriendsNearTheWearer() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is Leadership: armor that may add a quarter heart to the wearer's hit for each"
+            + " friend nearby.");
+        assertThat(section(readme, "### Friends nearby")).contains("On armor, a melee hit by the wearer may deal 0.5"
+            + " more damage (a quarter heart) for each friend within 8 blocks of the wearer, counting at most 8"
+            + " friends, so at most 4 more (2 hearts).")
+            .contains("so for a player on no team Leadership adds nothing, and `/glintwork explain` says why.")
+            .contains("What Leadership adds is not multiplied by `damage_multiply` or `rage`, as with `damage_add`.");
+        assertThat(comments("src/main/resources/enchantments/leadership.yml")).contains("A melee hit by the wearer may"
+            + " deal a quarter heart more for each friend within 8 blocks, counting at most 8 friends, so at most 2"
+            + " hearts more.");
     }
 
     @Test
@@ -650,9 +665,15 @@ class ShippedDocsTest {
         return read(file).replaceAll("\\s+", " ");
     }
 
-    /** The part of {@code text} from {@code heading} up to the next heading of the same level. */
+    /**
+     * The part of {@code text} from {@code heading}, never from inside a deeper heading that holds it, up to the next
+     * heading of the same level.
+     */
     private static String section(String text, String heading) {
         int start = text.indexOf(heading);
+        while (start > 0 && text.charAt(start - 1) == '#') {
+            start = text.indexOf(heading, start + 1);
+        }
         assertThat(start).as("the heading %s", heading).isNotNegative();
         int end = text.indexOf("## ", start + heading.length());
         while (end >= 0 && text.charAt(end - 1) == '#') {

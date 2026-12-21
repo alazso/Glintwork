@@ -906,6 +906,9 @@ enchant:
   insomnia:
     name: "Insomnia"
     description: "Nausea, Mining Fatigue and Slowness while worn. Being hit may deal the hit back to the attacker."
+  leadership:
+    name: "Leadership"
+    description: "A hit by the wearer may deal a quarter heart more for each friend within 8 blocks, up to 2 hearts more."
   lifesteal:
     name: "LifeSteal"
     description: "A hit may heal the attacker."

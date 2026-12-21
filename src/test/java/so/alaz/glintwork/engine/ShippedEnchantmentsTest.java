@@ -242,7 +242,7 @@ class ShippedEnchantmentsTest {
         "savior, 5, armor, CRL, 15, 35", "maneuver, 3, armor, M, 10, 20", "crouch, 3, armor, M, 10, 20",
         "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
         "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "stormcaller, 5, armor, CRL, 10, 30",
-        "adrenaline, 3, boots, M, 15, 25",
+        "leadership, 5, armor, CRL, 10, 30", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
@@ -388,6 +388,7 @@ class ShippedEnchantmentsTest {
         "molten | 5 | ignite attacker 200",
         "insomnia | 1 | damage attacker 11.0 by self",
         "stormcaller | 5 | lightning at attacker; near attacker 2.0",
+        "leadership | 5 | ''",
         "shockwave | 3 | knock attacker from self 2.0 1.25",
         "adrenaline | 3 | potion self speed 10 63",
     })
@@ -465,7 +466,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(76).containsExactlyElementsOf(
+        assertThat(listed).hasSize(77).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 

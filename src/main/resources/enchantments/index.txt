@@ -35,6 +35,7 @@ haste.yml
 hulk.yml
 icefreeze.yml
 insomnia.yml
+leadership.yml
 lifesteal.yml
 lightning.yml
 lightweight.yml

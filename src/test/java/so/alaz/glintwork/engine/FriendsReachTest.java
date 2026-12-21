@@ -2,6 +2,8 @@ package so.alaz.glintwork.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -82,12 +84,12 @@ class FriendsReachTest {
                 }
             }));
         DefinitionParser parser = new DefinitionParser(types,
-            () -> new Vocabulary(Set.of("armor"), Set.of(), Set.of("common")));
+            () -> new Vocabulary(Set.of("armor"), Set.of(), Set.of("common", "rare", "legendary")));
         registry = EnchantmentRegistry.of(List.of(definition(parser, "ally", "{type: test_ally_potion}"),
             definition(parser, "aura", "{type: test_aura_potion}"),
             definition(parser, "rally", "{type: friends_potion, potions: [speed, regeneration], duration: 5s}"),
             definition(parser, "lead", "{type: friends_potion, potions: speed, duration: 5s, holder: true}"),
-            definition(parser, "leader", "melee_hit", "{type: damage_per_friend}")));
+            definition(parser, "leader", "melee_hit", "{type: damage_per_friend}"), shipped(parser, "leadership")));
         pipeline = new Pipeline(() -> registry, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
             (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         host.nearby.addAll(List.of(alex, sam, kim));
@@ -104,6 +106,21 @@ class FriendsReachTest {
         yaml.loadFromString("config-version: 1\nmax-level: 1\ngroups: [armor]\ntriggers:\n  - trigger: " + trigger
             + "\n    effects: [" + effect + "]\n");
         return parser.parse(id, id + ".yml", yaml).entry();
+    }
+
+    /** The shipped file of {@code id}, as the plugin jar holds it. */
+    private static EnchantmentDefinition shipped(DefinitionParser parser, String id) throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        try (InputStream stream = FriendsReachTest.class.getResourceAsStream("/enchantments/" + id + ".yml")) {
+            assertThat(stream).as(id).isNotNull();
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        return parser.parse(id, id + ".yml", yaml).entry();
+    }
+
+    /** A worn piece on {@code slot} holding {@code id} at {@code level}. */
+    private Held piece(String id, int level, Slot slot) {
+        return new Held(slot, StoredEnchant.of(ItemState.EMPTY.with(id, level), registry));
     }
 
     /** Fires {@code id} for {@code actor} and returns who got a potion effect. */
@@ -168,9 +185,13 @@ class FriendsReachTest {
 
     /** Fires {@code id} on a melee hit of 10 by {@code actor} on a zombie and returns what the hit deals. */
     private double hit(Player actor, String id) {
+        return hit(actor, List.of(piece(id, 1, Slot.CHEST)));
+    }
+
+    /** Fires the enchantments of {@code pieces} on a melee hit of 10 by {@code actor} on a zombie, as {@link #hit}. */
+    private double hit(Player actor, List<Held> pieces) {
         DamageBox box = new DamageBox(10);
-        pipeline.fire("melee_hit", actor, List.of(new Held(Slot.CHEST,
-            StoredEnchant.of(ItemState.EMPTY.with(id, 1), registry))), activation -> activation
+        pipeline.fire("melee_hit", actor, pieces, activation -> activation
             .set(Keys.VICTIM, Fakes.living("zombie")).set(Keys.DAMAGE, box));
         Attempt attempt = pipeline.trace().of(actor.getUniqueId()).getLast();
         assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
@@ -200,6 +221,43 @@ class FriendsReachTest {
         assertThat(hit(alex, "leader")).isEqualTo(10);
         settings = new RelationSettings(Teams.ALL);
         assertThat(hit(alex, "leader")).isEqualTo(10.5);
+    }
+
+    /** Adds {@code count} players on the red team near the actor. */
+    private void teamMates(int count) {
+        for (int index = 0; index < count; index++) {
+            Player mate = Fakes.player("Mate " + host.nearby.size());
+            host.nearby.add(mate);
+            board.main.put(mate.getName(), RED);
+        }
+    }
+
+    @Test
+    void leadershipAddsAQuarterHeartPerTeamMateUpToEight() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        board.main.put("Kim", new TeamBoard.Team("blue", false));
+        teamMates(2);
+
+        assertThat(hit(alex, List.of(piece("leadership", 1, Slot.CHEST)))).isEqualTo(11.5);
+        assertThat(notes).isEmpty();
+        assertThat(hit(alex, List.of(piece("leadership", 5, Slot.LEGS)))).isEqualTo(11.5);
+        teamMates(9);
+        assertThat(hit(alex, List.of(piece("leadership", 5, Slot.LEGS)))).isEqualTo(14);
+        board.main.remove("Alex");
+        assertThat(hit(alex, List.of(piece("leadership", 5, Slot.LEGS)))).isEqualTo(10);
+        assertThat(notes).containsExactly("No friend was found: the player is on no scoreboard team.");
+    }
+
+    @Test
+    void leadershipOnFourPiecesAddsOnce() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        board.main.put("Kim", RED);
+
+        assertThat(hit(alex, List.of(piece("leadership", 2, Slot.HEAD), piece("leadership", 5, Slot.CHEST),
+            piece("leadership", 3, Slot.LEGS), piece("leadership", 1, Slot.FEET)))).isEqualTo(11);
+        assertThat(notes).containsExactly("On 4 items; it counts once, at its highest level, 5.");
     }
 
     @Test
