@@ -1,6 +1,7 @@
 adrenaline.yml
 antigravity.yml
 autosmelt.yml
+battlecry.yml
 berserk.yml
 blast.yml
 blessed.yml

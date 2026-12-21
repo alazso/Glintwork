@@ -226,7 +226,7 @@ class ShippedEnchantmentsTest {
         "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "paralyze, 3, sword, CRL, 15, 25",
         "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
-        "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow|crossbow|trident, CRL, 10, 30",
+        "dizzy, 3, axe, CRL, 10, 20", "battlecry, 5, axe, CRL, 10, 30", "venom, 5, bow|crossbow|trident, CRL, 10, 30",
         "icefreeze, 1, bow|crossbow|trident, CRL, 25, 25",
         "boom, 3, bow|crossbow|trident, CRL, 20, 40", "lightning, 1, bow|crossbow|trident, CRL, 25, 25",
         "multiarrow, 5, bow|crossbow, CRL, 25, 65", "sticky_shot, 3, bow|crossbow|trident, CRL, 10, 30",
@@ -371,6 +371,7 @@ class ShippedEnchantmentsTest {
         "berserk | 3 | potion self mining_fatigue 1 160; potion self strength 0 160",
         "blessed | 3 | cleanse self [blindness, nausea, hunger, poison, slowness, mining_fatigue, weakness, wither]",
         "rekt | 3 | ' #20.000'",
+        "battlecry | 5 | near self 3.0",
         "icefreeze | 1 | potion victim slowness 1 100",
         "sniper | 2 | potion victim poison 1 100",
         "piercing | 3 | ' #20.000'",
@@ -464,7 +465,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(75).containsExactlyElementsOf(
+        assertThat(listed).hasSize(76).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1260,6 +1261,22 @@ class ShippedEnchantmentsTest {
             "near attacker 2.0", "damage attacker 5.0 by self from self");
         assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
         assertThat(lastAttempt().notes()).contains("On 4 items; it counts once, at its highest level, 5.");
+    }
+
+    @Test
+    void battleCryPushesAHostileVictimAndTheHostileAroundAwayFromTheHolder() {
+        stands("victim", Host.Standing.Kind.HOSTILE);
+        stands("zombie", Host.Standing.Kind.HOSTILE);
+        stands("villager", Host.Standing.Kind.OTHER);
+        stands("stand", Host.Standing.Kind.STATUE);
+        host.nearby.addAll(List.of(Fakes.living("zombie"), Fakes.living("villager"), Fakes.living("stand")));
+        DamageBox hit = new DamageBox(10);
+
+        assertThat(swing("battlecry", 5, hit)).containsExactly("knock victim from miner 0.7 0.4", "near miner 3.0",
+            "knock zombie from miner 0.7 0.4");
+        assertThat(hit.changed()).isFalse();
+        assertThat(protection.asked).containsExactly("move_entity zombie");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
     }
 
     /** Fires melee_hit for the attacker and damage_taken for the victim into one held hit, as the listener does. */

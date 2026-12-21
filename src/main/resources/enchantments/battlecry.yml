@@ -1,0 +1,14 @@
+# A hit may push the hostile mobs and players within 3 blocks away from the one who hit, about as far as a hit with
+# Knockback I. The victim is pushed too when it is a player, a hostile mob or a mob attacking them. Around them,
+# friends, their own pets, statues, whatever stands behind a block, and villagers, animals, other players' pets and
+# named or leashed mobs that do not attack them stay where they are, and protection plugins decide for every other
+# entity. To push villagers and animals too, set foes: all.
+config-version: 1
+max-level: 5
+groups: [axe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 5}
+    effects:
+      - {type: area_push, at: self, radius: 3, power: 0.7, lift: 0.4, foes: hostile}

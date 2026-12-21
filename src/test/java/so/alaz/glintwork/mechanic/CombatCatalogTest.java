@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
@@ -99,8 +100,8 @@ class CombatCatalogTest {
 
     /** The jar's {@code groups.yml}, {@code categories.yml} and index, and of its enchantment files only these. */
     private static InputStream combat(String name) {
-        return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/paralyze.yml",
-            "enchantments/stormcaller.yml").contains(name)
+        return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/battlecry.yml",
+            "enchantments/paralyze.yml", "enchantments/stormcaller.yml").contains(name)
             ? null : CombatCatalogTest.class.getResourceAsStream("/" + name);
     }
 
@@ -156,6 +157,8 @@ class CombatCatalogTest {
                     + " " + arguments[2] + " " + arguments[3]);
                 case "lightning" -> calls.add("lightning at " + (arguments[0] instanceof Location place
                     ? named(place) : ((LivingEntity) arguments[0]).getName()));
+                case "knock" -> calls.add("knock " + ((LivingEntity) arguments[0]).getName() + " from "
+                    + ((LivingEntity) arguments[1]).getName() + " " + arguments[2] + " " + arguments[3]);
                 case "hashCode" -> 0;
                 default -> throw new UnsupportedOperationException(method.getName());
             });
@@ -165,6 +168,11 @@ class CombatCatalogTest {
                     calls.add("damage " + ((LivingEntity) arguments[1]).getName() + (arguments.length > 3
                         && arguments[3] instanceof Location from ? " from " + named(from) : ""));
                     yield Protection.Decision.allow(Protection.Action.DAMAGE_ENTITY);
+                }
+                case "allows" -> {
+                    Protection.Action action = (Protection.Action) arguments[0];
+                    calls.add(action.name().toLowerCase(Locale.ROOT) + " " + ((LivingEntity) arguments[2]).getName());
+                    yield Protection.Decision.allow(action);
                 }
                 case "hashCode" -> 0;
                 default -> throw new UnsupportedOperationException(method.getName());
@@ -225,6 +233,17 @@ class CombatCatalogTest {
         return run(binding("stormcaller", "damage_taken"), new Activation("damage_taken", steve, "stormcaller", 1,
             Slot.CHEST).set(Keys.ATTACKER, attacker).set(Keys.DAMAGE, hit).set(Keys.CAUSE, "entity_attack"), steve,
             hit);
+    }
+
+    /**
+     * Runs the shipped BattleCry at level 1 for an axe hit of Steve's on {@code struck} whose damage is 6, seeded as
+     * the listener seeds {@code melee_hit}.
+     */
+    private List<String> battleCry(LivingEntity struck) {
+        DamageBox hit = new DamageBox(6);
+        return run(binding("battlecry", BuiltInTriggers.MELEE_HIT), new Activation(BuiltInTriggers.MELEE_HIT, steve,
+            "battlecry", 1, Slot.MAIN_HAND).set(Keys.VICTIM, struck).set(Keys.DAMAGE, hit)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.PLACE, middle(struck)), struck, hit);
     }
 
     @Test
@@ -328,5 +347,111 @@ class CombatCatalogTest {
             && line.endsWith(" from attacker"));
         assertThat(lines).contains("damage zombie 14 from attacker").doesNotContain("damage zombie 15 from attacker",
             "damage zombie 19 from attacker");
+    }
+
+    @Test
+    void battleCryPushesOnlyHostileMobsAndPlayersBesideATradingHallAPenAndADisplayRoom() throws Exception {
+        load();
+        Zombie zombie = at(mob(Zombie.class, "zombie"), 0);
+        at(steve, 0.4);
+        at(mob(ArmorStand.class, "stand"), 0.5);
+        at(mob(Mannequin.class, "mannequin"), 0.5);
+        List<Entity> things = new ArrayList<>();
+        for (Class<? extends Entity> type : List.of(ItemFrame.class, GlowItemFrame.class, Painting.class,
+            EnderCrystal.class, Item.class, ExperienceOrb.class, Boat.class, Minecart.class)) {
+            things.add(at(mock(type), 0.5));
+        }
+        at(mob(Villager.class, "farmer"), 1);
+        at(mob(Villager.class, "librarian"), 1.5);
+        at(mob(Cow.class, "cow"), 1);
+        at(mob(Sheep.class, "sheep"), 2);
+        at(mob(Pig.class, "pig"), 2);
+        at(mob(IronGolem.class, "golem"), 1);
+        at(alex, 1);
+        walled.add(at(mob(Zombie.class, "walled"), 1.2));
+        at(mob(Zombie.class, "open"), 1.5);
+        at(mob(Player.class, "Bob"), 2.5);
+        at(mob(Zombie.class, "far"), 4);
+
+        assertThat(battleCry(zombie)).containsExactly("knock zombie from Steve 0.7 0.4", "move_entity open",
+            "knock open from Steve 0.7 0.4", "move_entity Bob", "knock Bob from Steve 0.7 0.4",
+            "1 friend near the holder was spared.",
+            "1 entity near the holder was behind a block, so area_push did not reach it.");
+        verifyNoInteractions(things.toArray());
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void battleCryLeavesMinecartAndBoatRidersNamedAndLeashedMobs() throws Exception {
+        load();
+        Husk leader = at(mob(Husk.class, "leader"), 0);
+        when(leader.customName()).thenReturn(Component.text("Leader"));
+        Camel camel = at(mob(Camel.class, "camel"), 0.5);
+        Player sam = at(mob(Player.class, "Sam"), 0.6);
+        at(steve, 0.7);
+        when(camel.getPassengers()).thenReturn(List.of(steve, sam));
+        when(steve.getVehicle()).thenReturn(camel);
+        when(sam.getVehicle()).thenReturn(camel);
+        Wolf pet = at(mob(Wolf.class, "pet"), 1);
+        UUID owner = steve.getUniqueId();
+        when(pet.getOwnerUniqueId()).thenReturn(owner);
+        Wolf stray = at(mob(Wolf.class, "Bob's wolf"), 1);
+        UUID bob = UUID.nameUUIDFromBytes("Bob".getBytes(StandardCharsets.UTF_8));
+        when(stray.getOwnerUniqueId()).thenReturn(bob);
+        Zombie named = at(mob(Zombie.class, "named"), 1);
+        when(named.customName()).thenReturn(Component.text("Bert"));
+        Zombie leashed = at(mob(Zombie.class, "leashed"), 1);
+        when(leashed.isLeashed()).thenReturn(true);
+        Zombie sailor = at(mob(Zombie.class, "sailor"), 1);
+        when(sailor.getVehicle()).thenReturn(mock(Boat.class));
+        Zombie miner = at(mob(Zombie.class, "miner"), 1);
+        when(miner.getVehicle()).thenReturn(mock(Minecart.class));
+        Villager passenger = at(mob(Villager.class, "passenger"), 1);
+        when(passenger.getVehicle()).thenReturn(mock(Minecart.class));
+        Piglin trader = at(mob(Piglin.class, "trader"), 1);
+        when(trader.getRemoveWhenFarAway()).thenReturn(false);
+        Husk guard = at(mob(Husk.class, "guard"), 1.2);
+        when(guard.customName()).thenReturn(Component.text("Guard"));
+        when(guard.getTarget()).thenReturn(steve);
+        at(mob(Zombie.class, "open"), 1.5);
+
+        assertThat(battleCry(leader)).containsExactly("knock leader from Steve 0.7 0.4", "move_entity guard",
+            "knock guard from Steve 0.7 0.4", "move_entity open", "knock open from Steve 0.7 0.4", "area_push left"
+                + " 5 mobs near the holder that are named, leashed, in a boat or minecart, converting or kept from"
+                + " despawning.");
+    }
+
+    @Test
+    void battleCryInAMobFarmPushesAtMostTheBudget() throws Exception {
+        load();
+        Zombie struck = at(mob(Zombie.class, "struck"), 0);
+        at(steve, 0.4);
+        for (int index = 0; index < 20; index++) {
+            at(mob(Zombie.class, "zombie " + index), 0.6 + index * 0.05);
+        }
+
+        List<String> lines = battleCry(struck);
+
+        assertThat(lines).hasSize(33).startsWith("knock struck from Steve 0.7 0.4");
+        assertThat(lines.subList(1, 33)).allMatch(line -> line.startsWith("move_entity zombie ")
+            || line.startsWith("knock zombie ") && line.endsWith(" from Steve 0.7 0.4"));
+        assertThat(lines).contains("knock zombie 15 from Steve 0.7 0.4").doesNotContain("move_entity zombie 16",
+            "knock zombie 16 from Steve 0.7 0.4", "knock zombie 19 from Steve 0.7 0.4");
+    }
+
+    @Test
+    void aMobBehindGlassIsNeitherHurtNorPushed() throws Exception {
+        load();
+        Zombie zombie = at(mob(Zombie.class, "zombie"), 0);
+        at(steve, 0.4);
+        walled.add(at(mob(Zombie.class, "glassed"), 1));
+        at(mob(Zombie.class, "open"), 1.5);
+
+        assertThat(paralyze(zombie)).containsExactly("potion zombie slowness 0 60", "potion zombie mining_fatigue 0 60",
+            "lightning at zombie", "damage open from zombie", "hit zombie 11.0",
+            "1 entity near the victim was behind a block, so area_damage did not reach it.");
+        assertThat(battleCry(zombie)).containsExactly("knock zombie from Steve 0.7 0.4", "move_entity open",
+            "knock open from Steve 0.7 0.4",
+            "1 entity near the holder was behind a block, so area_push did not reach it.");
     }
 }

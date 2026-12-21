@@ -71,7 +71,8 @@ a friend of the player who shot it heals the friend instead of hurting them, onc
 
 Paralyze and StormCaller are on main for 0.3.0: a sword hit may slow its victim and strike the hostile mobs and
 players within 2 blocks with a lightning look, and armor hit in melee may strike the attacker and the hostile mobs
-and players within 2 blocks of it with a lightning look.
+and players within 2 blocks of it with a lightning look. So is BattleCry: an axe hit may push the hostile mobs and
+players within 3 blocks away.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -79,7 +80,7 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: boom, doctor, lightning, multiarrow, paralyze, sticky_shot and stormcaller.
+Added on main for 0.3.0: battlecry, boom, doctor, lightning, multiarrow, paralyze, sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -121,7 +122,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 75 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 76 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -1490,7 +1491,7 @@ hits. `area_push` spares friends around its centre, while `friends_potion` and `
 friends; [Friends](#friends) says who counts as one.
 
 Paralyze and StormCaller strike the foes around a fight with `area_damage` and a lightning bolt that is only a
-look; see [Lightning and pushes](#lightning-and-pushes).
+look, and BattleCry pushes them away with `area_push`; see [Lightning and pushes](#lightning-and-pushes).
 
 ### Combat effects
 
@@ -1597,6 +1598,10 @@ what it did to each hit.
   away from the wearer, and to the hostile mobs and players within 2 blocks of it, knocked away from the attacker.
   An arrow, a trident, an explosion, Thorns, fire, a fall and magic set nothing off. On several pieces it strikes
   once per hit, at its highest level.
+- **BattleCry.** An axe hit may push the hostile mobs and players within 3 blocks of the holder away from the holder
+  at 0.7 blocks a tick and 0.4 up, about as far as a hit with Knockback I. The victim is pushed too, without asking
+  protection plugins, when it is a player, a mob attacking the holder or, for a player holder, a hostile mob, also
+  when it is named, leashed or a friend.
 
 Around the victim or the attacker, Paralyze and StormCaller reach and spare whom Boom and Lightning do around the
 landing spot (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach)), with the holder in place of the
@@ -1608,6 +1613,12 @@ of Paralyze and StormCaller is only a look: it sets no fire, powers no lightning
 creeper, pig, villager or mooshroom changes. Players nearby still hear its thunder; set `look: none` in the file to
 show no bolt. The damage StormCaller deals starts no StormCaller, so two wearers never strike each other back and
 forth.
+
+Around the holder, BattleCry pushes whom Paralyze and StormCaller strike around the victim or the attacker, and
+leaves whom they spare. With `foes: all` in the file it pushes villagers and animals too. Every entity it pushes
+besides the victim is pushed only when protection allows moving it (see [Protection](#protection)), and takes one of
+`engine.budget.targets`. The push sets the speed of each entity on its next tick, so for the victim it takes the
+place of the sideways knockback of the hit, a sprinting hit included, and knockback resistance does not lessen it.
 
 ## Protection
 

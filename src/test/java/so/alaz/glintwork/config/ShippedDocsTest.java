@@ -178,8 +178,8 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("boom", "doctor", "lightning", "multiarrow", "paralyze",
-            "sticky_shot", "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "doctor", "lightning", "multiarrow",
+            "paralyze", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -214,6 +214,22 @@ class ShippedDocsTest {
             + " sets no fire and changes no mob.");
         assertThat(comments("src/main/resources/enchantments/stormcaller.yml")).contains("The bolt is only a look:"
             + " it sets no fire and changes no mob.");
+    }
+
+    @Test
+    void theReadmeSaysBattleCryPushesTheFoesAroundTheHolderAsKnockbackOneDoes() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is BattleCry: an axe hit may push the hostile mobs and players within 3 blocks"
+            + " away.");
+        assertThat(section(readme, "### Lightning and pushes")).contains("An axe hit may push the hostile mobs and"
+            + " players within 3 blocks of the holder away from the holder at 0.7 blocks a tick and 0.4 up, about as"
+            + " far as a hit with Knockback I. The victim is pushed too, without asking protection plugins, when it is"
+            + " a player, a mob attacking the holder or, for a player holder, a hostile mob, also when it is named,"
+            + " leashed or a friend.")
+            .contains("Every entity it pushes besides the victim is pushed only when protection allows moving it (see"
+                + " [Protection](#protection)), and takes one of `engine.budget.targets`.");
+        assertThat(comments("src/main/resources/enchantments/battlecry.yml")).contains("away from the one who hit,"
+            + " about as far as a hit with Knockback I.");
     }
 
     @Test
