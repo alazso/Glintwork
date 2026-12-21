@@ -15,6 +15,7 @@ crouch.yml
 cursed.yml
 cyborg.yml
 decapitation.yml
+disarmer.yml
 dizzy.yml
 doctor.yml
 doubledamage.yml

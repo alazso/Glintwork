@@ -45,6 +45,7 @@ import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.definition.Vocabulary;
@@ -71,6 +72,7 @@ import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
+import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeVolleys;
 import so.alaz.glintwork.mechanic.FakeWebs;
 import so.alaz.glintwork.mechanic.FakeWorld;
@@ -83,6 +85,8 @@ import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.MultiArrow;
 import so.alaz.glintwork.mechanic.Pos;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.PvpEffects;
+import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.StickyWeb;
 
 /** The enchantment files inside the plugin jar, read with the built-in types. */
@@ -145,6 +149,11 @@ class ShippedEnchantmentsTest {
         HeadTable heads = HeadsFile.read(headsYaml, HeadsFile.NAME,
             headsYaml.getConfigurationSection("heads").getKeys(false)).table();
         DeathEffects.register(types, scripted, () -> heads);
+        YamlConfiguration groupsYaml = new YamlConfiguration();
+        groupsYaml.loadFromString(text("/groups.yml"));
+        ItemGroups jarGroups = ItemGroups.read(groupsYaml, "groups.yml", new TestMaterials());
+        PvpEffects.register(types, names, new PvpEffects.Context(new FakePvp(host.calls), () -> jarGroups, scripted,
+            new PvpStats()));
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -223,6 +232,7 @@ class ShippedEnchantmentsTest {
         "antigravity, 3, boots, CRL, ,", "haste, 3, tool, CRL, 100, 100", "oxygenate, 1, tool, CRL, 100, 100",
         "blast, 3, pickaxe, CRL, 100, 100", "veinminer, 6, pickaxe, CRL, 100, 100", "treefeller, 5, axe, CRL, 100, 100",
         "slowmo, 3, sword, CRL, 5, 15", "blindness, 2, sword, CRL, 5, 6", "viper, 3, sword, CRL, 10, 20",
+        "disarmer, 3, sword, CRL, 5, 7",
         "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "paralyze, 3, sword, CRL, 15, 25",
         "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
@@ -347,6 +357,7 @@ class ShippedEnchantmentsTest {
         host.sneaking.add("self");
         host.points.put("self", 4.0);
         host.health.put("victim", 20.0);
+        host.types.put("victim", "player");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -373,6 +384,7 @@ class ShippedEnchantmentsTest {
         "berserk | 3 | potion self mining_fatigue 1 160; potion self strength 0 160",
         "blessed | 3 | cleanse self [blindness, nausea, hunger, poison, slowness, mining_fatigue, weakness, wither]",
         "rekt | 3 | ' #20.000'",
+        "disarmer | 3 | disarm victim feet > 9",
         "battlecry | 5 | near self 3.0",
         "icefreeze | 1 | potion victim slowness 1 100",
         "sniper | 2 | potion victim poison 1 100",
@@ -458,6 +470,8 @@ class ShippedEnchantmentsTest {
         assertThat(fight("execute", 5, "entity_attack")).isEmpty();
         host.points.put("self", 10.5);
         assertThat(fight("systemreboot", 3, "entity_attack")).isEmpty();
+        host.types.remove("victim");
+        assertThat(fight("disarmer", 3, "entity_attack")).isEmpty();
     }
 
     @Test
@@ -468,7 +482,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(84).containsExactlyElementsOf(
+        assertThat(listed).hasSize(85).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1554,6 +1568,52 @@ class ShippedEnchantmentsTest {
             Attempt::detail).containsExactly(tuple("maneuver", Attempt.Outcome.FIRED, ""),
             tuple("cactus", Attempt.Outcome.CANCELLED, "the hit was cancelled by maneuver"),
             tuple("molten", Attempt.Outcome.CANCELLED, "the hit was cancelled by maneuver"));
+    }
+
+    @Test
+    void aManeuverDodgeStopsDisarmerOnTheSameHit() {
+        everyConditionHolds();
+        DamageBox box = new DamageBox(10);
+        Pending pending = hit(List.of(held("disarmer", 3, Slot.MAIN_HAND)), List.of(held("maneuver", 3, Slot.CHEST)),
+            box);
+
+        assertThat(box.cancelled()).isTrue();
+        box.settle(box.result());
+        pending.settle(true);
+
+        assertThat(host.calls).isEmpty();
+        assertThat(pipeline.trace().of(attacker.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(last(attacker).detail()).isEqualTo("the hit was cancelled by maneuver");
+    }
+
+    @Test
+    void anOwnCancelOfTheHitMovesNothing() throws Exception {
+        everyConditionHolds();
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("config-version: 1\nmax-level: 1\ngroups: [sword]\ntriggers:\n  - trigger: melee_hit\n"
+            + "    effects:\n      - {type: damage_cancel}\n      - {type: disarm}\n");
+        EnchantmentDefinition parry = new DefinitionParser(types, () -> new Vocabulary(groups(), Set.of(),
+            Set.of("common", "rare", "legendary", "mythical"))).parse("parry", "parry.yml", yaml).entry();
+        EnchantmentRegistry own = EnchantmentRegistry.of(List.of(parry));
+        Pipeline live = new Pipeline(() -> own, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
+            (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
+        DamageBox box = new DamageBox(10);
+        host.calls.clear();
+        Pending pending = live.pending("hit");
+        live.fire("melee_hit", self, List.of(new Held(Slot.MAIN_HAND,
+            StoredEnchant.of(ItemState.EMPTY.with("parry", 1), own))), pending, activation -> activation
+            .set(Keys.VICTIM, victim).set(Keys.DAMAGE, box).set(Keys.CAUSE, "entity_attack"));
+        box.settle(box.result());
+        pending.settle(true);
+
+        assertThat(box.cancelled()).isTrue();
+        assertThat(host.calls).isEmpty();
+        assertThat(live.trace().of(self.getUniqueId())).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(attempt.notes()).containsExactly("disarm acts only on the entity a hit that stands struck.");
+        });
+        assertThat(errors).isEmpty();
     }
 
     @Test

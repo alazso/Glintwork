@@ -13,6 +13,7 @@ import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.drop.HeadTable;
 import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeRageView;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakeVolleys;
@@ -25,6 +26,8 @@ import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.PvpEffects;
+import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.RageEffects;
 import so.alaz.glintwork.mechanic.RageStore;
 
@@ -92,6 +95,8 @@ public final class ShippedTypes {
         };
         DropEffects.register(types, scripted, dropStats, new PendingXp(dropStats), new FakeBreakXp());
         DeathEffects.register(types, scripted, () -> new HeadTable(Map.of()));
+        PvpEffects.register(types, names, new PvpEffects.Context(new FakePvp(host.calls), () -> ItemGroups.EMPTY,
+            scripted, new PvpStats()));
         RageEffects.register(types, new RageEffects.Context(host, new RageStore(() -> 0L), new FakeRageView(),
             event -> true));
         return types;

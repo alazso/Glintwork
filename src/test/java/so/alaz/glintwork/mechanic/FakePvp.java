@@ -1,12 +1,20 @@
 package so.alaz.glintwork.mechanic;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.bukkit.GameMode;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.Event;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.hook.XpBars;
 
 /**
  * The server of the effects on the player a hit struck, for tests without a server. It answers for an entity by its
@@ -14,6 +22,11 @@ import org.bukkit.event.Event;
  * entity of any other name is no player, unless {@link #people} says otherwise. The current thread owns every entity
  * but those {@link #foreign} names, and a hit is neither blocked by a shield nor lethal unless {@link #blocked} or
  * {@link #lethal} says so.
+ *
+ * <p>{@code victim} wears an iron helmet, chestplate, leggings and boots, holds a stone sword in hotbar slot 0, which
+ * it has selected, has every other inventory slot empty and shows level 10 with an empty bar. {@code self} wears
+ * nothing, holds nothing and shows level 0. Each write is written down in the calls, such as
+ * {@code disarm victim feet > 9}; reads are not.
  */
 public final class FakePvp implements PvpServer {
 
@@ -28,6 +41,60 @@ public final class FakePvp implements PvpServer {
     public boolean blocked;
     /** Whether the hit takes the victim's last health. */
     public boolean lethal;
+    /** The pieces each entity wears, by name and armor slot. */
+    public final Map<String, Map<Slot, Piece>> armor = new HashMap<>();
+    /** The item types in the inventory slots of each entity, by name, hotbar first; {@code null} for an empty slot. */
+    public final Map<String, String[]> storage = new HashMap<>();
+    /** The hotbar slot each entity holds, by name; 0 when not set. */
+    public final Map<String, Integer> selected = new HashMap<>();
+    /** The experience bar of each player, by name. */
+    public final Map<String, XpBars.Bar> xp = new HashMap<>(Map.of("victim", new XpBars.Bar(10, 0),
+        "self", new XpBars.Bar(0, 0)));
+    /** Runs at the start of each move, as a plugin that changes the inventory right before it would. */
+    public Runnable meanwhile = () -> { };
+    private final List<String> calls;
+
+    /** A server that writes its calls down in a list of its own. */
+    public FakePvp() {
+        this(new ArrayList<>());
+    }
+
+    /** A server that writes its calls down in {@code calls}. */
+    public FakePvp(List<String> calls) {
+        this.calls = calls;
+        List<String> iron = List.of("iron_helmet", "iron_chestplate", "iron_leggings", "iron_boots");
+        for (int index = 0; index < ARMOR.size(); index++) {
+            wear("victim", new Piece(ARMOR.get(index), iron.get(index), false, false));
+        }
+        stored("victim")[0] = "stone_sword";
+    }
+
+    /** Puts {@code piece} on the entity named {@code name}, in its slot. */
+    public void wear(String name, Piece piece) {
+        armor.computeIfAbsent(name, key -> new EnumMap<>(Slot.class)).put(piece.slot(), piece);
+    }
+
+    /** The inventory slots of the entity named {@code name}, which a test may change. */
+    public String[] stored(String name) {
+        return storage.computeIfAbsent(name, key -> new String[STORAGE]);
+    }
+
+    /** Fills every empty inventory slot of the entity named {@code name} but {@code free} with dirt. */
+    public void fill(String name, int... free) {
+        String[] slots = stored(name);
+        for (int slot = 0; slot < STORAGE; slot++) {
+            int index = slot;
+            if (slots[slot] == null && Arrays.stream(free).noneMatch(open -> open == index)) {
+                slots[slot] = "dirt";
+            }
+        }
+    }
+
+    /** Every item the entity named {@code name} wears or keeps in its inventory, sorted. */
+    public List<String> items(String name) {
+        return Stream.concat(armor.getOrDefault(name, Map.of()).values().stream().map(Piece::type),
+            Arrays.stream(stored(name)).filter(Objects::nonNull)).sorted().toList();
+    }
 
     @Override
     public boolean owned(LivingEntity entity) {
@@ -47,5 +114,42 @@ public final class FakePvp implements PvpServer {
     @Override
     public boolean lethal(Event event, LivingEntity victim) {
         return lethal;
+    }
+
+    @Override
+    public Snapshot snapshot(LivingEntity player) {
+        return new Copy(Map.copyOf(armor.getOrDefault(player.getName(), Map.of())));
+    }
+
+    @Override
+    public List<Piece> pieces(LivingEntity player) {
+        Map<Slot, Piece> worn = armor.getOrDefault(player.getName(), Map.of());
+        return ARMOR.stream().filter(worn::containsKey).map(worn::get).toList();
+    }
+
+    @Override
+    public Storage storage(LivingEntity player) {
+        return new Storage(Arrays.stream(stored(player.getName())).map(Objects::isNull).toList(),
+            selected.getOrDefault(player.getName(), 0));
+    }
+
+    @Override
+    public boolean move(LivingEntity player, Slot from, int to, Snapshot before) {
+        meanwhile.run();
+        String name = player.getName();
+        Map<Slot, Piece> worn = armor.getOrDefault(name, Map.of());
+        Piece piece = worn.get(from);
+        String[] slots = stored(name);
+        if (piece == null || !piece.equals(((Copy) before).armor().get(from)) || slots[to] != null) {
+            return false;
+        }
+        worn.remove(from);
+        slots[to] = piece.type();
+        calls.add("disarm " + name + " " + from.id() + " > " + to);
+        return true;
+    }
+
+    /** What the armor slots of an entity held when the copy was taken. */
+    private record Copy(Map<Slot, Piece> armor) implements Snapshot {
     }
 }

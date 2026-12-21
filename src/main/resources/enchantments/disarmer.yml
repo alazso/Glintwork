@@ -1,0 +1,17 @@
+# A hit on a player may move one of their armor pieces, picked at random, into a free slot of their inventory: the
+# main inventory first, then the hotbar, never the slot in their hand. With no free slot the piece stays on, so
+# nothing is dropped or lost. Only the armor item group counts, so a carved pumpkin, a head or an elytra stays on,
+# and so does a piece with Curse of Binding. A hit a shield blocks, a hit that would kill, a player in creative or
+# spectator mode, a player with a container open or an item on the cursor or in the crafting grid, and a
+# non-player character are left alone.
+config-version: 1
+max-level: 3
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 5, per-level: 1}
+    conditions:
+      - {type: target_type, types: [player]}
+    effects:
+      - {type: disarm, pieces: [armor]}

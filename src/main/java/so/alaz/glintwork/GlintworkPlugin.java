@@ -210,11 +210,14 @@ import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.PvpEffects;
+import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.RageEffects;
 import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitHarm;
 import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitPvpServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
 import so.alaz.glintwork.mechanic.bukkit.BukkitVolleyServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitWebs;
@@ -293,6 +296,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private @Nullable BukkitWebs webs;
     private DropStats dropStats;
     private DeathStats deathStats;
+    private PvpStats pvp;
     private @Nullable RageStore rages;
     private @Nullable BukkitRageView rageView;
     private FurnaceRecipes furnaceRecipes;
@@ -431,6 +435,10 @@ public final class GlintworkPlugin extends JavaPlugin {
             new BukkitBreakXp(silkTouch));
         deathStats = new DeathStats();
         DeathEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), () -> headsFile.get().table());
+        pvp = new PvpStats();
+        PvpEffects.register(types, names, new PvpEffects.Context(
+            new BukkitPvpServer(getServer()::isOwnedByCurrentRegion), () -> groups.get(),
+            () -> ThreadLocalRandom.current().nextLong(), pvp));
         RageStore rageStore = rages = new RageStore(System::nanoTime);
         BukkitRageView rageDisplay = rageView = new BukkitRageView(scheduler, rageStore, this::rageLine);
         RageEffects.register(types, new RageEffects.Context(host, rageStore, rageDisplay, BukkitHarm::harmed));

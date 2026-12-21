@@ -34,6 +34,7 @@ import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
+import so.alaz.glintwork.mechanic.Disarm;
 import so.alaz.glintwork.mechanic.MultiArrow;
 import so.alaz.glintwork.mechanic.Rage;
 import so.alaz.glintwork.mechanic.SeedPlant;
@@ -178,9 +179,9 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "doctor",
-            "headless", "inquisitive", "leadership", "lightning", "multiarrow", "paralyze", "recover", "revenge",
-            "selfdestruct", "sticky_shot", "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "disarmer",
+            "doctor", "headless", "inquisitive", "leadership", "lightning", "multiarrow", "paralyze", "recover",
+            "revenge", "selfdestruct", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -356,6 +357,33 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysDisarmerNeverDropsOrLosesAnItem() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is Disarmer: a sword hit on a player may move one of their armor pieces into"
+            + " their inventory, and with no room nothing moves.");
+        assertThat(section(readme, "### Hits on players")).contains("A sword hit on a player may move one of the"
+            + " armor pieces they wear, picked at random, into a free slot of their inventory: 5% of the hits at level"
+            + " I and 1% more with each level, so 7% at level III.")
+            .contains("The piece goes into the first empty slot of the main inventory, then of the hotbar, never into"
+                + " the slot in the player's hand, where a right click would put it straight back on. With no free"
+                + " slot the piece stays on, so Disarmer never drops or loses an item.")
+            .contains("Disarmer leaves alone a hit a shield blocks, a hit that would kill, a player in creative or"
+                + " spectator mode, a player with a container open or an item on the cursor or in the crafting grid,"
+                + " a non-player character such as a Citizens shopkeeper, and every entity that is no player, armor"
+                + " stands and mannequins included.");
+        assertThat(section(readme, "## Combat enchantments")).contains("`disarm` loads under `melee_hit` and"
+            + " `projectile_hit` only and never runs with `on-generated: true`. It acts only on the player the hit"
+            + " struck, and only once the hit stands")
+            .contains("With no such slot it moves nothing. A piece with Curse of Binding and the item a gliding player"
+                + " glides with are never taken.");
+        assertThat(comments(ENCHANTMENTS.resolve("disarmer.yml").toString())).contains("With no free slot the piece"
+            + " stays on, so nothing is dropped or lost.")
+            .contains("Only the armor item group counts, so a carved pumpkin, a head or an elytra stays on, and so does"
+                + " a piece with Curse of Binding.");
+        assertThat(firstEffect("disarmer").get("pieces")).isEqualTo(List.of("armor"));
+    }
+
+    @Test
     void theMultiArrowFileSaysItsExtraArrowsStrikeOnlyFoes() throws IOException {
         assertThat(comments("src/main/resources/enchantments/multiarrow.yml")).contains("They strike only players who"
             + " are not friends, hostile mobs nobody keeps and mobs attacking the shooter, fly through everything else"
@@ -430,7 +458,7 @@ class ShippedDocsTest {
         EngineTypes types = ShippedTypes.of(Set.of());
         assertThat(combat).contains("### Combat effects");
         for (String id : List.of(AreaPush.ID, BuiltInEffects.FRIENDS_POTION, BuiltInEffects.DAMAGE_PER_FRIEND,
-            DeathEffects.HEAD, DeathEffects.XP, Rage.ID)) {
+            DeathEffects.HEAD, DeathEffects.XP, Rage.ID, Disarm.ID)) {
             assertThat(combat).contains("| `" + id + "` |");
             for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
                 assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())

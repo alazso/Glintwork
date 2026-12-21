@@ -78,7 +78,8 @@ for the mob or player killed. So is Inquisitive: a sword kill may multiply the X
 that gives the wearer Absorption and Regeneration for each kill. So are Charge and Revenge: on a sword, killing a
 player gives the killer and their friends nearby Speed, and dying gives the friends nearby Speed, Regeneration and
 Haste. So is SelfDestruct: armor that, when a player kills the wearer, sets off a blast that hurts the hostile mobs
-and players within 3 blocks and leaves every item and block alone.
+and players within 3 blocks and leaves every item and block alone. So is Disarmer: a sword hit on a player may move
+one of their armor pieces into their inventory, and with no room nothing moves.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -86,8 +87,8 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: battlecry, boom, charge, decapitation, doctor, headless, inquisitive, leadership,
-lightning, multiarrow, paralyze, recover, revenge, selfdestruct, sticky_shot and stormcaller.
+Added on main for 0.3.0: battlecry, boom, charge, decapitation, disarmer, doctor, headless, inquisitive,
+leadership, lightning, multiarrow, paralyze, recover, revenge, selfdestruct, sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -129,7 +130,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 84 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 85 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -976,7 +977,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `disarm`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -1504,7 +1505,9 @@ SelfDestruct hurts the foes around a wearer a player killed with `area_damage`; 
 [Kills and deaths](#kills-and-deaths). Paralyze and StormCaller strike the foes around a fight with `area_damage`
 and a lightning bolt that is only a look, and BattleCry pushes them away with `area_push`; see
 [Lightning and pushes](#lightning-and-pushes). Leadership may add to the wearer's hits for each friend nearby with
-`damage_per_friend`, and [Friends nearby](#friends-nearby) says whom Leadership, Charge and Revenge count.
+`damage_per_friend`, and [Friends nearby](#friends-nearby) says whom Leadership, Charge and Revenge count. Disarmer
+may move an armor piece of a player a sword hit struck into their inventory with `disarm`; see
+[Hits on players](#hits-on-players).
 
 ### Combat effects
 
@@ -1516,6 +1519,7 @@ and a lightning bolt that is only a look, and BattleCry pushes them away with `a
 | `drop_head` | Adds the head `heads.yml` lists for the entity killed to the drops of the death |
 | `kill_xp` | Multiplies the XP the entity killed drops |
 | `rage` | Builds with each melee hit of the holder that stands and hurts a foe, and multiplies the later hits |
+| `disarm` | Moves one armor piece of the player a hit struck into a free slot of their inventory, never into the hand |
 
 `area_push` reaches whom `area_damage` reaches (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach),
 with the holder in place of the shooter and the centre in place of the landing spot). The entity a hit struck is
@@ -1573,6 +1577,17 @@ at `hits` and hides when rage ends. `display: none` shows nothing. When damage e
 shown nothing. It takes nothing from `engine.budget.targets` and asks no protection. `/glintwork explain` shows
 what it did to each hit.
 
+`disarm` loads under `melee_hit` and `projectile_hit` only and never runs with `on-generated: true`. It acts only
+on the player the hit struck, and only once the hit stands, so a hit a plugin cancels, a dodge of Maneuver and a
+hit the same enchantment cancels with `damage_cancel` move nothing. It picks one piece at random among the pieces
+the player wears whose item group `pieces` names, and moves that same item, with its enchantments, trim and
+durability, into the first empty slot of the main inventory, then of the hotbar, never into the slot in the hand.
+With no such slot it moves nothing. A piece with Curse of Binding and the item a gliding player glides with are
+never taken. It leaves alone a hit a shield blocks, a hit that would kill, a player in creative or spectator mode,
+a player with a container open or an item on the cursor or in the crafting grid, a non-player character, every
+entity that is no player and a holder their own arrow struck. It asks no protection and takes nothing from
+`engine.budget.targets`. `/glintwork explain` says why it moved nothing.
+
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
 | `at` | `area_push` | `self` | The centre: `self`, `victim` or `attacker`. The entity at the centre is pushed away from the holder, the others away from the centre |
@@ -1598,6 +1613,7 @@ what it did to each hit.
 | `foes` | `rage` | `hostile` | `hostile` or `all`: whose hits count, as the paragraph above says |
 | `reset` | `rage` | `attacked` | Which damage to the holder ends rage: `attacked`, damage another entity deals, or `any`, any damage |
 | `display` | `rage` | `action_bar` | Where rage shows: `action_bar`, above the hotbar, `boss_bar`, in a bar at the top of the screen, or `none`. Never in chat |
+| `pieces` | `disarm` | `[armor]` | The item groups of the pieces it may take, such as `armor` or `helmet`. A piece with Curse of Binding and the item a gliding player glides with are never taken |
 
 ### Kills and deaths
 
@@ -1703,6 +1719,19 @@ Charge and Revenge count friends the same way, within 8 blocks of the killer or 
 each friend the potion effects once, taking one of `engine.budget.targets` for each. For a player on no team,
 Charge speeds up the killer alone and Revenge gives nothing, and `/glintwork explain` says why. They never give to
 the player killed or to the killer of the holder, even a friend.
+
+### Hits on players
+
+- **Disarmer.** A sword hit on a player may move one of the armor pieces they wear, picked at random, into a free
+  slot of their inventory: 5% of the hits at level I and 1% more with each level, so 7% at level III.
+
+The piece goes into the first empty slot of the main inventory, then of the hotbar, never into the slot in the
+player's hand, where a right click would put it straight back on. With no free slot the piece stays on, so Disarmer
+never drops or loses an item. Only the `armor` item group counts, so a carved pumpkin, a head and an elytra stay
+on, and so does a piece with Curse of Binding. Disarmer leaves alone a hit a shield blocks, a hit that would kill,
+a player in creative or spectator mode, a player with a container open or an item on the cursor or in the crafting
+grid, a non-player character such as a Citizens shopkeeper, and every entity that is no player, armor stands and
+mannequins included. Friends are not spared. A hit that a plugin or a region cancels moves nothing.
 
 ## Protection
 

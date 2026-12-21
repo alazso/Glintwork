@@ -1,13 +1,27 @@
 package so.alaz.glintwork.mechanic.bukkit;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.jetbrains.annotations.Nullable;
+import so.alaz.glintwork.definition.ServerMaterials;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.mechanic.PvpServer;
 
 /**
@@ -69,6 +83,97 @@ public final class BukkitPvpServer implements PvpServer {
         return event instanceof EntityDamageEvent hit && hit.getFinalDamage() >= victim.getHealth();
     }
 
+    /** {@inheritDoc} An entity that is no player wears nothing. */
+    @Override
+    public Snapshot snapshot(LivingEntity player) {
+        Map<Slot, ItemStack> armor = new EnumMap<>(Slot.class);
+        if (player instanceof Player found) {
+            PlayerInventory inventory = found.getInventory();
+            for (Slot slot : ARMOR) {
+                ItemStack worn = inventory.getItem(EquipmentReader.bukkit(slot));
+                if (!empty(worn)) {
+                    armor.put(slot, worn.clone());
+                }
+            }
+        }
+        return new Copy(Collections.unmodifiableMap(armor));
+    }
+
+    /** {@inheritDoc} An entity that is no player wears nothing. */
+    @Override
+    public List<Piece> pieces(LivingEntity player) {
+        if (!(player instanceof Player found)) {
+            return List.of();
+        }
+        PlayerInventory inventory = found.getInventory();
+        boolean gliding = found.isGliding();
+        List<Piece> pieces = new ArrayList<>();
+        for (Slot slot : ARMOR) {
+            ItemStack worn = inventory.getItem(EquipmentReader.bukkit(slot));
+            if (!empty(worn)) {
+                pieces.add(new Piece(slot, ServerMaterials.id(worn.getType()), registries.bound(worn),
+                    gliding && registries.glider(worn)));
+            }
+        }
+        return pieces;
+    }
+
+    /** {@inheritDoc} An entity that is no player has no empty slot. */
+    @Override
+    public Storage storage(LivingEntity player) {
+        if (!(player instanceof Player found)) {
+            return new Storage(Collections.nCopies(STORAGE, false), 0);
+        }
+        PlayerInventory inventory = found.getInventory();
+        List<Boolean> empty = new ArrayList<>();
+        for (int slot = 0; slot < STORAGE; slot++) {
+            empty.add(empty(inventory.getItem(slot)));
+        }
+        return new Storage(empty, inventory.getHeldItemSlot());
+    }
+
+    /**
+     * {@inheritDoc} It clears the armor slot before it fills slot {@code to}, so the piece is never in both. The
+     * server writes slot {@code to} before it tells the client, which can throw, so when the second write throws, the
+     * piece goes back into the armor slot only when slot {@code to} does not hold it, and the failure is thrown on.
+     */
+    @Override
+    public boolean move(LivingEntity player, Slot from, int to, Snapshot before) {
+        if (!(player instanceof Player found) || !(before instanceof Copy copy) || to < 0 || to >= STORAGE) {
+            return false;
+        }
+        PlayerInventory inventory = found.getInventory();
+        EquipmentSlot slot = EquipmentReader.bukkit(from);
+        ItemStack worn = inventory.getItem(slot);
+        ItemStack was = copy.armor().get(from);
+        if (empty(worn) || was == null || !worn.equals(was) || !empty(inventory.getItem(to))) {
+            return false;
+        }
+        ItemStack piece = worn.clone();
+        inventory.setItem(slot, null);
+        try {
+            inventory.setItem(to, piece);
+        } catch (RuntimeException failure) {
+            if (!piece.equals(inventory.getItem(to))) {
+                inventory.setItem(slot, piece);
+            }
+            throw failure;
+        }
+        return true;
+    }
+
+    private static boolean empty(@Nullable ItemStack stack) {
+        return stack == null || stack.isEmpty();
+    }
+
+    /**
+     * What a player's armor slots held when the copy was taken.
+     *
+     * @param armor a copy of each item worn, by armor slot; an empty slot is left out
+     */
+    private record Copy(Map<Slot, ItemStack> armor) implements Snapshot {
+    }
+
     /** What the server's registries decide, which a test without a server cannot load. */
     interface Registries {
 
@@ -77,6 +182,12 @@ public final class BukkitPvpServer implements PvpServer {
          * inventory in creative mode.
          */
         boolean own(InventoryView view);
+
+        /** Whether {@code stack} carries Curse of Binding. */
+        boolean bound(ItemStack stack);
+
+        /** Whether a player may glide with {@code stack} worn, as with an elytra. */
+        boolean glider(ItemStack stack);
     }
 
     /** The registries of the running server. */
@@ -86,6 +197,16 @@ public final class BukkitPvpServer implements PvpServer {
         public boolean own(InventoryView view) {
             InventoryType type = view.getType();
             return type == InventoryType.CRAFTING || type == InventoryType.CREATIVE;
+        }
+
+        @Override
+        public boolean bound(ItemStack stack) {
+            return stack.containsEnchantment(Enchantment.BINDING_CURSE);
+        }
+
+        @Override
+        public boolean glider(ItemStack stack) {
+            return stack.hasData(DataComponentTypes.GLIDER);
         }
     }
 }
