@@ -69,13 +69,17 @@ a friend of the player who shot it heals the friend instead of hurting them, onc
 0.3.0; a server that already has their files keeps them on bows until you change their `groups` line to
 `[bow, crossbow, trident]` and run `/glintwork reload`.
 
+Paralyze and StormCaller are on main for 0.3.0: a sword hit may slow its victim and strike the hostile mobs and
+players within 2 blocks with a lightning look, and armor hit in melee may strike the attacker and the hostile mobs
+and players within 2 blocks of it with a lightning look.
+
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
 fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harvester, haste, hulk, icefreeze,
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: boom, doctor, lightning, multiarrow and sticky_shot.
+Added on main for 0.3.0: boom, doctor, lightning, multiarrow, paralyze, sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -117,7 +121,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 73 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 75 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -1485,6 +1489,9 @@ The effects of this section act on the entities around a fight, on the drops of 
 hits. `area_push` spares friends around its centre, while `friends_potion` and `damage_per_friend` count only
 friends; [Friends](#friends) says who counts as one.
 
+Paralyze and StormCaller strike the foes around a fight with `area_damage` and a lightning bolt that is only a
+look; see [Lightning and pushes](#lightning-and-pushes).
+
 ### Combat effects
 
 | Effect | Does |
@@ -1577,6 +1584,30 @@ what it did to each hit.
 | `foes` | `rage` | `hostile` | `hostile` or `all`: whose hits count, as the paragraph above says |
 | `reset` | `rage` | `attacked` | Which damage to the holder ends rage: `attacked`, damage another entity deals, or `any`, any damage |
 | `display` | `rage` | `action_bar` | Where rage shows: `action_bar`, above the hotbar, `boss_bar`, in a bar at the top of the screen, or `none`. Never in chat |
+
+### Lightning and pushes
+
+- **Paralyze.** A sword hit may give the victim Slowness I and Mining Fatigue I for 3 seconds, show a lightning
+  bolt on it and deal 5 damage (2.5 hearts) to the hostile mobs and players within 2 blocks of it, knocked away
+  from the victim. The victim takes the 5 as part of its own hit, with one knockback, when it is a player, a mob
+  attacking the holder or, for a player holder, a hostile mob, also when it is named, leashed or a friend. A
+  villager gets the potion effects and the bolt only, and so does an animal, a golem or another player's pet that
+  does not attack the holder.
+- **StormCaller.** Armor hit in melee may show a lightning bolt on the attacker and deal 5 damage to it, knocked
+  away from the wearer, and to the hostile mobs and players within 2 blocks of it, knocked away from the attacker.
+  An arrow, a trident, an explosion, Thorns, fire, a fall and magic set nothing off. On several pieces it strikes
+  once per hit, at its highest level.
+
+Around the victim or the attacker, Paralyze and StormCaller reach and spare whom Boom and Lightning do around the
+landing spot (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach)), with the holder in place of the
+shooter: the holder, statues, the holder's pets and mount, friends, whatever stands behind a block, and villagers,
+animals, other players' pets and named or leashed mobs that do not attack the holder are spared. With `foes: all`
+in the file they reach villagers and animals too. Every entity they reach besides the victim takes real damage with
+the holder as the attacker, so protection plugins decide for it, and takes one of `engine.budget.targets`. The bolt
+of Paralyze and StormCaller is only a look: it sets no fire, powers no lightning rod and scrapes no copper, and no
+creeper, pig, villager or mooshroom changes. Players nearby still hear its thunder; set `look: none` in the file to
+show no bolt. The damage StormCaller deals starts no StormCaller, so two wearers never strike each other back and
+forth.
 
 ## Protection
 

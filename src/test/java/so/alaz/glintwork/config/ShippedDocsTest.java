@@ -178,7 +178,8 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("boom", "doctor", "lightning", "multiarrow", "sticky_shot");
+        assertThat(added).containsExactlyInAnyOrder("boom", "doctor", "lightning", "multiarrow", "paralyze",
+            "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -191,6 +192,28 @@ class ShippedDocsTest {
             + " of where it struck, once per shot.")
             .contains("Each entity Boom and Lightning reach besides the one struck is a damage event from the player,"
                 + " as a hit is.");
+    }
+
+    @Test
+    void theReadmeSaysParalyzeAndStormCallerBoltsAreALookOnly() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("Paralyze and StormCaller are on main for 0.3.0: a sword hit may slow its victim"
+            + " and strike the hostile mobs and players within 2 blocks with a lightning look, and armor hit in melee"
+            + " may strike the attacker and the hostile mobs and players within 2 blocks of it with a lightning"
+            + " look.");
+        assertThat(section(readme, "### Lightning and pushes")).contains("The bolt of Paralyze and StormCaller is"
+            + " only a look: it sets no fire, powers no lightning rod and scrapes no copper, and no creeper, pig,"
+            + " villager or mooshroom changes. Players nearby still hear its thunder; set `look: none` in the file to"
+            + " show no bolt.")
+            .contains("The victim takes the 5 as part of its own hit, with one knockback, when it is a player, a mob"
+                + " attacking the holder or, for a player holder, a hostile mob, also when it is named, leashed or a"
+                + " friend.")
+            .contains("deal 5 damage to it, knocked away from the wearer, and to the hostile mobs and players within"
+                + " 2 blocks of it, knocked away from the attacker.");
+        assertThat(comments("src/main/resources/enchantments/paralyze.yml")).contains("The bolt is only a look: it"
+            + " sets no fire and changes no mob.");
+        assertThat(comments("src/main/resources/enchantments/stormcaller.yml")).contains("The bolt is only a look:"
+            + " it sets no fire and changes no mob.");
     }
 
     @Test

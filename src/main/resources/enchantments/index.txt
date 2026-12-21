@@ -47,6 +47,7 @@ obliterate.yml
 overload.yml
 oxygenate.yml
 paingiver.yml
+paralyze.yml
 piercing.yml
 planter.yml
 pull.yml
@@ -60,6 +61,7 @@ snare.yml
 sniper.yml
 springs.yml
 sticky_shot.yml
+stormcaller.yml
 systemreboot.yml
 telepathy.yml
 tiller.yml

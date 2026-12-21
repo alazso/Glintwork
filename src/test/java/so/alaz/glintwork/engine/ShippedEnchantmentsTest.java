@@ -89,7 +89,7 @@ import so.alaz.glintwork.mechanic.StickyWeb;
 class ShippedEnchantmentsTest {
 
     private final RecordingHost host = new RecordingHost();
-    private final RecordingProtection protection = new RecordingProtection(host.calls);
+    private final RecordingProtection protection = new RecordingProtection(host);
     private final EngineTypes types = EngineTypes.empty();
     private final List<String> errors = new ArrayList<>();
     private final long[] clock = {0};
@@ -223,7 +223,8 @@ class ShippedEnchantmentsTest {
         "antigravity, 3, boots, CRL, ,", "haste, 3, tool, CRL, 100, 100", "oxygenate, 1, tool, CRL, 100, 100",
         "blast, 3, pickaxe, CRL, 100, 100", "veinminer, 6, pickaxe, CRL, 100, 100", "treefeller, 5, axe, CRL, 100, 100",
         "slowmo, 3, sword, CRL, 5, 15", "blindness, 2, sword, CRL, 5, 6", "viper, 3, sword, CRL, 10, 20",
-        "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "trap, 2, sword, CRL, 10, 15",
+        "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "paralyze, 3, sword, CRL, 15, 25",
+        "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
         "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow|crossbow|trident, CRL, 10, 30",
         "icefreeze, 1, bow|crossbow|trident, CRL, 25, 25",
@@ -240,7 +241,8 @@ class ShippedEnchantmentsTest {
         "freeze, 2, armor, CRL, 10, 15", "paingiver, 4, armor, CRL, 10, 25", "smokebomb, 3, armor, CRL, 5, 15",
         "savior, 5, armor, CRL, 15, 35", "maneuver, 3, armor, M, 10, 20", "crouch, 3, armor, M, 10, 20",
         "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
-        "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "adrenaline, 3, boots, M, 15, 25",
+        "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "stormcaller, 5, armor, CRL, 10, 30",
+        "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
@@ -353,6 +355,8 @@ class ShippedEnchantmentsTest {
         "blindness | 2 | potion victim blindness 1 60",
         "confusion | 4 | potion victim nausea 0 85",
         "snare | 3 | potion victim slowness 0 60; potion victim mining_fatigue 0 60",
+        "paralyze | 3 | potion victim slowness 0 60; potion victim mining_fatigue 0 60; lightning at victim;"
+            + " near victim 2.0",
         "trap | 2 | potion victim slowness 2 60",
         "wither | 3 | potion victim wither 2 40",
         "famished | 3 | potion victim hunger 1 200",
@@ -382,6 +386,7 @@ class ShippedEnchantmentsTest {
         "enlightened | 5 | heal self 5.0",
         "molten | 5 | ignite attacker 200",
         "insomnia | 1 | damage attacker 11.0 by self",
+        "stormcaller | 5 | lightning at attacker; near attacker 2.0",
         "shockwave | 3 | knock attacker from self 2.0 1.25",
         "adrenaline | 3 | potion self speed 10 63",
     })
@@ -434,7 +439,7 @@ class ShippedEnchantmentsTest {
         assertThat(registry.all().stream()
             .filter(definition -> definition.triggers().stream().anyMatch(b -> b.trigger().equals("damage_taken")))
             .map(EnchantmentDefinition::id).filter(id -> !id.equals("rocket") && !id.equals("example")))
-            .hasSize(15).allSatisfy(id -> assertThat(fight(id, 1, "projectile")).as(id).isEmpty());
+            .hasSize(16).allSatisfy(id -> assertThat(fight(id, 1, "projectile")).as(id).isEmpty());
     }
 
     @Test
@@ -459,7 +464,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(73).containsExactlyElementsOf(
+        assertThat(listed).hasSize(75).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1154,6 +1159,107 @@ class ShippedEnchantmentsTest {
 
         assertThat(errors).isEmpty();
         assertThat(host.calls).containsExactly("heal self 4.0");
+    }
+
+    /** Makes the entity named {@code name} stand to every actor as {@code kind}, kept by no one. */
+    private void stands(String name, Host.Standing.Kind kind) {
+        host.standings.put(name, new Host.Standing(kind, false));
+    }
+
+    /**
+     * Fires melee_hit for the miner, a player, holding {@code id} at {@code level} in the main hand, into a hit on the
+     * victim that stands, seeded as the listener seeds it, and returns the calls.
+     */
+    private List<String> swing(String id, int level, DamageBox box) {
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(miner.getUniqueId());
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire(BuiltInTriggers.MELEE_HIT, miner, List.of(tool(ItemState.EMPTY.with(id, level))), pending,
+            activation -> activation.set(Keys.VICTIM, victim).set(Keys.DAMAGE, box).set(Keys.CAUSE, "entity_attack")
+                .set(Keys.PLACE, host.middle(victim)));
+        box.settle(box.result());
+        pending.settle(false);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    /** Fires damage_taken for {@code wearer} wearing {@code pieces}, into a melee hit of the attacker that stands. */
+    private List<String> struckWearing(LivingEntity wearer, List<Held> pieces, DamageBox box) {
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(wearer.getUniqueId());
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire("damage_taken", wearer, pieces, pending, activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, box));
+        box.settle(box.result());
+        pending.settle(false);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    @Test
+    void paralyzeSlowsAHostileVictimAddsTheShareAndStrikesTheHostileAround() {
+        stands("victim", Host.Standing.Kind.HOSTILE);
+        stands("zombie", Host.Standing.Kind.HOSTILE);
+        stands("villager", Host.Standing.Kind.OTHER);
+        stands("stand", Host.Standing.Kind.STATUE);
+        host.nearby.addAll(List.of(Fakes.living("zombie"), Fakes.living("villager"), Fakes.living("stand")));
+        DamageBox hit = new DamageBox(10);
+
+        assertThat(swing("paralyze", 3, hit)).containsExactly("potion victim slowness 0 60",
+            "potion victim mining_fatigue 0 60", "lightning at victim", "near victim 2.0",
+            "damage zombie 5.0 by miner from victim");
+        assertThat(hit.result()).isEqualTo(15);
+        assertThat(protection.asked).containsExactly("damage zombie");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void paralyzeOnAVillagerSlowsItAndAddsNothingToTheHit() {
+        stands("victim", Host.Standing.Kind.OTHER);
+        DamageBox hit = new DamageBox(10);
+
+        assertThat(swing("paralyze", 3, hit)).containsExactly("potion victim slowness 0 60",
+            "potion victim mining_fatigue 0 60", "lightning at victim", "near victim 2.0");
+        assertThat(hit.changed()).isFalse();
+        assertThat(protection.asked).isEmpty();
+        assertThat(pipeline.trace().of(miner.getUniqueId()).getLast().notes()).containsExactly(
+            "The entity struck is not one area_damage reaches with foes: hostile, so it took no area damage.",
+            "No entity within 2 blocks of the victim was reached besides the one struck.");
+    }
+
+    @Test
+    void stormCallerStrikesTheAttackerAwayFromTheWearerAndTheHostileAround() {
+        Player wearer = Fakes.player("wearer");
+        stands("attacker", Host.Standing.Kind.ATTACKING);
+        stands("zombie", Host.Standing.Kind.HOSTILE);
+        stands("villager", Host.Standing.Kind.OTHER);
+        stands("stand", Host.Standing.Kind.STATUE);
+        host.nearby.addAll(List.of(attacker, wearer, Fakes.living("zombie"), Fakes.living("villager"),
+            Fakes.living("stand")));
+        DamageBox hit = new DamageBox(10);
+
+        assertThat(struckWearing(wearer, List.of(held("stormcaller", 5, Slot.CHEST)), hit)).containsExactly(
+            "lightning at attacker", "near attacker 2.0", "damage attacker 5.0 by wearer from wearer",
+            "damage zombie 5.0 by wearer from attacker");
+        assertThat(hit.changed()).isFalse();
+        assertThat(protection.asked).containsExactly("damage attacker", "damage zombie");
+        assertThat(pipeline.trace().of(wearer.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void stormCallerOnFourPiecesStrikesOnce() {
+        stands("attacker", Host.Standing.Kind.ATTACKING);
+        host.nearby.add(attacker);
+        List<Held> pieces = new ArrayList<>(wornOn("stormcaller", 2, Slot.HEAD, Slot.CHEST));
+        pieces.addAll(wornOn("stormcaller", 5, Slot.LEGS, Slot.FEET));
+
+        assertThat(struckWearing(self, pieces, new DamageBox(10))).containsExactly("lightning at attacker",
+            "near attacker 2.0", "damage attacker 5.0 by self from self");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(lastAttempt().notes()).contains("On 4 items; it counts once, at its highest level, 5.");
     }
 
     /** Fires melee_hit for the attacker and damage_taken for the victim into one held hit, as the listener does. */

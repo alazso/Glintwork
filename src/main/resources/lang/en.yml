@@ -942,6 +942,9 @@ enchant:
   paingiver:
     name: "PainGiver"
     description: "Being hit may poison the attacker for 3 seconds."
+  paralyze:
+    name: "Paralyze"
+    description: "A hit may slow the victim and strike the hostile mobs and players within 2 blocks with lightning."
   piercing:
     name: "Piercing"
     description: "An arrow or trident may deal double damage."
@@ -981,6 +984,9 @@ enchant:
   sticky_shot:
     name: "Sticky-Shot"
     description: "An arrow or trident that lands may leave a cobweb there for 5 seconds, more often with each level."
+  stormcaller:
+    name: "StormCaller"
+    description: "Being hit may strike the attacker and the hostile mobs and players within 2 blocks of it with lightning."
   systemreboot:
     name: "SystemReboot"
     description: "A hit that would kill may be cancelled and the wearer healed in full."

@@ -1,0 +1,17 @@
+# A hit may give the victim Slowness and Mining Fatigue for 3 seconds, show a lightning bolt on it and deal 2.5
+# hearts to the hostile mobs and players within 2 blocks of it. A victim of a kind it reaches takes the 2.5 hearts
+# with the hit, also when it is named, leashed or a friend. The bolt is only a look: it sets no fire and changes no
+# mob. Around the victim, the holder, friends, the holder's pets and mount, statues, whatever stands behind a
+# block, and villagers, animals, other players' pets and named or leashed mobs that do not attack the holder are
+# spared, and protection plugins decide for every other entity. To reach villagers and animals too, set foes: all.
+config-version: 1
+max-level: 3
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 15, per-level: 5}
+    effects:
+      - {type: potion, potion: slowness, level: 1, duration: 3s}
+      - {type: potion, potion: mining_fatigue, level: 1, duration: 3s}
+      - {type: area_damage, amount: 5, radius: 2, look: lightning, foes: hostile}
