@@ -84,6 +84,8 @@ public final class TriggerListener implements Listener {
     private static final String DROP = "drop";
     private static final String USE = "use";
     private static final String DEATH = "death";
+    /** The entity type of a player, as {@link BukkitHost#typeOf} gives it. */
+    private static final String PLAYER = "player";
     /** How long a MultiArrow extra arrow stays after it lands on a block: one tick. */
     private static final Duration EXTRA_STAYS = Duration.ofMillis(50);
     /**
@@ -768,8 +770,9 @@ public final class TriggerListener implements Listener {
      * decided here; their effects that act on the world wait for {@link #onDeathOutcome}, as a plugin that cancels
      * the death brings the entity back. An armor stand or a mannequin starts neither. An entity that killed itself
      * starts no kill and is not the attacker of its death, and a killer that is dead starts no kill. A killer the
-     * thread of the event does not own is not the attacker of the death, and gets its kill on its own thread once the
-     * death stands, without the event.
+     * thread of the event does not own is not the attacker of the death, which carries only the entity type of the
+     * killer, and gets its kill on its own thread once the death stands, without the event. Every kill carries the
+     * entity type of the victim.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
@@ -784,17 +787,21 @@ public final class TriggerListener implements Listener {
         Runnable far = null;
         try {
             if (owned && !killer.isDead()) {
+                String type = BukkitHost.typeOf(dead);
                 fire(BuiltInTriggers.KILL, killer, pending, activation -> activation.set(Keys.EVENT, (Event) event)
-                    .set(Keys.VICTIM, dead));
+                    .set(Keys.VICTIM, dead).set(Keys.VICTIM_TYPE, type));
             }
             fire(BuiltInTriggers.DEATH, dead, pending, activation -> {
                 activation.set(Keys.EVENT, (Event) event);
                 if (owned) {
                     activation.set(Keys.ATTACKER, killer);
                 }
+                if (killer != null) {
+                    activation.set(Keys.ATTACKER_TYPE, PLAYER);
+                }
             });
             if (killer != null && !owned && !pipeline.standingBy() && pipeline.listens(BuiltInTriggers.KILL)) {
-                far = far(killer, dead);
+                far = far(killer, dead, BukkitHost.typeOf(dead));
             }
         } finally {
             if (!pending.isEmpty() || far != null) {
@@ -805,13 +812,15 @@ public final class TriggerListener implements Listener {
 
     /**
      * What starts the kill trigger of {@code killer}, whom the thread of the death of {@code dead} does not own, on the
-     * thread of the killer. A killer that died or left by then starts nothing. The kill runs inside a copy of the
-     * activation open at the death, so a death an enchantment caused reaches the killer as a caused kill.
+     * thread of the killer, carrying {@code type}, the entity type of the dead entity, which that thread may not read.
+     * A killer that died or left by then starts nothing. The kill runs inside a copy of the activation open at the
+     * death, so a death an enchantment caused reaches the killer as a caused kill.
      */
-    private Runnable far(Player killer, LivingEntity dead) {
+    private Runnable far(Player killer, LivingEntity dead, String type) {
         Runnable kill = Execution.away(() -> {
             if (!killer.isDead() && killer.isValid()) {
-                fire(BuiltInTriggers.KILL, killer, activation -> activation.set(Keys.VICTIM, dead));
+                fire(BuiltInTriggers.KILL, killer, activation -> activation.set(Keys.VICTIM, dead)
+                    .set(Keys.VICTIM_TYPE, type));
             }
         });
         return () -> scheduler.entity(killer, kill);

@@ -14,9 +14,11 @@ public final class BuiltInTargets {
         targets.register(Types.target("self", "The entity that wears, holds or shot the enchanted item.",
             Activation::actor));
         targets.register(Types.target("victim", "The entity that was hit, shot or killed.",
-            activation -> activation.get(Keys.VICTIM).orElse(null)));
+            activation -> activation.get(Keys.VICTIM).orElse(null),
+            activation -> activation.get(Keys.VICTIM_TYPE).orElse(null)));
         targets.register(Types.target("attacker", "The entity that damaged the wearer.",
-            activation -> activation.get(Keys.ATTACKER).orElse(null)));
+            activation -> activation.get(Keys.ATTACKER).orElse(null),
+            activation -> activation.get(Keys.ATTACKER_TYPE).orElse(null)));
     }
 
     /** The {@code target} option of an effect or condition, which is {@code fallback} when a file leaves it out. */

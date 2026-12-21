@@ -338,6 +338,11 @@ public final class BukkitHost implements Host {
 
     @Override
     public String type(LivingEntity entity) {
+        return typeOf(entity);
+    }
+
+    /** The id of the entity type of {@code entity} without its namespace, such as {@code zombie}. */
+    static String typeOf(LivingEntity entity) {
         return entity.getType().getKey().getKey();
     }
 

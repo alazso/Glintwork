@@ -51,6 +51,7 @@ import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Boat;
 import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.LivingEntity;
@@ -103,6 +104,8 @@ import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.Attempt;
 import so.alaz.glintwork.engine.Budget;
+import so.alaz.glintwork.engine.BuiltInConditions;
+import so.alaz.glintwork.engine.BuiltInTargets;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DropBox;
@@ -110,7 +113,9 @@ import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Execution;
 import so.alaz.glintwork.engine.Fakes;
 import so.alaz.glintwork.engine.Held;
+import so.alaz.glintwork.engine.Host;
 import so.alaz.glintwork.engine.Keys;
+import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.OpenEvents;
 import so.alaz.glintwork.engine.Option;
 import so.alaz.glintwork.engine.OptionSchema;
@@ -2836,12 +2841,13 @@ class TriggerListenerTest {
     private final Scheduler deathScheduler = mock(Scheduler.class);
     private final TriggerListener dying = new TriggerListener(deathEngine, equipment, () -> fallen, deathScheduler,
         (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(deathEngine));
-    private final Player steve = named(Player.class, "Steve");
-    private final Player alex = named(Player.class, "Alex");
-    private final Zombie zombie = named(Zombie.class, "zombie");
+    private final Player steve = named(Player.class, EntityType.PLAYER, "Steve");
+    private final Player alex = named(Player.class, EntityType.PLAYER, "Alex");
+    private final Zombie zombie = named(Zombie.class, EntityType.ZOMBIE, "zombie");
 
-    private static <T extends LivingEntity> T named(Class<T> type, String name) {
+    private static <T extends LivingEntity> T named(Class<T> type, EntityType entityType, String name) {
         T entity = mock(type);
+        when(entity.getType()).thenReturn(entityType);
         when(entity.getName()).thenReturn(name);
         when(entity.getUniqueId()).thenReturn(id(name));
         return entity;
@@ -3009,8 +3015,8 @@ class TriggerListenerTest {
 
     @Test
     void aStatueThatDiesStartsNeitherKillNorDeath() {
-        ArmorStand stand = named(ArmorStand.class, "stand");
-        Mannequin mannequin = named(Mannequin.class, "mannequin");
+        ArmorStand stand = named(ArmorStand.class, EntityType.ARMOR_STAND, "stand");
+        Mannequin mannequin = named(Mannequin.class, EntityType.MANNEQUIN, "mannequin");
         when(equipment.held(steve)).thenReturn(holding("rush"));
         when(equipment.held(stand)).thenReturn(holding("last"));
         when(equipment.held(mannequin)).thenReturn(holding("last"));
@@ -3100,5 +3106,88 @@ class TriggerListenerTest {
                 tuple("rush", Attempt.Outcome.GENERATED, "the event was caused by boom and on-generated is not set"),
                 tuple("keep", Attempt.Outcome.FIRED, ""));
         assertThat(Execution.generated()).isFalse();
+    }
+
+    /**
+     * The types of {@link #tellTypes} with the built-in targets and conditions, over a host that owns no entity, so a
+     * condition on the victim or attacker holds only through what the trigger carried.
+     */
+    private static EngineTypes carryingTypes(List<String> told) {
+        EngineTypes types = tellTypes(told);
+        BuiltInTargets.register(types.targets());
+        BuiltInConditions.register(types, mock(Host.class), new Names(List::of, () -> List.of("player", "zombie"),
+            List::of, List::of, List::of, List::of, List::of), Relations.NONE);
+        return types;
+    }
+
+    /**
+     * An enchantment that answers {@code trigger} with the effect {@code tell} when its {@code target} is one of the
+     * entity types {@code entities}.
+     */
+    private static EnchantmentDefinition tellingOf(EngineTypes types, String id, String trigger, String target,
+                                                   List<String> entities) {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("target", target);
+        yaml.set("types", entities);
+        Options condition = types.conditions().find("target_type").orElseThrow().options()
+            .read(new ConfigReader(yaml, line -> { }), "");
+        return new EnchantmentDefinition(id, true, 1, Set.of("sword"), Set.of(), Set.of(), Set.of(),
+            List.of(new TriggerBinding(trigger, Scaled.constant(100), Duration.ZERO, false, false, Options.NONE,
+                List.of(new TypeUse("target_type", condition)), List.of(new TypeUse("tell", Options.NONE)))),
+            List.of(), null);
+    }
+
+    @Test
+    void aFarKillCarriesTheVictimTypeSoTargetTypeHolds() {
+        List<String> told = new ArrayList<>();
+        EngineTypes types = carryingTypes(told);
+        EnchantmentRegistry hunting = EnchantmentRegistry.of(List.of(
+            tellingOf(types, "rush", BuiltInTriggers.KILL, "victim", List.of("zombie")),
+            tellingOf(types, "chase", BuiltInTriggers.KILL, "victim", List.of("player"))));
+        Pipeline engine = new Pipeline(() -> hunting, types, new Random(7), (actor, id) -> false,
+            () -> new Budget(8, 4), (source, error) -> told.add("error " + error), new ProjectileStats());
+        TriggerListener far = new TriggerListener(engine, equipment, () -> hunting, deathScheduler,
+            (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine));
+        when(equipment.held(steve)).thenReturn(List.of(new Held(Slot.MAIN_HAND,
+            StoredEnchant.of(ItemState.EMPTY.with("rush", 1).with("chase", 1), hunting))));
+        when(steve.isValid()).thenReturn(true);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(any(Entity.class))).thenReturn(false);
+            diedThrough(far, death(zombie, steve), false);
+        }
+        ArgumentCaptor<Runnable> kill = ArgumentCaptor.forClass(Runnable.class);
+        verify(deathScheduler).entity(eq(steve), kill.capture());
+        kill.getValue().run();
+
+        assertThat(told).containsExactly("kill Steve of zombie");
+        assertThat(engine.trace().of(steve.getUniqueId())).extracting(Attempt::enchantment, Attempt::outcome,
+            Attempt::notes).containsExactlyInAnyOrder(tuple("rush", Attempt.Outcome.FIRED, List.of()),
+                tuple("chase", Attempt.Outcome.CONDITION, List.of()));
+    }
+
+    @Test
+    void aDeathByAFarKillerCarriesThePlayerAttackerTypeButNoAttacker() {
+        List<String> told = new ArrayList<>();
+        EngineTypes types = carryingTypes(told);
+        EnchantmentRegistry avenging = EnchantmentRegistry.of(List.of(
+            tellingOf(types, "last", BuiltInTriggers.DEATH, "attacker", List.of("player"))));
+        Pipeline engine = new Pipeline(() -> avenging, types, new Random(7), (actor, id) -> false,
+            () -> new Budget(8, 4), (source, error) -> told.add("error " + error), new ProjectileStats());
+        TriggerListener deaths = new TriggerListener(engine, equipment, () -> avenging, deathScheduler,
+            (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine));
+        when(equipment.held(alex)).thenReturn(List.of(new Held(Slot.CHEST,
+            StoredEnchant.of(ItemState.EMPTY.with("last", 1), avenging))));
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(any(Entity.class))).thenReturn(false);
+            diedThrough(deaths, death(alex, steve), false);
+            diedThrough(deaths, death(alex, null), false);
+        }
+
+        assertThat(told).containsExactly("death Alex");
+        assertThat(engine.trace().of(alex.getUniqueId())).extracting(Attempt::outcome, Attempt::notes)
+            .containsExactly(tuple(Attempt.Outcome.FIRED, List.of()), tuple(Attempt.Outcome.CONDITION,
+                List.of("The trigger death has no attacker, so nothing happened to it.")));
     }
 }
