@@ -16,5 +16,8 @@
  * <p>Rage: the effect rage multiplies the hits of a holder by the rage RageStore keeps for it in memory, and shows it
  * through a port that never writes in chat. A listener in the bukkit subpackage ends it on damage, death and a change
  * of world.
+ *
+ * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
+ * rage.
  */
 package so.alaz.glintwork.mechanic;

@@ -21,6 +21,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.drop.DeathEffects;
+import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.engine.AreaDamage;
 import so.alaz.glintwork.engine.AreaPush;
 import so.alaz.glintwork.engine.BuiltInEffects;
@@ -33,12 +34,15 @@ import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.glintwork.mechanic.ArmorWear;
+import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
 import so.alaz.glintwork.mechanic.Disarm;
 import so.alaz.glintwork.mechanic.HotbarShuffle;
 import so.alaz.glintwork.mechanic.MultiArrow;
+import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.Rage;
+import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.SeedPlant;
 import so.alaz.glintwork.mechanic.SoilTill;
 import so.alaz.glintwork.mechanic.StickyWeb;
@@ -629,6 +633,22 @@ class ShippedDocsTest {
             + " nothing.")
             .contains("When damage ends rage under `display: " + Rage.ACTION_BAR + "`, `" + BukkitRageView.LOST
                 + "` shows above the hotbar.");
+    }
+
+    @Test
+    void theReadmeNamesEveryLabelOfTheCombatDiagnostics() throws IOException {
+        String diagnostics = section(prose("README.md"), "### Diagnostics");
+        assertThat(diagnostics).contains("`/glintwork diagnostics` has a Combat section after the Projectiles section,"
+            + " with these lines in order:");
+        int from = 0;
+        for (DiagnosticReport.Line line : CombatLines.of(new DeathStats(), new PvpStats(), new RageStore(() -> 0L),
+            () -> 0)) {
+            int at = diagnostics.indexOf(line.label(), from);
+            assertThat(at).as(line.label()).isNotNegative();
+            from = at + line.label().length();
+        }
+        assertThat(section(prose("README.md"), "### Protection and Folia")).contains("Its area damage counts every run"
+            + " of `area_damage`, Paralyze, StormCaller and SelfDestruct included.");
     }
 
     @Test

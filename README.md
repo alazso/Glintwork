@@ -1493,8 +1493,9 @@ Inside a WorldGuard region where the player may not build, Sticky-Shot places no
 for each entity Boom and Lightning reach (the `pvp` flag between two players is not yet checked with connected
 players). On Folia, a hit starts nothing when another thread runs the part of the world the shooter is in;
 `/glintwork diagnostics` counts it as a hit far from the shooter in its Projectiles section, beside the shots,
-landings, extra arrows, turns, area damage, webs and friends reached. While another thread runs the part of the
-world the shooter is in, an extra arrow passes through every player and a Doctor arrow reaches no friend.
+landings, extra arrows, turns, area damage, webs and friends reached. Its area damage counts every run of
+`area_damage`, Paralyze, StormCaller and SelfDestruct included. While another thread runs the part of the world the
+shooter is in, an extra arrow passes through every player and a Doctor arrow reaches no friend.
 
 ## Combat enchantments
 
@@ -1830,6 +1831,20 @@ these lines. Set `display: boss_bar` in the file to show it in a red bar at the 
 fills with each hit and hides when rage ends, or `display: none` to show nothing. Rage never writes in chat. A mob
 that holds a Rage sword while `engine.mobs` is on uses it too, counting its hits on players and on mobs attacking
 it, and is shown nothing. `/glintwork explain` shows what rage did to each hit.
+
+### Diagnostics
+
+`/glintwork diagnostics` has a Combat section after the Projectiles section, with these lines in order:
+
+- **Kills and deaths:** Heads added, Deaths given extra XP, Extra XP points, Kills handled after the death, Far
+  kills lost and Deaths revived after a change. Kills handled after the death counts the kills of a killer in
+  another part of the world on Folia, Far kills lost those whose killer left or died first, and Deaths revived
+  after a change the deaths a plugin cancelled after a head or extra XP was added.
+- **Hits on players:** Disarm, Hotbar shuffle, Armor wear and XP steal, each with what the effect did and the
+  hits it left alone.
+- **Rage:** Holders with rage, Hits that built rage, Hits rage made stronger, Hits rage left alone, Hits that dealt
+  no damage, Rage ended by damage, Rage ended after idle time, Rage ended by death, world change or leaving and
+  Rage bars shown. Holders with rage and Rage bars shown count the rages and bars there are now.
 
 ## Protection
 

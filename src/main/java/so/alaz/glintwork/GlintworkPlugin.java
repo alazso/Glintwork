@@ -202,6 +202,7 @@ import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemPresenter;
 import so.alaz.glintwork.item.LoreLines;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
 import so.alaz.glintwork.mechanic.FarmStats;
@@ -938,6 +939,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             .section("Drops", () -> dropStats.lines(furnaceRecipes::size))
             .section("Farming", farming::lines)
             .section("Projectiles", projectiles::lines)
+            .section("Combat", this::combatLines)
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {
@@ -969,6 +971,16 @@ public final class GlintworkPlugin extends JavaPlugin {
                 folder.resolve(ShopFile.NAME), folder.resolve(TinkererFile.NAME), folder.resolve(InfoFile.NAME),
                 folder.resolve(HeadsFile.NAME), folder.resolve(TransactionLog.FILE_NAME)))
             .log(recentLog).write(scheduler);
+    }
+
+    /** The lines of the Combat section of the diagnostics: deaths, hits on players and rage. */
+    private List<DiagnosticReport.Line> combatLines() {
+        RageStore store = rages;
+        BukkitRageView bars = rageView;
+        if (store == null) {
+            return List.of();
+        }
+        return CombatLines.of(deathStats, pvp, store, bars == null ? () -> 0 : bars::bars);
     }
 
     private void nextTick(Location location, Runnable task) {
