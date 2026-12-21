@@ -1,15 +1,20 @@
 package so.alaz.glintwork.engine;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.DeathEffects;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
+import so.alaz.glintwork.drop.HeadTable;
 import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FakePvp;
+import so.alaz.glintwork.mechanic.FakeRageView;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakeVolleys;
 import so.alaz.glintwork.mechanic.FakeWebs;
@@ -21,6 +26,10 @@ import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.PvpEffects;
+import so.alaz.glintwork.mechanic.PvpStats;
+import so.alaz.glintwork.mechanic.RageEffects;
+import so.alaz.glintwork.mechanic.RageStore;
 
 /** The built-in engine types, with the server names the enchantment files inside the plugin jar use. */
 public final class ShippedTypes {
@@ -28,6 +37,13 @@ public final class ShippedTypes {
     /** The block groups of the shipped {@code groups.yml}. */
     public static final Set<String> BLOCK_GROUPS = Set.of("ores", "tree_logs", "fungus_stems", "tree_leaves",
         "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil");
+    /** The potion effects the shipped files may name. */
+    public static final List<String> POTIONS = List.of("night_vision", "health_boost", "poison", "water_breathing",
+        "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
+        "blindness", "nausea", "wither", "hunger", "weakness", "regeneration", "absorption");
+    /** The potion effects of {@link #POTIONS} the server counts as beneficial. */
+    public static final Set<String> BENEFICIAL = Set.of("night_vision", "health_boost", "water_breathing",
+        "fire_resistance", "speed", "strength", "resistance", "jump_boost", "haste", "regeneration", "absorption");
 
     private ShippedTypes() {
     }
@@ -41,9 +57,8 @@ public final class ShippedTypes {
     public static EngineTypes of(Set<String> groups) {
         EngineTypes types = EngineTypes.empty();
         RecordingHost host = new RecordingHost();
-        Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
-            "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
-            "blindness", "nausea", "wither", "hunger", "weakness"), () -> List.of("zombie"),
+        host.beneficial.addAll(BENEFICIAL);
+        Names names = new Names(() -> POTIONS, () -> List.of("zombie", "player"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
             () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups,
             () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElse(BLOCK_GROUPS));
@@ -67,7 +82,7 @@ public final class ShippedTypes {
         ProjectileEffects.register(types, new ProjectileEffects.Context(new FakeVolleys(),
             new RecordingProtection(host.calls), webs, webs.ledger(projectiles), projectiles));
         DropStats dropStats = new DropStats();
-        DropEffects.register(types, new RandomGenerator() {
+        RandomGenerator scripted = new RandomGenerator() {
             @Override
             public long nextLong() {
                 return 0;
@@ -77,7 +92,13 @@ public final class ShippedTypes {
             public int nextInt(int bound) {
                 return bound - 1;
             }
-        }, dropStats, new PendingXp(dropStats), new FakeBreakXp());
+        };
+        DropEffects.register(types, scripted, dropStats, new PendingXp(dropStats), new FakeBreakXp());
+        DeathEffects.register(types, scripted, () -> new HeadTable(Map.of()));
+        PvpEffects.register(types, names, new PvpEffects.Context(new FakePvp(host.calls), () -> ItemGroups.EMPTY,
+            scripted, new PvpStats()));
+        RageEffects.register(types, new RageEffects.Context(host, new RageStore(() -> 0L), new FakeRageView(),
+            event -> true));
         return types;
     }
 }

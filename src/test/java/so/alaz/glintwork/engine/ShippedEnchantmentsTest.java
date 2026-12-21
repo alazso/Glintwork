@@ -1,6 +1,7 @@
 package so.alaz.glintwork.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -38,21 +39,27 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import so.alaz.glintwork.config.HeadsFile;
 import so.alaz.glintwork.config.ProtectionSettings;
 import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.DeathEffects;
+import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
+import so.alaz.glintwork.drop.HeadTable;
 import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.drop.bukkit.PendingXpListener;
+import so.alaz.glintwork.engine.bukkit.BukkitDeaths;
 import so.alaz.glintwork.engine.bukkit.CopiedData;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
@@ -66,6 +73,8 @@ import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
+import so.alaz.glintwork.mechanic.FakePvp;
+import so.alaz.glintwork.mechanic.FakeRageView;
 import so.alaz.glintwork.mechanic.FakeVolleys;
 import so.alaz.glintwork.mechanic.FakeWebs;
 import so.alaz.glintwork.mechanic.FakeWorld;
@@ -78,13 +87,17 @@ import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.MultiArrow;
 import so.alaz.glintwork.mechanic.Pos;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.PvpEffects;
+import so.alaz.glintwork.mechanic.PvpStats;
+import so.alaz.glintwork.mechanic.RageEffects;
+import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.StickyWeb;
 
 /** The enchantment files inside the plugin jar, read with the built-in types. */
 class ShippedEnchantmentsTest {
 
     private final RecordingHost host = new RecordingHost();
-    private final RecordingProtection protection = new RecordingProtection(host.calls);
+    private final RecordingProtection protection = new RecordingProtection(host);
     private final EngineTypes types = EngineTypes.empty();
     private final List<String> errors = new ArrayList<>();
     private final long[] clock = {0};
@@ -101,11 +114,13 @@ class ShippedEnchantmentsTest {
     private final ProjectileStats projectiles = new ProjectileStats();
     private final FakeVolleys volleys = new FakeVolleys();
     private final FakeWebs webs = new FakeWebs();
+    private final RageStore rages = new RageStore(() -> 0L);
+    /** What rage showed, kept apart from the calls of {@link #host}. */
+    private final FakeRageView rageView = new FakeRageView();
 
     ShippedEnchantmentsTest() throws Exception {
-        Names names = new Names(() -> List.of("night_vision", "health_boost", "poison", "water_breathing",
-            "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
-            "blindness", "nausea", "wither", "hunger", "weakness"), () -> List.of("zombie"),
+        host.beneficial.addAll(ShippedTypes.BENEFICIAL);
+        Names names = new Names(() -> ShippedTypes.POTIONS, () -> List.of("zombie", "player"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
             () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups(),
             () -> ShippedTypes.BLOCK_GROUPS);
@@ -124,7 +139,7 @@ class ShippedEnchantmentsTest {
             world, () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming.harvests()));
         ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, webs.placer(), webs,
             webs.ledger(projectiles), projectiles));
-        DropEffects.register(types, new RandomGenerator() {
+        RandomGenerator scripted = new RandomGenerator() {
             @Override
             public long nextLong() {
                 return 0;
@@ -134,7 +149,19 @@ class ShippedEnchantmentsTest {
             public int nextInt(int bound) {
                 return bound - 1;
             }
-        }, dropStats, heldXp, xp);
+        };
+        DropEffects.register(types, scripted, dropStats, heldXp, xp);
+        YamlConfiguration headsYaml = new YamlConfiguration();
+        headsYaml.loadFromString(text("/" + HeadsFile.NAME));
+        HeadTable heads = HeadsFile.read(headsYaml, HeadsFile.NAME,
+            headsYaml.getConfigurationSection("heads").getKeys(false)).table();
+        DeathEffects.register(types, scripted, () -> heads);
+        YamlConfiguration groupsYaml = new YamlConfiguration();
+        groupsYaml.loadFromString(text("/groups.yml"));
+        ItemGroups jarGroups = ItemGroups.read(groupsYaml, "groups.yml", new TestMaterials());
+        PvpEffects.register(types, names, new PvpEffects.Context(new FakePvp(host.calls), () -> jarGroups, scripted,
+            new PvpStats()));
+        RageEffects.register(types, new RageEffects.Context(host, rages, rageView, event -> true));
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -147,6 +174,7 @@ class ShippedEnchantmentsTest {
         RandomGenerator alwaysPasses = () -> 0L;
         pipeline = new Pipeline(() -> registry, types, alwaysPasses, (actor, id) -> false, () -> new Budget(8, 8),
             (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
+        pipeline.onForget(rages::forget);
     }
 
     private static Set<String> groups() {
@@ -213,15 +241,19 @@ class ShippedEnchantmentsTest {
         "antigravity, 3, boots, CRL, ,", "haste, 3, tool, CRL, 100, 100", "oxygenate, 1, tool, CRL, 100, 100",
         "blast, 3, pickaxe, CRL, 100, 100", "veinminer, 6, pickaxe, CRL, 100, 100", "treefeller, 5, axe, CRL, 100, 100",
         "slowmo, 3, sword, CRL, 5, 15", "blindness, 2, sword, CRL, 5, 6", "viper, 3, sword, CRL, 10, 20",
-        "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "trap, 2, sword, CRL, 10, 15",
+        "disarmer, 3, sword, CRL, 5, 7", "disorder, 1, sword, CRL, 1, 1", "demonforged, 5, axe, CRL, 10, 30",
+        "skillswipe, 5, sword, CRL, 5, 25", "rage, 3, sword, CRL, 100, 100",
+        "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "paralyze, 3, sword, CRL, 15, 25",
+        "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
-        "dizzy, 3, axe, CRL, 10, 20", "venom, 5, bow|crossbow|trident, CRL, 10, 30",
+        "dizzy, 3, axe, CRL, 10, 20", "battlecry, 5, axe, CRL, 10, 30", "venom, 5, bow|crossbow|trident, CRL, 10, 30",
         "icefreeze, 1, bow|crossbow|trident, CRL, 25, 25",
         "boom, 3, bow|crossbow|trident, CRL, 20, 40", "lightning, 1, bow|crossbow|trident, CRL, 25, 25",
         "multiarrow, 5, bow|crossbow, CRL, 25, 65", "sticky_shot, 3, bow|crossbow|trident, CRL, 10, 30",
         "doctor, 3, bow|crossbow|trident, CRL, 100, 100",
         "sniper, 2, bow|crossbow|trident, L, 25, 30", "lifesteal, 5, sword, CRL, 15, 35",
-        "vampire, 5, sword, CRL, 5, 25",
+        "vampire, 5, sword, CRL, 5, 25", "headless, 5, sword, CRL, 10, 50", "decapitation, 5, axe, CRL, 10, 50",
+        "inquisitive, 5, sword, CRL, 50, 100", "charge, 5, sword, CRL, 100, 100", "revenge, 1, sword, CRL, 100, 100",
         "nutrition, 3, sword, CRL, 15, 25", "execute, 5, sword, CRL, 100, 100", "lightweight, 3, sword, CRL, 15, 25",
         "feedme, 5, axe, CRL, 10, 30", "berserk, 3, axe, CRL, 10, 12", "blessed, 3, axe, CRL, 10, 20",
         "doubledamage, 3, sword, CRL, 5, 7", "fastturn, 2, sword, CRL, 5, 10", "rekt, 3, axe, CRL, 5, 7",
@@ -230,7 +262,9 @@ class ShippedEnchantmentsTest {
         "freeze, 2, armor, CRL, 10, 15", "paingiver, 4, armor, CRL, 10, 25", "smokebomb, 3, armor, CRL, 5, 15",
         "savior, 5, armor, CRL, 15, 35", "maneuver, 3, armor, M, 10, 20", "crouch, 3, armor, M, 10, 20",
         "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
-        "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "adrenaline, 3, boots, M, 15, 25",
+        "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "stormcaller, 5, armor, CRL, 10, 30",
+        "leadership, 5, armor, CRL, 10, 30", "recover, 1, armor, CRL, 100, 100",
+        "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
@@ -333,6 +367,7 @@ class ShippedEnchantmentsTest {
         host.sneaking.add("self");
         host.points.put("self", 4.0);
         host.health.put("victim", 20.0);
+        host.types.put("victim", "player");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -343,6 +378,8 @@ class ShippedEnchantmentsTest {
         "blindness | 2 | potion victim blindness 1 60",
         "confusion | 4 | potion victim nausea 0 85",
         "snare | 3 | potion victim slowness 0 60; potion victim mining_fatigue 0 60",
+        "paralyze | 3 | potion victim slowness 0 60; potion victim mining_fatigue 0 60; lightning at victim;"
+            + " near victim 2.0",
         "trap | 2 | potion victim slowness 2 60",
         "wither | 3 | potion victim wither 2 40",
         "famished | 3 | potion victim hunger 1 200",
@@ -357,6 +394,11 @@ class ShippedEnchantmentsTest {
         "berserk | 3 | potion self mining_fatigue 1 160; potion self strength 0 160",
         "blessed | 3 | cleanse self [blindness, nausea, hunger, poison, slowness, mining_fatigue, weakness, wither]",
         "rekt | 3 | ' #20.000'",
+        "disarmer | 3 | disarm victim feet > 9",
+        "disorder | 1 | shuffle victim 8 0 1 2 3 4 5 6 7",
+        "demonforged | 5 | wear victim feet 25",
+        "skillswipe | 5 | xp victim 160 > 151; xp self 0 > 9",
+        "battlecry | 5 | near self 3.0",
         "icefreeze | 1 | potion victim slowness 1 100",
         "sniper | 2 | potion victim poison 1 100",
         "piercing | 3 | ' #20.000'",
@@ -372,6 +414,8 @@ class ShippedEnchantmentsTest {
         "enlightened | 5 | heal self 5.0",
         "molten | 5 | ignite attacker 200",
         "insomnia | 1 | damage attacker 11.0 by self",
+        "stormcaller | 5 | lightning at attacker; near attacker 2.0",
+        "leadership | 5 | ''",
         "shockwave | 3 | knock attacker from self 2.0 1.25",
         "adrenaline | 3 | potion self speed 10 63",
     })
@@ -424,7 +468,7 @@ class ShippedEnchantmentsTest {
         assertThat(registry.all().stream()
             .filter(definition -> definition.triggers().stream().anyMatch(b -> b.trigger().equals("damage_taken")))
             .map(EnchantmentDefinition::id).filter(id -> !id.equals("rocket") && !id.equals("example")))
-            .hasSize(15).allSatisfy(id -> assertThat(fight(id, 1, "projectile")).as(id).isEmpty());
+            .hasSize(16).allSatisfy(id -> assertThat(fight(id, 1, "projectile")).as(id).isEmpty());
     }
 
     @Test
@@ -439,6 +483,11 @@ class ShippedEnchantmentsTest {
         assertThat(fight("execute", 5, "entity_attack")).isEmpty();
         host.points.put("self", 10.5);
         assertThat(fight("systemreboot", 3, "entity_attack")).isEmpty();
+        host.types.remove("victim");
+        assertThat(fight("disarmer", 3, "entity_attack")).isEmpty();
+        assertThat(fight("disorder", 1, "entity_attack")).isEmpty();
+        assertThat(fight("demonforged", 5, "entity_attack")).isEmpty();
+        assertThat(fight("skillswipe", 5, "entity_attack")).isEmpty();
     }
 
     @Test
@@ -449,7 +498,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(73).containsExactlyElementsOf(
+        assertThat(listed).hasSize(89).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1078,8 +1127,8 @@ class ShippedEnchantmentsTest {
 
     @Test
     void theStageOfEveryShippedEffectIsEventOnlyForThoseThatChangeTheEvent() {
-        Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel",
-            "block_xp", "smelt_drops", "pickup_drops");
+        Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_per_friend", "damage_reduce",
+            "damage_cancel", "block_xp", "smelt_drops", "pickup_drops", "drop_head", "kill_xp");
 
         assertThat(ShippedTypes.of(Set.of()).effects().all()).allSatisfy(effect -> assertThat(effect.stage())
             .as(effect.id())
@@ -1113,6 +1162,390 @@ class ShippedEnchantmentsTest {
 
     private Held held(String id, int level, Slot slot) {
         return new Held(slot, StoredEnchant.of(ItemState.EMPTY.with(id, level), registry));
+    }
+
+    /** One item in each of {@code slots}, each holding {@code id} at {@code level}. */
+    private List<Held> wornOn(String id, int level, Slot... slots) {
+        return Arrays.stream(slots).map(slot -> held(id, level, slot)).toList();
+    }
+
+    @Test
+    void saviorOnFourPiecesHalvesTheHitOnce() {
+        DamageBox hit = new DamageBox(10);
+
+        pipeline.fire("damage_taken", self, wornOn("savior", 5, Slot.HEAD, Slot.CHEST, Slot.LEGS, Slot.FEET),
+            activation -> activation.set(Keys.ATTACKER, attacker).set(Keys.CAUSE, "entity_attack")
+                .set(Keys.DAMAGE, hit));
+
+        assertThat(errors).isEmpty();
+        assertThat(hit.result()).isEqualTo(5);
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void enlightenedOnFourPiecesHealsOnce() {
+        host.calls.clear();
+        List<Held> pieces = new ArrayList<>(wornOn("enlightened", 2, Slot.HEAD, Slot.CHEST));
+        pieces.addAll(wornOn("enlightened", 4, Slot.LEGS, Slot.FEET));
+
+        pipeline.fire("damage_taken", self, pieces, activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, new DamageBox(10)));
+
+        assertThat(errors).isEmpty();
+        assertThat(host.calls).containsExactly("heal self 4.0");
+    }
+
+    /** Makes the entity named {@code name} stand to every actor as {@code kind}, kept by no one. */
+    private void stands(String name, Host.Standing.Kind kind) {
+        host.standings.put(name, new Host.Standing(kind, false));
+    }
+
+    /**
+     * Fires melee_hit for the miner, a player, holding {@code id} at {@code level} in the main hand, into a hit on the
+     * victim that stands, seeded as the listener seeds it, and returns the calls.
+     */
+    private List<String> swing(String id, int level, DamageBox box) {
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(miner.getUniqueId());
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire(BuiltInTriggers.MELEE_HIT, miner, List.of(tool(ItemState.EMPTY.with(id, level))), pending,
+            activation -> activation.set(Keys.VICTIM, victim).set(Keys.DAMAGE, box).set(Keys.CAUSE, "entity_attack")
+                .set(Keys.PLACE, host.middle(victim)));
+        box.settle(box.result());
+        pending.settle(false);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    /** Fires damage_taken for {@code wearer} wearing {@code pieces}, into a melee hit of the attacker that stands. */
+    private List<String> struckWearing(LivingEntity wearer, List<Held> pieces, DamageBox box) {
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(wearer.getUniqueId());
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire("damage_taken", wearer, pieces, pending, activation -> activation.set(Keys.ATTACKER, attacker)
+            .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, box));
+        box.settle(box.result());
+        pending.settle(false);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    @Test
+    void paralyzeSlowsAHostileVictimAddsTheShareAndStrikesTheHostileAround() {
+        stands("victim", Host.Standing.Kind.HOSTILE);
+        stands("zombie", Host.Standing.Kind.HOSTILE);
+        stands("villager", Host.Standing.Kind.OTHER);
+        stands("stand", Host.Standing.Kind.STATUE);
+        host.nearby.addAll(List.of(Fakes.living("zombie"), Fakes.living("villager"), Fakes.living("stand")));
+        DamageBox hit = new DamageBox(10);
+
+        assertThat(swing("paralyze", 3, hit)).containsExactly("potion victim slowness 0 60",
+            "potion victim mining_fatigue 0 60", "lightning at victim", "near victim 2.0",
+            "damage zombie 5.0 by miner from victim");
+        assertThat(hit.result()).isEqualTo(15);
+        assertThat(protection.asked).containsExactly("damage zombie");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void paralyzeOnAVillagerSlowsItAndAddsNothingToTheHit() {
+        stands("victim", Host.Standing.Kind.OTHER);
+        DamageBox hit = new DamageBox(10);
+
+        assertThat(swing("paralyze", 3, hit)).containsExactly("potion victim slowness 0 60",
+            "potion victim mining_fatigue 0 60", "lightning at victim", "near victim 2.0");
+        assertThat(hit.changed()).isFalse();
+        assertThat(protection.asked).isEmpty();
+        assertThat(pipeline.trace().of(miner.getUniqueId()).getLast().notes()).containsExactly(
+            "The entity struck is not one area_damage reaches with foes: hostile, so it took no area damage.",
+            "No entity within 2 blocks of the victim was reached besides the one struck.");
+    }
+
+    @Test
+    void stormCallerStrikesTheAttackerAwayFromTheWearerAndTheHostileAround() {
+        Player wearer = Fakes.player("wearer");
+        stands("attacker", Host.Standing.Kind.ATTACKING);
+        stands("zombie", Host.Standing.Kind.HOSTILE);
+        stands("villager", Host.Standing.Kind.OTHER);
+        stands("stand", Host.Standing.Kind.STATUE);
+        host.nearby.addAll(List.of(attacker, wearer, Fakes.living("zombie"), Fakes.living("villager"),
+            Fakes.living("stand")));
+        DamageBox hit = new DamageBox(10);
+
+        assertThat(struckWearing(wearer, List.of(held("stormcaller", 5, Slot.CHEST)), hit)).containsExactly(
+            "lightning at attacker", "near attacker 2.0", "damage attacker 5.0 by wearer from wearer",
+            "damage zombie 5.0 by wearer from attacker");
+        assertThat(hit.changed()).isFalse();
+        assertThat(protection.asked).containsExactly("damage attacker", "damage zombie");
+        assertThat(pipeline.trace().of(wearer.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void stormCallerOnFourPiecesStrikesOnce() {
+        stands("attacker", Host.Standing.Kind.ATTACKING);
+        host.nearby.add(attacker);
+        List<Held> pieces = new ArrayList<>(wornOn("stormcaller", 2, Slot.HEAD, Slot.CHEST));
+        pieces.addAll(wornOn("stormcaller", 5, Slot.LEGS, Slot.FEET));
+
+        assertThat(struckWearing(self, pieces, new DamageBox(10))).containsExactly("lightning at attacker",
+            "near attacker 2.0", "damage attacker 5.0 by self from self");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(lastAttempt().notes()).contains("On 4 items; it counts once, at its highest level, 5.");
+    }
+
+    @Test
+    void battleCryPushesAHostileVictimAndTheHostileAroundAwayFromTheHolder() {
+        stands("victim", Host.Standing.Kind.HOSTILE);
+        stands("zombie", Host.Standing.Kind.HOSTILE);
+        stands("villager", Host.Standing.Kind.OTHER);
+        stands("stand", Host.Standing.Kind.STATUE);
+        host.nearby.addAll(List.of(Fakes.living("zombie"), Fakes.living("villager"), Fakes.living("stand")));
+        DamageBox hit = new DamageBox(10);
+
+        assertThat(swing("battlecry", 5, hit)).containsExactly("knock victim from miner 0.7 0.4", "near miner 3.0",
+            "knock zombie from miner 0.7 0.4");
+        assertThat(hit.changed()).isFalse();
+        assertThat(protection.asked).containsExactly("move_entity zombie");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    /**
+     * Fires kill for the miner, a player, holding {@code held} in the main hand, into the death {@code box} of the
+     * victim, seeded as the listener seeds it, and lets the death stand.
+     */
+    private DeathBox kill(ItemState held, DeathBox box) {
+        assertThat(killing(List.of(tool(held)), box, false)).isEmpty();
+        return box;
+    }
+
+    /**
+     * Fires kill for the miner, a player, with the enchantments of {@code items}, into the death {@code box} of the
+     * victim, seeded as the listener seeds it, settles the death cancelled or not and returns the calls.
+     */
+    private List<String> killing(List<Held> items, DeathBox box, boolean cancelled) {
+        host.calls.clear();
+        pipeline.forget(miner.getUniqueId());
+        Pending pending = pipeline.pending("death");
+        pipeline.fire(BuiltInTriggers.KILL, miner, items, pending, activation -> activation
+            .set(Keys.VICTIM, victim).set(Keys.VICTIM_TYPE, box.victimType()).set(Keys.DEATH, box));
+        pending.settle(cancelled);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    /** The death of an entity of {@code type} that drops {@code xp} and no head. */
+    private static DeathBox death(String type, int xp) {
+        return new DeathBox(type, null, xp, Set.of(), Set.of());
+    }
+
+    @Test
+    void headlessDropsTheZombieHeadOnAKill() {
+        DeathBox zombie = kill(ItemState.EMPTY.with("headless", 1), death("zombie", 5));
+
+        assertThat(zombie.head()).isEqualTo("zombie_head");
+        assertThat(zombie.xp()).isEqualTo(5);
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes()).containsExactly("Added a zombie_head to the drops.");
+
+        DeathBox player = kill(ItemState.EMPTY.with("headless", 1),
+            new DeathBox("player", UUID.randomUUID(), 7, Set.of(), Set.of()));
+        assertThat(player.head()).isEqualTo(DeathBox.PLAYER_HEAD);
+
+        DeathBox cow = kill(ItemState.EMPTY.with("headless", 5), death("cow", 3));
+        assertThat(cow.changed()).isFalse();
+        assertThat(last(miner).notes()).containsExactly("heads.yml lists no head for cow.");
+    }
+
+    @Test
+    void headlessAddsOneHeadPerDeathWhenTwoUsesAsk() {
+        DeathBox zombie = kill(ItemState.EMPTY.with("headless", 5).with("decapitation", 5), death("zombie", 5));
+
+        assertThat(zombie.head()).isEqualTo("zombie_head");
+        assertThat(pipeline.trace().of(miner.getUniqueId())).extracting(Attempt::outcome, Attempt::notes)
+            .containsExactly(tuple(Attempt.Outcome.FIRED, List.of("Added a zombie_head to the drops.")),
+                tuple(Attempt.Outcome.FIRED, List.of("Another enchantment already added a head to this death.")));
+
+        DeathBox skull = kill(ItemState.EMPTY.with("headless", 5),
+            new DeathBox("wither_skeleton", null, 5, Set.of("wither_skeleton_skull"), Set.of()));
+        assertThat(skull.changed()).isFalse();
+        assertThat(last(miner).notes()).containsExactly("The drops already hold this head, so drop_head adds none.");
+    }
+
+    @Test
+    void decapitationIsHeadlessOnAnAxe() {
+        EnchantmentDefinition headless = registry.find("headless").orElseThrow();
+        EnchantmentDefinition decapitation = registry.find("decapitation").orElseThrow();
+
+        assertThat(headless.groups()).containsExactly("sword");
+        assertThat(decapitation.groups()).containsExactly("axe");
+        assertThat(decapitation.maxLevel()).isEqualTo(headless.maxLevel());
+        assertThat(decapitation.categories()).isEqualTo(headless.categories());
+        assertThat(decapitation.triggers()).hasToString(headless.triggers().toString());
+        assertThat(headless.triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.KILL);
+            assertThat(binding.onGenerated()).isTrue();
+        });
+
+        DeathBox skeleton = kill(ItemState.EMPTY.with("decapitation", 3), death("wither_skeleton", 5));
+        assertThat(skeleton.head()).isEqualTo("wither_skeleton_skull");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void inquisitiveGivesTwiceTheXpAtLevelOneAndSixTimesAtFive() {
+        DeathBox one = kill(ItemState.EMPTY.with("inquisitive", 1), death("zombie", 10));
+
+        assertThat(one.xp()).isEqualTo(20);
+        assertThat(one.head()).isNull();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes()).containsExactly("The death drops 20 XP instead of 10.");
+
+        assertThat(kill(ItemState.EMPTY.with("inquisitive", 5), death("zombie", 10)).xp()).isEqualTo(60);
+        assertThat(last(miner).notes()).containsExactly("The death drops 60 XP instead of 10.");
+    }
+
+    @Test
+    void inquisitiveLeavesAPlayerVictimAlone() {
+        DeathBox player = kill(ItemState.EMPTY.with("inquisitive", 5),
+            new DeathBox("player", UUID.randomUUID(), 7, Set.of(), Set.of()));
+
+        assertThat(player.changed()).isFalse();
+        assertThat(player.xp()).isEqualTo(7);
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes())
+            .containsExactly("The victim is a player and players is off, so its XP stays as it is.");
+    }
+
+    @Test
+    void inquisitiveAddsAtMostTheCapOnABossSizedDrop() {
+        assertThat(kill(ItemState.EMPTY.with("inquisitive", 5), death("ender_dragon", 500)).xp()).isEqualTo(1500);
+        assertThat(last(miner).notes()).containsExactly("The death drops 1500 XP instead of 500.");
+        assertThat(kill(ItemState.EMPTY.with("inquisitive", 5), death("blaze", 200)).xp()).isEqualTo(1200);
+    }
+
+    @Test
+    void recoverGivesAbsorptionAndRegenerationToTheKiller() {
+        List<String> potions = List.of("potion miner absorption 0 200", "potion miner regeneration 1 100");
+
+        assertThat(killing(wornOn("recover", 1, Slot.CHEST), death("zombie", 5), false))
+            .containsExactlyElementsOf(potions);
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(killing(wornOn("recover", 1, Slot.FEET),
+            new DeathBox("player", UUID.randomUUID(), 7, Set.of(), Set.of()), false))
+            .containsExactlyElementsOf(potions);
+        assertThat(registry.find("recover").orElseThrow().triggers()).singleElement()
+            .satisfies(binding -> assertThat(binding.onGenerated()).isTrue());
+    }
+
+    @Test
+    void recoverGivesItsPotionsOnceForFourPieces() {
+        assertThat(killing(wornOn("recover", 1, Slot.HEAD, Slot.CHEST, Slot.LEGS, Slot.FEET), death("zombie", 5),
+            false)).containsExactly("potion miner absorption 0 200", "potion miner regeneration 1 100");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes()).containsExactly("On 4 items; it counts once, at its highest level, 1.");
+    }
+
+    @Test
+    void recoverRunsNothingWhenTheDeathIsCancelled() {
+        assertThat(killing(wornOn("recover", 1, Slot.CHEST), death("zombie", 5), true)).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(last(miner).detail()).isEqualTo("the death was cancelled");
+    }
+
+    @Test
+    void chargeFiresOnlyForAPlayerVictim() {
+        DeathBox player = new DeathBox("player", UUID.randomUUID(), 7, Set.of(), Set.of());
+
+        assertThat(killing(List.of(tool(ItemState.EMPTY.with("charge", 5))), death("zombie", 5), false)).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.CONDITION);
+        assertThat(killing(List.of(tool(ItemState.EMPTY.with("charge", 5))), player, false))
+            .containsExactly("potion miner speed 1 260");
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(miner).notes()).containsExactly("No friend was found: no relation source is on.");
+        assertThat(killing(List.of(tool(ItemState.EMPTY.with("charge", 1))), player, false))
+            .containsExactly("potion miner speed 1 100");
+        assertThat(killing(List.of(tool(ItemState.EMPTY.with("charge", 5))), player, true)).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.CANCELLED);
+    }
+
+    /**
+     * Fires death for {@code wearer} wearing {@code pieces}, killed by {@code killer} unless it is null, seeded as the
+     * listener seeds it for a killer on the thread of the death, lets the death stand and returns the calls.
+     */
+    private List<String> dying(Player wearer, List<Held> pieces, @Nullable Player killer) {
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(wearer.getUniqueId());
+        Pending pending = pipeline.pending("death");
+        pipeline.fire(BuiltInTriggers.DEATH, wearer, pieces, pending, activation -> {
+            if (killer != null) {
+                activation.set(Keys.ATTACKER, killer).set(Keys.ATTACKER_TYPE, "player");
+            }
+        });
+        pending.settle(false);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    @Test
+    void selfDestructBlastsAroundTheDeadWearerOnlyWhenAPlayerKilledIt() {
+        assertThat(registry.find("selfdestruct").orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.DEATH);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo(AreaDamage.ID);
+                assertThat(use.options().toString()).contains("look=explosion", "foes=hostile");
+            });
+        });
+        Player wearer = Fakes.player("wearer");
+        Player killer = Fakes.player("killer");
+        stands("zombie", Host.Standing.Kind.HOSTILE);
+        stands("villager", Host.Standing.Kind.OTHER);
+        stands("stand", Host.Standing.Kind.STATUE);
+        host.nearby.addAll(List.of(wearer, killer, Fakes.living("zombie"), Fakes.living("villager"),
+            Fakes.living("stand")));
+        List<String> blast = List.of("explosion at wearer", "near wearer 3.0",
+            "damage killer 5.0 by wearer from wearer", "damage zombie 5.0 by wearer from wearer");
+
+        assertThat(dying(wearer, wornOn("selfdestruct", 1, Slot.CHEST), killer)).containsExactlyElementsOf(blast);
+        assertThat(protection.asked).containsExactly("damage killer", "damage zombie");
+        assertThat(last(wearer).outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(dying(wearer, wornOn("selfdestruct", 5, Slot.LEGS), killer)).containsExactlyElementsOf(blast);
+        assertThat(dying(wearer, wornOn("selfdestruct", 5, Slot.LEGS), null)).isEmpty();
+        assertThat(protection.asked).isEmpty();
+        assertThat(last(wearer).outcome()).isEqualTo(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void selfDestructBlastsOnceWhenFourPiecesCarryIt() {
+        Player wearer = Fakes.player("wearer");
+        Player killer = Fakes.player("killer");
+        host.nearby.add(killer);
+
+        assertThat(dying(wearer, wornOn("selfdestruct", 5, Slot.HEAD, Slot.CHEST, Slot.LEGS, Slot.FEET), killer))
+            .containsExactly("explosion at wearer", "near wearer 3.0", "damage killer 5.0 by wearer from wearer");
+        assertThat(pipeline.trace().of(wearer.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(wearer).notes()).contains("On 4 items; it counts once, at its highest level, 5.");
+    }
+
+    @Test
+    void selfDestructDoesNotAnswerADeathItsOwnKindCaused() {
+        Player wearer = Fakes.player("wearer");
+        Player killer = Fakes.player("killer");
+        host.nearby.add(killer);
+        List<List<String>> calls = new ArrayList<>();
+
+        generated(() -> calls.add(dying(wearer, wornOn("selfdestruct", 5, Slot.CHEST), killer)));
+
+        assertThat(calls).containsExactly(List.of());
+        assertThat(protection.asked).isEmpty();
+        assertThat(pipeline.trace().of(wearer.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.GENERATED);
+        assertThat(last(wearer).detail()).isEqualTo("the event was caused by boom and on-generated is not set");
     }
 
     /** Fires melee_hit for the attacker and damage_taken for the victim into one held hit, as the listener does. */
@@ -1151,6 +1584,131 @@ class ShippedEnchantmentsTest {
             Attempt::detail).containsExactly(tuple("maneuver", Attempt.Outcome.FIRED, ""),
             tuple("cactus", Attempt.Outcome.CANCELLED, "the hit was cancelled by maneuver"),
             tuple("molten", Attempt.Outcome.CANCELLED, "the hit was cancelled by maneuver"));
+    }
+
+    @Test
+    void aManeuverDodgeStopsDisarmerOnTheSameHit() {
+        everyConditionHolds();
+        DamageBox box = new DamageBox(10);
+        Pending pending = hit(List.of(held("disarmer", 3, Slot.MAIN_HAND)), List.of(held("maneuver", 3, Slot.CHEST)),
+            box);
+
+        assertThat(box.cancelled()).isTrue();
+        box.settle(box.result());
+        pending.settle(true);
+
+        assertThat(host.calls).isEmpty();
+        assertThat(pipeline.trace().of(attacker.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(last(attacker).detail()).isEqualTo("the hit was cancelled by maneuver");
+    }
+
+    @Test
+    void anOwnCancelOfTheHitMovesNothing() throws Exception {
+        everyConditionHolds();
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("config-version: 1\nmax-level: 1\ngroups: [sword]\ntriggers:\n  - trigger: melee_hit\n"
+            + "    effects:\n      - {type: damage_cancel}\n      - {type: disarm}\n");
+        EnchantmentDefinition parry = new DefinitionParser(types, () -> new Vocabulary(groups(), Set.of(),
+            Set.of("common", "rare", "legendary", "mythical"))).parse("parry", "parry.yml", yaml).entry();
+        EnchantmentRegistry own = EnchantmentRegistry.of(List.of(parry));
+        Pipeline live = new Pipeline(() -> own, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
+            (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
+        DamageBox box = new DamageBox(10);
+        host.calls.clear();
+        Pending pending = live.pending("hit");
+        live.fire("melee_hit", self, List.of(new Held(Slot.MAIN_HAND,
+            StoredEnchant.of(ItemState.EMPTY.with("parry", 1), own))), pending, activation -> activation
+            .set(Keys.VICTIM, victim).set(Keys.DAMAGE, box).set(Keys.CAUSE, "entity_attack"));
+        box.settle(box.result());
+        pending.settle(true);
+
+        assertThat(box.cancelled()).isTrue();
+        assertThat(host.calls).isEmpty();
+        assertThat(live.trace().of(self.getUniqueId())).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(attempt.notes()).containsExactly("disarm acts only on the entity a hit that stands struck.");
+        });
+        assertThat(errors).isEmpty();
+    }
+
+    /**
+     * A melee hit of the attacker, holding Rage at {@code level}, on the victim, whose damage is 10 and which stands;
+     * gives the damage it lands with.
+     */
+    private double raging(int level) {
+        DamageBox box = new DamageBox(10);
+        Pending pending = hit(List.of(held("rage", level, Slot.MAIN_HAND)), List.of(), box);
+        double landed = box.result();
+        box.settle(landed);
+        pending.settle(false);
+        return landed;
+    }
+
+    /** The value of the line on rage labelled {@code label}. */
+    private String rageLine(String label) {
+        return rages.lines(() -> 0).stream().filter(line -> line.label().equals(label)).findFirst().orElseThrow()
+            .value();
+    }
+
+    @Test
+    void rageMakesEachHitThatStandsStrongerUpToDoubleAtLevelThree() {
+        stands("victim", Host.Standing.Kind.ATTACKING);
+        List<Double> landed = new ArrayList<>();
+        for (int each = 0; each < 7; each++) {
+            landed.add(raging(3));
+        }
+
+        assertThat(landed).zipSatisfy(List.of(10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 20.0),
+            (hit, expected) -> assertThat(hit).isCloseTo(expected, within(1e-9)));
+        assertThat(rages.hits(attacker.getUniqueId())).isEqualTo(5);
+        assertThat(rageView.calls).hasSize(7).startsWith("shown attacker action_bar x1.2 1/5")
+            .endsWith("shown attacker action_bar x2 5/5");
+        assertThat(rageLine("Hits rage made stronger")).isEqualTo("6");
+        assertThat(host.calls).isEmpty();
+    }
+
+    @Test
+    void rageSendsNoChatLineByDefault() {
+        stands("victim", Host.Standing.Kind.HOSTILE);
+
+        assertThat(swing("rage", 3, new DamageBox(10))).isEmpty();
+        assertThat(rageView.calls).containsExactly("shown miner action_bar x1.2 1/5");
+        assertThat(registry.find("rage").orElseThrow().triggers().getFirst().effects()).singleElement()
+            .satisfies(use -> assertThat(use.options().toString()).contains("display=action_bar"));
+    }
+
+    @Test
+    void aManeuverDodgeBuildsNoRage() {
+        stands("victim", Host.Standing.Kind.ATTACKING);
+        assertThat(raging(3)).isEqualTo(10);
+        DamageBox dodged = new DamageBox(10);
+        Pending pending = hit(List.of(held("rage", 3, Slot.MAIN_HAND)), List.of(held("maneuver", 3, Slot.CHEST)),
+            dodged);
+
+        assertThat(dodged.cancelled()).isTrue();
+        dodged.settle(dodged.result());
+        pending.settle(true);
+
+        assertThat(rages.hits(attacker.getUniqueId())).isOne();
+        assertThat(last(attacker).outcome()).isEqualTo(Attempt.Outcome.CANCELLED);
+        assertThat(last(attacker).detail()).isEqualTo("the hit was cancelled by maneuver");
+        assertThat(raging(3)).isCloseTo(12, within(1e-9));
+        assertThat(rageLine("Hits that built rage")).isEqualTo("2");
+        assertThat(rageLine("Hits rage made stronger")).isEqualTo("1");
+    }
+
+    @Test
+    void rageIsGoneAfterTheHolderLeaves() {
+        stands("victim", Host.Standing.Kind.ATTACKING);
+        raging(3);
+        assertThat(raging(3)).isCloseTo(12, within(1e-9));
+
+        pipeline.forget(attacker.getUniqueId());
+
+        assertThat(rages.holds(attacker.getUniqueId())).isFalse();
+        assertThat(rageLine("Rage ended by death, world change or leaving")).isEqualTo("1");
+        assertThat(raging(3)).isEqualTo(10);
     }
 
     @Test
@@ -1363,7 +1921,8 @@ class ShippedEnchantmentsTest {
             .thenReturn(List.of(tool(ItemState.EMPTY.with("experience", 1).with("haste", 1))));
         TriggerListener listener = new TriggerListener(pipeline, equipment, () -> registry, null,
             (player, block) -> null, mock(BukkitDrops.class), new Extras(Relations.NONE, entity -> true), projectiles,
-            new FriendTrace(pipeline, Relations.NONE, null, () -> registry, projectiles));
+            new FriendTrace(pipeline, Relations.NONE, null, () -> registry, projectiles),
+            new BukkitDeaths(), new DeathStats());
 
         breakThrough(listener, new BlockBreakEvent(mock(Block.class), miner) { });
 

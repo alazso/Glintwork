@@ -438,6 +438,49 @@ class BuiltInTypesTest {
         assertThat(condition("{type: item_group, groups: [sword, axe]}", hit)).isEqualTo(Attempt.Outcome.FIRED);
     }
 
+    @Test
+    void targetTypeReadsTheCarriedTypeOfAForeignVictim() throws Exception {
+        host.foreign.add("victim");
+        host.types.put("victim", "husk");
+        Consumer<Activation> carried = activation -> activation.set(Keys.VICTIM, victim)
+            .set(Keys.VICTIM_TYPE, "player");
+
+        assertThat(condition("{type: target_type, types: [player]}", carried)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last.notes()).isEmpty();
+        assertThat(condition("{type: target_type, types: [husk, zombie]}", carried))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition("{type: target_type, types: [husk]}", activation -> activation.set(Keys.VICTIM, victim)))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).singleElement().asString().contains("victim", "another thread");
+    }
+
+    @Test
+    void targetTypeReadsTheCarriedTypeOfAnAttackerThatIsNotSet() throws Exception {
+        Consumer<Activation> carried = activation -> activation.set(Keys.ATTACKER_TYPE, "player");
+
+        assertThat(condition("{type: target_type, target: attacker, types: [player]}", carried))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: target_type, target: attacker, types: [zombie]}", carried))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition("{type: target_type, types: [player]}", carried)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The trigger melee_hit has no victim, so nothing happened to it.");
+    }
+
+    @Test
+    void targetTypeStillResolvesWhenNothingIsCarried() throws Exception {
+        host.types.put("victim", "husk");
+        host.types.put("self", "player");
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER_TYPE, "zombie")
+            .set(Keys.VICTIM_TYPE, "zombie");
+
+        assertThat(condition("{type: target_type, types: [husk]}", activation -> activation.set(Keys.VICTIM, victim)))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: target_type, target: self, types: [player]}", hit))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(types.targets().find("self").orElseThrow().type(new Activation("kill", self, "sample", 1, null)
+            .set(Keys.VICTIM_TYPE, "zombie").set(Keys.ATTACKER_TYPE, "zombie"))).isNull();
+    }
+
     private static Shot shotFrom(@Nullable String launcher) {
         UUID arrow = UUID.nameUUIDFromBytes("arrow".getBytes(StandardCharsets.UTF_8));
         return new Shot(arrow, arrow, false, false, launcher);
@@ -518,9 +561,10 @@ class BuiltInTypesTest {
     @Test
     void everyBuiltInTypeDescribesItself() {
         assertThat(types.targets().ids()).containsExactly("attacker", "self", "victim");
-        assertThat(types.effects().ids()).containsExactly("area_damage", "cleanse", "damage", "damage_add",
-            "damage_cancel", "damage_multiply", "damage_reduce", "extinguish", "feed", "heal", "ignite", "launch",
-            "lightning", "message", "particle", "potion", "pull", "push", "sound");
+        assertThat(types.effects().ids()).containsExactly("area_damage", "area_push", "cleanse", "damage",
+            "damage_add", "damage_cancel", "damage_multiply", "damage_per_friend", "damage_reduce", "extinguish",
+            "feed", "friends_potion", "heal", "ignite", "launch", "lightning", "message", "particle", "potion", "pull",
+            "push", "sound");
         assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "friendly",
             "health_at_most", "health_below", "item_group", "lethal", "sneaking", "target_type", "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
@@ -855,10 +899,11 @@ class BuiltInTypesTest {
 
     @Test
     void theStageOfEachEffectIsEventOnlyForTheEffectsThatChangeTheEvent() {
+        Set<String> changeTheHit = Set.of("damage_multiply", "damage_add", "damage_per_friend", "damage_reduce",
+            "damage_cancel");
         assertThat(types.effects().all()).allSatisfy(effect -> assertThat(effect.stage()).as(effect.id())
-            .isEqualTo(Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel").contains(effect.id())
-                ? Effect.Stage.EVENT : Effect.Stage.OUTCOME));
-        assertThat(types.effects().all()).filteredOn(effect -> effect.stage() == Effect.Stage.EVENT).hasSize(4);
+            .isEqualTo(changeTheHit.contains(effect.id()) ? Effect.Stage.EVENT : Effect.Stage.OUTCOME));
+        assertThat(types.effects().all()).filteredOn(effect -> effect.stage() == Effect.Stage.EVENT).hasSize(5);
     }
 
     @Test

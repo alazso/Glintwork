@@ -1,0 +1,12 @@
+# A kill may make a mob drop more XP: twice as much at level 1 and once more with each level, at most 1000 points
+# more per death. Players killed drop their usual XP. To multiply what players drop too, set players: true.
+config-version: 1
+max-level: 5
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: kill
+    chance: {base: 50, per-level: 25}
+    on-generated: true
+    effects:
+      - {type: kill_xp, factor: {base: 2, per-level: 1}, players: false, most: 1000}

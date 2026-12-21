@@ -56,9 +56,15 @@ public final class BuiltInConditions {
 
         Option<List<String>> entityTypes = Option.required("types",
             OptionTypes.choices("an entity type", names.entityTypes()), "The entity types, such as zombie or player.");
+        BiPredicate<Activation, Options> resolved = on(host, targets, victim, (target, options) ->
+            options.get(entityTypes).contains(host.type(target)));
         conditions.register(Types.condition("target_type", "Holds when the target is one of the listed entity types.",
-            OptionSchema.of(victim, entityTypes), on(host, targets, victim, (target, options) ->
-                options.get(entityTypes).contains(host.type(target)))));
+            OptionSchema.of(victim, entityTypes), (activation, options) -> {
+                // A carried type stands for a target the thread may not own, so it is tested before resolving one.
+                String carried = targets.find(options.get(victim)).map(target -> target.type(activation)).orElse(null);
+                return carried == null ? resolved.test(activation, options)
+                    : options.get(entityTypes).contains(carried);
+            }));
 
         conditions.register(Types.condition("world", "Holds in the listed worlds.", OptionSchema.of(WORLDS),
             (activation, options) -> options.get(WORLDS).contains(host.world(activation.actor()))));

@@ -622,7 +622,7 @@ class AreaDamageTest {
         near(alex, zombie, sam);
         assertThat(fire("damage_taken", "{type: area_damage, at: attacker, radius: 4}",
             activation -> activation.set(Keys.ATTACKER, zombie))).containsExactly("near zombie 4.0",
-            "damage zombie 5.0 by Alex from zombie", "damage Sam 5.0 by Alex from zombie");
+            "damage zombie 5.0 by Alex from Alex", "damage Sam 5.0 by Alex from zombie");
         assertThat(host.rays).containsExactly("zombie > zombie", "zombie > Sam");
         assertThat(notes()).isEmpty();
 
@@ -639,6 +639,33 @@ class AreaDamageTest {
         fire("damage_taken", "{type: area_damage, at: victim}", activation -> activation.set(Keys.VICTIM, sam)
             .set(Keys.ATTACKER, zombie));
         assertThat(notes()).first().isEqualTo("1 friend near the victim was spared.");
+    }
+
+    @Test
+    void theEntityAtTheCentreIsKnockedAwayFromTheHolder() throws Exception {
+        Skeleton skeleton = living(Skeleton.class, "skeleton");
+        actor = skeleton;
+        near(sam, zombie);
+        assertThat(fire("damage_taken", "{type: area_damage, at: attacker, foes: all}",
+            activation -> activation.set(Keys.ATTACKER, sam))).containsExactly("near Sam 3.0",
+            "damage Sam 5.0 by skeleton from skeleton", "damage zombie 5.0 by skeleton from Sam");
+
+        actor = alex;
+        near(zombie, sam);
+        assertThat(fire("melee_hit", "{type: area_damage, at: victim}", activation -> {
+            activation.set(Keys.VICTIM, zombie).set(Keys.PLACE, landing.clone());
+            activation.cancelStood();
+        })).containsExactly("near zombie 3.0", "damage zombie 5.0 by Alex from Alex",
+            "damage Sam 5.0 by Alex from zombie");
+        assertThat(protection.asked).containsExactly("damage zombie", "damage Sam");
+    }
+
+    @Test
+    void aVictimCentreWithoutAPlaceKnocksTheVictimAwayFromTheHolder() throws Exception {
+        near(sam, zombie);
+        assertThat(fire("fish", "{type: area_damage}", activation -> activation.set(Keys.VICTIM, sam)))
+            .containsExactly("near Sam 3.0", "damage Sam 5.0 by Alex from Alex", "damage zombie 5.0 by Alex from Sam");
+        assertThat(notes()).isEmpty();
     }
 
     @Test

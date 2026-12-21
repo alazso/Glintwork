@@ -1,10 +1,23 @@
 /**
- * Built-in mechanics that a definition cannot express: mining, farming, projectiles, summons and flight.
+ * Built-in mechanics that a definition cannot express: mining, farming, projectiles, hits on players, rage, summons
+ * and flight.
  *
  * <p>Mining: the effects area_break, vein_break and tree_break plan the blocks one break takes behind a port that
  * never loads a chunk, then break them through the protection check. The classes that read the server are in the
  * bukkit subpackage.
  *
  * <p>Projectiles: the effect multi_arrow fans extra arrows out beside a shot through a port that launches them.
+ *
+ * <p>Hits on players: PvpEffect holds the rules every effect on the player a hit struck follows, and reads the
+ * entities and the hit through a port. Through the same port, the effect disarm moves one armor piece of that player
+ * into a free slot of their inventory, hotbar_shuffle gives each slot of their hotbar the item of another,
+ * armor_wear wears down one of their armor pieces, and xp_steal moves experience points from them to the holder.
+ *
+ * <p>Rage: the effect rage multiplies the hits of a holder by the rage RageStore keeps for it in memory, and shows it
+ * through a port that never writes in chat. A listener in the bukkit subpackage ends it on damage, death and a change
+ * of world.
+ *
+ * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
+ * rage.
  */
 package so.alaz.glintwork.mechanic;

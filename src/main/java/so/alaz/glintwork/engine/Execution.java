@@ -63,4 +63,19 @@ public final class Execution {
         Frame frame = current();
         return frame == null ? task : () -> run(frame, task);
     }
+
+    /**
+     * A task that runs {@code task}, on any thread, inside a copy of the activation open now: the same enchantment and
+     * depth, with an empty budget and nothing traced yet, since the budget and the traced keys of a frame belong to
+     * its own thread. Outside an activation the task is returned as it is.
+     */
+    public static Runnable away(Runnable task) {
+        Frame frame = current();
+        if (frame == null) {
+            return task;
+        }
+        String enchantment = frame.enchantment();
+        int depth = frame.depth();
+        return () -> run(new Frame(enchantment, depth, new Budget(0, 0)), task);
+    }
 }

@@ -14,6 +14,16 @@ public final class TestActivations {
         return activation;
     }
 
+    /**
+     * {@code activation} with its own cancel of the event standing, as the pipeline records it when the event of an
+     * activation that claims the cancel ends cancelled.
+     */
+    public static Activation cancelStood(Activation activation) {
+        activation.claimCancel();
+        activation.cancelStood();
+        return activation;
+    }
+
     /** The notes of {@code activation}, in order. */
     public static List<String> notes(Activation activation) {
         return List.copyOf(activation.notes());

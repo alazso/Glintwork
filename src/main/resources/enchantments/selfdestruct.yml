@@ -1,0 +1,19 @@
+# When a player kills the wearer, a blast where they fall hurts the hostile mobs and players within 3 blocks for
+# 2.5 hearts, the killer too when within 3 blocks. It breaks no block, starts no fire, leaves every item where it
+# lies, and spares friends, armor stands, mannequins, the wearer's pets and mount, whatever stands behind a block,
+# and named and leashed mobs, also ones that were attacking the wearer, since the server stops reporting what a mob
+# attacks once the wearer has died. Hostile mobs include zombified piglins, which it angers as a hit does.
+# Protection plugins decide for every entity it reaches. A death from damage an enchantment deals on its own, such
+# as Cactus, Paralyze or Boom around the entity struck or another blast, sets off no blast, so blasts never chain;
+# damage an enchantment adds to the killing hit, such as the share of Paralyze or Boom on the entity struck, counts
+# as that hit. Worn on several pieces, it blasts once. To reach villagers and animals too, set foes: all.
+config-version: 1
+max-level: 5
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: death
+    conditions:
+      - {type: target_type, target: attacker, types: [player]}
+    effects:
+      - {type: area_damage, at: self, amount: 5, radius: 3, look: explosion, foes: hostile}

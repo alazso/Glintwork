@@ -1,0 +1,12 @@
+# A melee hit by the wearer may deal a quarter heart more for each friend within 8 blocks, counting at most 8
+# friends, so at most 2 hearts more. Friends are the players the relations in config.yml make friends, such as the
+# members of a scoreboard team with friendly fire off; /glintwork explain says why a wearer has none.
+config-version: 1
+max-level: 5
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 5}
+    effects:
+      - {type: damage_per_friend, amount: 0.5, radius: 8, most: 8}

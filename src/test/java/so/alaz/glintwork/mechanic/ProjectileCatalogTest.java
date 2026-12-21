@@ -71,6 +71,7 @@ import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.Budget;
@@ -90,6 +91,7 @@ import so.alaz.glintwork.engine.Protection;
 import so.alaz.glintwork.engine.Relations;
 import so.alaz.glintwork.engine.Shot;
 import so.alaz.glintwork.engine.TestActivations;
+import so.alaz.glintwork.engine.bukkit.BukkitDeaths;
 import so.alaz.glintwork.engine.bukkit.CopiedData;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
@@ -418,7 +420,8 @@ class ProjectileCatalogTest {
         Pipeline pipeline = mock(Pipeline.class);
         return new TriggerListener(pipeline, mock(EquipmentReader.class), catalog::enchantments,
             scheduler, (player, block) -> null, mock(BukkitDrops.class), new Extras(relations, entity -> true), stats,
-            new FriendTrace(pipeline, relations, scheduler, catalog::enchantments, stats));
+            new FriendTrace(pipeline, relations, scheduler, catalog::enchantments, stats),
+            new BukkitDeaths(), new DeathStats());
     }
 
     @Test

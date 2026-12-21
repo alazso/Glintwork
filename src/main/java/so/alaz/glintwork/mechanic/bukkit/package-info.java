@@ -1,5 +1,6 @@
 /**
- * The classes that connect the mining, farming and projectile effects and the webs of Sticky-Shot to server events,
- * chunks, blocks, items and entities. They need a running server.
+ * The classes that connect the mining, farming and projectile effects, the webs of Sticky-Shot, the effects on the
+ * player a hit struck and rage to server events, chunks, blocks, items, entities and the screen of a player. They
+ * need a running server.
  */
 package so.alaz.glintwork.mechanic.bukkit;

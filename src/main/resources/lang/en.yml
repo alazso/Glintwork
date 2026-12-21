@@ -782,6 +782,16 @@ command:
     done: "<green>Wrote <file>."
     failed: "<red>The diagnostics file could not be written: <file>"
 
+# What combat enchantments show. rage.bar shows above the hotbar after each hit that builds rage, or is the title of
+# the boss bar under display: boss_bar: <multiplier> is what the next hit is multiplied by, <hits> the hits that
+# built it and <most> the most that build it. An empty line shows nothing above the hotbar and leaves the boss bar
+# without a title. rage.lost shows above the hotbar under display: action_bar when damage ends rage; an empty line
+# shows nothing.
+combat:
+  rage:
+    bar: "<red>Rage <white>x<multiplier></white> <dark_gray>(<hits>/<most>)"
+    lost: "<gray>Rage lost"
+
 # The enchantments: the name item lore and books show, and what a book says the enchantment does.
 # An enchantment without a name here shows its id.
 enchant:
@@ -794,6 +804,9 @@ enchant:
   autosmelt:
     name: "AutoSmelt"
     description: "Mining an ore may smelt its drops, with up to one bonus item more with each level."
+  battlecry:
+    name: "BattleCry"
+    description: "A hit may push the hostile mobs and players within 3 blocks away from the attacker."
   berserk:
     name: "Berserk"
     description: "A hit may give the attacker Strength and Mining Fatigue II, longer with each level."
@@ -815,6 +828,9 @@ enchant:
   cactus:
     name: "Cactus"
     description: "Being hit may damage the attacker."
+  charge:
+    name: "Charge"
+    description: "Killing a player gives the killer and their friends within 8 blocks Speed II, longer with each level."
   confusion:
     name: "Confusion"
     description: "A hit may give the victim Nausea, longer with each level."
@@ -827,6 +843,18 @@ enchant:
   cyborg:
     name: "Cyborg"
     description: "Speed, Strength II and Jump Boost while worn."
+  decapitation:
+    name: "Decapitation"
+    description: "An axe kill may drop the head of the mob or player killed."
+  demonforged:
+    name: "DemonForged"
+    description: "A hit on a player may wear down one of their armor pieces, more with each level."
+  disarmer:
+    name: "Disarmer"
+    description: "A hit on a player may move one of their armor pieces into their inventory, if it has room."
+  disorder:
+    name: "Disorder"
+    description: "A hit on a player may shuffle the items of their hotbar."
   dizzy:
     name: "Dizzy"
     description: "A hit may give the victim Nausea, longer with each level."
@@ -884,15 +912,24 @@ enchant:
   haste:
     name: "Haste"
     description: "Breaking a block gives Haste for 5 seconds."
+  headless:
+    name: "Headless"
+    description: "A kill may drop the head of the mob or player killed."
   hulk:
     name: "Hulk"
     description: "Strength, Resistance and Slowness while worn."
   icefreeze:
     name: "IceFreeze"
     description: "An arrow or trident may give who it hits Slowness II for 5 seconds."
+  inquisitive:
+    name: "Inquisitive"
+    description: "A kill may make a mob drop more XP: twice as much at level I, six times as much at level V."
   insomnia:
     name: "Insomnia"
     description: "Nausea, Mining Fatigue and Slowness while worn. Being hit may deal the hit back to the attacker."
+  leadership:
+    name: "Leadership"
+    description: "A hit by the wearer may deal a quarter heart more for each friend within 8 blocks, up to 2 hearts more."
   lifesteal:
     name: "LifeSteal"
     description: "A hit may heal the attacker."
@@ -932,6 +969,9 @@ enchant:
   paingiver:
     name: "PainGiver"
     description: "Being hit may poison the attacker for 3 seconds."
+  paralyze:
+    name: "Paralyze"
+    description: "A hit may slow the victim and strike the hostile mobs and players within 2 blocks with lightning."
   piercing:
     name: "Piercing"
     description: "An arrow or trident may deal double damage."
@@ -941,18 +981,33 @@ enchant:
   pull:
     name: "Pull"
     description: "An arrow or trident may pull who it hits toward the shooter."
+  rage:
+    name: "Rage"
+    description: "Each hit builds rage for more damage, up to double at level III. Being hit or 5 idle seconds end it."
+  recover:
+    name: "Recover"
+    description: "A kill gives 2 hearts of Absorption for 10 seconds and Regeneration II for 5 seconds."
   rekt:
     name: "Rekt"
     description: "A hit may deal double damage."
+  revenge:
+    name: "Revenge"
+    description: "On death, the friends within 8 blocks get Speed, Regeneration and Haste for 10 seconds."
   rocket:
     name: "Rocket"
     description: "Being hit at 4 hearts or less may throw the wearer back, safe from fall damage for 8 seconds."
   savior:
     name: "Savior"
     description: "A hit may be halved."
+  selfdestruct:
+    name: "SelfDestruct"
+    description: "Being killed by a player sets off a blast that hurts the hostile mobs and players within 3 blocks."
   shockwave:
     name: "Shockwave"
     description: "Being hit may throw the attacker back."
+  skillswipe:
+    name: "SkillSwipe"
+    description: "A hit on a player may move 5 of their experience points to the attacker, one more with each level."
   slowmo:
     name: "SlowMo"
     description: "A hit may slow the victim for 3 seconds."
@@ -971,6 +1026,9 @@ enchant:
   sticky_shot:
     name: "Sticky-Shot"
     description: "An arrow or trident that lands may leave a cobweb there for 5 seconds, more often with each level."
+  stormcaller:
+    name: "StormCaller"
+    description: "Being hit may strike the attacker and the hostile mobs and players within 2 blocks of it with lightning."
   systemreboot:
     name: "SystemReboot"
     description: "A hit that would kill may be cancelled and the wearer healed in full."

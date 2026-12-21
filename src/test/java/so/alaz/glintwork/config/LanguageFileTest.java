@@ -55,6 +55,9 @@ import so.alaz.glintwork.hook.Refusal;
 import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.Scroll;
 import so.alaz.glintwork.item.Verdict;
+import so.alaz.glintwork.mechanic.Rage;
+import so.alaz.glintwork.mechanic.RageView;
+import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
 import so.alaz.taffy.config.StrictYaml;
 import so.alaz.taffy.gui.Menus;
 import so.alaz.taffy.gui.Prompts;
@@ -65,7 +68,7 @@ class LanguageFileTest {
     private static final Path LANG = Path.of("src/main/resources/lang");
     private static final Pattern KEY =
         Pattern.compile("\"((?:lore|category|policy|book|lost-book|dust|scroll|scrambler|slot-crystal"
-            + "|protection-crystal|command|enchant|exchange|gui|shop|tinkerer|xp-bottle|info|group)"
+            + "|protection-crystal|command|enchant|exchange|gui|shop|tinkerer|xp-bottle|info|group|combat)"
             + "\\.[a-zA-Z0-9_.-]*)\"");
     private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
     private static final Set<String> STYLES = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
@@ -365,6 +368,17 @@ class LanguageFileTest {
         assertThat(placeholders(english.get("command.limit.max.base"))).containsExactlyInAnyOrder("max");
         assertThat(placeholders(english.get("command.limit.newer"))).containsExactlyInAnyOrder("item", "player");
         assertThat(placeholders(english.get("book.failed-slot"))).containsExactlyInAnyOrder("free");
+    }
+
+    @Test
+    void theRageLinesNameTheNumbersTheirCodeGives() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+
+        assertThat(placeholders(english.get(BukkitRageView.BAR)))
+            .isEqualTo(new RageView.Shown(Rage.ACTION_BAR, 1.2, 1, 5).tags().keySet())
+            .containsExactlyInAnyOrder("multiplier", "hits", "most");
+        assertThat(english).containsKey(BukkitRageView.LOST);
+        assertThat(placeholders(english.get(BukkitRageView.LOST))).isEmpty();
     }
 
     @Test

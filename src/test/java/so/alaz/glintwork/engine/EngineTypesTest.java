@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.taffy.config.ConfigReader;
+import so.alaz.taffy.platform.Durations;
 
 class EngineTypesTest {
 
@@ -164,6 +166,37 @@ class EngineTypesTest {
             "box.power.per-level is \"fast\", which is not a number; set it to a number.",
             "box.power.max is 11, which is not a number from 0 to 10; set it to a number from 0 to 10.",
             "box.missing is missing; add true or false.");
+    }
+
+    @Test
+    void aDurationBetweenTwoLengthsRefusesOneShorterOrLonger() throws Exception {
+        Option<Duration> idle = Option.required("idle",
+            OptionTypes.duration(Duration.ofSeconds(1), Duration.ofMinutes(1)), "How long.");
+        String expected = Durations.EXPECTED + ", from 1s to 1m";
+        OptionSchema schema = OptionSchema.of(idle);
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("""
+            fine: {idle: 5s}
+            shortest: {idle: 1s}
+            longest: {idle: 60s}
+            short: {idle: 0s}
+            long: {idle: 2m}
+            word: {idle: soon}
+            """);
+        ConfigReader reader = new ConfigReader(yaml, line -> { });
+
+        assertThat(idle.type().expected()).isEqualTo(expected);
+        assertThat(schema.read(reader, "fine.").get(idle)).isEqualTo(Duration.ofSeconds(5));
+        assertThat(schema.read(reader, "shortest.").get(idle)).isEqualTo(Duration.ofSeconds(1));
+        assertThat(schema.read(reader, "longest.").get(idle)).isEqualTo(Duration.ofMinutes(1));
+        assertThat(reader.errors()).isEmpty();
+        assertThat(schema.read(reader, "short.").names()).isEmpty();
+        assertThat(schema.read(reader, "long.").names()).isEmpty();
+        assertThat(schema.read(reader, "word.").names()).isEmpty();
+        assertThat(reader.errors()).containsExactly(
+            "short.idle is \"0s\", which is not " + expected + "; set it to " + expected + ".",
+            "long.idle is \"2m\", which is not " + expected + "; set it to " + expected + ".",
+            "word.idle is \"soon\", which is not " + expected + "; set it to " + expected + ".");
     }
 
     @Test

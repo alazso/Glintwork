@@ -19,6 +19,17 @@ public final class Keys {
     public static final ContextKey<LivingEntity> VICTIM = ContextKey.of("victim");
     /** The living entity that damaged the actor: the shooter for a projectile. */
     public static final ContextKey<LivingEntity> ATTACKER = ContextKey.of("attacker");
+    /**
+     * The entity type of the victim, such as {@code zombie}, as {@link Host#type} gives it, read on the thread that
+     * owns the victim. Set when the victim may be in a part of the world the thread of the activation does not run.
+     */
+    public static final ContextKey<String> VICTIM_TYPE = ContextKey.of("victim-type");
+    /**
+     * The entity type of the attacker, such as {@code player}, as {@link Host#type} gives it. Set when the trigger has
+     * an attacker whose entity the thread of the activation may not reach, so it may be set without
+     * {@link #ATTACKER}.
+     */
+    public static final ContextKey<String> ATTACKER_TYPE = ContextKey.of("attacker-type");
     /** The entity that dealt the damage itself, such as the arrow. */
     public static final ContextKey<Entity> DAMAGER = ContextKey.of("damager");
     /** The damage of the event, which effects may change. */
@@ -37,6 +48,11 @@ public final class Keys {
     public static final ContextKey<String> BROKEN = ContextKey.of("broken");
     /** The drop transforms the effects of one block drop ask for. */
     public static final ContextKey<DropBox> DROP_BOX = ContextKey.of("drop-box");
+    /**
+     * The head and XP the effects of one kill ask of the death. Set only while the thread of the death runs the
+     * kill, so a kill that runs on the thread of the killer after the death has none.
+     */
+    public static final ContextKey<DeathBox> DEATH = ContextKey.of("death");
     /** Whether the state the trigger reports was entered ({@code true}) or left: sneaking, an item put on. */
     public static final ContextKey<Boolean> ENTERED = ContextKey.of("entered");
     /**

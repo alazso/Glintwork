@@ -102,8 +102,14 @@ public final class Types {
         };
     }
 
-    /** A target that {@code resolve} picks. */
+    /** A target that {@code resolve} picks, of which no trigger carries the entity type. */
     public static Target target(String id, String description, Function<Activation, @Nullable LivingEntity> resolve) {
+        return target(id, description, resolve, activation -> null);
+    }
+
+    /** A target that {@code resolve} picks, whose entity type as the trigger carried it {@code type} reads. */
+    public static Target target(String id, String description, Function<Activation, @Nullable LivingEntity> resolve,
+                                Function<Activation, @Nullable String> type) {
         TypeSpec spec = TypeSpec.of(id, description);
         return new Target() {
             @Override
@@ -124,6 +130,11 @@ public final class Types {
             @Override
             public @Nullable LivingEntity resolve(Activation activation) {
                 return resolve.apply(activation);
+            }
+
+            @Override
+            public @Nullable String type(Activation activation) {
+                return type.apply(activation);
             }
         };
     }

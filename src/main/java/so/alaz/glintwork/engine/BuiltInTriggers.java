@@ -26,6 +26,16 @@ public final class BuiltInTriggers {
      * door, and no plugin denied the use.
      */
     public static final String BLOCK_USE = "block_use";
+    /**
+     * A player holder kills a living entity other than an armor stand or a mannequin. Its effects that act on the world
+     * wait until the death stands.
+     */
+    public static final String KILL = "kill";
+    /**
+     * The wearer dies; an armor stand or a mannequin starts nothing. Its effects that act on the world wait until the
+     * death stands.
+     */
+    public static final String DEATH = "death";
 
     /** How often the hits of the projectiles of one shot may start an enchantment: hit, projectile or shot. */
     public static final Option<String> PER_HIT = Option.optional("per",
@@ -65,8 +75,10 @@ public final class BuiltInTriggers {
         triggers.register(TypeSpec.of("interact", "The holder uses the item on a block or in the air."));
         triggers.register(TypeSpec.of(BLOCK_USE, "The holder right-clicks a block with the item, including a block that"
             + " answers the click such as a chest or a door, and no plugin denied the use."));
-        triggers.register(TypeSpec.of("kill", "The holder kills an entity."));
-        triggers.register(TypeSpec.of("death", "The wearer dies."));
+        triggers.register(TypeSpec.of(KILL, "A player holder kills a living entity other than an armor stand or a"
+            + " mannequin. Effects that act on the world wait until the death stands."));
+        triggers.register(TypeSpec.of(DEATH, "The wearer dies. An armor stand or a mannequin starts nothing. Effects"
+            + " that act on the world wait until the death stands."));
         triggers.register(TypeSpec.of("equip_change", "The item enters or leaves a slot it is active in."));
         triggers.register(TypeSpec.of("sneak", "The wearer starts or stops sneaking."));
         triggers.register(TypeSpec.of("move_block", "The wearer moves from one block to another."));

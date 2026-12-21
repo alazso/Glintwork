@@ -1,0 +1,15 @@
+# An axe kill may drop the head of the mob or player killed: the head heads.yml lists for it, with the odds it
+# gives. A player drops a head with their name and skin. One head per death at most, none when the drops already
+# hold that head, and never for armor stands or mannequins. The head joins the drops at the HIGH priority of the
+# death event, so a graves plugin that collects the drops later keeps it; one that collects them earlier leaves it
+# at the body.
+config-version: 1
+max-level: 5
+groups: [axe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: kill
+    chance: {base: 10, per-level: 10}
+    on-generated: true
+    effects:
+      - {type: drop_head}

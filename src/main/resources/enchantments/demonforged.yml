@@ -1,0 +1,15 @@
+# A hit on a player may wear down one of their armor pieces, picked at random: 5 durability at level I and 5 more
+# with each level, before Unbreaking, as the server wears armor. A worn out piece breaks, as from any wear; an
+# unbreakable piece is never picked. Only the armor item group counts, so an elytra or a head is not worn. A hit a
+# shield blocks, a player in creative or spectator mode and a non-player character are left alone.
+config-version: 1
+max-level: 5
+groups: [axe]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 10, per-level: 5}
+    conditions:
+      - {type: target_type, types: [player]}
+    effects:
+      - {type: armor_wear, amount: {base: 5, per-level: 5}, pieces: [armor]}

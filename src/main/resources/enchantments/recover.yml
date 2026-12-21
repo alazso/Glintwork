@@ -1,0 +1,13 @@
+# Killing a mob or a player gives the wearer 2 hearts of Absorption for 10 seconds and Regeneration II for 5
+# seconds, once the kill stands. Destroying an armor stand or a mannequin gives nothing. Worn on several pieces, it
+# gives them once.
+config-version: 1
+max-level: 1
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: kill
+    on-generated: true
+    effects:
+      - {type: potion, target: self, potion: absorption, level: 1, duration: 10s}
+      - {type: potion, target: self, potion: regeneration, level: 2, duration: 5s}

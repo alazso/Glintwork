@@ -26,6 +26,8 @@ import java.util.logging.Level;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -48,6 +50,7 @@ import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
 import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.EconomySettings;
+import so.alaz.glintwork.config.HeadsFile;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Catalog;
@@ -56,6 +59,8 @@ import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.DeathEffects;
+import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.DropTransforms;
@@ -102,6 +107,7 @@ import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.WornDenials;
+import so.alaz.glintwork.engine.bukkit.BukkitDeaths;
 import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
@@ -196,6 +202,7 @@ import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemPresenter;
 import so.alaz.glintwork.item.LoreLines;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
 import so.alaz.glintwork.mechanic.FarmStats;
@@ -204,12 +211,20 @@ import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
+import so.alaz.glintwork.mechanic.PvpEffects;
+import so.alaz.glintwork.mechanic.PvpStats;
+import so.alaz.glintwork.mechanic.RageEffects;
+import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitHarm;
 import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitPvpServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
 import so.alaz.glintwork.mechanic.bukkit.BukkitVolleyServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitWebs;
 import so.alaz.glintwork.mechanic.bukkit.FaceListener;
 import so.alaz.glintwork.mechanic.bukkit.MinedFaceLookup;
+import so.alaz.glintwork.mechanic.bukkit.RageListener;
 import so.alaz.glintwork.mechanic.bukkit.WearGuard;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
@@ -281,6 +296,10 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ProjectileStats projectiles;
     private @Nullable BukkitWebs webs;
     private DropStats dropStats;
+    private DeathStats deathStats;
+    private PvpStats pvp;
+    private @Nullable RageStore rages;
+    private @Nullable BukkitRageView rageView;
     private FurnaceRecipes furnaceRecipes;
     private RecipeListener recipeListener;
     private RelationProvider relations;
@@ -290,6 +309,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ConfigHolder<ShopFile> shopFile;
     private ConfigHolder<TinkererFile> tinkererFile;
     private ConfigHolder<InfoFile> infoFile;
+    private ConfigHolder<HeadsFile> headsFile;
     private Menus menus;
     private TinkererMenu tinkerer;
     private Function<ItemStack, String> stackText = BukkitSlots::plain;
@@ -414,6 +434,16 @@ public final class GlintworkPlugin extends JavaPlugin {
         PendingXp pendingXp = new PendingXp(dropStats);
         DropEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), dropStats, pendingXp,
             new BukkitBreakXp(silkTouch));
+        deathStats = new DeathStats();
+        DeathEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), () -> headsFile.get().table());
+        pvp = new PvpStats();
+        PvpEffects.register(types, names, new PvpEffects.Context(
+            new BukkitPvpServer(getServer()::isOwnedByCurrentRegion), () -> groups.get(),
+            () -> ThreadLocalRandom.current().nextLong(), pvp));
+        RageStore rageStore = rages = new RageStore(System::nanoTime);
+        BukkitRageView rageDisplay = rageView = new BukkitRageView(scheduler, rageStore, this::rageLine);
+        RageEffects.register(types, new RageEffects.Context(host, rageStore, rageDisplay, BukkitHarm::harmed));
+        getServer().getPluginManager().registerEvents(new RageListener(rageStore, rageDisplay), this);
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);
@@ -428,6 +458,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> getResource(TinkererFile.NAME), TinkererFile.VERSION_KEY, TinkererFile.VERSION, getLogger());
         ShippedYaml infoYaml = new ShippedYaml(getDataFolder().toPath(), InfoFile.NAME,
             () -> getResource(InfoFile.NAME), InfoFile.VERSION_KEY, InfoFile.VERSION, getLogger());
+        ShippedYaml headsYaml = new ShippedYaml(getDataFolder().toPath(), HeadsFile.NAME,
+            () -> getResource(HeadsFile.NAME), HeadsFile.VERSION_KEY, HeadsFile.VERSION, getLogger());
         // The menu has one action for each category of the first load. A category of a later reload has none.
         Set<String> shopCategories = new LinkedHashSet<>();
         try {
@@ -448,6 +480,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                 getLogger()::warning);
             infoFile = ConfigHolder.load(
                 () -> InfoFile.read(infoYaml.load(), InfoFile.NAME, catalog.groups().ids(), ShopLayouts.ITEM),
+                getLogger()::warning);
+            headsFile = ConfigHolder.load(
+                () -> HeadsFile.read(headsYaml.load(), HeadsFile.NAME, ServerNames.entityTypes()),
                 getLogger()::warning);
         } catch (ConfigLoadException failure) {
             getLogger().severe("The settings could not be read, so the plugin is disabled: " + failure.getMessage());
@@ -497,6 +532,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         tinkererWarnings(tinkererFile.get())
             .forEach(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
         infoFile.get().warnings().forEach(warning -> getLogger().warning(InfoFile.NAME + ": " + warning));
+        headsFile.get().warnings().forEach(warning -> getLogger().warning(HeadsFile.NAME + ": " + warning));
         EntityThread entity = EntityThread.on(scheduler, getServer());
         Menus shopMenus = menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity, entity, errors)
             .layouts(layouts()));
@@ -699,6 +735,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         pipeline.onForget(miningLimit::forget);
         wornDenials = new WornDenials(pipeline.trace());
         pipeline.onForget(wornDenials::forget);
+        pipeline.onForget(rageStore::forget);
+        pipeline.onForget(rageDisplay::forget);
         if (protection.allowIgnoresRegions()) {
             getLogger().warning(ALLOW_WARNING);
         }
@@ -710,7 +748,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         triggerListener = new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler,
             new MinedFaceLookup(minedFaces), new BukkitDrops(furnaceRecipes, new DropTransforms(dropStats), silkTouch,
                 getServer()::isOwnedByCurrentRegion), new Extras(relations, getServer()::isOwnedByCurrentRegion),
-            projectiles, friends);
+            projectiles, friends, new BukkitDeaths(), deathStats);
         getServer().getPluginManager().registerEvents(triggerListener, this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,
@@ -747,6 +785,13 @@ public final class GlintworkPlugin extends JavaPlugin {
                     String message = String.valueOf(failure.getMessage());
                     problems.add(message.startsWith(InfoFile.NAME) ? message : InfoFile.NAME + ": " + message);
                 }
+                try {
+                    HeadsFile.read(headsYaml.load(), HeadsFile.NAME, ServerNames.entityTypes()).warnings()
+                        .forEach(warning -> problems.add(HeadsFile.NAME + ": " + warning));
+                } catch (ConfigLoadException failure) {
+                    String message = String.valueOf(failure.getMessage());
+                    problems.add(message.startsWith(HeadsFile.NAME) ? message : HeadsFile.NAME + ": " + message);
+                }
                 return problems;
             }, () -> {
                 boolean allowedBefore = protection.allowIgnoresRegions();
@@ -763,6 +808,11 @@ public final class GlintworkPlugin extends JavaPlugin {
                         .forEach(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
                 }
                 boolean infoLoaded = infoFile.reload();
+                boolean headsLoaded = headsFile.reload();
+                if (headsLoaded) {
+                    headsFile.get().warnings()
+                        .forEach(warning -> getLogger().warning(HeadsFile.NAME + ": " + warning));
+                }
                 if (shopLoaded || infoLoaded) {
                     try {
                         shopMenus.reload(layouts());
@@ -785,7 +835,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                     getLogger().warning("The economy settings are read when the server starts. Restart the server to"
                         + " put the new ones in effect.");
                 }
-                return settingsLoaded && catalogLoaded && shopLoaded && tinkererLoaded && infoLoaded;
+                return settingsLoaded && catalogLoaded && shopLoaded && tinkererLoaded && infoLoaded
+                    && headsLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
                 blacksmith::open));
@@ -888,6 +939,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             .section("Drops", () -> dropStats.lines(furnaceRecipes::size))
             .section("Farming", farming::lines)
             .section("Projectiles", projectiles::lines)
+            .section("Combat", this::combatLines)
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {
@@ -917,12 +969,31 @@ public final class GlintworkPlugin extends JavaPlugin {
         return DiagnosticFile.builder(this, report)
             .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml"),
                 folder.resolve(ShopFile.NAME), folder.resolve(TinkererFile.NAME), folder.resolve(InfoFile.NAME),
-                folder.resolve(TransactionLog.FILE_NAME)))
+                folder.resolve(HeadsFile.NAME), folder.resolve(TransactionLog.FILE_NAME)))
             .log(recentLog).write(scheduler);
+    }
+
+    /** The lines of the Combat section of the diagnostics: deaths, hits on players and rage. */
+    private List<DiagnosticReport.Line> combatLines() {
+        RageStore store = rages;
+        BukkitRageView bars = rageView;
+        if (store == null) {
+            return List.of();
+        }
+        return CombatLines.of(deathStats, pvp, store, bars == null ? () -> 0 : bars::bars);
     }
 
     private void nextTick(Location location, Runnable task) {
         scheduler.delayedRegion(location, task, Duration.ofMillis(50));
+    }
+
+    /** The line {@code key} in the language of {@code player} with {@code tags}, or {@code null} when it is empty. */
+    private @Nullable Component rageLine(Player player, String key, Map<String, String> tags) {
+        if (messages.template(player.locale(), key).isBlank()) {
+            return null;
+        }
+        return messages.render(player.locale(), key, tags.entrySet().stream()
+            .map(tag -> Placeholder.unparsed(tag.getKey(), tag.getValue())).toArray(TagResolver[]::new));
     }
 
     @Override
@@ -948,6 +1019,14 @@ public final class GlintworkPlugin extends JavaPlugin {
         }
         if (economy != null) {
             Shutdown.closeQuietly("stop watching the economy", economy::close, getLogger(), errors);
+        }
+        BukkitRageView bars = rageView;
+        if (bars != null && scheduler != null && scheduler.mode() != Scheduler.Mode.FOLIA) {
+            Shutdown.closeQuietly("hide the rage bars", () -> bars.close(getServer().getOnlinePlayers()), getLogger(),
+                errors);
+        }
+        if (rages != null) {
+            rages.clear();
         }
         if (scheduler != null) {
             Shutdown.closeQuietly("stop the scheduled tasks", scheduler::close, getLogger(), errors);

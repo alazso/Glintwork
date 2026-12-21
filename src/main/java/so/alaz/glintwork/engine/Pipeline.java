@@ -3,6 +3,7 @@ package so.alaz.glintwork.engine;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,6 +32,9 @@ import so.alaz.taffy.platform.CooldownManager;
  * Runs the enchantments that answer a trigger: the deny permission, the conditions, the turn the {@code per} option
  * of a projectile trigger asks for, the cooldown, one chance roll, then the effects inside an {@link Execution} frame.
  * A turn stays taken when the cooldown or the roll then ends the attempt.
+ *
+ * <p>An enchantment on several of the items that take part in one trigger makes one attempt, at the highest level
+ * among them, with the first item of that level: its conditions are tested and its chance rolled once, on that item.
  *
  * <p>An event that arrives while a frame is open on the thread was caused by Glintwork. It activates only
  * bindings with {@code on-generated: true} or {@link TriggerBinding#defends()}, and only from a frame of depth 0, so
@@ -136,10 +140,10 @@ public final class Pipeline {
     }
 
     /**
-     * Runs every enchantment of {@code held} that answers {@code trigger}.
+     * Runs every enchantment of {@code held} that answers {@code trigger}, once for each id.
      *
      * @param actor the entity that wears, holds or shot the items
-     * @param held the items that take part
+     * @param held the items that take part, in the order that decides between items of the same level
      * @param seed puts the values of the trigger on each activation before its conditions are tested
      * @return whether an attempt was made that the {@code per} option of its binding did not refuse
      */
@@ -148,12 +152,12 @@ public final class Pipeline {
     }
 
     /**
-     * Runs every enchantment of {@code held} that answers {@code trigger}. With {@code pending}, each activation that
-     * fires runs its EVENT effects and the {@link Effect#prepare} step of the others now and keeps the others in
-     * {@code pending}, and every attempt is traced and counted when {@code pending} is settled.
+     * Runs every enchantment of {@code held} that answers {@code trigger}, once for each id. With {@code pending},
+     * each activation that fires runs its EVENT effects and the {@link Effect#prepare} step of the others now and
+     * keeps the others in {@code pending}, and every attempt is traced and counted when {@code pending} is settled.
      *
      * @param actor the entity that wears, holds or shot the items
-     * @param held the items that take part
+     * @param held the items that take part, in the order that decides between items of the same level
      * @param pending holds the effects that act on the world until the event stands, or {@code null} to run them now
      * @param seed puts the values of the trigger on each activation before its conditions are tested
      * @return whether an attempt was made that the {@code per} option of its binding did not refuse
@@ -165,13 +169,31 @@ public final class Pipeline {
         }
         boolean allowed = false;
         Execution.Frame outer = Execution.current();
+        Map<String, StoredEnchant> highest = new HashMap<>();
+        Map<String, Integer> items = new HashMap<>();
         for (Held item : held) {
             for (StoredEnchant stored : item.enchants()) {
+                highest.merge(stored.id(), stored, (first, other) -> other.level() > first.level() ? other : first);
+                items.merge(stored.id(), 1, Integer::sum);
+            }
+        }
+        for (Held item : held) {
+            for (StoredEnchant stored : item.enchants()) {
+                // Identity, not equals: two items of the same level hold equal records, and only the first counts.
+                if (highest.get(stored.id()) != stored) {
+                    continue;
+                }
+                highest.remove(stored.id());
+                int on = items.get(stored.id());
                 EnchantmentDefinition definition = stored.definition();
                 List<TriggerBinding> bindings = definition == null ? List.of() : definition.bindings(trigger);
                 for (int index = 0; index < bindings.size(); index++) {
                     long started = System.nanoTime();
                     Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), item.slot());
+                    if (on > 1) {
+                        activation.note("On " + on + " items; it counts once, at its highest level, " + stored.level()
+                            + ".");
+                    }
                     Pending.Entry entry = attempt(activation, stored, bindings.get(index), index, outer, seed, pending,
                         started);
                     Attempt ended = entry.ended();
