@@ -18,8 +18,9 @@ import so.alaz.glintwork.engine.Host.Standing;
  * server applies it with the hit and a cancel of the hit voids it. No second damage is dealt to that entity while
  * its own hit is in progress. Every other entity
  * {@link Nearby#foes(Host, Relations, Activation, Location, double, String, String, LivingEntity, Predicate)} picks
- * takes it through protection, from the centre, so its knockback points away from it. It breaks no block, starts no
- * fire and touches no entity that is not living.
+ * takes it through protection, from the centre, so its knockback points away from it; the entity at the centre takes
+ * it from the holder, so it is knocked away from the holder. It breaks no block, starts no fire and touches no entity
+ * that is not living.
  */
 public final class AreaDamage implements Effect {
 
@@ -80,7 +81,8 @@ public final class AreaDamage implements Effect {
             names.addAll(targets.ids());
             return names;
         }), PLACE, "The centre: place, where the trigger happened (the landing spot of a projectile, the victim of a"
-            + " hit), or the named target. Where the trigger has no place, place means the victim.");
+            + " hit), or the named target. Where the trigger has no place, place means the victim. The entity at the"
+            + " centre is knocked away from the holder, the others away from the centre.");
         this.schema = OptionSchema.of(AMOUNT, RADIUS, at, LOOK, FOES);
     }
 
@@ -167,7 +169,8 @@ public final class AreaDamage implements Effect {
         String firstDenied = "";
         String firstNothing = "";
         for (LivingEntity foe : found) {
-            Protection.Decision decision = protection.damage(actor, foe, amount, centre.place());
+            Location from = foe.equals(centre.entity()) ? host.middle(actor) : centre.place();
+            Protection.Decision decision = protection.damage(actor, foe, amount, from);
             if (decision.outcome() == Protection.Outcome.DENIED && denied++ == 0) {
                 firstDenied = decision.reason();
             } else if (decision.outcome() == Protection.Outcome.NO_EFFECT && nothing++ == 0) {
@@ -250,7 +253,7 @@ public final class AreaDamage implements Effect {
         if (!PLACE.equals(named)) {
             LivingEntity target = BuiltInTargets.resolve(host, targets, at, activation, options);
             return target == null ? null
-                : new Centre(host.middle(target), "self".equals(named) ? "the holder" : "the " + named);
+                : new Centre(host.middle(target), "self".equals(named) ? "the holder" : "the " + named, target);
         }
         Optional<Location> place = activation.get(Keys.PLACE);
         if (place.isPresent()) {
@@ -264,7 +267,7 @@ public final class AreaDamage implements Effect {
                 case BuiltInTriggers.MELEE_HIT -> "the victim";
                 case BuiltInTriggers.PROJECTILE_HIT -> "the landing spot";
                 default -> "the place";
-            });
+            }, null);
         }
         LivingEntity victim = activation.get(Keys.VICTIM).orElse(null);
         if (victim == null) {
@@ -276,7 +279,7 @@ public final class AreaDamage implements Effect {
             activation.note("The victim is in a part of the world another thread runs, so nothing happened to it.");
             return null;
         }
-        return new Centre(host.middle(victim), "the victim");
+        return new Centre(host.middle(victim), "the victim", victim);
     }
 
     /** Whether {@link #centre} finds a centre for {@code activation}, decided the same way but without a note. */
@@ -295,7 +298,9 @@ public final class AreaDamage implements Effect {
      *
      * @param place the centre, the activation's own copy
      * @param around names the centre in a note, such as {@code the landing spot}
+     * @param entity the entity the centre is the middle of, which is knocked away from the holder; {@code null} for a
+     *     place
      */
-    private record Centre(Location place, String around) {
+    private record Centre(Location place, String around, @Nullable LivingEntity entity) {
     }
 }

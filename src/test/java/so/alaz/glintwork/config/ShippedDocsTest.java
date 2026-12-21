@@ -318,7 +318,7 @@ class ShippedDocsTest {
         assertThat(line(projectiles, "| `at` | `area_damage` |")).isEqualTo("| `at` | `area_damage` | `place` | The"
             + " centre: `place`, or a target: `self`, `victim` or `attacker`. `place` is the victim of `melee_hit`,"
             + " where the projectile is under `projectile_hit` and `projectile_friend`, and the victim of `kill` or"
-            + " `fish` |");
+            + " `fish`. The entity at the centre is knocked away from the holder, the others away from the centre |");
         assertThat(section(prose("README.md"), "## Projectile enchantments")).contains("`area_damage` loads under any"
             + " trigger, but it needs a centre. Under a trigger with no place and no victim, such as `damage_taken` or"
             + " `block_break`, `at: place` does nothing and `/glintwork explain` says so; use `at: self` there, or"

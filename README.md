@@ -1421,7 +1421,7 @@ is placed.
 | --- | --- | --- | --- |
 | `amount` | `area_damage` | `5` | The damage to each entity reached, in half hearts |
 | `radius` | `area_damage` | `3` | How far from the centre it reaches, from 1 to 16 blocks |
-| `at` | `area_damage` | `place` | The centre: `place`, or a target: `self`, `victim` or `attacker`. `place` is the victim of `melee_hit`, where the projectile is under `projectile_hit` and `projectile_friend`, and the victim of `kill` or `fish` |
+| `at` | `area_damage` | `place` | The centre: `place`, or a target: `self`, `victim` or `attacker`. `place` is the victim of `melee_hit`, where the projectile is under `projectile_hit` and `projectile_friend`, and the victim of `kill` or `fish`. The entity at the centre is knocked away from the holder, the others away from the centre |
 | `look` | `area_damage` | `none` | `none`, `explosion` or `lightning`, a look only |
 | `foes` | `area_damage` | `hostile` | `hostile` or `all`, as in the table above |
 | `arrows` | `multi_arrow` | `{base: 1, per-level: 1}` | How many extra arrows, at most 16 |
