@@ -53,11 +53,8 @@ public final class Disarm extends PvpEffect {
         LivingEntity victim = hit.victim();
         ItemGroups groups = context.groups().get();
         List<String> named = hit.options().get(pieces);
-        for (String name : named) {
-            if (!groups.ids().contains(name)) {
-                activation.note("The item group " + name + " no longer exists, so nothing changed.");
-                return;
-            }
+        if (gone(activation, groups, named)) {
+            return;
         }
         PvpServer.Snapshot before = server.snapshot(victim);
         List<PvpServer.Piece> takeable = new ArrayList<>();

@@ -80,7 +80,7 @@ player gives the killer and their friends nearby Speed, and dying gives the frie
 Haste. So is SelfDestruct: armor that, when a player kills the wearer, sets off a blast that hurts the hostile mobs
 and players within 3 blocks and leaves every item and block alone. So is Disarmer: a sword hit on a player may move
 one of their armor pieces into their inventory, and with no room nothing moves. So is Disorder: a sword hit on a
-player may shuffle their hotbar.
+player may shuffle their hotbar. So is DemonForged: an axe hit on a player may wear down one of their armor pieces.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -88,8 +88,9 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: battlecry, boom, charge, decapitation, disarmer, disorder, doctor, headless, inquisitive,
-leadership, lightning, multiarrow, paralyze, recover, revenge, selfdestruct, sticky_shot and stormcaller.
+Added on main for 0.3.0: battlecry, boom, charge, decapitation, demonforged, disarmer, disorder, doctor, headless,
+inquisitive, leadership, lightning, multiarrow, paralyze, recover, revenge, selfdestruct, sticky_shot and
+stormcaller.
 
 ## Install the alpha
 
@@ -131,7 +132,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 86 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 87 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -978,7 +979,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `disarm`, `hotbar_shuffle`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `disarm`, `hotbar_shuffle`, `armor_wear`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -1507,8 +1508,9 @@ SelfDestruct hurts the foes around a wearer a player killed with `area_damage`; 
 and a lightning bolt that is only a look, and BattleCry pushes them away with `area_push`; see
 [Lightning and pushes](#lightning-and-pushes). Leadership may add to the wearer's hits for each friend nearby with
 `damage_per_friend`, and [Friends nearby](#friends-nearby) says whom Leadership, Charge and Revenge count. Disarmer
-may move an armor piece of a player a sword hit struck into their inventory with `disarm`, and Disorder may shuffle
-their hotbar with `hotbar_shuffle`; see [Hits on players](#hits-on-players).
+may move an armor piece of a player a sword hit struck into their inventory with `disarm`, Disorder may shuffle
+their hotbar with `hotbar_shuffle`, and DemonForged may wear down an armor piece of a player an axe hit struck with
+`armor_wear`; see [Hits on players](#hits-on-players).
 
 ### Combat effects
 
@@ -1522,6 +1524,7 @@ their hotbar with `hotbar_shuffle`; see [Hits on players](#hits-on-players).
 | `rage` | Builds with each melee hit of the holder that stands and hurts a foe, and multiplies the later hits |
 | `disarm` | Moves one armor piece of the player a hit struck into a free slot of their inventory, never into the hand |
 | `hotbar_shuffle` | Gives each hotbar slot of the player a hit struck the item of another slot, the hand included |
+| `armor_wear` | Takes durability from one armor piece of the player a hit struck, as the server wears armor; a piece worn out breaks |
 
 `area_push` reaches whom `area_damage` reaches (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach),
 with the holder in place of the shooter and the centre in place of the landing spot). The entity a hit struck is
@@ -1600,6 +1603,17 @@ picking another slot does, and leaves the off hand and its use alone. When the h
 moves nothing, so no item is dropped, lost or copied. It has no options, asks no protection and takes nothing from
 `engine.budget.targets`. `/glintwork explain` says why it moved nothing.
 
+`armor_wear` loads, acts and leaves players alone as `disarm` does, except that it moves no item: under `melee_hit`
+and `projectile_hit` only, never with `on-generated: true`, and only on the player a hit that stands struck. It
+picks one piece at random among the pieces the player wears whose item group `pieces` names and takes `amount`
+durability from it, rounded to a whole number, through the server's own wear of armor: Unbreaking may spare some or
+all of it, a plugin may cancel it, and a piece worn out breaks as from any wear. A piece without durability, an
+unbreakable piece and the item a gliding player glides with are never picked. It leaves alone a hit a shield
+blocks, a player in creative or spectator mode, a non-player character, every entity that is no player and a holder
+their own arrow struck, and wears a player with a container open or an item on the cursor, also on a hit that would
+kill. It asks no protection and takes nothing from `engine.budget.targets`. `/glintwork explain` says why it wore
+nothing.
+
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
 | `at` | `area_push` | `self` | The centre: `self`, `victim` or `attacker`. The entity at the centre is pushed away from the holder, the others away from the centre |
@@ -1626,6 +1640,8 @@ moves nothing, so no item is dropped, lost or copied. It has no options, asks no
 | `reset` | `rage` | `attacked` | Which damage to the holder ends rage: `attacked`, damage another entity deals, or `any`, any damage |
 | `display` | `rage` | `action_bar` | Where rage shows: `action_bar`, above the hotbar, `boss_bar`, in a bar at the top of the screen, or `none`. Never in chat |
 | `pieces` | `disarm` | `[armor]` | The item groups of the pieces it may take, such as `armor` or `helmet`. A piece with Curse of Binding and the item a gliding player glides with are never taken |
+| `amount` | `armor_wear` | `5` | The durability it takes from the piece before Unbreaking, from 1 to 1000, rounded to a whole number |
+| `pieces` | `armor_wear` | `[armor]` | The item groups of the pieces it may wear, such as `armor` or `helmet`. A piece without durability, an unbreakable piece and the item a gliding player glides with are never worn |
 
 ### Kills and deaths
 
@@ -1739,6 +1755,9 @@ the player killed or to the killer of the holder, even a friend.
 - **Disorder.** A sword hit on a player may shuffle their hotbar, on 1% of the hits: each of the nine slots takes
   the item of another, the slot in their hand included, so what they hold changes unless the slot it takes from is
   empty too or holds the same item.
+- **DemonForged.** An axe hit on a player may wear down one of the armor pieces they wear, picked at random: 5
+  durability at level I and 5 more with each level, so 25 at level V, on 10% of the hits at level I and 5% more
+  with each level, so 30% at level V.
 
 The piece goes into the first empty slot of the main inventory, then of the hotbar, never into the slot in the
 player's hand, where a right click would put it straight back on. With no free slot the piece stays on, so Disarmer
@@ -1752,6 +1771,12 @@ Disorder leaves the off hand as it is, so a shield or a totem there keeps workin
 stays selected. Drawing a bow, loading a crossbow, eating or anything else done with the main hand stops, as when
 the player picks another slot. Nothing is dropped, lost or copied. Disorder leaves alone whom Disarmer leaves
 alone, so a hit that would kill shuffles nothing and a totem in the main hand still saves the player.
+
+DemonForged wears the piece as the server wears armor, so Unbreaking lessens the wear as it does for any hit, and a
+piece worn out breaks as from any wear. An unbreakable piece is never picked, and only the `armor` item group
+counts, so an elytra, a carved pumpkin and a head are not worn. DemonForged leaves alone a hit a shield blocks, a
+player in creative or spectator mode, a non-player character and every entity that is no player. It moves no item,
+so it also wears a player with a container open, and a hit that would kill still wears the piece.
 
 ## Protection
 

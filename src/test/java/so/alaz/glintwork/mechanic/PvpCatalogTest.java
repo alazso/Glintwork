@@ -3,6 +3,7 @@ package so.alaz.glintwork.mechanic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -93,7 +94,8 @@ class PvpCatalogTest {
     /** The jar's {@code groups.yml}, {@code categories.yml} and index, and of its enchantment files only these. */
     private static InputStream pvp(String name) {
         return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/disarmer.yml",
-            "enchantments/disorder.yml").contains(name) ? null : PvpCatalogTest.class.getResourceAsStream("/" + name);
+            "enchantments/disorder.yml", "enchantments/demonforged.yml").contains(name) ? null
+            : PvpCatalogTest.class.getResourceAsStream("/" + name);
     }
 
     /** A living entity of {@code type} named {@code name}. */
@@ -394,5 +396,52 @@ class PvpCatalogTest {
         verify(alex.inventory(), never()).setHeldItemSlot(anyInt());
         verifyNoInteractions(minecart);
         assertThat(line("Hotbar shuffle")).isEqualTo("1 hotbars shuffled, 0 empty, 0 hits left alone");
+    }
+
+    @Test
+    void demonforgedLeavesTheArmorOfAStatueAShopkeeperAndACreativePlayer() throws Exception {
+        load();
+        ArmorStand stand = mob(ArmorStand.class, "stand");
+        EntityEquipment equipment = statue(stand);
+        Dressed shopkeeper = player("Shopkeeper");
+        when(shopkeeper.player().hasMetadata("NPC")).thenReturn(true);
+        Dressed alex = player("Alex");
+        when(alex.player().getGameMode()).thenReturn(GameMode.CREATIVE);
+
+        assertThat(fire("demonforged", steve, stand)).containsExactly("target_type fails",
+            "The victim is not a player, so armor_wear did nothing.");
+        assertThat(fire("demonforged", steve, shopkeeper.player())).containsExactly("target_type holds",
+            "The victim is a non-player character, so armor_wear did nothing.");
+        assertThat(fire("demonforged", steve, alex.player())).containsExactly("target_type holds",
+            "The victim is in creative mode, so armor_wear did nothing.");
+
+        verifyNoInteractions(equipment);
+        verify(shopkeeper.player(), never()).damageItemStack(any(EquipmentSlot.class), anyInt());
+        verify(alex.player(), never()).damageItemStack(any(EquipmentSlot.class), anyInt());
+        assertThat(line("Armor wear")).isEqualTo("0 pieces worn, 0 broke, 0 spared by Unbreaking or a plugin, 0 hits"
+            + " with nothing to wear, 3 hits left alone");
+    }
+
+    @Test
+    void demonforgedWearsAPlayerTradingWithAVillagerAndPassesOverTheUnbreakableBoots() throws Exception {
+        load();
+        Dressed alex = player("Alex");
+        InventoryView merchant = mock(InventoryView.class);
+        containers.add(merchant);
+        when(merchant.getTopInventory()).thenReturn(mock(Inventory.class));
+        when(alex.player().getOpenInventory()).thenReturn(merchant);
+        alex.slots().put(EquipmentSlot.FEET, TestPvpServers.unbreakable(Material.IRON_BOOTS));
+        doAnswer(call -> alex.slots().put(EquipmentSlot.LEGS, TestPvpServers.worn(Material.IRON_LEGGINGS,
+            call.getArgument(1)))).when(alex.player()).damageItemStack(eq(EquipmentSlot.LEGS), anyInt());
+
+        assertThat(fire("demonforged", steve, alex.player())).containsExactly("target_type holds");
+
+        verify(alex.player()).damageItemStack(EquipmentSlot.LEGS, 5);
+        assertThat(alex.slots()).containsEntry(EquipmentSlot.LEGS, TestPvpServers.worn(Material.IRON_LEGGINGS, 5))
+            .containsEntry(EquipmentSlot.FEET, TestPvpServers.unbreakable(Material.IRON_BOOTS));
+        verify(alex.inventory(), never()).setItem(any(EquipmentSlot.class), any());
+        verify(alex.inventory(), never()).setItem(anyInt(), any());
+        assertThat(line("Armor wear")).isEqualTo("1 pieces worn, 0 broke, 0 spared by Unbreaking or a plugin, 0 hits"
+            + " with nothing to wear, 0 hits left alone");
     }
 }

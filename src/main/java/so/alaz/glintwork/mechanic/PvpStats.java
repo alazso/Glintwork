@@ -17,6 +17,11 @@ public final class PvpStats {
     private final LongAdder shuffled = new LongAdder();
     private final LongAdder emptyHotbar = new LongAdder();
     private final LongAdder shuffleLeftAlone = new LongAdder();
+    private final LongAdder worn = new LongAdder();
+    private final LongAdder broke = new LongAdder();
+    private final LongAdder spared = new LongAdder();
+    private final LongAdder nothingToWear = new LongAdder();
+    private final LongAdder wearLeftAlone = new LongAdder();
 
     /** Counts a piece {@code disarm} moved into the inventory. */
     void moved() {
@@ -53,6 +58,31 @@ public final class PvpStats {
         shuffleLeftAlone.increment();
     }
 
+    /** Counts a piece {@code armor_wear} wore down without breaking it. */
+    void worn() {
+        worn.increment();
+    }
+
+    /** Counts a piece {@code armor_wear} wore out, which broke. */
+    void broke() {
+        broke.increment();
+    }
+
+    /** Counts a piece that lost no durability to {@code armor_wear}, as when Unbreaking or a plugin spared it. */
+    void spared() {
+        spared.increment();
+    }
+
+    /** Counts a hit on a player who wore no piece {@code armor_wear} may wear. */
+    void nothingToWear() {
+        nothingToWear.increment();
+    }
+
+    /** Counts a hit {@code armor_wear} left alone by the rules of every effect on the player a hit struck. */
+    void wearLeftAlone() {
+        wearLeftAlone.increment();
+    }
+
     /** The lines of the diagnostics on the effects on the player a hit struck. */
     public List<DiagnosticReport.Line> lines() {
         return List.of(
@@ -60,6 +90,9 @@ public final class PvpStats {
                 + " left on for want of a free slot, " + nothingToTake.sum() + " hits with nothing to take, "
                 + disarmLeftAlone.sum() + " hits left alone"),
             new DiagnosticReport.Line("Hotbar shuffle", shuffled.sum() + " hotbars shuffled, " + emptyHotbar.sum()
-                + " empty, " + shuffleLeftAlone.sum() + " hits left alone"));
+                + " empty, " + shuffleLeftAlone.sum() + " hits left alone"),
+            new DiagnosticReport.Line("Armor wear", worn.sum() + " pieces worn, " + broke.sum() + " broke, "
+                + spared.sum() + " spared by Unbreaking or a plugin, " + nothingToWear.sum()
+                + " hits with nothing to wear, " + wearLeftAlone.sum() + " hits left alone"));
     }
 }

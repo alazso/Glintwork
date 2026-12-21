@@ -1,10 +1,12 @@
 package so.alaz.glintwork.mechanic;
 
+import java.util.List;
 import java.util.Set;
 import org.bukkit.GameMode;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.Event;
 import org.jetbrains.annotations.Nullable;
+import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.BuiltInEffects;
 import so.alaz.glintwork.engine.BuiltInTriggers;
@@ -136,6 +138,20 @@ public abstract class PvpEffect implements Effect {
             return;
         }
         run(new Hit(activation, victim, options));
+    }
+
+    /**
+     * Whether an item group {@code named} lists is not among {@code groups}, as after a reload that removed it; it
+     * then writes for explain which one.
+     */
+    protected static boolean gone(Activation activation, ItemGroups groups, List<String> named) {
+        for (String name : named) {
+            if (!groups.ids().contains(name)) {
+                activation.note("The item group " + name + " no longer exists, so nothing changed.");
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Writes {@code note} for explain and counts the hit as left alone. */

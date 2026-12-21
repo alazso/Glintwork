@@ -116,7 +116,7 @@ public final class BukkitPvpServer implements PvpServer {
             ItemStack worn = inventory.getItem(EquipmentReader.bukkit(slot));
             if (!empty(worn)) {
                 pieces.add(new Piece(slot, ServerMaterials.id(worn.getType()), registries.bound(worn),
-                    gliding && registries.glider(worn)));
+                    gliding && registries.glider(worn), registries.wears(worn)));
             }
         }
         return pieces;
@@ -200,6 +200,31 @@ public final class BukkitPvpServer implements PvpServer {
         return true;
     }
 
+    /**
+     * {@inheritDoc} It wears the piece through the server's own wear, so the game mode, Unbreaking and the events of
+     * a damaged and a broken item apply. An entity that is no player wears nothing, so its piece counts as changed.
+     */
+    @Override
+    public Wear wear(LivingEntity player, Slot slot, int amount, Snapshot before) {
+        if (!(player instanceof Player found) || !(before instanceof Copy copy)) {
+            return Wear.CHANGED;
+        }
+        PlayerInventory inventory = found.getInventory();
+        EquipmentSlot equipment = EquipmentReader.bukkit(slot);
+        ItemStack worn = inventory.getItem(equipment);
+        ItemStack was = copy.armor().get(slot);
+        if (empty(worn) || was == null || !worn.equals(was)) {
+            return Wear.CHANGED;
+        }
+        int lost = registries.lost(worn);
+        found.damageItemStack(equipment, amount);
+        ItemStack after = inventory.getItem(equipment);
+        if (empty(after)) {
+            return Wear.BROKE;
+        }
+        return registries.lost(after) > lost ? Wear.WORN : Wear.SPARED;
+    }
+
     /** Whether {@code from} names each hotbar slot once. */
     private static boolean order(int[] from) {
         if (from.length != HOTBAR) {
@@ -259,6 +284,12 @@ public final class BukkitPvpServer implements PvpServer {
 
         /** Whether a player may glide with {@code stack} worn, as with an elytra. */
         boolean glider(ItemStack stack);
+
+        /** Whether wear takes durability from {@code stack}: it has durability and is not unbreakable. */
+        boolean wears(ItemStack stack);
+
+        /** The durability {@code stack} has lost. */
+        int lost(ItemStack stack);
     }
 
     /** The registries of the running server. */
@@ -278,6 +309,16 @@ public final class BukkitPvpServer implements PvpServer {
         @Override
         public boolean glider(ItemStack stack) {
             return stack.hasData(DataComponentTypes.GLIDER);
+        }
+
+        @Override
+        public boolean wears(ItemStack stack) {
+            return stack.hasData(DataComponentTypes.MAX_DAMAGE) && !stack.hasData(DataComponentTypes.UNBREAKABLE);
+        }
+
+        @Override
+        public int lost(ItemStack stack) {
+            return stack.getDataOrDefault(DataComponentTypes.DAMAGE, 0);
         }
     }
 }

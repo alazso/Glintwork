@@ -846,6 +846,9 @@ enchant:
   decapitation:
     name: "Decapitation"
     description: "An axe kill may drop the head of the mob or player killed."
+  demonforged:
+    name: "DemonForged"
+    description: "A hit on a player may wear down one of their armor pieces, more with each level."
   disarmer:
     name: "Disarmer"
     description: "A hit on a player may move one of their armor pieces into their inventory, if it has room."

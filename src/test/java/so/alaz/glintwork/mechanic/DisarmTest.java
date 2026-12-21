@@ -184,7 +184,7 @@ class DisarmTest {
 
     @Test
     void thePieceIsPickedAtRandomAmongThoseThatMayMove() throws Exception {
-        pvp.wear("victim", new PvpServer.Piece(Slot.HEAD, "iron_helmet", true, false));
+        pvp.wear("victim", new PvpServer.Piece(Slot.HEAD, "iron_helmet", true, false, true));
         picks.addAll(List.of(0, 1, 0));
 
         hit();
@@ -200,7 +200,7 @@ class DisarmTest {
     @Test
     void aPieceWithCurseOfBindingStays() throws Exception {
         for (PvpServer.Piece piece : pvp.pieces(victim)) {
-            pvp.wear("victim", new PvpServer.Piece(piece.slot(), piece.type(), true, false));
+            pvp.wear("victim", new PvpServer.Piece(piece.slot(), piece.type(), true, false, piece.wears()));
         }
 
         assertThat(hit()).containsExactly("The victim wears no piece disarm may take: 4 with Curse of Binding.");
@@ -213,12 +213,12 @@ class DisarmTest {
     @Test
     void theGliderOfAGlidingPlayerStaysEvenWhenThePiecesNameIt() throws Exception {
         pvp.armor.get("victim").clear();
-        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "elytra", false, true));
+        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "elytra", false, true, true));
 
         assertThat(hit(self, "{type: disarm, pieces: [armor, elytra]}"))
             .containsExactly("The victim wears no piece disarm may take: 1 they glide with.");
 
-        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "elytra", false, false));
+        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "elytra", false, false, true));
 
         assertThat(hit(self, "{type: disarm, pieces: [armor, elytra]}")).isEmpty();
         assertThat(calls).containsExactly("disarm victim chest > 9");
@@ -226,16 +226,16 @@ class DisarmTest {
 
     @Test
     void aCarvedPumpkinAHeadAndAnElytraAreNotArmor() throws Exception {
-        pvp.wear("victim", new PvpServer.Piece(Slot.HEAD, "carved_pumpkin", false, false));
-        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "elytra", false, false));
-        pvp.wear("victim", new PvpServer.Piece(Slot.LEGS, "iron_leggings", true, false));
+        pvp.wear("victim", new PvpServer.Piece(Slot.HEAD, "carved_pumpkin", false, false, false));
+        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "elytra", false, false, true));
+        pvp.wear("victim", new PvpServer.Piece(Slot.LEGS, "iron_leggings", true, false, true));
         pvp.armor.get("victim").remove(Slot.FEET);
 
         assertThat(hit()).containsExactly("The victim wears no piece disarm may take: 2 not in the item group armor,"
             + " 1 with Curse of Binding.");
 
-        pvp.wear("victim", new PvpServer.Piece(Slot.HEAD, "zombie_head", false, false));
-        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "elytra", false, true));
+        pvp.wear("victim", new PvpServer.Piece(Slot.HEAD, "zombie_head", false, false, false));
+        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "elytra", false, true, true));
 
         assertThat(hit(self, "{type: disarm, pieces: [helmet, chestplate]}")).containsExactly("The victim wears no"
             + " piece disarm may take: 3 not in the item groups helmet, chestplate.");
@@ -270,7 +270,7 @@ class DisarmTest {
 
     @Test
     void aPieceThatChangedBeforeTheMoveStays() throws Exception {
-        pvp.meanwhile = () -> pvp.wear("victim", new PvpServer.Piece(Slot.HEAD, "diamond_helmet", false, false));
+        pvp.meanwhile = () -> pvp.wear("victim", new PvpServer.Piece(Slot.HEAD, "diamond_helmet", false, false, true));
 
         assertThat(hit()).containsExactly("The piece or the free slot changed before the move, so nothing moved.");
 
@@ -288,7 +288,7 @@ class DisarmTest {
         pvp.stored("victim")[9] = "bread";
         pvp.fill("victim", 12, 30);
         List<String> before = pvp.items("victim");
-        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "iron_chestplate", true, false));
+        pvp.wear("victim", new PvpServer.Piece(Slot.CHEST, "iron_chestplate", true, false, true));
 
         for (int round = 0; round < 4; round++) {
             picks.add(round % 2);

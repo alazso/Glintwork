@@ -45,8 +45,9 @@ public interface PvpServer {
      * @param type the id of its type, such as {@code iron_boots}
      * @param bound whether it carries Curse of Binding
      * @param gliding whether the player glides with it right now
+     * @param wears whether wear takes durability from it: it has durability and is not unbreakable
      */
-    record Piece(Slot slot, String type, boolean bound, boolean gliding) {
+    record Piece(Slot slot, String type, boolean bound, boolean gliding, boolean wears) {
 
         /** Checks that every part is set. */
         public Piece {
@@ -71,6 +72,18 @@ public interface PvpServer {
 
     /** A copy of what a player's armor and hotbar slots held when it was taken. */
     interface Snapshot {
+    }
+
+    /** What became of a piece the server was asked to wear. */
+    enum Wear {
+        /** It lost durability. */
+        WORN,
+        /** It lost no durability, as when Unbreaking or a plugin spares it. */
+        SPARED,
+        /** It wore out and broke. */
+        BROKE,
+        /** It changed since the copy was taken, so it was not worn. */
+        CHANGED
     }
 
     /** Whether the current thread owns {@code entity}. */
@@ -118,4 +131,10 @@ public interface PvpServer {
      * @return whether the hotbar changed
      */
     boolean shuffle(LivingEntity player, int[] from, Snapshot before);
+
+    /**
+     * Takes {@code amount} durability from the item {@code player} wears in {@code slot}, before Unbreaking, as the
+     * server wears armor, only when the slot still holds what {@code before} copied. A piece worn out breaks.
+     */
+    Wear wear(LivingEntity player, Slot slot, int amount, Snapshot before);
 }

@@ -15,6 +15,7 @@ crouch.yml
 cursed.yml
 cyborg.yml
 decapitation.yml
+demonforged.yml
 disarmer.yml
 disorder.yml
 dizzy.yml

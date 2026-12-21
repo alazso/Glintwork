@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -205,19 +206,24 @@ class BukkitPvpServerTest {
     }
 
     @Test
-    void theWornPiecesAreReadHeadToFeetWithBindingAndGlider() {
-        slots.put(EquipmentSlot.FEET, TestPvpServers.stack(Material.IRON_BOOTS));
-        slots.put(EquipmentSlot.HEAD, TestPvpServers.bound(Material.CARVED_PUMPKIN));
+    void theWornPiecesAreReadHeadToFeetWithBindingGliderAndWear() {
+        slots.put(EquipmentSlot.FEET, TestPvpServers.worn(Material.IRON_BOOTS, 40));
+        slots.put(EquipmentSlot.HEAD, TestPvpServers.bound(Material.IRON_HELMET));
         slots.put(EquipmentSlot.CHEST, TestPvpServers.stack(Material.ELYTRA));
+        slots.put(EquipmentSlot.LEGS, TestPvpServers.unbreakable(Material.IRON_LEGGINGS));
 
         assertThat(server.pieces(player)).containsExactly(
-            new PvpServer.Piece(Slot.HEAD, "carved_pumpkin", true, false),
-            new PvpServer.Piece(Slot.CHEST, "elytra", false, false),
-            new PvpServer.Piece(Slot.FEET, "iron_boots", false, false));
+            new PvpServer.Piece(Slot.HEAD, "iron_helmet", true, false, true),
+            new PvpServer.Piece(Slot.CHEST, "elytra", false, false, true),
+            new PvpServer.Piece(Slot.LEGS, "iron_leggings", false, false, false),
+            new PvpServer.Piece(Slot.FEET, "iron_boots", false, false, true));
 
         when(player.isGliding()).thenReturn(true);
+        slots.put(EquipmentSlot.HEAD, TestPvpServers.withoutDurability(Material.CARVED_PUMPKIN));
 
-        assertThat(server.pieces(player)).extracting(PvpServer.Piece::gliding).containsExactly(false, true, false);
+        assertThat(server.pieces(player)).extracting(PvpServer.Piece::gliding)
+            .containsExactly(false, true, false, false);
+        assertThat(server.pieces(player)).extracting(PvpServer.Piece::wears).containsExactly(false, true, false, true);
     }
 
     @Test
@@ -412,6 +418,49 @@ class BukkitPvpServerTest {
         verify(inventory, never()).setItemInOffHand(any());
         verify(inventory, never()).setItem(any(EquipmentSlot.class), any());
         assertThat(server.storage(player).selected()).isEqualTo(3);
+    }
+
+    @Test
+    void wearGoesThroughDamageItemStackAndTellsABreak() {
+        slots.put(EquipmentSlot.HEAD, TestPvpServers.worn(Material.IRON_HELMET, 100));
+        doAnswer(call -> slots.put(EquipmentSlot.HEAD, TestPvpServers.worn(Material.IRON_HELMET,
+            100 + call.<Integer>getArgument(1)))).when(player).damageItemStack(eq(EquipmentSlot.HEAD), anyInt());
+
+        assertThat(server.wear(player, Slot.HEAD, 25, server.snapshot(player))).isEqualTo(PvpServer.Wear.WORN);
+
+        assertThat(slots.get(EquipmentSlot.HEAD)).isEqualTo(TestPvpServers.worn(Material.IRON_HELMET, 125));
+        verify(player).damageItemStack(EquipmentSlot.HEAD, 25);
+
+        doNothing().when(player).damageItemStack(eq(EquipmentSlot.HEAD), anyInt());
+
+        assertThat(server.wear(player, Slot.HEAD, 5, server.snapshot(player))).isEqualTo(PvpServer.Wear.SPARED);
+
+        doAnswer(call -> slots.remove(EquipmentSlot.HEAD)).when(player)
+            .damageItemStack(eq(EquipmentSlot.HEAD), anyInt());
+
+        assertThat(server.wear(player, Slot.HEAD, 300, server.snapshot(player))).isEqualTo(PvpServer.Wear.BROKE);
+
+        verify(player).damageItemStack(EquipmentSlot.HEAD, 300);
+        verify(inventory, never()).setItem(any(EquipmentSlot.class), any());
+    }
+
+    @Test
+    void wearOfAPieceThatChangedDoesNothing() {
+        slots.put(EquipmentSlot.FEET, TestPvpServers.stack(Material.IRON_BOOTS));
+        PvpServer.Snapshot before = server.snapshot(player);
+        slots.put(EquipmentSlot.FEET, TestPvpServers.worn(Material.IRON_BOOTS, 1));
+        assertThat(server.wear(player, Slot.FEET, 5, before)).isEqualTo(PvpServer.Wear.CHANGED);
+        slots.remove(EquipmentSlot.FEET);
+        assertThat(server.wear(player, Slot.FEET, 5, before)).isEqualTo(PvpServer.Wear.CHANGED);
+        slots.put(EquipmentSlot.HEAD, TestPvpServers.stack(Material.IRON_HELMET));
+        assertThat(server.wear(player, Slot.HEAD, 5, before)).isEqualTo(PvpServer.Wear.CHANGED);
+        assertThat(server.wear(player, Slot.HEAD, 5, server.snapshot(mock(Zombie.class))))
+            .isEqualTo(PvpServer.Wear.CHANGED);
+        Zombie zombie = mock(Zombie.class);
+        assertThat(server.wear(zombie, Slot.HEAD, 5, server.snapshot(zombie))).isEqualTo(PvpServer.Wear.CHANGED);
+
+        verify(player, never()).damageItemStack(any(EquipmentSlot.class), anyInt());
+        verifyNoInteractions(zombie);
     }
 
     @Test

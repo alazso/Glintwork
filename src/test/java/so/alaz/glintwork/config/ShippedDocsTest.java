@@ -32,6 +32,7 @@ import so.alaz.glintwork.engine.OptionTypes;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.ShippedTypes;
+import so.alaz.glintwork.mechanic.ArmorWear;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
 import so.alaz.glintwork.mechanic.Disarm;
@@ -180,9 +181,9 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "disarmer",
-            "disorder", "doctor", "headless", "inquisitive", "leadership", "lightning", "multiarrow", "paralyze",
-            "recover", "revenge", "selfdestruct", "sticky_shot", "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "demonforged",
+            "disarmer", "disorder", "doctor", "headless", "inquisitive", "leadership", "lightning", "multiarrow",
+            "paralyze", "recover", "revenge", "selfdestruct", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -412,6 +413,29 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysDemonForgedWearsAsTheServerDoesAndNeverPicksAnUnbreakablePiece() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is DemonForged: an axe hit on a player may wear down one of their armor"
+            + " pieces.");
+        assertThat(section(readme, "### Hits on players")).contains("An axe hit on a player may wear down one of the"
+            + " armor pieces they wear, picked at random: 5 durability at level I and 5 more with each level, so 25 at"
+            + " level V, on 10% of the hits at level I and 5% more with each level, so 30% at level V.")
+            .contains("DemonForged wears the piece as the server wears armor, so Unbreaking lessens the wear as it does"
+                + " for any hit, and a piece worn out breaks as from any wear. An unbreakable piece is never picked")
+            .contains("It moves no item, so it also wears a player with a container open, and a hit that would kill"
+                + " still wears the piece.");
+        assertThat(section(readme, "## Combat enchantments")).contains("`armor_wear` loads, acts and leaves players"
+            + " alone as `disarm` does, except that it moves no item")
+            .contains("A piece without durability, an unbreakable piece and the item a gliding player glides with are"
+                + " never picked.");
+        assertThat(comments(ENCHANTMENTS.resolve("demonforged.yml").toString())).contains("before Unbreaking, as the"
+            + " server wears armor.")
+            .contains("an unbreakable piece is never picked.");
+        assertThat(firstEffect("demonforged")).isEqualTo(Map.of("type", ArmorWear.ID, "amount", Map.of("base", 5,
+            "per-level", 5), "pieces", List.of("armor")));
+    }
+
+    @Test
     void theMultiArrowFileSaysItsExtraArrowsStrikeOnlyFoes() throws IOException {
         assertThat(comments("src/main/resources/enchantments/multiarrow.yml")).contains("They strike only players who"
             + " are not friends, hostile mobs nobody keeps and mobs attacking the shooter, fly through everything else"
@@ -486,7 +510,7 @@ class ShippedDocsTest {
         EngineTypes types = ShippedTypes.of(Set.of());
         assertThat(combat).contains("### Combat effects");
         for (String id : List.of(AreaPush.ID, BuiltInEffects.FRIENDS_POTION, BuiltInEffects.DAMAGE_PER_FRIEND,
-            DeathEffects.HEAD, DeathEffects.XP, Rage.ID, Disarm.ID, HotbarShuffle.ID)) {
+            DeathEffects.HEAD, DeathEffects.XP, Rage.ID, Disarm.ID, HotbarShuffle.ID, ArmorWear.ID)) {
             assertThat(combat).contains("| `" + id + "` |");
             for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
                 assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())

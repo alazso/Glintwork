@@ -28,7 +28,8 @@ import so.alaz.glintwork.hook.XpBars;
  * <p>{@code victim} wears an iron helmet, chestplate, leggings and boots, holds a stone sword in hotbar slot 0, which
  * it has selected, has every other inventory slot empty and shows level 10 with an empty bar. {@code self} wears
  * nothing, holds nothing and shows level 0. Each write is written down in the calls, such as
- * {@code disarm victim feet > 9} or {@code shuffle victim 8 0 1 2 3 4 5 6 7}; reads are not.
+ * {@code disarm victim feet > 9}, {@code shuffle victim 8 0 1 2 3 4 5 6 7} or {@code wear victim head 5}; reads are
+ * not. A piece worn becomes what {@link #wearing} says.
  */
 public final class FakePvp implements PvpServer {
 
@@ -56,6 +57,8 @@ public final class FakePvp implements PvpServer {
         "self", new XpBars.Bar(0, 0)));
     /** Runs at the start of each write, as a plugin that changes the inventory right before it would. */
     public Runnable meanwhile = () -> { };
+    /** What becomes of a piece worn; a piece that breaks leaves its slot. */
+    public Wear wearing = Wear.WORN;
     private final List<String> calls;
 
     /** A server that writes its calls down in a list of its own. */
@@ -68,7 +71,7 @@ public final class FakePvp implements PvpServer {
         this.calls = calls;
         List<String> iron = List.of("iron_helmet", "iron_chestplate", "iron_leggings", "iron_boots");
         for (int index = 0; index < ARMOR.size(); index++) {
-            wear("victim", new Piece(ARMOR.get(index), iron.get(index), false, false));
+            wear("victim", new Piece(ARMOR.get(index), iron.get(index), false, false, true));
         }
         stored("victim")[0] = "stone_sword";
     }
@@ -170,6 +173,22 @@ public final class FakePvp implements PvpServer {
         calls.add("shuffle " + name + " " + Arrays.stream(from).mapToObj(String::valueOf)
             .collect(Collectors.joining(" ")));
         return true;
+    }
+
+    @Override
+    public Wear wear(LivingEntity player, Slot slot, int amount, Snapshot before) {
+        meanwhile.run();
+        String name = player.getName();
+        Map<Slot, Piece> worn = armor.getOrDefault(name, Map.of());
+        Piece piece = worn.get(slot);
+        if (piece == null || !piece.equals(((Copy) before).armor().get(slot))) {
+            return Wear.CHANGED;
+        }
+        calls.add("wear " + name + " " + slot.id() + " " + amount);
+        if (wearing == Wear.BROKE) {
+            worn.remove(slot);
+        }
+        return wearing;
     }
 
     /**

@@ -10,7 +10,8 @@
  *
  * <p>Hits on players: PvpEffect holds the rules every effect on the player a hit struck follows, and reads the
  * entities and the hit through a port. Through the same port, the effect disarm moves one armor piece of that player
- * into a free slot of their inventory, and hotbar_shuffle gives each slot of their hotbar the item of another.
+ * into a free slot of their inventory, hotbar_shuffle gives each slot of their hotbar the item of another, and
+ * armor_wear wears down one of their armor pieces.
  *
  * <p>Rage: the effect rage multiplies the hits of a holder by the rage RageStore keeps for it in memory, and shows it
  * through a port that never writes in chat. A listener in the bukkit subpackage ends it on damage, death and a change

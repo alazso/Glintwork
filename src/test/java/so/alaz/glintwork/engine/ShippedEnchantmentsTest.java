@@ -232,7 +232,7 @@ class ShippedEnchantmentsTest {
         "antigravity, 3, boots, CRL, ,", "haste, 3, tool, CRL, 100, 100", "oxygenate, 1, tool, CRL, 100, 100",
         "blast, 3, pickaxe, CRL, 100, 100", "veinminer, 6, pickaxe, CRL, 100, 100", "treefeller, 5, axe, CRL, 100, 100",
         "slowmo, 3, sword, CRL, 5, 15", "blindness, 2, sword, CRL, 5, 6", "viper, 3, sword, CRL, 10, 20",
-        "disarmer, 3, sword, CRL, 5, 7", "disorder, 1, sword, CRL, 1, 1",
+        "disarmer, 3, sword, CRL, 5, 7", "disorder, 1, sword, CRL, 1, 1", "demonforged, 5, axe, CRL, 10, 30",
         "confusion, 4, sword, CRL, 15, 30", "snare, 3, sword, CRL, 10, 16", "paralyze, 3, sword, CRL, 15, 25",
         "trap, 2, sword, CRL, 10, 15",
         "wither, 3, sword, CRL, 10, 16", "famished, 3, sword, R, 10, 20", "cursed, 3, axe, CRL, 10, 20",
@@ -386,6 +386,7 @@ class ShippedEnchantmentsTest {
         "rekt | 3 | ' #20.000'",
         "disarmer | 3 | disarm victim feet > 9",
         "disorder | 1 | shuffle victim 8 0 1 2 3 4 5 6 7",
+        "demonforged | 5 | wear victim feet 25",
         "battlecry | 5 | near self 3.0",
         "icefreeze | 1 | potion victim slowness 1 100",
         "sniper | 2 | potion victim poison 1 100",
@@ -474,6 +475,7 @@ class ShippedEnchantmentsTest {
         host.types.remove("victim");
         assertThat(fight("disarmer", 3, "entity_attack")).isEmpty();
         assertThat(fight("disorder", 1, "entity_attack")).isEmpty();
+        assertThat(fight("demonforged", 5, "entity_attack")).isEmpty();
     }
 
     @Test
@@ -484,7 +486,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(86).containsExactlyElementsOf(
+        assertThat(listed).hasSize(87).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
