@@ -1499,9 +1499,9 @@ shooter is in, an extra arrow passes through every player and a Doctor arrow rea
 
 ## Combat enchantments
 
-The effects of this section act on the entities around a fight, on the drops of a kill and on the holder's own
-hits. `area_push` spares friends around its centre, while `friends_potion` and `damage_per_friend` count only
-friends; [Friends](#friends) says who counts as one.
+The effects of this section act on the entities around a fight, on the drops of a kill, on the player a hit struck
+and on the holder's own hits. `area_push` spares friends around its centre, while `friends_potion` and
+`damage_per_friend` count only friends; [Friends](#friends) says who counts as one.
 
 Headless and Decapitation may add a head to the drops of a kill with `drop_head`, Inquisitive may multiply its XP
 with `kill_xp`, and Recover gives the wearer Absorption and Regeneration for it. Charge and Revenge give potion
@@ -1515,7 +1515,7 @@ may move an armor piece of a player a sword hit struck into their inventory with
 their hotbar with `hotbar_shuffle`, DemonForged may wear down an armor piece of a player an axe hit struck with
 `armor_wear`, and SkillSwipe may move experience points of a player a sword hit struck to the attacker with
 `xp_steal`; see [Hits on players](#hits-on-players). Rage builds with the sword hits that land and makes the later
-ones stronger with `rage`; see [Rage](#rage).
+ones stronger with `rage`; see [Rage](#rage). Their known limits are listed under [Known limits](#known-limits).
 
 ### Combat effects
 
@@ -1700,7 +1700,8 @@ counts. A plugin that cancels the death takes the extra XP away with it.
 Recover and Charge answer every kill the server credits to the player, also when the last damage came from an
 enchantment, and Revenge answers every death of its holder: a fall, lava, a mob or a player. They give their potion
 effects only once the death stands: a plugin that cancels the death, as a mob stacker or a minigame that revives
-players does, leaves everyone without them. Destroying an armor stand or a mannequin gives nothing.
+players does, leaves everyone without them. Destroying an armor stand or a mannequin gives nothing. A player who
+kills themselves, such as with their own arrow, starts no kill, so Recover and Charge give nothing for it.
 
 Around the wearer, SelfDestruct reaches and spares whom Boom and Lightning do around the landing spot (see
 [Who Boom and Lightning reach](#who-boom-and-lightning-reach)), with the wearer in place of the shooter: statues,
@@ -1714,6 +1715,13 @@ an enchantment deals on its own, such as Cactus, Paralyze or Boom around the ent
 off no blast, so blasts never chain; damage an enchantment adds to the killing hit, such as the share of Paralyze
 or Boom on the entity struck, counts as that hit. A death the server credits to no player sets off nothing, nor
 does a death the wearer caused, such as by their own arrow.
+
+On Folia, a killer in a part of the world another thread runs gets the kill on its own thread once the death
+stands, and is not the `attacker` of the death. Recover and Charge give their potion effects then, but Headless,
+Decapitation and Inquisitive change no drop and no XP, since the death has dropped them by then, and
+`/glintwork explain` says so. SelfDestruct still blasts around the wearer and never reaches that killer. A killer
+who died or left the server first gets nothing. The Combat section of `/glintwork diagnostics` counts both cases;
+see [Diagnostics](#diagnostics).
 
 ### Lightning and pushes
 
@@ -1761,9 +1769,10 @@ in spectator mode, players the wearer cannot see, players who cannot see the wea
 count. What Leadership adds is not multiplied by `damage_multiply` or `rage`, as with `damage_add`.
 
 Charge and Revenge count friends the same way, within 8 blocks of the killer or of where the holder fell, and give
-each friend the potion effects once, taking one of `engine.budget.targets` for each. For a player on no team,
-Charge speeds up the killer alone and Revenge gives nothing, and `/glintwork explain` says why. They never give to
-the player killed or to the killer of the holder, even a friend.
+each friend the potion effects once, taking one of `engine.budget.targets` for each. Charge gives the killer Speed
+too, through `holder: true` in its file, without taking from the budget. For a player on no team, Charge speeds up
+the killer alone and Revenge gives nothing, and `/glintwork explain` says why. They never give to the player killed
+or to the killer of the holder, even a friend.
 
 ### Hits on players
 
@@ -1779,13 +1788,22 @@ the player killed or to the killer of the holder, even a friend.
   more with each level, so 9 at level V, on 5% of the hits at level I and 5% more with each level, so 25% at level
   V.
 
+Disarmer, Disorder, DemonForged and SkillSwipe act only on the player a hit struck, and only once the hit stands:
+never on an armor stand, a mannequin, a mob, a villager or a non-player character such as a Citizens shopkeeper,
+and never on anyone nearby. Protection plugins decide on the hit itself: a hit that a plugin or a region cancels
+changes nothing, and a hit that stands is not checked again for the player it struck (see
+[Protection](#protection)). Friends are not spared. None of the four ever drops an item: Disarmer and Disorder move
+items only inside the player's own inventory, DemonForged wears a piece down as the server wears armor, and
+SkillSwipe moves points from one bar to the other. A mob that holds a Disarmer, Disorder or DemonForged weapon
+while `engine.mobs` is on uses it on players too; SkillSwipe needs a player holder.
+
 The piece goes into the first empty slot of the main inventory, then of the hotbar, never into the slot in the
 player's hand, where a right click would put it straight back on. With no free slot the piece stays on, so Disarmer
 never drops or loses an item. Only the `armor` item group counts, so a carved pumpkin, a head and an elytra stay
 on, and so does a piece with Curse of Binding. Disarmer leaves alone a hit a shield blocks, a hit that would kill,
 a player in creative or spectator mode, a player with a container open or an item on the cursor or in the crafting
 grid, a non-player character such as a Citizens shopkeeper, and every entity that is no player, armor stands and
-mannequins included. Friends are not spared. A hit that a plugin or a region cancels moves nothing.
+mannequins included.
 
 Disorder leaves the off hand as it is, so a shield or a totem there keeps working, and the slot the player holds
 stays selected. Drawing a bow, loading a crossbow, eating or anything else done with the main hand stops, as when
@@ -1846,6 +1864,74 @@ it, and is shown nothing. `/glintwork explain` shows what rage did to each hit.
   no damage, Rage ended by damage, Rage ended after idle time, Rage ended by death, world change or leaving and
   Rage bars shown. Holders with rage and Rage bars shown count the rages and bars there are now.
 
+### Known limits
+
+The combat enchantments have these limits:
+
+- An enchantment on several items tests its conditions only on the item that holds its highest level, so a
+  condition only another of those items meets does not count; see [When effects run](#when-effects-run).
+- A mob stacker that cancels a death and drops the loot itself, as for one mob of a stack, leaves that death
+  without a head, extra XP and the effects of `kill` and `death` when it cancels before Glintwork handles the
+  death, at the HIGH priority of the death event. One that cancels later and drops the loot and XP the event holds
+  drops the head and the extra XP Glintwork added, while the waiting effects of `kill` and `death` do not run, and
+  `/glintwork diagnostics` counts the death under Deaths revived after a change. A stacker that multiplies the
+  drops of a death after Glintwork added a head may multiply the head too.
+- A graves plugin that empties the inventory of a player who died before Glintwork handles the death, at the HIGH
+  priority of the death event, leaves nothing for `death` to read, so Revenge and SelfDestruct do nothing, and a
+  head Headless or Decapitation adds for that death drops at the body instead of going into the grave. Whether
+  common graves plugins do so is untested.
+- SelfDestruct cannot tell which mobs were attacking the wearer, since the server stops reporting what a mob
+  attacks once the wearer has died, so it spares a named or leashed mob, an iron golem or a tamed wolf that was
+  attacking the wearer, as it spares them when they were not.
+- On Folia, a killer in a part of the world another thread runs changes no drop and no XP, so Headless,
+  Decapitation and Inquisitive do nothing for that kill; see [Kills and deaths](#kills-and-deaths).
+- Under keepInventory a head still drops where the player died, while the rest of the inventory is kept.
+- A non-player character of a plugin such as Citizens is a player to the kill and death enchantments, so killing
+  one may drop a player head or give Charge's Speed. This is untested.
+- BattleCry's push takes the place of the sideways knockback of the hit, so a sprinting hit, or Knockback another
+  plugin put on the axe, knocks the victim no farther than the push, and knockback resistance does not lessen it.
+- StormCaller worn in an AFK spot of a mob farm kills the mobs with the wearer's credit, so they drop the XP and
+  the loot of a player kill, as with Thorns, up to `engine.budget.targets` mobs a strike.
+- An entity hurt in the last half second, such as an attacker the wearer just hit, takes from Paralyze, StormCaller
+  and SelfDestruct only the part of their 5 damage above what it took then, as for any two hits in quick
+  succession, and often nothing.
+- Each entity BattleCry pushes besides the victim is checked, under the default
+  `protection.unhooked-pvp-check: probe`, with a zero-damage probe (see [Protection](#protection)), which
+  combat-tag plugins may count as a hit between the holder and a player pushed.
+- The lightning bolt of Paralyze and StormCaller is only a look but still thunders for the players nearby, often in
+  a busy fight or a mob farm. `look: none` in the file shows no bolt and plays no thunder.
+- Leadership, Charge and Revenge find friends only through scoreboard teams, and Glintwork reads no party, clan or
+  faction plugin. On a server where no team makes friends (see [Friends](#friends)), Leadership and Revenge do
+  nothing and Charge speeds up the killer alone.
+- On Folia, the entities and friends near a fight in a part of the world another thread runs are left out, and
+  `/glintwork explain` says so.
+- Disorder moves an item another plugin keeps in a hotbar slot, such as a lobby compass or a menu item, as it moves
+  any other.
+- A piece Disarmer moves still protects against the hit that moved it, because the server counted the armor before
+  Glintwork acts, and it takes none of that hit's wear.
+- SkillSwipe writes the level and the bar directly, so no experience change event fires. The server fires its level
+  change event on the player's next tick when the level changed, so jobs and skills plugins that count experience
+  gained see only that.
+- Only Curse of Binding keeps a piece from Disarmer; a datapack enchantment that keeps armor on the same way is not
+  read.
+- A mob that holds a Disarmer, Disorder, DemonForged or Rage weapon while `engine.mobs` is on reaches players in a
+  WorldGuard region that denies `pvp` but lets mobs hurt players, as every hit enchantment a mob holds does. Set
+  `engine.mobs: false` to keep them to players.
+- A player on a modified client who fights with a container open is never disarmed or shuffled; a vanilla client
+  cannot attack with a container open.
+- Two enchantments of your own that both use `rage` on one weapon each multiply the hit and each build rage.
+- Damage another plugin deals as the player's own attack, such as a skill of a skills plugin, starts `melee_hit` as
+  a hit does, so Rage multiplies it and it builds rage, as it may start any other hit enchantment. Which plugins do
+  so is untested.
+- A foe's Thorns, or Cactus on its armor, ends the holder's rage when it hurts the holder, as damage another entity
+  deals does under `reset: attacked`.
+- Rage counts every hit that hurts a foe, charged or not, so quick clicks across a crowd of mobs build it to the
+  full 5 hits in five clicks.
+- Another plugin that writes above the hotbar, such as a skills plugin, takes turns with the rage line there; set
+  `display: boss_bar` or `display: none` in the file.
+- Whether an ender dragon kill drops its head, where the head lands and whether Inquisitive multiplies its XP is
+  untested.
+
 ## Protection
 
 Effects that reach an entity other than the one an enchantment hit ask first.
@@ -1894,11 +1980,15 @@ The first three rules also stop fire on another entity before its event fires.
 
 An effect that comes from an arrow or a trident is judged on the entity the projectile struck, and the effects
 around it on the entities near that place. Each entity Boom and Lightning reach besides the one struck is a damage
-event from the player, as a hit is. Sticky-Shot places its web with the server's place event for the player who
-shot, holding a cobweb, so a region where the player may not build gets no web. `/glintwork explain` names the
-reason for every effect that was stopped or dealt nothing. `/glintwork diagnostics` shows whether WorldGuard is
-hooked, the check in use, whether WorldGuard's damage handlers run before Glintwork's, and how often each kind of
-action was allowed or stopped.
+event from the player, as a hit is. So is each entity Paralyze and StormCaller reach besides the one a hit struck,
+and each entity the blast of SelfDestruct reaches, with the holder as the attacker. BattleCry asks the rules above
+before it pushes each entity besides the one a hit struck. Disarmer, Disorder, DemonForged and SkillSwipe act only
+on the player a hit that stands struck, and Rage, Leadership, Headless, Decapitation, Inquisitive, Recover, Charge
+and Revenge only change a hit or the drops of a death or give helpful potion effects, so none of them asks.
+Sticky-Shot places its web with the server's place event for the player who shot, holding a cobweb, so a region
+where the player may not build gets no web. `/glintwork explain` names the reason for every effect that was stopped
+or dealt nothing. `/glintwork diagnostics` shows whether WorldGuard is hooked, the check in use, whether
+WorldGuard's damage handlers run before Glintwork's, and how often each kind of action was allowed or stopped.
 
 ### Tested protection plugins
 
@@ -1915,8 +2005,8 @@ claim for it. WorldGuard does not run on Folia.
 
 Players on one scoreboard team count as friends when the team has friendly fire off. Effects that harm an entity
 other than the one an enchantment hit spare friends: harmful potion effects given, helpful ones removed, fire,
-pushes, pulls, launches, damage such as Cactus reflects, and lightning and area damage on the entities nearby. The
-`friendly` condition holds when its target is a friend of the player with the enchantment.
+pushes such as BattleCry's, pulls, launches, damage such as Cactus reflects, and lightning and area damage on the
+entities nearby. The `friendly` condition holds when its target is a friend of the player with the enchantment.
 
 To make two players friends:
 
@@ -1952,9 +2042,14 @@ Around their centre, lightning and area damage never reach armor stands, mannequ
 mount they ride or the others on it, or an entity with a block between it and the centre. They leave mobs there that
 are named, leashed, in a boat or a minecart, converting, or hostile and kept from despawning, unless the mob attacks
 the player. Lightning strikes the entity a hit struck when it is the target, and area damage reaches a friend or such
-a mob that a hit struck when `foes` reaches its kind.
+a mob that a hit struck when `foes` reaches its kind. BattleCry pushes and spares as area damage does.
 
 Doctor heals the friends an arrow or trident reaches; see [Doctor and friends](#doctor-and-friends).
+
+Leadership, Charge and Revenge count only friends: Leadership adds to the wearer's hit for each friend nearby,
+Charge gives the killer and the killer's friends nearby Speed, and Revenge gives potion effects to the friends near
+a holder who died. For a player without friends, such as one on no team, Leadership and Revenge do nothing and
+Charge speeds up the killer alone, and `/glintwork explain` says why; see [Friends nearby](#friends-nearby).
 
 `/glintwork explain` says when a friend was spared and when a relation could not be read. `/glintwork diagnostics`
 shows whether teams are read, failed reads, and how often each relation was answered.

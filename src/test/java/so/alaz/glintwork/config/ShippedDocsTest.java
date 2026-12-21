@@ -18,6 +18,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityDeathEvent;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.drop.DeathEffects;
@@ -33,6 +36,7 @@ import so.alaz.glintwork.engine.OptionTypes;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.ShippedTypes;
+import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.mechanic.ArmorWear;
 import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.CropBreak;
@@ -652,6 +656,169 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theCombatSectionOfTheReadmeSaysWhatEachKeyReachesAndSpares() throws IOException {
+        for (String id : List.of("paralyze", "stormcaller", "battlecry", "selfdestruct", "rage")) {
+            List<Object> foes = new ArrayList<>();
+            for (Map<?, ?> effect : entries(id, "effects")) {
+                if (effect.containsKey("foes")) {
+                    foes.add(effect.get("foes"));
+                }
+            }
+            assertThat(foes).as(id).containsExactly(AreaDamage.HOSTILE);
+        }
+        for (String id : List.of("disarmer", "disorder", "demonforged", "skillswipe")) {
+            assertThat(entries(id, "conditions")).as(id)
+                .containsExactly(Map.of("type", "target_type", "types", List.of("player")));
+        }
+        String combat = section(prose("README.md"), "## Combat enchantments");
+        assertThat(section(combat, "### Lightning and pushes")).contains("the holder, statues, the holder's pets and"
+            + " mount, friends, whatever stands behind a block, and villagers, animals, other players' pets and named"
+            + " or leashed mobs that do not attack the holder are spared. With `foes: all` in the file they reach"
+            + " villagers and animals too.")
+            .contains("Around the holder, BattleCry pushes whom Paralyze and StormCaller strike around the victim or"
+                + " the attacker, and leaves whom they spare. With `foes: all` in the file it pushes villagers and"
+                + " animals too.");
+        assertThat(section(combat, "### Kills and deaths")).contains("With `foes: all` in the file it reaches"
+            + " villagers and animals too.");
+        assertThat(section(combat, "### Rage")).contains("with `foes: all` in the file villagers and animals count"
+            + " too.");
+        assertThat(section(combat, "### Hits on players")).contains("Disarmer, Disorder, DemonForged and SkillSwipe act"
+            + " only on the player a hit struck, and only once the hit stands: never on an armor stand, a mannequin, a"
+            + " mob, a villager or a non-player character such as a Citizens shopkeeper, and never on anyone nearby.")
+            .contains("Protection plugins decide on the hit itself: a hit that a plugin or a region cancels changes"
+                + " nothing, and a hit that stands is not checked again for the player it struck (see"
+                + " [Protection](#protection)). Friends are not spared.")
+            .contains("None of the four ever drops an item: Disarmer and Disorder move items only inside the player's"
+                + " own inventory, DemonForged wears a piece down as the server wears armor, and SkillSwipe moves"
+                + " points from one bar to the other.")
+            .contains("A mob that holds a Disarmer, Disorder or DemonForged weapon while `engine.mobs` is on uses it on"
+                + " players too; SkillSwipe needs a player holder.");
+        assertThat(prose("README.md")).contains("Each entity Boom and Lightning reach besides the one struck is a"
+            + " damage event from the player, as a hit is. So is each entity Paralyze and StormCaller reach besides the"
+            + " one a hit struck, and each entity the blast of SelfDestruct reaches, with the holder as the attacker."
+            + " BattleCry asks the rules above before it pushes each entity besides the one a hit struck. Disarmer,"
+            + " Disorder, DemonForged and SkillSwipe act only on the player a hit that stands struck, and Rage,"
+            + " Leadership, Headless, Decapitation, Inquisitive, Recover, Charge and Revenge only change a hit or the"
+            + " drops of a death or give helpful potion effects, so none of them asks.");
+    }
+
+    @Test
+    void theReadmeSaysAFarKillerChangesNoDropOnFolia() throws IOException {
+        String readme = prose("README.md");
+        assertThat(section(readme, "### Kills and deaths")).contains("On Folia, a killer in a part of the world"
+            + " another thread runs gets the kill on its own thread once the death stands, and is not the `attacker`"
+            + " of the death. Recover and Charge give their potion effects then, but Headless, Decapitation and"
+            + " Inquisitive change no drop and no XP, since the death has dropped them by then, and"
+            + " `/glintwork explain` says so. SelfDestruct still blasts around the wearer and never reaches that"
+            + " killer. A killer who died or left the server first gets nothing.");
+        assertThat(section(readme, "### Known limits")).contains("On Folia, a killer in a part of the world another"
+            + " thread runs changes no drop and no XP, so Headless, Decapitation and Inquisitive do nothing for that"
+            + " kill; see [Kills and deaths](#kills-and-deaths).");
+        assertThat(new DeathStats().lines()).extracting(DiagnosticReport.Line::label)
+            .contains("Kills handled after the death", "Far kills lost");
+        assertThat(section(readme, "### Diagnostics")).contains("Kills handled after the death counts the kills of a"
+            + " killer in another part of the world on Folia, Far kills lost those whose killer left or died first");
+    }
+
+    @Test
+    void theReadmeNamesTheDeathLimitsOfStackersAndGraves() throws NoSuchMethodException, IOException {
+        EventPriority death = TriggerListener.class.getMethod("onDeath", EntityDeathEvent.class)
+            .getAnnotation(EventHandler.class).priority();
+        assertThat(section(prose("README.md"), "### Known limits")).contains("A mob stacker that cancels a death and"
+            + " drops the loot itself, as for one mob of a stack, leaves that death without a head, extra XP and the"
+            + " effects of `kill` and `death` when it cancels before Glintwork handles the death, at the " + death
+            + " priority of the death event. One that cancels later and drops the loot and XP the event holds drops"
+            + " the head and the extra XP Glintwork added, while the waiting effects of `kill` and `death` do not run,"
+            + " and `/glintwork diagnostics` counts the death under Deaths revived after a change. A stacker that"
+            + " multiplies the drops of a death after Glintwork added a head may multiply the head too.")
+            .contains("A graves plugin that empties the inventory of a player who died before Glintwork handles the"
+                + " death, at the " + death + " priority of the death event, leaves nothing for `death` to read, so"
+                + " Revenge and SelfDestruct do nothing, and a head Headless or Decapitation adds for that death drops"
+                + " at the body instead of going into the grave. Whether common graves plugins do so is untested.")
+            .contains("Under keepInventory a head still drops where the player died, while the rest of the inventory"
+                + " is kept.")
+            .contains("SelfDestruct cannot tell which mobs were attacking the wearer, since the server stops reporting"
+                + " what a mob attacks once the wearer has died, so it spares a named or leashed mob, an iron golem"
+                + " or a tamed wolf that was attacking the wearer, as it spares them when they were not.");
+    }
+
+    @Test
+    void theCombatSectionOfTheReadmeListsItsKnownLimits() throws IOException {
+        String combat = section(prose("README.md"), "## Combat enchantments");
+        assertThat(combat).contains("Their known limits are listed under [Known limits](#known-limits).");
+        assertThat(section(combat, "### Known limits")).contains("The combat enchantments have these limits:")
+            .contains("An enchantment on several items tests its conditions only on the item that holds its highest"
+                + " level, so a condition only another of those items meets does not count")
+            .contains("BattleCry's push takes the place of the sideways knockback of the hit, so a sprinting hit, or"
+                + " Knockback another plugin put on the axe, knocks the victim no farther than the push, and knockback"
+                + " resistance does not lessen it.")
+            .contains("StormCaller worn in an AFK spot of a mob farm kills the mobs with the wearer's credit, so they"
+                + " drop the XP and the loot of a player kill, as with Thorns, up to `engine.budget.targets` mobs a"
+                + " strike.")
+            .contains("An entity hurt in the last half second, such as an attacker the wearer just hit, takes from"
+                + " Paralyze, StormCaller and SelfDestruct only the part of their 5 damage above what it took then")
+            .contains("Each entity BattleCry pushes besides the victim is checked, under the default"
+                + " `protection.unhooked-pvp-check: probe`, with a zero-damage probe (see [Protection](#protection)),"
+                + " which combat-tag plugins may count as a hit between the holder and a player pushed.")
+            .contains("The lightning bolt of Paralyze and StormCaller is only a look but still thunders for the players"
+                + " nearby, often in a busy fight or a mob farm. `look: none` in the file shows no bolt and plays no"
+                + " thunder.")
+            .contains("Leadership, Charge and Revenge find friends only through scoreboard teams, and Glintwork reads"
+                + " no party, clan or faction plugin.")
+            .contains("On Folia, the entities and friends near a fight in a part of the world another thread runs are"
+                + " left out, and `/glintwork explain` says so.")
+            .contains("Disorder moves an item another plugin keeps in a hotbar slot, such as a lobby compass or a menu"
+                + " item, as it moves any other.")
+            .contains("A piece Disarmer moves still protects against the hit that moved it, because the server counted"
+                + " the armor before Glintwork acts, and it takes none of that hit's wear.")
+            .contains("SkillSwipe writes the level and the bar directly, so no experience change event fires. The"
+                + " server fires its level change event on the player's next tick when the level changed")
+            .contains("Only Curse of Binding keeps a piece from Disarmer; a datapack enchantment that keeps armor on"
+                + " the same way is not read.")
+            .contains("A mob that holds a Disarmer, Disorder, DemonForged or Rage weapon while `engine.mobs` is on"
+                + " reaches players in a WorldGuard region that denies `pvp` but lets mobs hurt players")
+            .contains("A player on a modified client who fights with a container open is never disarmed or"
+                + " shuffled; a vanilla client cannot attack with a container open.")
+            .contains("Two enchantments of your own that both use `rage` on one weapon each multiply the hit and each"
+                + " build rage.")
+            .contains("Damage another plugin deals as the player's own attack, such as a skill of a skills plugin,"
+                + " starts `melee_hit` as a hit does, so Rage multiplies it and it builds rage")
+            .contains("A foe's Thorns, or Cactus on its armor, ends the holder's rage when it hurts the holder, as"
+                + " damage another entity deals does under `reset: " + Rage.ATTACKED + "`.")
+            .contains("Rage counts every hit that hurts a foe, charged or not, so quick clicks across a crowd of mobs"
+                + " build it to the full " + firstEffect("rage").get("hits") + " hits in five clicks.")
+            .contains("takes turns with the rage line there; set `display: " + Rage.BOSS_BAR + "` or `display: "
+                + Rage.NONE + "` in the file.")
+            .contains("Whether an ender dragon kill drops its head, where the head lands and whether Inquisitive"
+                + " multiplies its XP is untested.");
+        assertThat(read("src/main/resources/config.yml")).contains("  mobs: true", "  unhooked-pvp-check: probe");
+        assertThat(read("src/main/resources/heads.yml")).contains("  ender_dragon: {head: dragon_head}");
+    }
+
+    @Test
+    void theFriendsSectionNamesTheKeysThatCountFriends() throws IOException {
+        YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
+            .toFile());
+        List<String> counting = new ArrayList<>();
+        for (String id : shipped()) {
+            if (entries(id, "effects").stream().anyMatch(effect -> List.of(BuiltInEffects.FRIENDS_POTION,
+                BuiltInEffects.DAMAGE_PER_FRIEND).contains(effect.get("type")))) {
+                counting.add(lang.getString("enchant." + id + ".name"));
+            }
+        }
+        assertThat(counting).containsExactlyInAnyOrder("Charge", "Leadership", "Revenge");
+        String friends = section(prose("README.md"), "## Friends");
+        assertThat(friends).contains("Leadership, Charge and Revenge count only friends: Leadership adds to the"
+            + " wearer's hit for each friend nearby, Charge gives the killer and the killer's friends nearby Speed, and"
+            + " Revenge gives potion effects to the friends near a holder who died. For a player without friends,"
+            + " such as one on no team, Leadership and Revenge do nothing and Charge speeds up the killer alone, and"
+            + " `/glintwork explain` says why; see [Friends nearby](#friends-nearby).")
+            .contains("fire, pushes such as BattleCry's, pulls, launches,")
+            .contains("BattleCry pushes and spares as area damage does.");
+        assertThat(firstEffect("battlecry").get("type")).isEqualTo(AreaPush.ID);
+    }
+
+    @Test
     void theProjectileSectionOfTheReadmeNamesEveryValueOfPerAndItsDefaults() throws IOException {
         String projectiles = section(read("README.md"), "## Projectile enchantments");
         for (Option<String> per : List.of(BuiltInTriggers.PER_HIT, BuiltInTriggers.PER_LAUNCH,
@@ -965,6 +1132,23 @@ class ShippedDocsTest {
             file = YamlConfiguration.loadConfiguration(reader);
         }
         return (Map<?, ?>) ((List<?>) file.getMapList("triggers").getFirst().get("effects")).getFirst();
+    }
+
+    /** The maps under {@code key}, such as the effects, in every trigger of the shipped enchantment {@code id}. */
+    private static List<Map<?, ?>> entries(String id, String key) throws IOException {
+        YamlConfiguration file;
+        try (Reader reader = Files.newBufferedReader(ENCHANTMENTS.resolve(id + ".yml"))) {
+            file = YamlConfiguration.loadConfiguration(reader);
+        }
+        List<Map<?, ?>> entries = new ArrayList<>();
+        for (Map<?, ?> trigger : file.getMapList("triggers")) {
+            if (trigger.get(key) instanceof List<?> list) {
+                for (Object entry : list) {
+                    entries.add((Map<?, ?>) entry);
+                }
+            }
+        }
+        return entries;
     }
 
     /** The names in code quotes in the row of the README table of types that starts with {@code kind}. */
