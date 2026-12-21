@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.engine.DeathBox;
 
 /**
  * The heads a kill may drop, by the id of the entity type killed, as {@code heads.yml} gives them. Immutable, so
@@ -17,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 public record HeadTable(Map<String, Head> heads) {
 
     /** The ids of the heads a death may drop, each the id of its item. */
-    public static final List<String> HEADS = List.of("player_head", "zombie_head", "skeleton_skull",
+    public static final List<String> HEADS = List.of(DeathBox.PLAYER_HEAD, "zombie_head", "skeleton_skull",
         "wither_skeleton_skull", "creeper_head", "piglin_head", "dragon_head");
     /** The entity types that never drop a head: armor stands and mannequins. */
     public static final Set<String> STATUES = Set.of("armor_stand", "mannequin");

@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.Catalog;
+import so.alaz.glintwork.drop.DeathEffects;
 import so.alaz.glintwork.engine.AreaDamage;
 import so.alaz.glintwork.engine.AreaPush;
 import so.alaz.glintwork.engine.BuiltInEffects;
@@ -264,7 +265,8 @@ class ShippedDocsTest {
         String combat = section(read("README.md"), "## Combat enchantments");
         EngineTypes types = ShippedTypes.of(Set.of());
         assertThat(combat).contains("### Combat effects");
-        for (String id : List.of(AreaPush.ID, BuiltInEffects.FRIENDS_POTION, BuiltInEffects.DAMAGE_PER_FRIEND)) {
+        for (String id : List.of(AreaPush.ID, BuiltInEffects.FRIENDS_POTION, BuiltInEffects.DAMAGE_PER_FRIEND,
+            DeathEffects.HEAD, DeathEffects.XP)) {
             assertThat(combat).contains("| `" + id + "` |");
             for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
                 assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())
@@ -298,6 +300,18 @@ class ShippedDocsTest {
         assertThat(section(prose("README.md"), "### When effects run")).contains("The effects that change the event"
             + " itself run when the trigger fires: `damage_multiply`, `damage_add`, `damage_per_friend`,"
             + " `damage_reduce` and `damage_cancel` on a hit");
+    }
+
+    @Test
+    void theReadmeSaysDropHeadAndKillXpChangeTheDeathWhenTheKillFires() throws IOException {
+        assertThat(section(prose("README.md"), "### When effects run")).contains("`smelt_drops` and `pickup_drops` on"
+            + " a drop, `drop_head` and `kill_xp` on a kill.");
+        assertThat(section(prose("README.md"), "## Combat enchantments")).contains("`drop_head` and `kill_xp` load"
+            + " under `kill` only, `on-generated: true` included. They change the death when the trigger fires, so a"
+            + " plugin that cancels the death undoes them with it.")
+            .contains("It adds at most one head to a death, and none when the drops already hold that head")
+            .contains("Two uses on one death do not add up: the one that gives the most XP wins. The XP of a player"
+                + " killed stays as it is unless `players` is `true`.");
     }
 
     @Test

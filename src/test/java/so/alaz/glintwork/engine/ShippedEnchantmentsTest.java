@@ -38,6 +38,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import so.alaz.glintwork.config.HeadsFile;
 import so.alaz.glintwork.config.ProtectionSettings;
 import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
@@ -47,12 +48,16 @@ import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.DeathEffects;
+import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
+import so.alaz.glintwork.drop.HeadTable;
 import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.drop.bukkit.PendingXpListener;
+import so.alaz.glintwork.engine.bukkit.BukkitDeaths;
 import so.alaz.glintwork.engine.bukkit.CopiedData;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
@@ -123,7 +128,7 @@ class ShippedEnchantmentsTest {
             world, () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), farming.harvests()));
         ProjectileEffects.register(types, new ProjectileEffects.Context(volleys, webs.placer(), webs,
             webs.ledger(projectiles), projectiles));
-        DropEffects.register(types, new RandomGenerator() {
+        RandomGenerator scripted = new RandomGenerator() {
             @Override
             public long nextLong() {
                 return 0;
@@ -133,7 +138,13 @@ class ShippedEnchantmentsTest {
             public int nextInt(int bound) {
                 return bound - 1;
             }
-        }, dropStats, heldXp, xp);
+        };
+        DropEffects.register(types, scripted, dropStats, heldXp, xp);
+        YamlConfiguration headsYaml = new YamlConfiguration();
+        headsYaml.loadFromString(text("/" + HeadsFile.NAME));
+        HeadTable heads = HeadsFile.read(headsYaml, HeadsFile.NAME,
+            headsYaml.getConfigurationSection("heads").getKeys(false)).table();
+        DeathEffects.register(types, scripted, () -> heads);
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -1078,7 +1089,7 @@ class ShippedEnchantmentsTest {
     @Test
     void theStageOfEveryShippedEffectIsEventOnlyForThoseThatChangeTheEvent() {
         Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_per_friend", "damage_reduce",
-            "damage_cancel", "block_xp", "smelt_drops", "pickup_drops");
+            "damage_cancel", "block_xp", "smelt_drops", "pickup_drops", "drop_head", "kill_xp");
 
         assertThat(ShippedTypes.of(Set.of()).effects().all()).allSatisfy(effect -> assertThat(effect.stage())
             .as(effect.id())
@@ -1393,7 +1404,8 @@ class ShippedEnchantmentsTest {
             .thenReturn(List.of(tool(ItemState.EMPTY.with("experience", 1).with("haste", 1))));
         TriggerListener listener = new TriggerListener(pipeline, equipment, () -> registry, null,
             (player, block) -> null, mock(BukkitDrops.class), new Extras(Relations.NONE, entity -> true), projectiles,
-            new FriendTrace(pipeline, Relations.NONE, null, () -> registry, projectiles));
+            new FriendTrace(pipeline, Relations.NONE, null, () -> registry, projectiles),
+            new BukkitDeaths(), new DeathStats());
 
         breakThrough(listener, new BlockBreakEvent(mock(Block.class), miner) { });
 

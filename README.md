@@ -964,7 +964,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -986,9 +986,9 @@ death after Glintwork has seen it, so the effects of these triggers run in two p
 
 - The effects that change the event itself run when the trigger fires: `damage_multiply`, `damage_add`,
   `damage_per_friend`, `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break, `smelt_drops` and
-  `pickup_drops` on a drop. On a hit, `area_damage` adds its damage to the hit at that point too, so the entity
-  struck takes it with the hit, through the same armor and shield, and the entities around take theirs once the hit
-  stands. A plugin that cancels the event later undoes them with it.
+  `pickup_drops` on a drop, `drop_head` and `kill_xp` on a kill. On a hit, `area_damage` adds its damage to the hit
+  at that point too, so the entity struck takes it with the hit, through the same armor and shield, and the
+  entities around take theirs once the hit stands. A plugin that cancels the event later undoes them with it.
 - Every other effect waits until every plugin that may cancel the event has run (Glintwork runs them in its own
   MONITOR handler) and runs only when the event was not cancelled. The drops `pickup_drops` asked for go into the
   inventory at that point too. So Haste and Oxygenate give their potion effect only for a break that stands, and
@@ -1480,8 +1480,9 @@ world the shooter is in, an extra arrow passes through every player and a Doctor
 
 ## Combat enchantments
 
-The effects of this section act on the entities around a fight. `area_push` spares friends around its centre, while
-`friends_potion` and `damage_per_friend` count only friends; [Friends](#friends) says who counts as one.
+The effects of this section act on the entities around a fight and on the drops of a kill. `area_push` spares
+friends around its centre, while `friends_potion` and `damage_per_friend` count only friends; [Friends](#friends)
+says who counts as one.
 
 ### Combat effects
 
@@ -1490,6 +1491,8 @@ The effects of this section act on the entities around a fight. `area_push` spar
 | `area_push` | Pushes the entities around the holder, the victim or the attacker away from it |
 | `friends_potion` | Gives the friends near the holder helpful potion effects for a time, and the holder too with `holder: true` |
 | `damage_per_friend` | Adds to the damage of a hit for each friend near the holder |
+| `drop_head` | Adds the head `heads.yml` lists for the entity killed to the drops of the death |
+| `kill_xp` | Multiplies the XP the entity killed drops |
 
 `area_push` reaches whom `area_damage` reaches (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach),
 with the holder in place of the shooter and the centre in place of the landing spot). The entity a hit struck is
@@ -1515,6 +1518,17 @@ changes the hit when the trigger fires, as `damage_add` does, so `damage_multipl
 Under a trigger without a hit it does nothing, and `/glintwork explain` says so. It loads under any trigger,
 `on-generated: true` included.
 
+`drop_head` and `kill_xp` load under `kill` only, `on-generated: true` included. They change the death when the
+trigger fires, so a plugin that cancels the death undoes them with it. `drop_head` adds the head `heads.yml` lists
+for the entity type killed, with the odds the file gives: with `odds: 25`, a 50% chance drops the head 12.5% of the
+time. A player's head carries their name and skin. It adds at most one head to a death, and none when the drops
+already hold that head, such as the head the blast of a charged creeper knocks off. The head joins the drops at the
+HIGH priority of the death event, so a graves plugin that collects the drops later keeps it with the rest, and one
+that collects them earlier leaves it at the body. `kill_xp` multiplies the XP the death drops by `factor` and adds
+at most `most` points to it. Two uses on one death do not add up: the one that gives the most XP wins. The XP of a
+player killed stays as it is unless `players` is `true`. `/glintwork explain` says why either left a death as it
+was.
+
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
 | `at` | `area_push` | `self` | The centre: `self`, `victim` or `attacker`. The entity at the centre is pushed away from the holder, the others away from the centre |
@@ -1531,6 +1545,9 @@ Under a trigger without a hit it does nothing, and `/glintwork explain` says so.
 | `amount` | `damage_per_friend` | `0.5` | What each friend adds to the hit, in half hearts |
 | `radius` | `damage_per_friend` | `8` | How far from the holder a friend may be, from 1 to 16 blocks |
 | `most` | `damage_per_friend` | `8` | The most friends that count, from 1 to 16 |
+| `factor` | `kill_xp` | required | What the XP of the death is multiplied by, from 1 to 100 |
+| `players` | `kill_xp` | `false` | Whether the XP of a player killed is multiplied too |
+| `most` | `kill_xp` | `1000` | The most XP points it adds to one death, from 1 to 100000 |
 
 ## Protection
 

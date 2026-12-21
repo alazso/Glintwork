@@ -1,13 +1,16 @@
 package so.alaz.glintwork.engine;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.DeathEffects;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
+import so.alaz.glintwork.drop.HeadTable;
 import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
@@ -73,7 +76,7 @@ public final class ShippedTypes {
         ProjectileEffects.register(types, new ProjectileEffects.Context(new FakeVolleys(),
             new RecordingProtection(host.calls), webs, webs.ledger(projectiles), projectiles));
         DropStats dropStats = new DropStats();
-        DropEffects.register(types, new RandomGenerator() {
+        RandomGenerator scripted = new RandomGenerator() {
             @Override
             public long nextLong() {
                 return 0;
@@ -83,7 +86,9 @@ public final class ShippedTypes {
             public int nextInt(int bound) {
                 return bound - 1;
             }
-        }, dropStats, new PendingXp(dropStats), new FakeBreakXp());
+        };
+        DropEffects.register(types, scripted, dropStats, new PendingXp(dropStats), new FakeBreakXp());
+        DeathEffects.register(types, scripted, () -> new HeadTable(Map.of()));
         return types;
     }
 }

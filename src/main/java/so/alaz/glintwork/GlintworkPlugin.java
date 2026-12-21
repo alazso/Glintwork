@@ -57,6 +57,8 @@ import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.DeathEffects;
+import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.DropTransforms;
@@ -103,6 +105,7 @@ import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.WornDenials;
+import so.alaz.glintwork.engine.bukkit.BukkitDeaths;
 import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
@@ -282,6 +285,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ProjectileStats projectiles;
     private @Nullable BukkitWebs webs;
     private DropStats dropStats;
+    private DeathStats deathStats;
     private FurnaceRecipes furnaceRecipes;
     private RecipeListener recipeListener;
     private RelationProvider relations;
@@ -416,6 +420,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         PendingXp pendingXp = new PendingXp(dropStats);
         DropEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), dropStats, pendingXp,
             new BukkitBreakXp(silkTouch));
+        deathStats = new DeathStats();
+        DeathEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), () -> headsFile.get().table());
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);
@@ -718,7 +724,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         triggerListener = new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler,
             new MinedFaceLookup(minedFaces), new BukkitDrops(furnaceRecipes, new DropTransforms(dropStats), silkTouch,
                 getServer()::isOwnedByCurrentRegion), new Extras(relations, getServer()::isOwnedByCurrentRegion),
-            projectiles, friends);
+            projectiles, friends, new BukkitDeaths(), deathStats);
         getServer().getPluginManager().registerEvents(triggerListener, this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,

@@ -47,10 +47,12 @@ import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.DamageBox;
+import so.alaz.glintwork.engine.DeathBox;
 import so.alaz.glintwork.engine.DropBox;
 import so.alaz.glintwork.engine.Execution;
 import so.alaz.glintwork.engine.Held;
@@ -72,7 +74,8 @@ import so.alaz.taffy.platform.Scheduler;
  * MONITOR handler of the launch event of its projectile. The hits of a MultiArrow extra arrow on a block, and on an
  * entity it does not strike, are cancelled before any other plugin sees them, and so are the vibrations of one stuck
  * in a block. Every handler runs on the thread of its event, which owns the entities it reads. The kill trigger of a
- * killer that thread does not own runs on the thread of the killer once the death stands.
+ * killer that thread does not own runs on the thread of the killer once the death stands, and changes neither the
+ * drops nor the XP of the death.
  */
 public final class TriggerListener implements Listener {
 
@@ -125,10 +128,11 @@ public final class TriggerListener implements Listener {
      * What kill and death keep for one death until its MONITOR handler.
      *
      * @param pending the activations of the death
+     * @param box what the effects of the kill asked of the death, or {@code null} when no kill ran on this thread
      * @param far starts the kill trigger of a killer the thread of the death does not own on the thread of the
      *     killer, or {@code null} when there is none to start
      */
-    private record Death(Pending pending, @Nullable Runnable far) {
+    private record Death(Pending pending, @Nullable DeathBox box, @Nullable Runnable far) {
 
         private void abandon() {
             pending.abandon();
@@ -144,6 +148,8 @@ public final class TriggerListener implements Listener {
     private final Extras extras;
     private final ProjectileStats stats;
     private final FriendTrace friends;
+    private final BukkitDeaths deathDrops;
+    private final DeathStats deaths;
     private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
     private final OpenEvents<Launch> launches = new OpenEvents<>(Launch::abandon, System::nanoTime);
     private final OpenEvents<Death> dying = new OpenEvents<>(Death::abandon, System::nanoTime);
@@ -162,10 +168,13 @@ public final class TriggerListener implements Listener {
      * @param stats counts the shots captured and left uncaptured, the hits and landings of the captured projectiles,
      *     and the hits and removals of the extra arrows
      * @param friends finds the friends the projectiles of a shot reach, for projectile_friend
+     * @param deathDrops reads the facts of a death and adds the head and the XP the effects of a kill ask for
+     * @param deaths counts what the effects of kills changed on deaths, and the kills of a killer another thread owns
      */
     public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
                            Scheduler scheduler, BiFunction<Player, Block, @Nullable BlockFace> digs,
-                           BukkitDrops drops, Extras extras, ProjectileStats stats, FriendTrace friends) {
+                           BukkitDrops drops, Extras extras, ProjectileStats stats, FriendTrace friends,
+                           BukkitDeaths deathDrops, DeathStats deaths) {
         this.pipeline = pipeline;
         this.equipment = equipment;
         this.registry = registry;
@@ -175,6 +184,8 @@ public final class TriggerListener implements Listener {
         this.extras = extras;
         this.stats = stats;
         this.friends = friends;
+        this.deathDrops = deathDrops;
+        this.deaths = deaths;
     }
 
     private void fire(String trigger, LivingEntity actor, Consumer<Activation> seed) {
@@ -767,12 +778,13 @@ public final class TriggerListener implements Listener {
 
     /**
      * kill for the killer and death for the entity that died, player deaths included. Their conditions and chance are
-     * decided here; their effects that act on the world wait for {@link #onDeathOutcome}, as a plugin that cancels
-     * the death brings the entity back. An armor stand or a mannequin starts neither. An entity that killed itself
-     * starts no kill and is not the attacker of its death, and a killer that is dead starts no kill. A killer the
-     * thread of the event does not own is not the attacker of the death, which carries only the entity type of the
-     * killer, and gets its kill on its own thread once the death stands, without the event. Every kill carries the
-     * entity type of the victim.
+     * decided here, and the head and XP the effects of the kill ask for are added to the death here, so a plugin that
+     * cancels the death later voids them with it; their effects that act on the world wait for
+     * {@link #onDeathOutcome}, as a plugin that cancels the death brings the entity back. An armor stand or a
+     * mannequin starts neither. An entity that killed itself starts no kill and is not the attacker of its death, and
+     * a killer that is dead starts no kill. A killer the thread of the event does not own is not the attacker of the
+     * death, which carries only the entity type of the killer, and gets its kill on its own thread once the death
+     * stands, without the event. Every kill carries the entity type of the victim.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
@@ -784,12 +796,18 @@ public final class TriggerListener implements Listener {
         Player killer = found == null || found.equals(dead) ? null : found;
         boolean owned = killer != null && Bukkit.isOwnedByCurrentRegion(killer);
         Pending pending = pipeline.pending(DEATH);
+        DeathBox box = null;
         Runnable far = null;
         try {
-            if (owned && !killer.isDead()) {
-                String type = BukkitHost.typeOf(dead);
-                fire(BuiltInTriggers.KILL, killer, pending, activation -> activation.set(Keys.EVENT, (Event) event)
-                    .set(Keys.VICTIM, dead).set(Keys.VICTIM_TYPE, type));
+            if (owned && !killer.isDead() && pipeline.wants(BuiltInTriggers.KILL)) {
+                List<Held> held = equipment.held(killer);
+                if (!held.isEmpty()) {
+                    DeathBox asked = deathDrops.box(event);
+                    box = asked;
+                    pipeline.fire(BuiltInTriggers.KILL, killer, held, pending, activation -> activation
+                        .set(Keys.EVENT, (Event) event).set(Keys.VICTIM, dead)
+                        .set(Keys.VICTIM_TYPE, asked.victimType()).set(Keys.DEATH, asked));
+                }
             }
             fire(BuiltInTriggers.DEATH, dead, pending, activation -> {
                 activation.set(Keys.EVENT, (Event) event);
@@ -800,12 +818,15 @@ public final class TriggerListener implements Listener {
                     activation.set(Keys.ATTACKER_TYPE, PLAYER);
                 }
             });
+            if (box != null && box.changed()) {
+                deathDrops.apply(event, box);
+            }
             if (killer != null && !owned && !pipeline.standingBy() && pipeline.listens(BuiltInTriggers.KILL)) {
                 far = far(killer, dead, BukkitHost.typeOf(dead));
             }
         } finally {
             if (!pending.isEmpty() || far != null) {
-                dying.keep(event, new Death(pending, far));
+                dying.keep(event, new Death(pending, box, far));
             }
         }
     }
@@ -813,22 +834,26 @@ public final class TriggerListener implements Listener {
     /**
      * What starts the kill trigger of {@code killer}, whom the thread of the death of {@code dead} does not own, on the
      * thread of the killer, carrying {@code type}, the entity type of the dead entity, which that thread may not read.
-     * A killer that died or left by then starts nothing. The kill runs inside a copy of the activation open at the
-     * death, so a death an enchantment caused reaches the killer as a caused kill.
+     * A killer that died or left by then starts nothing and is counted as lost. The kill runs inside a copy of the
+     * activation open at the death, so a death an enchantment caused reaches the killer as a caused kill.
      */
     private Runnable far(Player killer, LivingEntity dead, String type) {
         Runnable kill = Execution.away(() -> {
-            if (!killer.isDead() && killer.isValid()) {
-                fire(BuiltInTriggers.KILL, killer, activation -> activation.set(Keys.VICTIM, dead)
-                    .set(Keys.VICTIM_TYPE, type));
+            if (killer.isDead() || !killer.isValid()) {
+                deaths.lost();
+                return;
             }
+            deaths.far();
+            fire(BuiltInTriggers.KILL, killer, activation -> activation.set(Keys.VICTIM, dead)
+                .set(Keys.VICTIM_TYPE, type));
         });
-        return () -> scheduler.entity(killer, kill);
+        return () -> scheduler.entity(killer, kill, deaths::lost);
     }
 
     /**
-     * Runs or drops what kill and death held for this death, and starts the kill trigger of a far killer once the
-     * death stands. MONITOR runs after every plugin that may cancel the death, and receives a cancelled death too.
+     * Counts what the effects of the kill changed on this death, runs or drops what kill and death held for it, and
+     * starts the kill trigger of a far killer once the death stands. MONITOR runs after every plugin that may cancel
+     * the death, and receives a cancelled death too.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDeathOutcome(EntityDeathEvent event) {
@@ -836,10 +861,18 @@ public final class TriggerListener implements Listener {
         if (kept == null) {
             return;
         }
+        DeathBox box = kept.box();
         Runnable far = kept.far();
         try {
-            if (!event.isCancelled() && far != null) {
-                far.run();
+            if (!event.isCancelled()) {
+                if (box != null && box.changed()) {
+                    deaths.stood(box);
+                }
+                if (far != null) {
+                    far.run();
+                }
+            } else if (box != null && box.changed()) {
+                deaths.revived();
             }
         } finally {
             kept.pending().settle(event.isCancelled());
