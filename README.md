@@ -98,6 +98,7 @@ Glintwork writes its files to `plugins/Glintwork`:
 | `enchantments/<id>.yml` | One enchantment each |
 | `groups.yml` | The sets of items an enchantment fits, such as `sword`, and the blocks the mining and farming enchantments act on |
 | `categories.yml` | The tiers: Common, Rare, Legendary and Mythical, with their book rates and colors |
+| `heads.yml` | The heads Headless and Decapitation drop, by the entity killed, with their odds |
 | `lang/en.yml` | Messages, enchantment names and descriptions |
 
 After an edit, `/glintwork validate` lists the mistakes in the files without changing anything, and

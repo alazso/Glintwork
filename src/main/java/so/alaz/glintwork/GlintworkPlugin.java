@@ -48,6 +48,7 @@ import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
 import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.EconomySettings;
+import so.alaz.glintwork.config.HeadsFile;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Catalog;
@@ -290,6 +291,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private ConfigHolder<ShopFile> shopFile;
     private ConfigHolder<TinkererFile> tinkererFile;
     private ConfigHolder<InfoFile> infoFile;
+    private ConfigHolder<HeadsFile> headsFile;
     private Menus menus;
     private TinkererMenu tinkerer;
     private Function<ItemStack, String> stackText = BukkitSlots::plain;
@@ -428,6 +430,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> getResource(TinkererFile.NAME), TinkererFile.VERSION_KEY, TinkererFile.VERSION, getLogger());
         ShippedYaml infoYaml = new ShippedYaml(getDataFolder().toPath(), InfoFile.NAME,
             () -> getResource(InfoFile.NAME), InfoFile.VERSION_KEY, InfoFile.VERSION, getLogger());
+        ShippedYaml headsYaml = new ShippedYaml(getDataFolder().toPath(), HeadsFile.NAME,
+            () -> getResource(HeadsFile.NAME), HeadsFile.VERSION_KEY, HeadsFile.VERSION, getLogger());
         // The menu has one action for each category of the first load. A category of a later reload has none.
         Set<String> shopCategories = new LinkedHashSet<>();
         try {
@@ -448,6 +452,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                 getLogger()::warning);
             infoFile = ConfigHolder.load(
                 () -> InfoFile.read(infoYaml.load(), InfoFile.NAME, catalog.groups().ids(), ShopLayouts.ITEM),
+                getLogger()::warning);
+            headsFile = ConfigHolder.load(
+                () -> HeadsFile.read(headsYaml.load(), HeadsFile.NAME, ServerNames.entityTypes()),
                 getLogger()::warning);
         } catch (ConfigLoadException failure) {
             getLogger().severe("The settings could not be read, so the plugin is disabled: " + failure.getMessage());
@@ -497,6 +504,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         tinkererWarnings(tinkererFile.get())
             .forEach(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
         infoFile.get().warnings().forEach(warning -> getLogger().warning(InfoFile.NAME + ": " + warning));
+        headsFile.get().warnings().forEach(warning -> getLogger().warning(HeadsFile.NAME + ": " + warning));
         EntityThread entity = EntityThread.on(scheduler, getServer());
         Menus shopMenus = menus = new Menus(Menus.Parts.of(this, messages, scheduler::entity, entity, errors)
             .layouts(layouts()));
@@ -747,6 +755,13 @@ public final class GlintworkPlugin extends JavaPlugin {
                     String message = String.valueOf(failure.getMessage());
                     problems.add(message.startsWith(InfoFile.NAME) ? message : InfoFile.NAME + ": " + message);
                 }
+                try {
+                    HeadsFile.read(headsYaml.load(), HeadsFile.NAME, ServerNames.entityTypes()).warnings()
+                        .forEach(warning -> problems.add(HeadsFile.NAME + ": " + warning));
+                } catch (ConfigLoadException failure) {
+                    String message = String.valueOf(failure.getMessage());
+                    problems.add(message.startsWith(HeadsFile.NAME) ? message : HeadsFile.NAME + ": " + message);
+                }
                 return problems;
             }, () -> {
                 boolean allowedBefore = protection.allowIgnoresRegions();
@@ -763,6 +778,11 @@ public final class GlintworkPlugin extends JavaPlugin {
                         .forEach(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
                 }
                 boolean infoLoaded = infoFile.reload();
+                boolean headsLoaded = headsFile.reload();
+                if (headsLoaded) {
+                    headsFile.get().warnings()
+                        .forEach(warning -> getLogger().warning(HeadsFile.NAME + ": " + warning));
+                }
                 if (shopLoaded || infoLoaded) {
                     try {
                         shopMenus.reload(layouts());
@@ -785,7 +805,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                     getLogger().warning("The economy settings are read when the server starts. Restart the server to"
                         + " put the new ones in effect.");
                 }
-                return settingsLoaded && catalogLoaded && shopLoaded && tinkererLoaded && infoLoaded;
+                return settingsLoaded && catalogLoaded && shopLoaded && tinkererLoaded && infoLoaded
+                    && headsLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
                 blacksmith::open));
@@ -917,7 +938,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         return DiagnosticFile.builder(this, report)
             .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml"),
                 folder.resolve(ShopFile.NAME), folder.resolve(TinkererFile.NAME), folder.resolve(InfoFile.NAME),
-                folder.resolve(TransactionLog.FILE_NAME)))
+                folder.resolve(HeadsFile.NAME), folder.resolve(TransactionLog.FILE_NAME)))
             .log(recentLog).write(scheduler);
     }
 

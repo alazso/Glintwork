@@ -1,0 +1,23 @@
+# The heads that Headless and Decapitation drop, by the id of the entity killed. head is one of player_head,
+# zombie_head, skeleton_skull, wither_skeleton_skull, creeper_head, piglin_head and dragon_head. odds is the share
+# of the enchantment's chance, from 0 to 100, 100 when left out: with odds 25 a 50% chance drops the head 12.5% of
+# the time. An entity left out drops no head. Armor stands and mannequins never drop one.
+# /glintwork reload applies this file. At a reload, a file with a mistake is not applied and the last heads stay in
+# effect. When the server starts, a mistake in this file disables Glintwork until it is fixed, as one in shop.yml
+# does. The log names the mistake.
+config-version: 1
+heads:
+  player: {head: player_head}
+  zombie: {head: zombie_head}
+  husk: {head: zombie_head}
+  drowned: {head: zombie_head}
+  zombie_villager: {head: zombie_head}
+  skeleton: {head: skeleton_skull}
+  stray: {head: skeleton_skull}
+  bogged: {head: skeleton_skull}
+  parched: {head: skeleton_skull}
+  wither_skeleton: {head: wither_skeleton_skull, odds: 25}
+  creeper: {head: creeper_head}
+  piglin: {head: piglin_head}
+  piglin_brute: {head: piglin_head}
+  ender_dragon: {head: dragon_head}

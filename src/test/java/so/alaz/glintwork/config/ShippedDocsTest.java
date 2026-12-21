@@ -158,6 +158,12 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeFileTableNamesHeadsYml() throws IOException {
+        assertThat(read("README.md")).contains("| `heads.yml` | The heads Headless and Decapitation drop, by the"
+            + " entity killed, with their odds |");
+    }
+
+    @Test
     void theReadmeListsAndCountsTheShippedEnchantments() throws IOException {
         String readme = prose("README.md");
         Matcher lists = Pattern.compile("The shipped enchantments are: ([a-z_, ]+)\\.(?: Added on main for"
