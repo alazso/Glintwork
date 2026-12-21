@@ -16,6 +16,7 @@ cursed.yml
 cyborg.yml
 decapitation.yml
 disarmer.yml
+disorder.yml
 dizzy.yml
 doctor.yml
 doubledamage.yml

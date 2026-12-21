@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,6 +18,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -36,10 +39,18 @@ import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.mechanic.PvpServer;
 
 class BukkitPvpServerTest {
+
+    /** Nine different items, one for each hotbar slot. */
+    private static final List<Material> NINE = List.of(Material.STONE_SWORD, Material.BOW, Material.BREAD,
+        Material.TORCH, Material.OAK_PLANKS, Material.WATER_BUCKET, Material.ENDER_PEARL, Material.TOTEM_OF_UNDYING,
+        Material.GOLDEN_APPLE);
+    /** The order in which each hotbar slot takes the item of the slot before it, and slot 0 that of slot 8. */
+    private static final int[] TURN = {8, 0, 1, 2, 3, 4, 5, 6, 7};
 
     private final Set<Entity> owned = new HashSet<>();
     private final Set<InventoryView> containers = new HashSet<>();
@@ -66,6 +77,18 @@ class BukkitPvpServerTest {
         doAnswer(call -> slots.put(call.getArgument(0), call.getArgument(1))).when(inventory)
             .setItem(any(EquipmentSlot.class), any());
         doAnswer(call -> slots.put(call.getArgument(0), call.getArgument(1))).when(inventory).setItem(anyInt(), any());
+    }
+
+    /** Puts the nine different items in the hotbar. */
+    private void hotbar() {
+        for (int slot = 0; slot < PvpServer.HOTBAR; slot++) {
+            slots.put(slot, TestPvpServers.stack(NINE.get(slot)));
+        }
+    }
+
+    /** What the hotbar slots hold, slot 0 first; {@code null} for an empty one. */
+    private List<ItemStack> held() {
+        return IntStream.range(0, PvpServer.HOTBAR).mapToObj(slots::get).toList();
     }
 
     /** Fills every inventory slot but {@code free} with dirt. */
@@ -293,5 +316,115 @@ class BukkitPvpServerTest {
         assertThat(slots.get(EquipmentSlot.CHEST)).isEqualTo(TestPvpServers.stack(Material.IRON_CHESTPLATE));
         assertThat(slots).doesNotContainKey(12);
         assertThat(slots.values()).containsOnlyOnce(TestPvpServers.stack(Material.IRON_CHESTPLATE));
+    }
+
+    @Test
+    void aShuffleWritesThePermutationOfTheSnapshot() {
+        hotbar();
+        slots.remove(5);
+        slots.put(20, TestPvpServers.stack(Material.DIRT));
+        ItemStack sword = slots.get(0);
+        PvpServer.Snapshot before = server.snapshot(player);
+
+        assertThat(server.shuffle(player, TURN, before)).isTrue();
+
+        assertThat(held()).containsExactly(TestPvpServers.stack(Material.GOLDEN_APPLE),
+            TestPvpServers.stack(Material.STONE_SWORD), TestPvpServers.stack(Material.BOW),
+            TestPvpServers.stack(Material.BREAD), TestPvpServers.stack(Material.TORCH),
+            TestPvpServers.stack(Material.OAK_PLANKS), null, TestPvpServers.stack(Material.ENDER_PEARL),
+            TestPvpServers.stack(Material.TOTEM_OF_UNDYING));
+        assertThat(slots.get(1)).isNotSameAs(sword);
+        assertThat(slots.get(20)).isEqualTo(TestPvpServers.stack(Material.DIRT));
+        for (int slot = 0; slot < PvpServer.HOTBAR; slot++) {
+            verify(inventory).setItem(eq(slot), any());
+        }
+        verify(inventory, times(PvpServer.HOTBAR)).setItem(anyInt(), any());
+    }
+
+    @Test
+    void aShuffleStopsAUseOfTheMainHandButNotOfTheOffHand() {
+        hotbar();
+        when(player.getActiveItemHand()).thenReturn(EquipmentSlot.HAND);
+        assertThat(server.shuffle(player, TURN, server.snapshot(player))).isTrue();
+        verify(player, never()).clearActiveItem();
+
+        when(player.hasActiveItem()).thenReturn(true);
+        assertThat(server.shuffle(player, TURN, server.snapshot(player))).isTrue();
+        InOrder order = inOrder(player, inventory);
+        order.verify(player).clearActiveItem();
+        order.verify(inventory).setItem(eq(0), any());
+
+        when(player.getActiveItemHand()).thenReturn(EquipmentSlot.OFF_HAND);
+        assertThat(server.shuffle(player, TURN, server.snapshot(player))).isTrue();
+        verify(player, times(1)).clearActiveItem();
+    }
+
+    @Test
+    void aShuffleAfterAHotbarChangeWritesNothing() {
+        hotbar();
+        when(player.hasActiveItem()).thenReturn(true);
+        when(player.getActiveItemHand()).thenReturn(EquipmentSlot.HAND);
+        PvpServer.Snapshot before = server.snapshot(player);
+        slots.put(4, TestPvpServers.stack(Material.DIRT));
+        assertThat(server.shuffle(player, TURN, before)).isFalse();
+        slots.put(4, TestPvpServers.stack(Material.OAK_PLANKS));
+        slots.remove(8);
+        assertThat(server.shuffle(player, TURN, before)).isFalse();
+        before = server.snapshot(player);
+        slots.put(8, TestPvpServers.stack(Material.DIRT));
+        assertThat(server.shuffle(player, TURN, before)).isFalse();
+        before = server.snapshot(player);
+        assertThat(server.shuffle(player, new int[] {0, 0, 1, 2, 3, 4, 5, 6, 7}, before)).isFalse();
+        assertThat(server.shuffle(player, new int[] {8, 0, 1, 2, 3, 4, 5, 6}, before)).isFalse();
+        assertThat(server.shuffle(player, new int[] {9, 0, 1, 2, 3, 4, 5, 6, 7}, before)).isFalse();
+        assertThat(server.shuffle(player, new int[] {-1, 0, 1, 2, 3, 4, 5, 6, 7}, before)).isFalse();
+        assertThat(server.shuffle(player, TURN, server.snapshot(mock(Zombie.class)))).isFalse();
+        assertThat(server.shuffle(mock(Zombie.class), TURN, before)).isFalse();
+
+        verify(inventory, never()).setItem(anyInt(), any());
+        verify(player, never()).clearActiveItem();
+    }
+
+    @Test
+    void aShuffleWritesNothingWhenTheHotbarChangesAsTheUseOfTheMainHandStops() {
+        hotbar();
+        when(player.hasActiveItem()).thenReturn(true);
+        when(player.getActiveItemHand()).thenReturn(EquipmentSlot.HAND);
+        PvpServer.Snapshot before = server.snapshot(player);
+        doAnswer(call -> slots.put(3, TestPvpServers.stack(Material.DIRT))).when(player).clearActiveItem();
+
+        assertThat(server.shuffle(player, TURN, before)).isFalse();
+
+        verify(player).clearActiveItem();
+        verify(inventory, never()).setItem(anyInt(), any());
+        assertThat(slots.get(3)).isEqualTo(TestPvpServers.stack(Material.DIRT));
+    }
+
+    @Test
+    void aShuffleNeverChangesTheSelectedSlot() {
+        hotbar();
+        when(inventory.getHeldItemSlot()).thenReturn(3);
+
+        assertThat(server.shuffle(player, TURN, server.snapshot(player))).isTrue();
+
+        verify(inventory, never()).setHeldItemSlot(anyInt());
+        verify(inventory, never()).setItemInMainHand(any());
+        verify(inventory, never()).setItemInOffHand(any());
+        verify(inventory, never()).setItem(any(EquipmentSlot.class), any());
+        assertThat(server.storage(player).selected()).isEqualTo(3);
+    }
+
+    @Test
+    void aShuffleThatFailsMidwayPutsTheHotbarBack() {
+        hotbar();
+        List<ItemStack> before = held();
+        IllegalStateException failure = new IllegalStateException("the slot is locked");
+        doThrow(failure).doAnswer(call -> slots.put(call.getArgument(0), call.getArgument(1))).when(inventory)
+            .setItem(eq(5), any());
+
+        assertThat(catchThrowable(() -> server.shuffle(player, TURN, server.snapshot(player)))).isSameAs(failure);
+
+        assertThat(held()).isEqualTo(before);
+        assertThat(slots.values()).containsExactlyInAnyOrderElementsOf(before);
     }
 }

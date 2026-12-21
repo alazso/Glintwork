@@ -83,10 +83,11 @@ public final class BukkitPvpServer implements PvpServer {
         return event instanceof EntityDamageEvent hit && hit.getFinalDamage() >= victim.getHealth();
     }
 
-    /** {@inheritDoc} An entity that is no player wears nothing. */
+    /** {@inheritDoc} An entity that is no player wears nothing and holds nothing. */
     @Override
     public Snapshot snapshot(LivingEntity player) {
         Map<Slot, ItemStack> armor = new EnumMap<>(Slot.class);
+        List<@Nullable ItemStack> hotbar = new ArrayList<>(Collections.nCopies(HOTBAR, null));
         if (player instanceof Player found) {
             PlayerInventory inventory = found.getInventory();
             for (Slot slot : ARMOR) {
@@ -95,8 +96,11 @@ public final class BukkitPvpServer implements PvpServer {
                     armor.put(slot, worn.clone());
                 }
             }
+            for (int slot = 0; slot < HOTBAR; slot++) {
+                hotbar.set(slot, copyOf(inventory.getItem(slot)));
+            }
         }
-        return new Copy(Collections.unmodifiableMap(armor));
+        return new Copy(Collections.unmodifiableMap(armor), Collections.unmodifiableList(hotbar));
     }
 
     /** {@inheritDoc} An entity that is no player wears nothing. */
@@ -162,16 +166,83 @@ public final class BukkitPvpServer implements PvpServer {
         return true;
     }
 
+    /**
+     * {@inheritDoc} A use of the main hand stops before the first write, so a bow drawn from a slot whose item moves
+     * shoots no arrow; a use of the off hand goes on. Stopping the use fires a game event a plugin may answer by
+     * changing the hotbar, so the hotbar is compared with the copy again after it. Each slot takes a copy of the item,
+     * so no stack is in two slots.
+     */
+    @Override
+    public boolean shuffle(LivingEntity player, int[] from, Snapshot before) {
+        if (!(player instanceof Player found) || !(before instanceof Copy copy) || !order(from)) {
+            return false;
+        }
+        PlayerInventory inventory = found.getInventory();
+        if (!unchanged(inventory, copy)) {
+            return false;
+        }
+        if (found.hasActiveItem() && found.getActiveItemHand() == EquipmentSlot.HAND) {
+            found.clearActiveItem();
+            if (!unchanged(inventory, copy)) {
+                return false;
+            }
+        }
+        try {
+            for (int slot = 0; slot < HOTBAR; slot++) {
+                inventory.setItem(slot, copyOf(copy.hotbar().get(from[slot])));
+            }
+        } catch (RuntimeException failure) {
+            for (int slot = 0; slot < HOTBAR; slot++) {
+                inventory.setItem(slot, copyOf(copy.hotbar().get(slot)));
+            }
+            throw failure;
+        }
+        return true;
+    }
+
+    /** Whether {@code from} names each hotbar slot once. */
+    private static boolean order(int[] from) {
+        if (from.length != HOTBAR) {
+            return false;
+        }
+        boolean[] named = new boolean[HOTBAR];
+        for (int slot : from) {
+            if (slot < 0 || slot >= HOTBAR || named[slot]) {
+                return false;
+            }
+            named[slot] = true;
+        }
+        return true;
+    }
+
+    /** Whether each hotbar slot of {@code inventory} still holds what {@code copy} copied. */
+    private static boolean unchanged(PlayerInventory inventory, Copy copy) {
+        for (int slot = 0; slot < HOTBAR; slot++) {
+            ItemStack held = inventory.getItem(slot);
+            ItemStack was = copy.hotbar().get(slot);
+            if (empty(held) ? was != null : !held.equals(was)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean empty(@Nullable ItemStack stack) {
         return stack == null || stack.isEmpty();
     }
 
+    /** A copy of {@code stack}, {@code null} for an empty slot. */
+    private static @Nullable ItemStack copyOf(@Nullable ItemStack stack) {
+        return empty(stack) ? null : stack.clone();
+    }
+
     /**
-     * What a player's armor slots held when the copy was taken.
+     * What a player's armor and hotbar slots held when the copy was taken.
      *
      * @param armor a copy of each item worn, by armor slot; an empty slot is left out
+     * @param hotbar a copy of the item in each hotbar slot, {@code null} for an empty one
      */
-    private record Copy(Map<Slot, ItemStack> armor) implements Snapshot {
+    private record Copy(Map<Slot, ItemStack> armor, List<@Nullable ItemStack> hotbar) implements Snapshot {
     }
 
     /** What the server's registries decide, which a test without a server cannot load. */

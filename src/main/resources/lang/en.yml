@@ -849,6 +849,9 @@ enchant:
   disarmer:
     name: "Disarmer"
     description: "A hit on a player may move one of their armor pieces into their inventory, if it has room."
+  disorder:
+    name: "Disorder"
+    description: "A hit on a player may shuffle the items of their hotbar."
   dizzy:
     name: "Dizzy"
     description: "A hit may give the victim Nausea, longer with each level."

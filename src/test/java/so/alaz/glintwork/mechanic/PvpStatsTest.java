@@ -14,11 +14,15 @@ class PvpStatsTest {
         return new DiagnosticReport.Line(label, value).toString();
     }
 
+    private static final String DISARM_AT_ZERO = line("Disarm", "0 pieces moved, 0 left on for want of a free slot,"
+        + " 0 hits with nothing to take, 0 hits left alone");
+    private static final String SHUFFLE_AT_ZERO = line("Hotbar shuffle", "0 hotbars shuffled, 0 empty, 0 hits"
+        + " left alone");
+
     @Test
     void aFreshCountShowsTheLinesInTheirOrderAtZero() {
-        assertThat(new PvpStats().lines()).extracting(Object::toString).containsExactly(
-            line("Disarm", "0 pieces moved, 0 left on for want of a free slot, 0 hits with nothing to take, 0 hits"
-                + " left alone"));
+        assertThat(new PvpStats().lines()).extracting(Object::toString).containsExactly(DISARM_AT_ZERO,
+            SHUFFLE_AT_ZERO);
     }
 
     @Test
@@ -45,6 +49,21 @@ class PvpStatsTest {
 
         assertThat(stats.lines()).extracting(Object::toString).containsExactly(
             line("Disarm", "3 pieces moved, 2 left on for want of a free slot, 1 hits with nothing to take, 4 hits"
-                + " left alone"));
+                + " left alone"), SHUFFLE_AT_ZERO);
+    }
+
+    @Test
+    void eachCountOfHotbarShuffleAddsUpInItsLine() {
+        PvpStats stats = new PvpStats();
+
+        stats.shuffled();
+        stats.shuffled();
+        stats.emptyHotbar();
+        stats.shuffleLeftAlone();
+        stats.shuffleLeftAlone();
+        stats.shuffleLeftAlone();
+
+        assertThat(stats.lines()).extracting(Object::toString).containsExactly(DISARM_AT_ZERO,
+            line("Hotbar shuffle", "2 hotbars shuffled, 1 empty, 3 hits left alone"));
     }
 }

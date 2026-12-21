@@ -9,8 +9,8 @@
  * <p>Projectiles: the effect multi_arrow fans extra arrows out beside a shot through a port that launches them.
  *
  * <p>Hits on players: PvpEffect holds the rules every effect on the player a hit struck follows, and reads the
- * entities and the hit through a port. The effect disarm moves one armor piece of that player into a free slot of
- * their inventory through the same port.
+ * entities and the hit through a port. Through the same port, the effect disarm moves one armor piece of that player
+ * into a free slot of their inventory, and hotbar_shuffle gives each slot of their hotbar the item of another.
  *
  * <p>Rage: the effect rage multiplies the hits of a holder by the rage RageStore keeps for it in memory, and shows it
  * through a port that never writes in chat. A listener in the bukkit subpackage ends it on damage, death and a change

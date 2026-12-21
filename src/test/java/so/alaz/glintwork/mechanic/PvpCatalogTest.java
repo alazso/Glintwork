@@ -92,8 +92,8 @@ class PvpCatalogTest {
 
     /** The jar's {@code groups.yml}, {@code categories.yml} and index, and of its enchantment files only these. */
     private static InputStream pvp(String name) {
-        return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/disarmer.yml")
-            .contains(name) ? null : PvpCatalogTest.class.getResourceAsStream("/" + name);
+        return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/disarmer.yml",
+            "enchantments/disorder.yml").contains(name) ? null : PvpCatalogTest.class.getResourceAsStream("/" + name);
     }
 
     /** A living entity of {@code type} named {@code name}. */
@@ -178,12 +178,17 @@ class PvpCatalogTest {
      * would from a copy of the file without them.
      */
     private List<String> disarmer(LivingEntity holder, LivingEntity struck) {
-        TriggerBinding binding = catalog.enchantments().find("disarmer").orElseThrow().triggers().getFirst();
+        return fire("disarmer", holder, struck);
+    }
+
+    /** Runs the shipped enchantment {@code id} at level 1 as {@link #disarmer} runs Disarmer. */
+    private List<String> fire(String id, LivingEntity holder, LivingEntity struck) {
+        TriggerBinding binding = catalog.enchantments().find(id).orElseThrow().triggers().getFirst();
         assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.MELEE_HIT);
         assertThat(binding.onGenerated()).isFalse();
         EntityDamageByEntityEvent event = mock(EntityDamageByEntityEvent.class);
         when(event.getFinalDamage()).thenReturn(6.0);
-        Activation activation = new Activation(BuiltInTriggers.MELEE_HIT, holder, "disarmer", 1, Slot.MAIN_HAND)
+        Activation activation = new Activation(BuiltInTriggers.MELEE_HIT, holder, id, 1, Slot.MAIN_HAND)
             .set(Keys.VICTIM, struck).set(Keys.EVENT, event).set(Keys.DAMAGE, new DamageBox(6))
             .set(Keys.CAUSE, "entity_attack");
         List<String> lines = new ArrayList<>();
@@ -200,7 +205,12 @@ class PvpCatalogTest {
 
     /** The value of the line on disarm. */
     private String line() {
-        return stats.lines().stream().filter(line -> line.label().equals("Disarm")).findFirst().orElseThrow().value();
+        return line("Disarm");
+    }
+
+    /** The value of the line labelled {@code label}. */
+    private String line(String label) {
+        return stats.lines().stream().filter(line -> line.label().equals(label)).findFirst().orElseThrow().value();
     }
 
     /** Checks that nothing was written to the inventory of {@code dressed}. */
@@ -336,5 +346,53 @@ class PvpCatalogTest {
         assertThat(alex.slots().get(9)).isEqualTo(TestPvpServers.stack(Material.IRON_BOOTS));
         assertThat(line()).isEqualTo("1 pieces moved, 0 left on for want of a free slot, 0 hits with nothing to take,"
             + " 0 hits left alone");
+    }
+
+    @Test
+    void disorderLeavesTheHotbarOfAStatueAShopkeeperAndATradingPlayer() throws Exception {
+        load();
+        ArmorStand stand = mob(ArmorStand.class, "stand");
+        EntityEquipment equipment = statue(stand);
+        Dressed shopkeeper = player("Shopkeeper");
+        when(shopkeeper.player().hasMetadata("NPC")).thenReturn(true);
+        Dressed alex = player("Alex");
+        InventoryView merchant = mock(InventoryView.class);
+        containers.add(merchant);
+        when(merchant.getTopInventory()).thenReturn(mock(Inventory.class));
+        when(alex.player().getOpenInventory()).thenReturn(merchant);
+
+        assertThat(fire("disorder", steve, stand)).containsExactly("target_type fails",
+            "The victim is not a player, so hotbar_shuffle did nothing.");
+        assertThat(fire("disorder", steve, shopkeeper.player())).containsExactly("target_type holds",
+            "The victim is a non-player character, so hotbar_shuffle did nothing.");
+        assertThat(fire("disorder", steve, alex.player())).containsExactly("target_type holds",
+            "The victim has a container open, so hotbar_shuffle did nothing.");
+
+        verifyNoInteractions(equipment);
+        untouched(shopkeeper);
+        untouched(alex);
+        assertThat(line("Hotbar shuffle")).isEqualTo("0 hotbars shuffled, 0 empty, 3 hits left alone");
+    }
+
+    @Test
+    void disorderShufflesTheHotbarOfAMinecartRiderAndLeavesTheVehicle() throws Exception {
+        load();
+        Dressed alex = player("Alex");
+        alex.slots().put(4, TestPvpServers.stack(Material.BREAD));
+        alex.slots().put(20, TestPvpServers.stack(Material.DIRT));
+        Minecart minecart = mock(Minecart.class);
+        when(alex.player().getVehicle()).thenReturn(minecart);
+
+        assertThat(fire("disorder", steve, alex.player())).containsExactly("target_type holds");
+
+        assertThat(alex.slots().get(0)).isNull();
+        assertThat(alex.slots().get(1)).isEqualTo(TestPvpServers.stack(Material.STONE_SWORD));
+        assertThat(alex.slots().get(4)).isNull();
+        assertThat(alex.slots().get(5)).isEqualTo(TestPvpServers.stack(Material.BREAD));
+        assertThat(alex.slots()).containsEntry(20, TestPvpServers.stack(Material.DIRT))
+            .containsEntry(EquipmentSlot.FEET, TestPvpServers.stack(Material.IRON_BOOTS));
+        verify(alex.inventory(), never()).setHeldItemSlot(anyInt());
+        verifyNoInteractions(minecart);
+        assertThat(line("Hotbar shuffle")).isEqualTo("1 hotbars shuffled, 0 empty, 0 hits left alone");
     }
 }

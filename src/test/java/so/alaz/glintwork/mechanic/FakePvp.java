@@ -2,6 +2,7 @@ package so.alaz.glintwork.mechanic;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.bukkit.GameMode;
 import org.bukkit.entity.LivingEntity;
@@ -26,7 +28,7 @@ import so.alaz.glintwork.hook.XpBars;
  * <p>{@code victim} wears an iron helmet, chestplate, leggings and boots, holds a stone sword in hotbar slot 0, which
  * it has selected, has every other inventory slot empty and shows level 10 with an empty bar. {@code self} wears
  * nothing, holds nothing and shows level 0. Each write is written down in the calls, such as
- * {@code disarm victim feet > 9}; reads are not.
+ * {@code disarm victim feet > 9} or {@code shuffle victim 8 0 1 2 3 4 5 6 7}; reads are not.
  */
 public final class FakePvp implements PvpServer {
 
@@ -47,10 +49,12 @@ public final class FakePvp implements PvpServer {
     public final Map<String, String[]> storage = new HashMap<>();
     /** The hotbar slot each entity holds, by name; 0 when not set. */
     public final Map<String, Integer> selected = new HashMap<>();
+    /** The item type each entity holds in its off hand, by name, which no write changes. */
+    public final Map<String, String> offHand = new HashMap<>();
     /** The experience bar of each player, by name. */
     public final Map<String, XpBars.Bar> xp = new HashMap<>(Map.of("victim", new XpBars.Bar(10, 0),
         "self", new XpBars.Bar(0, 0)));
-    /** Runs at the start of each move, as a plugin that changes the inventory right before it would. */
+    /** Runs at the start of each write, as a plugin that changes the inventory right before it would. */
     public Runnable meanwhile = () -> { };
     private final List<String> calls;
 
@@ -90,10 +94,11 @@ public final class FakePvp implements PvpServer {
         }
     }
 
-    /** Every item the entity named {@code name} wears or keeps in its inventory, sorted. */
+    /** Every item the entity named {@code name} wears, keeps in its inventory or holds in its off hand, sorted. */
     public List<String> items(String name) {
-        return Stream.concat(armor.getOrDefault(name, Map.of()).values().stream().map(Piece::type),
-            Arrays.stream(stored(name)).filter(Objects::nonNull)).sorted().toList();
+        return Stream.of(armor.getOrDefault(name, Map.of()).values().stream().map(Piece::type),
+            Arrays.stream(stored(name)).filter(Objects::nonNull), Stream.ofNullable(offHand.get(name)))
+            .flatMap(items -> items).sorted().toList();
     }
 
     @Override
@@ -118,7 +123,8 @@ public final class FakePvp implements PvpServer {
 
     @Override
     public Snapshot snapshot(LivingEntity player) {
-        return new Copy(Map.copyOf(armor.getOrDefault(player.getName(), Map.of())));
+        return new Copy(Map.copyOf(armor.getOrDefault(player.getName(), Map.of())),
+            Collections.unmodifiableList(Arrays.asList(Arrays.copyOf(stored(player.getName()), HOTBAR))));
     }
 
     @Override
@@ -149,7 +155,29 @@ public final class FakePvp implements PvpServer {
         return true;
     }
 
-    /** What the armor slots of an entity held when the copy was taken. */
-    private record Copy(Map<Slot, Piece> armor) implements Snapshot {
+    @Override
+    public boolean shuffle(LivingEntity player, int[] from, Snapshot before) {
+        meanwhile.run();
+        String name = player.getName();
+        String[] slots = stored(name);
+        List<String> was = ((Copy) before).hotbar();
+        if (!Arrays.asList(slots).subList(0, HOTBAR).equals(was)) {
+            return false;
+        }
+        for (int slot = 0; slot < HOTBAR; slot++) {
+            slots[slot] = was.get(from[slot]);
+        }
+        calls.add("shuffle " + name + " " + Arrays.stream(from).mapToObj(String::valueOf)
+            .collect(Collectors.joining(" ")));
+        return true;
+    }
+
+    /**
+     * What the armor and hotbar slots of an entity held when the copy was taken.
+     *
+     * @param armor the pieces worn, by armor slot
+     * @param hotbar the item type in each hotbar slot, {@code null} for an empty one
+     */
+    private record Copy(Map<Slot, Piece> armor, List<String> hotbar) implements Snapshot {
     }
 }

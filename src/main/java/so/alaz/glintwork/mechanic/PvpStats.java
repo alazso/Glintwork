@@ -14,6 +14,9 @@ public final class PvpStats {
     private final LongAdder leftOn = new LongAdder();
     private final LongAdder nothingToTake = new LongAdder();
     private final LongAdder disarmLeftAlone = new LongAdder();
+    private final LongAdder shuffled = new LongAdder();
+    private final LongAdder emptyHotbar = new LongAdder();
+    private final LongAdder shuffleLeftAlone = new LongAdder();
 
     /** Counts a piece {@code disarm} moved into the inventory. */
     void moved() {
@@ -35,11 +38,28 @@ public final class PvpStats {
         disarmLeftAlone.increment();
     }
 
+    /** Counts a hotbar {@code hotbar_shuffle} shuffled. */
+    void shuffled() {
+        shuffled.increment();
+    }
+
+    /** Counts a hit on a player whose hotbar held no item, which {@code hotbar_shuffle} left as it was. */
+    void emptyHotbar() {
+        emptyHotbar.increment();
+    }
+
+    /** Counts a hit {@code hotbar_shuffle} left alone by the rules of every effect on the player a hit struck. */
+    void shuffleLeftAlone() {
+        shuffleLeftAlone.increment();
+    }
+
     /** The lines of the diagnostics on the effects on the player a hit struck. */
     public List<DiagnosticReport.Line> lines() {
         return List.of(
             new DiagnosticReport.Line("Disarm", moved.sum() + " pieces moved, " + leftOn.sum()
                 + " left on for want of a free slot, " + nothingToTake.sum() + " hits with nothing to take, "
-                + disarmLeftAlone.sum() + " hits left alone"));
+                + disarmLeftAlone.sum() + " hits left alone"),
+            new DiagnosticReport.Line("Hotbar shuffle", shuffled.sum() + " hotbars shuffled, " + emptyHotbar.sum()
+                + " empty, " + shuffleLeftAlone.sum() + " hits left alone"));
     }
 }

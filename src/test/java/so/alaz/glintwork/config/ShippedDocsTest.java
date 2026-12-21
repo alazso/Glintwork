@@ -35,6 +35,7 @@ import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
 import so.alaz.glintwork.mechanic.Disarm;
+import so.alaz.glintwork.mechanic.HotbarShuffle;
 import so.alaz.glintwork.mechanic.MultiArrow;
 import so.alaz.glintwork.mechanic.Rage;
 import so.alaz.glintwork.mechanic.SeedPlant;
@@ -180,8 +181,8 @@ class ShippedDocsTest {
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "disarmer",
-            "doctor", "headless", "inquisitive", "leadership", "lightning", "multiarrow", "paralyze", "recover",
-            "revenge", "selfdestruct", "sticky_shot", "stormcaller");
+            "disorder", "doctor", "headless", "inquisitive", "leadership", "lightning", "multiarrow", "paralyze",
+            "recover", "revenge", "selfdestruct", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -384,6 +385,33 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysDisorderShufflesOnlyTheHotbarAndLeavesTheOffHand() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is Disorder: a sword hit on a player may shuffle their hotbar.");
+        assertThat(section(readme, "### Hits on players")).contains("A sword hit on a player may shuffle their"
+            + " hotbar, on 1% of the hits: each of the nine slots takes the item of another, the slot in their hand"
+            + " included, so what they hold changes unless the slot it takes from is empty too or holds the same"
+            + " item.")
+            .contains("Disorder leaves the off hand as it is, so a shield or a totem there keeps working, and the slot"
+                + " the player holds stays selected. Drawing a bow, loading a crossbow, eating or anything else done"
+                + " with the main hand stops, as when the player picks another slot. Nothing is dropped, lost or"
+                + " copied.")
+            .contains("so a hit that would kill shuffles nothing and a totem in the main hand still saves the"
+                + " player.");
+        assertThat(section(readme, "## Combat enchantments")).contains("`hotbar_shuffle` loads, acts and leaves"
+            + " players alone as `disarm` does")
+            .contains("It gives each of the nine hotbar slots the item of another slot, in a random order that leaves"
+                + " no item where it was, while the slot the player holds stays selected, so the item in the hand"
+                + " changes unless the held slot takes from a slot that is empty too or holds the same item.")
+            .contains("When the hotbar changed after the hit it moves nothing, so no item is dropped, lost or"
+                + " copied.");
+        assertThat(comments(ENCHANTMENTS.resolve("disorder.yml").toString())).contains("The off hand stays as it is.")
+            .contains("Nothing is lost or copied.")
+            .contains("a hit that would kill");
+        assertThat(firstEffect("disorder")).isEqualTo(Map.of("type", HotbarShuffle.ID));
+    }
+
+    @Test
     void theMultiArrowFileSaysItsExtraArrowsStrikeOnlyFoes() throws IOException {
         assertThat(comments("src/main/resources/enchantments/multiarrow.yml")).contains("They strike only players who"
             + " are not friends, hostile mobs nobody keeps and mobs attacking the shooter, fly through everything else"
@@ -458,7 +486,7 @@ class ShippedDocsTest {
         EngineTypes types = ShippedTypes.of(Set.of());
         assertThat(combat).contains("### Combat effects");
         for (String id : List.of(AreaPush.ID, BuiltInEffects.FRIENDS_POTION, BuiltInEffects.DAMAGE_PER_FRIEND,
-            DeathEffects.HEAD, DeathEffects.XP, Rage.ID, Disarm.ID)) {
+            DeathEffects.HEAD, DeathEffects.XP, Rage.ID, Disarm.ID, HotbarShuffle.ID)) {
             assertThat(combat).contains("| `" + id + "` |");
             for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
                 assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())

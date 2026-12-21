@@ -15,7 +15,7 @@ public final class PvpEffects {
      *
      * @param server reads the entities and the hit, and writes the victim's items
      * @param groups gives the item groups in effect, read at each hit
-     * @param random picks among the pieces that qualify
+     * @param random picks among the pieces that qualify, and the order of a shuffled hotbar
      * @param stats counts what the effects did
      */
     public record Context(PvpServer server, Supplier<ItemGroups> groups, RandomGenerator random, PvpStats stats) {
@@ -32,8 +32,9 @@ public final class PvpEffects {
     private PvpEffects() {
     }
 
-    /** Registers {@value Disarm#ID} in {@code types}. */
+    /** Registers {@value Disarm#ID} and {@value HotbarShuffle#ID} in {@code types}. */
     public static void register(EngineTypes types, Names names, Context context) {
         types.effects().register(Disarm.create(names, context));
+        types.effects().register(HotbarShuffle.create(context));
     }
 }

@@ -1,0 +1,17 @@
+# A hit on a player may shuffle their hotbar: each of the nine slots takes the item of another, the slot in their
+# hand included, so what they hold changes unless the slot it takes from is empty too or holds the same item. The
+# off hand stays as it is. Drawing a bow, loading a crossbow, eating or anything else done with the main hand
+# stops, as when the player picks another slot. Nothing is lost or copied. A hit a shield blocks, a hit that would
+# kill, a player in creative or spectator mode, a player with a container open or an item on the cursor or in the
+# crafting grid, and a non-player character are left alone.
+config-version: 1
+max-level: 1
+groups: [sword]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 1, per-level: 1}
+    conditions:
+      - {type: target_type, types: [player]}
+    effects:
+      - {type: hotbar_shuffle}

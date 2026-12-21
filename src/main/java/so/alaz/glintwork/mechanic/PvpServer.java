@@ -69,7 +69,7 @@ public interface PvpServer {
         }
     }
 
-    /** A copy of what a player's armor slots held when it was taken. */
+    /** A copy of what a player's armor and hotbar slots held when it was taken. */
     interface Snapshot {
     }
 
@@ -88,7 +88,7 @@ public interface PvpServer {
      */
     boolean lethal(Event event, LivingEntity victim);
 
-    /** A copy of the armor slots of {@code player}, for the writes that follow to check against. */
+    /** A copy of the armor and hotbar slots of {@code player}, for the writes that follow to check against. */
     Snapshot snapshot(LivingEntity player);
 
     /** The items {@code player} wears in its armor slots, head to feet; an empty slot is left out. */
@@ -106,4 +106,16 @@ public interface PvpServer {
      * @return whether the item moved
      */
     boolean move(LivingEntity player, Slot from, int to, Snapshot before);
+
+    /**
+     * Puts the items of the hotbar of {@code player} in a new order, slot {@code i} taking the item slot
+     * {@code from[i]} held, only when every hotbar slot still holds what {@code before} copied. It first stops a use
+     * of the main hand, such as a drawn bow, and writes nothing when the hotbar changed as the use stopped. It never
+     * changes the slot the player holds or the off hand. No item is copied or lost: a write that fails puts the whole
+     * hotbar back.
+     *
+     * @param from for each of the {@link #HOTBAR} slots, the hotbar slot whose item it takes; each slot once
+     * @return whether the hotbar changed
+     */
+    boolean shuffle(LivingEntity player, int[] from, Snapshot before);
 }
