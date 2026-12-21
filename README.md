@@ -77,7 +77,8 @@ friend nearby. So are Headless and Decapitation: a kill with a sword or an axe m
 for the mob or player killed. So is Inquisitive: a sword kill may multiply the XP a mob drops. So is Recover: armor
 that gives the wearer Absorption and Regeneration for each kill. So are Charge and Revenge: on a sword, killing a
 player gives the killer and their friends nearby Speed, and dying gives the friends nearby Speed, Regeneration and
-Haste.
+Haste. So is SelfDestruct: armor that, when a player kills the wearer, sets off a blast that hurts the hostile mobs
+and players within 3 blocks and leaves every item and block alone.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -86,7 +87,7 @@ insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, o
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
 Added on main for 0.3.0: battlecry, boom, charge, decapitation, doctor, headless, inquisitive, leadership,
-lightning, multiarrow, paralyze, recover, revenge, sticky_shot and stormcaller.
+lightning, multiarrow, paralyze, recover, revenge, selfdestruct, sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -128,7 +129,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 83 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 84 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -1497,8 +1498,9 @@ hits. `area_push` spares friends around its centre, while `friends_potion` and `
 friends; [Friends](#friends) says who counts as one.
 
 Headless and Decapitation may add a head to the drops of a kill with `drop_head`, Inquisitive may multiply its XP
-with `kill_xp`, and Recover gives the wearer Absorption and Regeneration for it; Charge and Revenge give potion
-effects to the friends nearby with `friends_potion`, on a kill of a player and on the death of the holder; see
+with `kill_xp`, and Recover gives the wearer Absorption and Regeneration for it. Charge and Revenge give potion
+effects to the friends nearby with `friends_potion`, on a kill of a player and on the death of the holder, and
+SelfDestruct hurts the foes around a wearer a player killed with `area_damage`; see
 [Kills and deaths](#kills-and-deaths). Paralyze and StormCaller strike the foes around a fight with `area_damage`
 and a lightning bolt that is only a look, and BattleCry pushes them away with `area_push`; see
 [Lightning and pushes](#lightning-and-pushes). Leadership may add to the wearer's hits for each friend nearby with
@@ -1611,6 +1613,9 @@ what it did to each hit.
   seconds at level I and 2 seconds more with each level, so 13 seconds at level V. Killing a mob gives nothing.
 - **Revenge.** On a sword, the death of the holder, from any cause, gives their friends within 8 blocks of where
   they fell Speed I, Regeneration I and Haste I for 10 seconds. The holder and the killer get nothing.
+- **SelfDestruct.** On armor, when a player kills the wearer, a blast where the wearer fell deals 5 damage (2.5
+  hearts) to the hostile mobs and players within 3 blocks, the killer too when within 3 blocks, at every level. On
+  several pieces it blasts once.
 
 The head is the one `heads.yml` lists for the entity killed: a zombie head for a zombie, a husk, a drowned or a
 zombie villager, a skeleton skull for a skeleton, a stray, a bogged or a parched, a wither skeleton skull for a
@@ -1635,6 +1640,19 @@ Recover and Charge answer every kill the server credits to the player, also when
 enchantment, and Revenge answers every death of its holder: a fall, lava, a mob or a player. They give their potion
 effects only once the death stands: a plugin that cancels the death, as a mob stacker or a minigame that revives
 players does, leaves everyone without them. Destroying an armor stand or a mannequin gives nothing.
+
+Around the wearer, SelfDestruct reaches and spares whom Boom and Lightning do around the landing spot (see
+[Who Boom and Lightning reach](#who-boom-and-lightning-reach)), with the wearer in place of the shooter: statues,
+the wearer's pets and mount, friends, whatever stands behind a block, and villagers, animals, other players' pets
+and named or leashed mobs are spared, a friend who killed the wearer included. Mobs that were attacking the wearer
+get no exception, since the server stops reporting what a mob attacks once the wearer has died. With `foes: all` in
+the file it reaches villagers and animals too. Every entity it reaches takes real damage with the wearer as the
+attacker, so protection plugins decide for it, and takes one of `engine.budget.targets`. The blast is only a look:
+it breaks no block, starts no fire and leaves every item, dropped or in a frame, where it lies. A death from damage
+an enchantment deals on its own, such as Cactus, Paralyze or Boom around the entity struck or another blast, sets
+off no blast, so blasts never chain; damage an enchantment adds to the killing hit, such as the share of Paralyze
+or Boom on the entity struck, counts as that hit. A death the server credits to no player sets off nothing, nor
+does a death the wearer caused, such as by their own arrow.
 
 ### Lightning and pushes
 

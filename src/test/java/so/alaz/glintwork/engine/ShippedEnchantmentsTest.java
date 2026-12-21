@@ -243,7 +243,8 @@ class ShippedEnchantmentsTest {
         "savior, 5, armor, CRL, 15, 35", "maneuver, 3, armor, M, 10, 20", "crouch, 3, armor, M, 10, 20",
         "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
         "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "stormcaller, 5, armor, CRL, 10, 30",
-        "leadership, 5, armor, CRL, 10, 30", "recover, 1, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
+        "leadership, 5, armor, CRL, 10, 30", "recover, 1, armor, CRL, 100, 100",
+        "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
@@ -467,7 +468,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(83).containsExactlyElementsOf(
+        assertThat(listed).hasSize(84).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1438,6 +1439,83 @@ class ShippedEnchantmentsTest {
             .containsExactly("potion miner speed 1 100");
         assertThat(killing(List.of(tool(ItemState.EMPTY.with("charge", 5))), player, true)).isEmpty();
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.CANCELLED);
+    }
+
+    /**
+     * Fires death for {@code wearer} wearing {@code pieces}, killed by {@code killer} unless it is null, seeded as the
+     * listener seeds it for a killer on the thread of the death, lets the death stand and returns the calls.
+     */
+    private List<String> dying(Player wearer, List<Held> pieces, @Nullable Player killer) {
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(wearer.getUniqueId());
+        Pending pending = pipeline.pending("death");
+        pipeline.fire(BuiltInTriggers.DEATH, wearer, pieces, pending, activation -> {
+            if (killer != null) {
+                activation.set(Keys.ATTACKER, killer).set(Keys.ATTACKER_TYPE, "player");
+            }
+        });
+        pending.settle(false);
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    @Test
+    void selfDestructBlastsAroundTheDeadWearerOnlyWhenAPlayerKilledIt() {
+        assertThat(registry.find("selfdestruct").orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.DEATH);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo(AreaDamage.ID);
+                assertThat(use.options().toString()).contains("look=explosion", "foes=hostile");
+            });
+        });
+        Player wearer = Fakes.player("wearer");
+        Player killer = Fakes.player("killer");
+        stands("zombie", Host.Standing.Kind.HOSTILE);
+        stands("villager", Host.Standing.Kind.OTHER);
+        stands("stand", Host.Standing.Kind.STATUE);
+        host.nearby.addAll(List.of(wearer, killer, Fakes.living("zombie"), Fakes.living("villager"),
+            Fakes.living("stand")));
+        List<String> blast = List.of("explosion at wearer", "near wearer 3.0",
+            "damage killer 5.0 by wearer from wearer", "damage zombie 5.0 by wearer from wearer");
+
+        assertThat(dying(wearer, wornOn("selfdestruct", 1, Slot.CHEST), killer)).containsExactlyElementsOf(blast);
+        assertThat(protection.asked).containsExactly("damage killer", "damage zombie");
+        assertThat(last(wearer).outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(dying(wearer, wornOn("selfdestruct", 5, Slot.LEGS), killer)).containsExactlyElementsOf(blast);
+        assertThat(dying(wearer, wornOn("selfdestruct", 5, Slot.LEGS), null)).isEmpty();
+        assertThat(protection.asked).isEmpty();
+        assertThat(last(wearer).outcome()).isEqualTo(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void selfDestructBlastsOnceWhenFourPiecesCarryIt() {
+        Player wearer = Fakes.player("wearer");
+        Player killer = Fakes.player("killer");
+        host.nearby.add(killer);
+
+        assertThat(dying(wearer, wornOn("selfdestruct", 5, Slot.HEAD, Slot.CHEST, Slot.LEGS, Slot.FEET), killer))
+            .containsExactly("explosion at wearer", "near wearer 3.0", "damage killer 5.0 by wearer from wearer");
+        assertThat(pipeline.trace().of(wearer.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(wearer).notes()).contains("On 4 items; it counts once, at its highest level, 5.");
+    }
+
+    @Test
+    void selfDestructDoesNotAnswerADeathItsOwnKindCaused() {
+        Player wearer = Fakes.player("wearer");
+        Player killer = Fakes.player("killer");
+        host.nearby.add(killer);
+        List<List<String>> calls = new ArrayList<>();
+
+        generated(() -> calls.add(dying(wearer, wornOn("selfdestruct", 5, Slot.CHEST), killer)));
+
+        assertThat(calls).containsExactly(List.of());
+        assertThat(protection.asked).isEmpty();
+        assertThat(pipeline.trace().of(wearer.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.GENERATED);
+        assertThat(last(wearer).detail()).isEqualTo("the event was caused by boom and on-generated is not set");
     }
 
     /** Fires melee_hit for the attacker and damage_taken for the victim into one held hit, as the listener does. */

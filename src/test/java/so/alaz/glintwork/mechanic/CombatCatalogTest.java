@@ -49,6 +49,7 @@ import org.bukkit.entity.Wolf;
 import org.bukkit.entity.Zombie;
 import org.bukkit.entity.ZombieVillager;
 import org.bukkit.util.BoundingBox;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import so.alaz.glintwork.definition.Catalog;
@@ -101,7 +102,7 @@ class CombatCatalogTest {
     /** The jar's {@code groups.yml}, {@code categories.yml} and index, and of its enchantment files only these. */
     private static InputStream combat(String name) {
         return name.startsWith("enchantments/") && !Set.of("enchantments/index.txt", "enchantments/battlecry.yml",
-            "enchantments/paralyze.yml", "enchantments/stormcaller.yml").contains(name)
+            "enchantments/paralyze.yml", "enchantments/selfdestruct.yml", "enchantments/stormcaller.yml").contains(name)
             ? null : CombatCatalogTest.class.getResourceAsStream("/" + name);
     }
 
@@ -140,7 +141,8 @@ class CombatCatalogTest {
     private void load() throws Exception {
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
-        Names names = new Names(() -> List.of("slowness", "mining_fatigue"), List::of, List::of, List::of,
+        Names names = new Names(() -> List.of("slowness", "mining_fatigue"), () -> List.of("player"), List::of,
+            List::of,
             () -> List.of("entity_attack", "entity_sweep_attack", "projectile"),
             () -> Vocabulary.parsing().map(Vocabulary::groups).orElse(Set.of()),
             () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElse(Set.of()));
@@ -157,6 +159,7 @@ class CombatCatalogTest {
                     + " " + arguments[2] + " " + arguments[3]);
                 case "lightning" -> calls.add("lightning at " + (arguments[0] instanceof Location place
                     ? named(place) : ((LivingEntity) arguments[0]).getName()));
+                case "explosion" -> calls.add("explosion at " + named((Location) arguments[0]));
                 case "knock" -> calls.add("knock " + ((LivingEntity) arguments[0]).getName() + " from "
                     + ((LivingEntity) arguments[1]).getName() + " " + arguments[2] + " " + arguments[3]);
                 case "hashCode" -> 0;
@@ -196,9 +199,10 @@ class CombatCatalogTest {
     /**
      * Tests the conditions of {@code binding}, which must hold, and runs its effects for {@code activation} with a
      * budget of 16 targets; returns the calls, then {@code hit <hurt> <damage>} when an effect changed {@code hit},
-     * the damage {@code hurt} takes, and then the notes.
+     * the damage {@code hurt} takes, and then the notes. A trigger that carries no damage passes no {@code hit}.
      */
-    private List<String> run(TriggerBinding binding, Activation activation, LivingEntity hurt, DamageBox hit) {
+    private List<String> run(TriggerBinding binding, Activation activation, LivingEntity hurt,
+                             @Nullable DamageBox hit) {
         TestActivations.open(activation, new Budget(16, 64));
         calls.clear();
         for (TypeUse use : binding.conditions()) {
@@ -209,7 +213,7 @@ class CombatCatalogTest {
             types.effects().find(use.type()).orElseThrow().apply(activation, use.options());
         }
         List<String> lines = new ArrayList<>(calls);
-        if (hit.changed()) {
+        if (hit != null && hit.changed()) {
             lines.add("hit " + hurt.getName() + " " + hit.result());
         }
         lines.addAll(TestActivations.notes(activation));
@@ -244,6 +248,15 @@ class CombatCatalogTest {
         return run(binding("battlecry", BuiltInTriggers.MELEE_HIT), new Activation(BuiltInTriggers.MELEE_HIT, steve,
             "battlecry", 1, Slot.MAIN_HAND).set(Keys.VICTIM, struck).set(Keys.DAMAGE, hit)
             .set(Keys.CAUSE, "entity_attack").set(Keys.PLACE, middle(struck)), struck, hit);
+    }
+
+    /**
+     * Runs the shipped SelfDestruct at level 1 on Steve's chestplate for his death at the hand of {@code killer},
+     * seeded as the listener seeds {@code death} for a killer on the thread of the death.
+     */
+    private List<String> selfDestruct(Player killer) {
+        return run(binding("selfdestruct", BuiltInTriggers.DEATH), new Activation(BuiltInTriggers.DEATH, steve,
+            "selfdestruct", 1, Slot.CHEST).set(Keys.ATTACKER, killer).set(Keys.ATTACKER_TYPE, "player"), steve, null);
     }
 
     @Test
@@ -437,6 +450,53 @@ class CombatCatalogTest {
             || line.startsWith("knock zombie ") && line.endsWith(" from Steve 0.7 0.4"));
         assertThat(lines).contains("knock zombie 15 from Steve 0.7 0.4").doesNotContain("move_entity zombie 16",
             "knock zombie 16 from Steve 0.7 0.4", "knock zombie 19 from Steve 0.7 0.4");
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void selfDestructHurtsOnlyTheFreeZombieAndTheKillerInADisplayRoomAndATradingHall() throws Exception {
+        load();
+        at(steve, 0);
+        at(mob(ArmorStand.class, "stand"), 0.5);
+        at(mob(Mannequin.class, "mannequin"), 0.5);
+        List<Entity> things = new ArrayList<>();
+        for (Class<? extends Entity> type : List.of(Item.class, ItemFrame.class, GlowItemFrame.class, Painting.class,
+            ExperienceOrb.class)) {
+            things.add(at(mock(type), 0.5));
+        }
+        Player killer = at(mob(Player.class, "Kai"), 1);
+        Villager librarian = at(mob(Villager.class, "librarian"), 1);
+        when(librarian.customName()).thenReturn(Component.text("Librarian"));
+        at(mob(Villager.class, "farmer"), 1.5);
+        Wolf pet = at(mob(Wolf.class, "pet"), 1);
+        UUID owner = steve.getUniqueId();
+        when(pet.getOwnerUniqueId()).thenReturn(owner);
+        Zombie rider = at(mob(Zombie.class, "rider"), 1.5);
+        when(rider.getVehicle()).thenReturn(mock(Minecart.class));
+        at(mob(Zombie.class, "zombie"), 2);
+        at(mob(Zombie.class, "far"), 3.5);
+
+        assertThat(selfDestruct(killer)).containsExactly("explosion at Steve", "damage Kai from Steve",
+            "damage zombie from Steve", "area_damage left 1 mob near the holder that is named, leashed, in a boat or"
+                + " minecart, converting or kept from despawning.");
+        verifyNoInteractions(things.toArray());
+    }
+
+    @Test
+    void selfDestructSparesAFriendlyKillerAndAKillerBehindAWall() throws Exception {
+        load();
+        at(steve, 0);
+        at(alex, 1);
+
+        assertThat(selfDestruct(alex)).containsExactly("explosion at Steve", "1 friend near the holder was spared.",
+            "No entity within 3 blocks of the holder was reached.");
+
+        Player killer = at(mob(Player.class, "Kai"), 1.5);
+        walled.add(killer);
+
+        assertThat(selfDestruct(killer)).containsExactly("explosion at Steve", "1 friend near the holder was spared.",
+            "1 entity near the holder was behind a block, so area_damage did not reach it.",
+            "No entity within 3 blocks of the holder was reached.");
     }
 
     @Test

@@ -180,7 +180,7 @@ class ShippedDocsTest {
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "doctor",
             "headless", "inquisitive", "leadership", "lightning", "multiarrow", "paralyze", "recover", "revenge",
-            "sticky_shot", "stormcaller");
+            "selfdestruct", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -321,6 +321,38 @@ class ShippedDocsTest {
         assertThat(comments(ENCHANTMENTS.resolve("charge.yml").toString())).contains("Killing a mob gives nothing.");
         assertThat(comments(ENCHANTMENTS.resolve("revenge.yml").toString()))
             .contains("The killer gets nothing, even as a friend.");
+    }
+
+    @Test
+    void theReadmeSaysSelfDestructSparesItemsAndBlocks() throws IOException {
+        String readme = prose("README.md");
+        assertThat(readme).contains("So is SelfDestruct: armor that, when a player kills the wearer, sets off a blast"
+            + " that hurts the hostile mobs and players within 3 blocks and leaves every item and block alone.");
+        assertThat(section(readme, "### Kills and deaths")).contains("On armor, when a player kills the wearer, a"
+            + " blast where the wearer fell deals 5 damage (2.5 hearts) to the hostile mobs and players within 3"
+            + " blocks, the killer too when within 3 blocks, at every level. On several pieces it blasts once.")
+            .contains("with the wearer in place of the shooter: statues, the wearer's pets and mount, friends,"
+                + " whatever stands behind a block, and villagers, animals, other players' pets and named or leashed"
+                + " mobs are spared, a friend who killed the wearer included. Mobs that were attacking the wearer get"
+                + " no exception, since the server stops reporting what a mob attacks once the wearer has died.")
+            .contains("Every entity it reaches takes real damage with the wearer as the attacker, so protection"
+                + " plugins decide for it, and takes one of `engine.budget.targets`. The blast is only a look: it"
+                + " breaks no block, starts no fire and leaves every item, dropped or in a frame, where it lies. A"
+                + " death from damage an enchantment deals on its own, such as Cactus, Paralyze or Boom around the"
+                + " entity struck or another blast, sets off no blast, so blasts never chain; damage an enchantment"
+                + " adds to the killing hit, such as the share of Paralyze or Boom on the entity struck, counts as that"
+                + " hit.");
+        assertThat(comments(ENCHANTMENTS.resolve("selfdestruct.yml").toString())).contains("It breaks no block, starts"
+            + " no fire, leaves every item where it lies, and spares friends, armor stands, mannequins, the wearer's"
+            + " pets and mount, whatever stands behind a block, and named and leashed mobs, also ones that were"
+            + " attacking the wearer, since the server stops reporting what a mob attacks once the wearer has died.")
+            .contains("A death from damage an enchantment deals on its own, such as Cactus, Paralyze or Boom around"
+                + " the entity struck or another blast, sets off no blast, so blasts never chain; damage an"
+                + " enchantment adds to the killing hit, such as the share of Paralyze or Boom on the entity struck,"
+                + " counts as that hit.");
+        Map<?, ?> blast = firstEffect("selfdestruct");
+        assertThat(List.of(blast.get("amount"), blast.get("radius"), blast.get("look"), blast.get("foes")))
+            .containsExactly(5, 3, "explosion", "hostile");
     }
 
     @Test

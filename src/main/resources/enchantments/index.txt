@@ -62,6 +62,7 @@ rekt.yml
 revenge.yml
 rocket.yml
 savior.yml
+selfdestruct.yml
 shockwave.yml
 slowmo.yml
 smokebomb.yml

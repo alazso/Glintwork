@@ -987,6 +987,9 @@ enchant:
   savior:
     name: "Savior"
     description: "A hit may be halved."
+  selfdestruct:
+    name: "SelfDestruct"
+    description: "Being killed by a player sets off a blast that hurts the hostile mobs and players within 3 blocks."
   shockwave:
     name: "Shockwave"
     description: "Being hit may throw the attacker back."
