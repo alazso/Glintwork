@@ -21,6 +21,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.engine.AreaDamage;
+import so.alaz.glintwork.engine.AreaPush;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Nearby;
@@ -249,6 +250,20 @@ class ShippedDocsTest {
             + " 1 to " + OptionTypes.plain(Nearby.WIDEST) + " blocks |")
             .contains("| `duration` | `cobweb` | `5s` | How long a web stays, from 1 to "
                 + WebLedger.LONGEST.toSeconds() + " seconds |");
+    }
+
+    @Test
+    void theCombatSectionOfTheReadmeNamesEveryOptionOfTheCombatEffectsWithItsDefault() throws IOException {
+        String combat = section(read("README.md"), "## Combat enchantments");
+        EngineTypes types = ShippedTypes.of(Set.of());
+        assertThat(combat).contains("### Combat effects");
+        for (String id : List.of(AreaPush.ID)) {
+            assertThat(combat).contains("| `" + id + "` |");
+            for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
+                assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())
+                    .contains(option.fallback() == null ? "| required |" : "| `" + shown(option.fallback()) + "` |");
+            }
+        }
     }
 
     @Test

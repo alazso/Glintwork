@@ -30,8 +30,9 @@ public final class AreaDamage implements Effect {
     public static final String PLACE = "place";
     /** The value of {@code foes} that reaches every living entity a harmful effect may reach. */
     public static final String ALL = "all";
+    /** The value of {@code foes} that reaches players, mobs attacking the holder and, for a player, hostile mobs. */
+    static final String HOSTILE = "hostile";
 
-    private static final String HOSTILE = "hostile";
     private static final String EXPLOSION = "explosion";
     private static final String LIGHTNING = "lightning";
     /** How far out from the face it hit the centre of a projectile that landed on a block lies, in blocks. */

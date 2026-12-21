@@ -963,7 +963,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -1476,6 +1476,33 @@ players). On Folia, a hit starts nothing when another thread runs the part of th
 `/glintwork diagnostics` counts it as a hit far from the shooter in its Projectiles section, beside the shots,
 landings, extra arrows, turns, area damage, webs and friends reached. While another thread runs the part of the
 world the shooter is in, an extra arrow passes through every player and a Doctor arrow reaches no friend.
+
+## Combat enchantments
+
+The effects of this section act on the entities around a fight. Around their centre they spare friends;
+[Friends](#friends) says who counts as one.
+
+### Combat effects
+
+| Effect | Does |
+| --- | --- |
+| `area_push` | Pushes the entities around the holder, the victim or the attacker away from it |
+
+`area_push` reaches whom `area_damage` reaches (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach),
+with the holder in place of the shooter and the centre in place of the landing spot). The entity a hit struck is
+pushed without asking protection when `foes` reaches its kind, a named or leashed mob or a friend included. Every
+other entity is pushed only when protection allows it, and takes one of `engine.budget.targets`. A push sets the
+speed of the entity on its next tick, so it replaces the sideways knockback of a hit, and knockback resistance does
+not lessen it. `area_push` loads under any trigger and never runs with `on-generated: true`. `/glintwork explain`
+says whom it left and why.
+
+| Option | Effect | Default | Does |
+| --- | --- | --- | --- |
+| `at` | `area_push` | `self` | The centre: `self`, `victim` or `attacker`. The entity at the centre is pushed away from the holder, the others away from the centre |
+| `radius` | `area_push` | `3` | How far from the centre it reaches, from 1 to 16 blocks |
+| `power` | `area_push` | `0.7` | The speed away from the centre, in blocks a tick, from 0 to 10. `0.7` is about a hit with Knockback I |
+| `lift` | `area_push` | `0.4` | The upward speed, in blocks a tick, from 0 to 10 |
+| `foes` | `area_push` | `hostile` | `hostile` or `all`, as in [Who Boom and Lightning reach](#who-boom-and-lightning-reach) |
 
 ## Protection
 

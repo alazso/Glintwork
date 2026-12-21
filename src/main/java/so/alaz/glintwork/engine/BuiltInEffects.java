@@ -198,6 +198,7 @@ public final class BuiltInEffects {
                 strike(host, protection, relations, target, use, use.options().get(victim),
                     use.scaled(STRIKE_DAMAGE), use.options().get(RADIUS)))));
         effects.register(new AreaDamage(host, protection, relations, targets, projectiles));
+        effects.register(new AreaPush(host, protection, relations, targets));
 
         effects.register(Types.effect("message", "Shows a text.", OptionSchema.of(self, TEXT, WHERE),
             on(host, targets, self, (target, use) -> {
