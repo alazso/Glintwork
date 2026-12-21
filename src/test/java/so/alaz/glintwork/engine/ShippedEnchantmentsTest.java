@@ -1077,8 +1077,8 @@ class ShippedEnchantmentsTest {
 
     @Test
     void theStageOfEveryShippedEffectIsEventOnlyForThoseThatChangeTheEvent() {
-        Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_reduce", "damage_cancel",
-            "block_xp", "smelt_drops", "pickup_drops");
+        Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_per_friend", "damage_reduce",
+            "damage_cancel", "block_xp", "smelt_drops", "pickup_drops");
 
         assertThat(ShippedTypes.of(Set.of()).effects().all()).allSatisfy(effect -> assertThat(effect.stage())
             .as(effect.id())

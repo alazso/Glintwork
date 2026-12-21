@@ -963,7 +963,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -984,10 +984,10 @@ On `melee_hit`, `projectile_launch`, `projectile_hit`, `damage_taken`, `block_br
 death after Glintwork has seen it, so the effects of these triggers run in two parts:
 
 - The effects that change the event itself run when the trigger fires: `damage_multiply`, `damage_add`,
-  `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break, `smelt_drops` and `pickup_drops` on a drop.
-  On a hit, `area_damage` adds its damage to the hit at that point too, so the entity struck takes it with the hit,
-  through the same armor and shield, and the entities around take theirs once the hit stands. A plugin that cancels
-  the event later undoes them with it.
+  `damage_per_friend`, `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break, `smelt_drops` and
+  `pickup_drops` on a drop. On a hit, `area_damage` adds its damage to the hit at that point too, so the entity
+  struck takes it with the hit, through the same armor and shield, and the entities around take theirs once the hit
+  stands. A plugin that cancels the event later undoes them with it.
 - Every other effect waits until every plugin that may cancel the event has run (Glintwork runs them in its own
   MONITOR handler) and runs only when the event was not cancelled. The drops `pickup_drops` asked for go into the
   inventory at that point too. So Haste and Oxygenate give their potion effect only for a break that stands, and
@@ -1479,8 +1479,8 @@ world the shooter is in, an extra arrow passes through every player and a Doctor
 
 ## Combat enchantments
 
-The effects of this section act on the entities around a fight. `area_push` spares friends around its centre, and
-`friends_potion` reaches only friends; [Friends](#friends) says who counts as one.
+The effects of this section act on the entities around a fight. `area_push` spares friends around its centre, while
+`friends_potion` and `damage_per_friend` count only friends; [Friends](#friends) says who counts as one.
 
 ### Combat effects
 
@@ -1488,6 +1488,7 @@ The effects of this section act on the entities around a fight. `area_push` spar
 | --- | --- |
 | `area_push` | Pushes the entities around the holder, the victim or the attacker away from it |
 | `friends_potion` | Gives the friends near the holder helpful potion effects for a time, and the holder too with `holder: true` |
+| `damage_per_friend` | Adds to the damage of a hit for each friend near the holder |
 
 `area_push` reaches whom `area_damage` reaches (see [Who Boom and Lightning reach](#who-boom-and-lightning-reach),
 with the holder in place of the shooter and the centre in place of the landing spot). The entity a hit struck is
@@ -1506,6 +1507,13 @@ even a friend, so a killer who is a friend gains nothing from a `death` trigger.
 helps: a harmful or neutral one, and `instant_health`, which hurts the undead, is refused when the file loads.
 `friends_potion` loads under any trigger, `on-generated: true` included.
 
+`damage_per_friend` adds `amount` to the hit for each friend within `radius` of the holder, counting at most `most`
+friends, so by default a hit gains at most 4 (2 hearts). It finds friends as `friends_potion` does and never counts
+the attacker or the victim of the trigger. It takes nothing from `engine.budget.targets` and asks no protection. It
+changes the hit when the trigger fires, as `damage_add` does, so `damage_multiply` does not multiply what it adds.
+Under a trigger without a hit it does nothing, and `/glintwork explain` says so. It loads under any trigger,
+`on-generated: true` included.
+
 | Option | Effect | Default | Does |
 | --- | --- | --- | --- |
 | `at` | `area_push` | `self` | The centre: `self`, `victim` or `attacker`. The entity at the centre is pushed away from the holder, the others away from the centre |
@@ -1519,6 +1527,9 @@ helps: a harmful or neutral one, and `instant_health`, which hurts the undead, i
 | `duration-per-level` | `friends_potion` | `0s` | What each level above the first adds to the duration |
 | `radius` | `friends_potion` | `8` | How far from the holder a friend may be, from 1 to 16 blocks |
 | `holder` | `friends_potion` | `false` | Whether the holder gets them too |
+| `amount` | `damage_per_friend` | `0.5` | What each friend adds to the hit, in half hearts |
+| `radius` | `damage_per_friend` | `8` | How far from the holder a friend may be, from 1 to 16 blocks |
+| `most` | `damage_per_friend` | `8` | The most friends that count, from 1 to 16 |
 
 ## Protection
 

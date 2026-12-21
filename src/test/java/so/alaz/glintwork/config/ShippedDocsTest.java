@@ -258,7 +258,7 @@ class ShippedDocsTest {
         String combat = section(read("README.md"), "## Combat enchantments");
         EngineTypes types = ShippedTypes.of(Set.of());
         assertThat(combat).contains("### Combat effects");
-        for (String id : List.of(AreaPush.ID, BuiltInEffects.FRIENDS_POTION)) {
+        for (String id : List.of(AreaPush.ID, BuiltInEffects.FRIENDS_POTION, BuiltInEffects.DAMAGE_PER_FRIEND)) {
             assertThat(combat).contains("| `" + id + "` |");
             for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
                 assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())
@@ -270,7 +270,8 @@ class ShippedDocsTest {
     @Test
     void theReadmeSaysFriendsPotionReachesOnlyFriendsAndNeverTheAttackerOrTheVictim() throws IOException {
         assertThat(section(prose("README.md"), "## Combat enchantments")).contains("`area_push` spares friends around"
-            + " its centre, and `friends_potion` reaches only friends; [Friends](#friends) says who counts as one.")
+            + " its centre, while `friends_potion` and `damage_per_friend` count only friends; [Friends](#friends)"
+            + " says who counts as one.")
             .contains("Only friends count, so for a player on no team it reaches no one besides the holder, and"
                 + " `/glintwork explain` says why.")
             .contains("It never gives them to the attacker or the victim of the trigger, even a friend, so a killer who"
@@ -278,6 +279,19 @@ class ShippedDocsTest {
                 + " `engine.budget.targets`, and the holder takes none.")
             .contains("a harmful or neutral one, and `instant_health`, which hurts the undead, is refused when the"
                 + " file loads.");
+    }
+
+    @Test
+    void theReadmeSaysDamagePerFriendAddsToTheHitForEachFriendUpToMost() throws IOException {
+        assertThat(section(prose("README.md"), "## Combat enchantments")).contains("`damage_per_friend` adds `amount`"
+            + " to the hit for each friend within `radius` of the holder, counting at most `most` friends, so by"
+            + " default a hit gains at most 4 (2 hearts). It finds friends as `friends_potion` does and never counts"
+            + " the attacker or the victim of the trigger.")
+            .contains("It changes the hit when the trigger fires, as `damage_add` does, so `damage_multiply` does not"
+                + " multiply what it adds.");
+        assertThat(section(prose("README.md"), "### When effects run")).contains("The effects that change the event"
+            + " itself run when the trigger fires: `damage_multiply`, `damage_add`, `damage_per_friend`,"
+            + " `damage_reduce` and `damage_cancel` on a hit");
     }
 
     @Test

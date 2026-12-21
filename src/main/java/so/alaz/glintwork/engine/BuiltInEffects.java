@@ -1,6 +1,7 @@
 package so.alaz.glintwork.engine;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,6 +27,8 @@ public final class BuiltInEffects {
     public static final String HEAL = "heal";
     /** The id of the effect that gives the friends near the holder helpful potion effects. */
     public static final String FRIENDS_POTION = "friends_potion";
+    /** The id of the effect that adds to the damage of the hit for each friend near the holder. */
+    public static final String DAMAGE_PER_FRIEND = "damage_per_friend";
 
     private static final Option<Scaled> LEVEL = Option.optional("level", OptionTypes.scaled(1, 256),
         new Scaled(1, 1, 1, 256), "The level of the effect. Without it the effect has the level of the enchantment.");
@@ -74,6 +77,10 @@ public final class BuiltInEffects {
         "How far from the holder a friend may be, in blocks.");
     private static final Option<Boolean> HOLDER = Option.optional("holder", OptionTypes.bool(), false,
         "Whether the holder gets them too.");
+    private static final Option<Scaled> PER_FRIEND = Option.optional("amount", OptionTypes.scaled(0, MOST_HEALTH),
+        Scaled.constant(0.5), "What each friend adds, in half hearts.");
+    private static final Option<Integer> MOST_FRIENDS = Option.optional("most", OptionTypes.integer(1, 16), 8,
+        "The most friends that count.");
 
     private static final String MINECRAFT = "minecraft:";
 
@@ -108,7 +115,7 @@ public final class BuiltInEffects {
      * @param names the names option values are checked against
      * @param protection answers for an effect on an entity other than the actor and the direct target of the trigger
      * @param relations tells friends of the actor, whom an effect on the entities around a target spares and
-     *     {@value #FRIENDS_POTION} reaches
+     *     {@value #FRIENDS_POTION} and {@value #DAMAGE_PER_FRIEND} count
      * @param projectiles counts the runs of {@code area_damage}
      */
     public static void register(EngineTypes types, Host host, Names names, Protection protection,
@@ -171,6 +178,16 @@ public final class BuiltInEffects {
             OptionSchema.of(FACTOR), Set.of(), onDamage((damage, use) -> damage.multiply(use.scaled(FACTOR)))));
         effects.register(Types.eventEffect("damage_add", "Adds to the damage of the hit.",
             OptionSchema.of(AMOUNT), Set.of(), onDamage((damage, use) -> damage.add(use.scaled(AMOUNT)))));
+        effects.register(Types.eventEffect(DAMAGE_PER_FRIEND, "Adds to the damage of the hit for each friend near the"
+                + " holder, up to the number most sets, never counting the attacker or the victim of the trigger. As"
+                + " with damage_add, damage_multiply does not multiply what it adds.",
+            OptionSchema.of(PER_FRIEND, FRIEND_RADIUS, MOST_FRIENDS), Set.of(), onDamage((damage, use) -> {
+                int friends = Math.min(use.options().get(MOST_FRIENDS), beside(host, relations, use.activation(),
+                    use.scaled(FRIEND_RADIUS), DAMAGE_PER_FRIEND + " never counts").size());
+                if (friends > 0) {
+                    damage.add(Math.min(MOST_HEALTH, use.scaled(PER_FRIEND) * friends));
+                }
+            })));
         effects.register(Types.eventEffect("damage_reduce", "Takes a share of the damage of the hit away.",
             OptionSchema.of(PERCENT), Set.of(), onDamage((damage, use) -> damage.reduce(use.scaled(PERCENT) / 100))));
         effects.register(Types.eventEffect("damage_cancel", "Cancels the hit.", OptionSchema.NONE, Set.of(),
@@ -329,10 +346,32 @@ public final class BuiltInEffects {
     }
 
     /**
+     * The friends {@link Nearby#friends} finds within {@code radius} of the actor, nearest first, without the attacker
+     * and the victim of the trigger, each of which is noted when it is a friend.
+     *
+     * @param refuses the id of the effect and what it never does, such as {@code friends_potion never gives to}, as
+     *     it reads before {@code the attacker or the victim of the trigger}
+     */
+    private static List<LivingEntity> beside(Host host, Relations relations, Activation activation, double radius,
+                                             String refuses) {
+        List<LivingEntity> beside = new ArrayList<>();
+        for (LivingEntity friend : Nearby.friends(host, relations, activation, radius)) {
+            String role = activation.get(Keys.ATTACKER).filter(friend::equals).isPresent() ? "attacker"
+                : activation.get(Keys.VICTIM).filter(friend::equals).isPresent() ? "victim" : null;
+            if (role == null) {
+                beside.add(friend);
+            } else {
+                activation.note("The " + role + " is a friend, but " + refuses + " the attacker or the victim of the"
+                    + " trigger.");
+            }
+        }
+        return beside;
+    }
+
+    /**
      * Gives {@code potions} to the holder when {@code holder} is set, taking nothing from the budget, and to each
-     * friend {@link Nearby#friends} finds that is neither the attacker nor the victim of the trigger, taking one
-     * target of the budget for each and stopping when the budget runs out. Asks no protection: every potion is
-     * helpful.
+     * friend {@link #beside} finds, taking one target of the budget for each and stopping when the budget runs out.
+     * Asks no protection: every potion is helpful.
      */
     private static void giveFriends(Host host, Relations relations, Use use, List<String> potions) {
         Activation activation = use.activation();
@@ -342,14 +381,8 @@ public final class BuiltInEffects {
         if (use.options().get(HOLDER)) {
             give(host, activation.actor(), potions, amplifier, ticks);
         }
-        for (LivingEntity friend : Nearby.friends(host, relations, activation, use.scaled(FRIEND_RADIUS))) {
-            String role = activation.get(Keys.ATTACKER).filter(friend::equals).isPresent() ? "attacker"
-                : activation.get(Keys.VICTIM).filter(friend::equals).isPresent() ? "victim" : null;
-            if (role != null) {
-                activation.note("The " + role + " is a friend, but " + FRIENDS_POTION + " never gives to the attacker"
-                    + " or the victim of the trigger.");
-                continue;
-            }
+        for (LivingEntity friend : beside(host, relations, activation, use.scaled(FRIEND_RADIUS),
+            FRIENDS_POTION + " never gives to")) {
             if (!activation.budget().takeTarget()) {
                 return;
             }

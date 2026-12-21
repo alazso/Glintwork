@@ -86,7 +86,8 @@ class FriendsReachTest {
         registry = EnchantmentRegistry.of(List.of(definition(parser, "ally", "{type: test_ally_potion}"),
             definition(parser, "aura", "{type: test_aura_potion}"),
             definition(parser, "rally", "{type: friends_potion, potions: [speed, regeneration], duration: 5s}"),
-            definition(parser, "lead", "{type: friends_potion, potions: speed, duration: 5s, holder: true}")));
+            definition(parser, "lead", "{type: friends_potion, potions: speed, duration: 5s, holder: true}"),
+            definition(parser, "leader", "melee_hit", "{type: damage_per_friend}")));
         pipeline = new Pipeline(() -> registry, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
             (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         host.nearby.addAll(List.of(alex, sam, kim));
@@ -94,9 +95,14 @@ class FriendsReachTest {
 
     private static EnchantmentDefinition definition(DefinitionParser parser, String id, String effect)
         throws Exception {
+        return definition(parser, id, "sneak", effect);
+    }
+
+    private static EnchantmentDefinition definition(DefinitionParser parser, String id, String trigger, String effect)
+        throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.loadFromString("config-version: 1\nmax-level: 1\ngroups: [armor]\ntriggers:\n  - trigger: sneak\n"
-            + "    effects: [" + effect + "]\n");
+        yaml.loadFromString("config-version: 1\nmax-level: 1\ngroups: [armor]\ntriggers:\n  - trigger: " + trigger
+            + "\n    effects: [" + effect + "]\n");
         return parser.parse(id, id + ".yml", yaml).entry();
     }
 
@@ -158,6 +164,42 @@ class FriendsReachTest {
         assertThat(notes).isEmpty();
         assertThat(host.reads).filteredOn(read -> read.contains("Alex")).isNotEmpty()
             .allMatch(read -> read.startsWith("spectating ") || read.startsWith("hidden "));
+    }
+
+    /** Fires {@code id} on a melee hit of 10 by {@code actor} on a zombie and returns what the hit deals. */
+    private double hit(Player actor, String id) {
+        DamageBox box = new DamageBox(10);
+        pipeline.fire("melee_hit", actor, List.of(new Held(Slot.CHEST,
+            StoredEnchant.of(ItemState.EMPTY.with(id, 1), registry))), activation -> activation
+            .set(Keys.VICTIM, Fakes.living("zombie")).set(Keys.DAMAGE, box));
+        Attempt attempt = pipeline.trace().of(actor.getUniqueId()).getLast();
+        assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        notes = attempt.notes();
+        assertThat(errors).isEmpty();
+        return box.result();
+    }
+
+    @Test
+    void damagePerFriendCountsTeamMatesOnly() {
+        board.main.put("Alex", RED);
+        board.main.put("Sam", RED);
+        board.main.put("Kim", new TeamBoard.Team("blue", false));
+        host.nearby.add(Fakes.player("Lee"));
+        board.main.put("Lee", RED);
+
+        assertThat(hit(alex, "leader")).isEqualTo(11);
+        assertThat(notes).isEmpty();
+
+        board.main.remove("Alex");
+        assertThat(hit(alex, "leader")).isEqualTo(10);
+        assertThat(notes).containsExactly("No friend was found: the player is on no scoreboard team.");
+
+        TeamBoard.Team rank = new TeamBoard.Team("rank", true);
+        board.main.put("Alex", rank);
+        board.main.put("Sam", rank);
+        assertThat(hit(alex, "leader")).isEqualTo(10);
+        settings = new RelationSettings(Teams.ALL);
+        assertThat(hit(alex, "leader")).isEqualTo(10.5);
     }
 
     @Test
