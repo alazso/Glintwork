@@ -71,4 +71,9 @@ public final class MiningLimit {
     public void forget(UUID player) {
         windows.remove(player);
     }
+
+    /** The number of players with a window kept. */
+    public int tracked() {
+        return windows.size();
+    }
 }
