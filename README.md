@@ -2174,6 +2174,10 @@ counts, has lost durability it can regain, for a player in survival or adventure
 - **Auras:** Aura runs, with the runs that reached nobody, and Aura targets: the entities an aura changed, those
   that already had as much of it or could not take it, those protection stopped it on, those the server or a plugin
   refused it for, and the non-player characters and players with `glintwork.bypass.aura` it spared.
+- **Flight:** Flight and Flight ended. Flight counts the players Wings lets fly now, the flights it gave, the enemy
+  warnings, the moves it stopped at the border of the area and the landings whose fall damage it cancelled. Flight
+  ended counts why a flight it gave ended: an enemy near, outside the area, the item off, a quit, taken by a
+  plugin, or reset by the server at a respawn or a change of world or game mode.
 
 ### Movement and aura known limits
 

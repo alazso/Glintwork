@@ -59,6 +59,7 @@ import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
 import so.alaz.glintwork.mechanic.Disarm;
+import so.alaz.glintwork.mechanic.FlightStats;
 import so.alaz.glintwork.mechanic.HotbarShuffle;
 import so.alaz.glintwork.mechanic.MovementLines;
 import so.alaz.glintwork.mechanic.MultiArrow;
@@ -900,7 +901,7 @@ class ShippedDocsTest {
             + " section, with these lines in order:");
         int from = 0;
         for (DiagnosticReport.Line line : MovementLines.of(new IntervalStats(), () -> 0, new RepairStats(),
-            new AuraStats())) {
+            new AuraStats(), new FlightStats(), () -> 0)) {
             int at = diagnostics.indexOf(line.label(), from);
             assertThat(at).as(line.label()).isNotNegative();
             from = at + line.label().length();

@@ -1055,10 +1055,12 @@ public final class GlintworkPlugin extends JavaPlugin {
         return CombatLines.of(deathStats, pvp, store, bars == null ? () -> 0 : bars::bars);
     }
 
-    /** The lines of the Movement and auras section of the diagnostics: interval tasks, repairs and auras. */
+    /** The lines of the Movement and auras section of the diagnostics: interval tasks, repairs, auras and flight. */
     private List<DiagnosticReport.Line> movementLines() {
         IntervalTasks tasks = intervalTasks;
-        return MovementLines.of(intervalStats, tasks == null ? () -> 0 : tasks::live, repairStats, auraStats);
+        FlightKeeper keeper = flightKeeper;
+        return MovementLines.of(intervalStats, tasks == null ? () -> 0 : tasks::live, repairStats, auraStats,
+            flightStats, keeper == null ? () -> 0 : keeper::live);
     }
 
     /** Whether the enchantment {@code id} gives flight under the interval trigger. */
