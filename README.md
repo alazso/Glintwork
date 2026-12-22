@@ -203,8 +203,43 @@ leave that folder where it is.
 Going back to CrazyEnchantments, with everything as it was (items, balances, kit cooldowns and settings), means
 restoring the backup from step 1. Nothing else is a full rollback.
 
-Glintwork does not read the CrazyEnchantments settings files. The shipped enchantments start with the
-CrazyEnchantments default numbers; changes you made there need to be made again in `plugins/Glintwork`.
+### Import your CrazyEnchantments settings
+
+The shipped enchantments start with the CrazyEnchantments default numbers. On `main`, not yet in a release,
+`/glintwork import crazyenchantments` carries over what you changed in
+`plugins/CrazyEnchantments/Enchantments.yml`. It never changes a file of CrazyEnchantments.
+
+`/glintwork import crazyenchantments` writes nothing. It lists what it would change, one line for each value, with
+what it skips and why. `/glintwork import crazyenchantments apply` makes the changes, and `/glintwork reload` puts
+them in effect. Each file it changes is first copied to `plugins/Glintwork/backups/import`, which keeps the newest
+20 copies of each file. Running it again changes nothing more.
+
+It reads six things for each enchantment and writes them into the matching file in
+`plugins/Glintwork/enchantments`:
+
+| In `Enchantments.yml` | In the Glintwork file |
+| --- | --- |
+| `Enabled: false` | `enabled: false` |
+| `MaxPower` | `max-level` |
+| `Enchantment-Type` | `groups`, the item group with that name in lower case |
+| `Categories` | `categories`, in lower case; each must be in `categories.yml` |
+| `Conflicts` | `conflicts`, by the Glintwork ids |
+| `Chance-System` `Base` and `Increase` | `chance` `base` and `per-level` of the one trigger that has a chance |
+
+Only a value you changed is carried over. A value that still equals the CrazyEnchantments default is left alone, so
+the Glintwork file keeps what it has, also where Glintwork differs from CrazyEnchantments on purpose (a bow
+enchantment that also works on crossbows and tridents, for example).
+
+`Base` and `Increase` are read as the file writes them. CrazyEnchantments 2.9.0 itself uses `Increase` as the base
+chance and ignores `Base`, so after the import an edited chance works as its file reads, which may differ from what
+the server ran.
+
+The import changes one line for each value and leaves your comments and every other line as they were. Where your
+file sets a `max` on a chance, the chance is skipped too. A value your Glintwork file writes over several lines is
+skipped with a line that says so, for you to set by hand. Not imported: names and descriptions, the sound of an
+enchantment, `Color` and `BookColor` (which CrazyEnchantments 2.9.0 does not read), a key Glintwork has no
+enchantment for, and every other file of CrazyEnchantments. The report names an edited name, another sound, `Color`
+and `BookColor`, and a key without an enchantment.
 
 ## Commands and permissions
 
@@ -238,6 +273,8 @@ The player comes last in a command and defaults to you.
 | `/glintwork status` | Says whether Glintwork runs or stands by | `glintwork.admin.status` |
 | `/glintwork transactions` | Lists the transactions that need an admin | `glintwork.admin.transactions` |
 | `/glintwork transactions resolve <reference>` | Marks one of them resolved | `glintwork.admin.transactions` |
+| `/glintwork import <source>` | On `main`, not yet in a release: lists what an import would change; `crazyenchantments` is the one source | `glintwork.admin.import` |
+| `/glintwork import <source> apply` | Makes those changes | `glintwork.admin.import` |
 
 The admin permissions default to operators, and `glintwork.admin.*` grants all of them. The twelve player
 permissions default to everyone, and `glintwork.player.*` grants all twelve.
