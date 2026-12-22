@@ -19,11 +19,11 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The value of every key in the default settings files of CrazyEnchantments 2.9.0, by file and dotted path. The
- * importer reads it to tell a value a server edited from a default. A scalar is held as its text, a text or a list
- * of texts as {@code #} and the hash of its lines, and a list of names as its items joined by commas. A key under
- * {@code Categories} is found under the default category whose name equals its category without regard to letter
- * case. Immutable.
+ * The value of every key in the default {@code config.yml}, {@code Tinker.yml}, {@code BlockList.yml} and
+ * {@code HeadMap.yml} of CrazyEnchantments 2.9.0, by file and dotted path. The importer reads it to tell a value a
+ * server edited from a default. A scalar is held as its text, a text or a list of texts as {@code #} and the hash
+ * of its lines, and a list of names as its items joined by commas. A key under {@code Categories} is found under
+ * the default category whose name equals its category without regard to letter case. Immutable.
  */
 public final class CeSettingsDefaults {
 

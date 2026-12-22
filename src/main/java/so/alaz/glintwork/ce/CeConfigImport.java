@@ -156,7 +156,7 @@ public final class CeConfigImport {
                 if (rule.kind() == CeKeys.Kind.UNREAD) {
                     unread.add(path);
                 } else {
-                    report.skipped(noted(rule, path, value));
+                    report.skipped(noted(SOURCE, rule, path, value));
                 }
             }
         }
@@ -184,17 +184,23 @@ public final class CeConfigImport {
             }
             for (String path : paths) {
                 if (source.get(path) == null && defaults.edited(rule, FILE, path, null)) {
-                    report.skipped(noted(rule, path, rule.absent()));
+                    report.skipped(noted(SOURCE, rule, path, rule.absent()));
                 }
             }
         }
     }
 
-    private static String noted(CeKeys.Rule rule, String path, Object value) {
+    /**
+     * The skipped line for the key {@code path}, which {@code rule} does not import.
+     *
+     * @param source how the line starts, which names the file of CrazyEnchantments
+     * @param value the value of the key, which the line shows for a scalar
+     */
+    static String noted(String source, CeKeys.Rule rule, String path, Object value) {
         String[] keys = path.split("\\.");
         String id = keys.length > 1 ? keys[1].toLowerCase(Locale.ROOT) : "";
         boolean shown = rule.shape() == CeKeys.Shape.VALUE && !(value instanceof List<?>);
-        return SOURCE + path + (shown ? " " + value : "") + " is not imported. "
+        return source + path + (shown ? " " + value : "") + " is not imported. "
             + String.valueOf(rule.note()).replace(CeKeys.ID, id);
     }
 
