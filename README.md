@@ -103,6 +103,11 @@ Tamer, Guards, Infestation, Necromancer and BeeKeeper are on main for 0.3.0: arm
 calls wolves, iron golems, endermites and silverfish, zombies or bees to fight the attacker for 30 seconds. They
 fight only the wearer's foes, drop nothing and are gone when the wearer leaves. See [Ally summons](#ally-summons).
 
+Wings is on main for 0.3.0: boots that let a player in survival or adventure fly in the worlds and regions its file
+lists, the world named `world` as shipped. Another player who is not a friend coming near ends the flight after a
+short warning, with no fall damage on the landing, and so does taking the boots off in the air. Flight from
+creative, spectator or another plugin is never taken away. See [Wings](#wings).
+
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
 fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harvester, haste, hulk, icefreeze,
@@ -2361,6 +2366,100 @@ The ally enchantments have these limits:
 - On Folia, an ally whose wearer is in a part of the world another thread runs attacks no one until it goes, and an
   ally that such a thread runs when Glintwork is disabled stays until its chunk unloads or the next start.
 - While CrazyEnchantments is on the server, Glintwork stands by and no ally is called.
+
+## Wings
+
+Wings is an enchantment for boots that lets a player in survival or adventure fly in the worlds and regions its
+file lists. It answers the `interval` trigger, a check once a second for a player who wears it (see
+[Checked each second](#checked-each-second)), with the `flight` effect (see [Wings options](#wings-options)). What
+it did shows in the Flight lines of the diagnostics (see
+[Movement and aura diagnostics](#movement-and-aura-diagnostics)), and its known limits are listed under
+[Wings known limits](#wings-known-limits).
+
+- **Where.** As shipped, Wings flies in the world named `world` only, so not in the Nether or the End. List other
+  worlds or regions in `enchantments/wings.yml`; without a region plugin, a world list alone is enough. Each check
+  asks protection whether flight is allowed where the wearer is (see [Protection](#protection)), and so does each
+  block a flying wearer moves into.
+- **Taking off.** Once a check allows it, the wearer may fly: a double jump takes off, as in creative. A player who
+  may already fly, in creative or spectator mode or through another plugin such as `/fly`, gets nothing from Wings,
+  and Wings never takes that flight away.
+- **The border.** A flying wearer cannot fly out of the area: a move from a block where flight is allowed into one
+  where it is not is refused, and the wearer stays in the air on the allowed side. To leave, land and walk out. A
+  wearer who walks or falls out of the area without flying may fly no more from the first block outside it, and
+  takes the fall damage of such a fall.
+- **Enemies.** Another player who is not a friend (see [Friends](#friends)), in survival or adventure, within 25
+  blocks and in clear sight of the wearer, is an enemy. A flying wearer sees
+  `An enemy is near. Your flight ends in 3s.` above the hotbar, and the flight ends 3 seconds later, even if the
+  enemy is out of sight by then; a wearer who is not flying may fly no more at once. While an enemy is near, Wings
+  gives no flight, and it gives it again at the first check with none. A player a vanish plugin marks as vanished
+  (EssentialsX, SuperVanish and PremiumVanish) and a non-player character, such as a Citizens shopkeeper, is no
+  enemy. The rule is off where the world's `pvp` game rule is false, for a wearer with `glintwork.bypass.wings` set
+  to true, and for a vanished wearer.
+- **Landing.** When the flight Wings gave ends with the wearer in the air, because an enemy came near, the boots
+  came off, the game mode changed or Glintwork stood by, the fall damage of that landing is cancelled. A player who
+  quits in the air while Wings lets them fly lands without damage after the next join. The cushion lasts until the
+  wearer lands, in water, on a ladder or on the ground, and at most 30 seconds from the first move after the flight
+  ended.
+
+Glintwork marks the flight it gave in the player's data and takes away only that flight. A plugin that turns flight
+off while Wings' flight stands wins: Wings gives that player no flight until the boots come off. A respawn and a
+change of world or game mode are not counted as such a plugin, so the fly reset of EssentialsX at a change of world
+does not stop Wings in the next world. Wings never cancels a take-off, so a plugin that blocks flight in combat
+still blocks it.
+
+The lines `movement.flight.warning`, `movement.flight.ended` and `movement.flight.left` of `lang/en.yml` show above
+the hotbar when an enemy comes near a flying wearer, when the flight ends because of it, and when it ends because
+the wearer may not fly there. An empty line shows nothing.
+
+### Wings and player builds
+
+Wings changes no block, and asks protection for each place it lets a player fly:
+
+- **A claim next to the area.** A flying wearer is held at the border of the area, so Wings never carries a player
+  over a claim wall or into a claim outside the area. Only a wearer who stops flying above the border and falls
+  past it comes down on the other side, with the fall damage of that fall.
+- **A build over lava or the void at the border.** A flying wearer is held in the air on the allowed side rather
+  than dropped.
+- **Spawn and other shared regions.** List them in `regions`; `<world>:<id>` names the region of one world only, so
+  a player who may create regions, as with `/rg claim`, cannot fly by naming a region of another world after a
+  listed one.
+
+### Wings options
+
+`flight` loads under `interval` only. The trigger that holds it takes no `chance`, `cooldown` or `conditions`, so
+each check runs, and an enchantment holds one `flight` effect at most: a file that sets one of those or holds a
+second `flight` is not loaded, and the console says what to remove. It never runs with `on-generated: true`, and
+reports that it changed nothing on a check that gave and ended no flight (see
+[When effects run](#when-effects-run)).
+
+| Option | Effect | Default | Does |
+| --- | --- | --- | --- |
+| `worlds` | `flight` | `[]` | The worlds where the wearer may fly, by name; `*` stands for any run of characters, so `['*']` is every world. Wings ships `[world]` |
+| `regions` | `flight` | `[]` | The WorldGuard regions where the wearer may fly, by id, or as `<world>:<id>` for the region of that world only, compared without regard to case |
+| `enemy-radius` | `flight` | `25` | How far from the wearer, from 0 to 64 blocks, an enemy ends the flight; `0` turns the enemy rule off |
+| `warning` | `flight` | `3s` | The time from the warning to the end of the flight, 30 seconds at most; `0s` ends it at once |
+
+### Wings known limits
+
+Wings has these limits:
+
+- Enemies are looked for once a second, so a wearer may fly for up to a second after an enemy comes into sight.
+- WorldGuard's `pvp` flag is not read: an enemy in a region that denies PvP still ends the flight. Only the world's
+  `pvp` game rule turns the rule off.
+- A plugin that lets a player fly while Wings' flight stands cannot be told apart from Wings, so that flight ends
+  too when Wings' does, as when the boots come off. A vanish plugin that lets staff fly at `/vanish` is one such
+  plugin.
+- While Wings lets a player fly, that player takes no fall damage, as with any flight the server allows, also from
+  a jump or a fall without flying inside the area.
+- Regions where the wearer is an owner or member do not count by themselves, unlike the own territory of
+  CrazyEnchantments' Wings: list each region by id. The Wings settings in CrazyEnchantments' `config.yml` are not
+  read.
+- A wearer held at the border is moved back, which the client may show as a small jump back.
+- Whether the wearer is in the air when a flight ends, and when the landing comes, is read from the ground state
+  the client reports, which the server reads fall damage by too.
+- On Folia, a player in a part of the world another thread runs is no enemy.
+- While CrazyEnchantments is on the server, Glintwork stands by: the flight Wings gave ends, with the landing
+  cushioned, and Wings gives no flight. 
 
 ## Protection
 

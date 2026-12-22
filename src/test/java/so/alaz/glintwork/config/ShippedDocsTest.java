@@ -59,6 +59,7 @@ import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
 import so.alaz.glintwork.mechanic.Disarm;
+import so.alaz.glintwork.mechanic.Flight;
 import so.alaz.glintwork.mechanic.FlightStats;
 import so.alaz.glintwork.mechanic.HotbarShuffle;
 import so.alaz.glintwork.mechanic.MovementLines;
@@ -74,6 +75,7 @@ import so.alaz.glintwork.mechanic.StickyWeb;
 import so.alaz.glintwork.mechanic.Summon;
 import so.alaz.glintwork.mechanic.WebLedger;
 import so.alaz.glintwork.mechanic.XpSteal;
+import so.alaz.glintwork.mechanic.bukkit.BukkitFlightView;
 import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
 import so.alaz.taffy.platform.DiagnosticReport;
 
@@ -1104,6 +1106,29 @@ class ShippedDocsTest {
                 + " or an item frame holding a HellForged item repairs nothing.");
         assertThat(section(movement, "### Movement and aura known limits")).contains("HellForged repairs only the"
             + " items that carry it, so the rest of a kit wears down as usual.");
+    }
+
+    @Test
+    void theReadmeWingsSectionMatchesTheShippedFileAndLines() throws IOException {
+        Map<?, ?> flight = entries("wings", "effects").getFirst();
+        assertThat(flight.get("type")).isEqualTo(Flight.ID);
+        assertThat(flight.get("worlds")).isEqualTo(List.of("world"));
+        assertThat(flight.get("regions")).isEqualTo(List.of());
+        assertThat(flight.get("enemy-radius")).isEqualTo(25);
+        assertThat(flight.get("warning")).isEqualTo("3s");
+        assertThat(firstTrigger("wings").keySet().stream().map(String::valueOf).toList())
+            .doesNotContain("chance", "cooldown", "conditions");
+        YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
+            .toFile());
+        assertThat(lang.getString(BukkitFlightView.WARNING)).isEqualTo("<red>An enemy is near. Your flight ends in"
+            + " <seconds>s.");
+
+        String wings = section(prose("README.md"), "## Wings");
+        assertThat(wings).contains("As shipped, Wings flies in the world named `world` only",
+            "within 25 blocks and in clear sight", "`An enemy is near. Your flight ends in 3s.`",
+            "the flight ends 3 seconds later", "`" + BukkitFlightView.WARNING + "`", "`" + BukkitFlightView.ENDED + "`",
+            "`" + BukkitFlightView.LEFT + "`", "`" + Flight.BYPASS + "`", "takes no `chance`, `cooldown` or"
+                + " `conditions`");
     }
 
     @Test
