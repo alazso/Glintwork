@@ -1050,7 +1050,8 @@ A click counts as cancelled when a plugin denied the use of the item, so `intera
 which the server sends with the use of a block denied, as there is no block. A move counts as cancelled when a
 plugin cancelled it, sent it to another block or world, or teleported the player after Glintwork saw the move, as
 an anti-cheat plugin does when it sets a player back. A sneak or a reel counts as cancelled when a plugin cancelled
-it.
+it. `fish` fires when the line is reeled in, with a catch, a hooked entity, the bobber in the ground, a missed bite
+or nothing, and not when a fish swims toward the bobber.
 
 A shot counts as cancelled when a plugin cancelled the bow or crossbow event, put another projectile in place of the
 arrow, removed it or cancelled the launch, and a landing on a block when a plugin cancelled the hit. The waiting

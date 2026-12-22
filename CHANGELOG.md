@@ -130,6 +130,10 @@ All notable changes to Glintwork are documented here. The format follows
   duration, at that level or higher, so a stronger or longer effect, such as Haste II from a beacon, is kept and
   not sent again. It takes one of `engine.budget.targets` only for each friend it gives something to.
 
+### Fixed
+- `fish` fires only when the line is reeled in, and no longer also when a fish swims toward the bobber, which ran
+  its enchantments twice for one catch.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

@@ -1127,11 +1127,12 @@ class TriggerListenerTest {
     }
 
     @Test
-    void aCastOrABiteFiresNothing() {
+    void aCastABiteOrALureFiresNothing() {
         answering("fish", "reel");
         FishHook hook = mock(FishHook.class);
 
-        for (PlayerFishEvent.State state : List.of(PlayerFishEvent.State.FISHING, PlayerFishEvent.State.BITE)) {
+        for (PlayerFishEvent.State state : List.of(PlayerFishEvent.State.FISHING, PlayerFishEvent.State.BITE,
+            PlayerFishEvent.State.LURED)) {
             PlayerFishEvent cast = new PlayerFishEvent(player, null, hook, state);
             listener.onFish(cast);
             listener.onFishOutcome(cast);

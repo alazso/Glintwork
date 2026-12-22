@@ -2,9 +2,11 @@ package so.alaz.glintwork.engine.bukkit;
 
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -93,6 +95,10 @@ public final class TriggerListener implements Listener {
     private static final String SNEAK = "sneak";
     private static final String MOVE = "move";
     private static final String REEL = "reel";
+    /** The states of a fishing event in which the line is reeled in. */
+    private static final Set<PlayerFishEvent.State> REELS = EnumSet.of(PlayerFishEvent.State.CAUGHT_FISH,
+        PlayerFishEvent.State.CAUGHT_ENTITY, PlayerFishEvent.State.IN_GROUND, PlayerFishEvent.State.FAILED_ATTEMPT,
+        PlayerFishEvent.State.REEL_IN);
     /** The entity type of a player, as {@link BukkitHost#typeOf} gives it. */
     private static final String PLAYER = "player";
     /** How long a MultiArrow extra arrow stays after it lands on a block: one tick. */
@@ -1010,8 +1016,7 @@ public final class TriggerListener implements Listener {
     /** fish, when the line is reeled in. The effects that act on the world wait for {@link #onFishOutcome}. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onFish(PlayerFishEvent event) {
-        if (event.getState() == PlayerFishEvent.State.FISHING || event.getState() == PlayerFishEvent.State.BITE
-            || !pipeline.wants("fish")) {
+        if (!REELS.contains(event.getState()) || !pipeline.wants("fish")) {
             return;
         }
         Pending pending = pipeline.pending(REEL);
