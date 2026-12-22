@@ -4,6 +4,7 @@ angel.yml
 antigravity.yml
 autosmelt.yml
 battlecry.yml
+beekeeper.yml
 berserk.yml
 blast.yml
 blessed.yml

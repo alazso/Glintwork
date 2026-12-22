@@ -816,6 +816,9 @@ enchant:
   battlecry:
     name: "BattleCry"
     description: "A hit may push the hostile mobs and players within 3 blocks away from the attacker."
+  beekeeper:
+    name: "BeeKeeper"
+    description: "When you are hit, 1 bee stings your attacker, 1 more with each level."
   berserk:
     name: "Berserk"
     description: "A hit may give the attacker Strength and Mining Fatigue II, longer with each level."

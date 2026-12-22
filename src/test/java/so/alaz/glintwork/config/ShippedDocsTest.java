@@ -217,9 +217,9 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "blizzard", "boom", "charge",
-            "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "guards", "headless",
-            "hellforged", "implants", "infestation", "inquisitive", "intimidate", "leadership", "lightning",
+        assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "beekeeper", "blizzard", "boom",
+            "charge", "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "guards",
+            "headless", "hellforged", "implants", "infestation", "inquisitive", "intimidate", "leadership", "lightning",
             "multiarrow", "necromancer", "nursery", "paralyze", "radiant", "rage", "recover", "revenge", "sandstorm",
             "selfdestruct", "skillswipe", "sticky_shot", "stormcaller", "tamer");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
@@ -710,6 +710,18 @@ class ShippedDocsTest {
             .contains(allyTail("zombies"));
         assertThat(allyEffects("necromancer")).containsExactly(Map.of("type", Summon.ID, "mob", "zombie", "count",
             Map.of("base", 2, "per-level", 2)));
+    }
+
+    @Test
+    void theReadmeSaysBeeKeeperBeesStingOnce() throws IOException {
+        assertThat(prose("README.md")).contains("or bees to fight the attacker");
+        assertThat(comments(ENCHANTMENTS.resolve("beekeeper.yml").toString())).contains("1 bee, 1 more with each"
+            + " level, comes to sting the attacker, at most once every 30 seconds. When no bee comes, the wait is not"
+            + " used. Each bee stings once, poisoning on Normal and Hard difficulty as bees do, and is gone right"
+            + " after; one that has not stung goes after 30 seconds. The bees enter no hive, grow no crops and call no"
+            + " other bee.").contains(allyTail("bees"));
+        assertThat(allyEffects("beekeeper")).containsExactly(Map.of("type", Summon.ID, "mob", "bee", "count",
+            Map.of("base", 1, "per-level", 1)));
     }
 
     @Test

@@ -319,6 +319,7 @@ class ShippedEnchantmentsTest {
         "tamer, 5, armor, CRL, 100, 100",
         "necromancer, 3, armor, CRL, 100, 100",
         "infestation, 2, armor, CRL, 100, 100",
+        "beekeeper, 2, armor, CRL, 100, 100",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
@@ -570,7 +571,7 @@ class ShippedEnchantmentsTest {
     void anAllyKeyAnswersMeleeAndProjectileHits() {
         everyConditionHolds();
 
-        assertThat(allyKeys()).containsExactlyInAnyOrder("tamer", "guards", "infestation", "necromancer");
+        assertThat(allyKeys()).containsExactlyInAnyOrder("tamer", "guards", "infestation", "necromancer", "beekeeper");
         assertThat(allyKeys()).allSatisfy(id -> {
             for (String cause : List.of("entity_attack", "entity_sweep_attack", "projectile")) {
                 assertThat(fights(summon(id, 1, cause, true))).as(id + " " + cause).isNotEmpty();
@@ -701,6 +702,18 @@ class ShippedEnchantmentsTest {
     }
 
     @Test
+    void beekeeperSummonsOneBeePerLevel() {
+        everyConditionHolds();
+
+        for (int level : new int[] {1, 2}) {
+            assertThat(fights(summon("beekeeper", level))).as("level %s", level).hasSize(level)
+                .containsOnly("fight bee attacker 30s");
+            assertThat(lastSummon().outcome()).as("level %s", level).isEqualTo(Attempt.Outcome.FIRED);
+        }
+        assertThat(allyServer.preparing).last().isEqualTo("bee for wearer 30s");
+    }
+
+    @Test
     void aConditionOfAFileHoldsItBack() {
         everyConditionHolds();
         host.sneaking.clear();
@@ -727,7 +740,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(103).containsExactlyElementsOf(
+        assertThat(listed).hasSize(104).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
