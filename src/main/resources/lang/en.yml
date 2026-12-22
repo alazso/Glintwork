@@ -696,6 +696,7 @@ command:
     diagnostics: "Writes a diagnostics file."
     status: "Says whether Glintwork runs or stands by."
     transactions: "Lists the transactions that need an admin, or marks one resolved."
+    import: "Shows what an import from another plugin would change, or with apply makes the changes."
     info: "Opens the enchantment info, or shows one enchantment in chat."
     list: "Lists every enabled enchantment."
   status:
@@ -784,6 +785,16 @@ command:
   diagnostics:
     done: "<green>Wrote <file>."
     failed: "<red>The diagnostics file could not be written: <file>"
+  import:
+    unknown: "<red>There is nothing to import from <source>."
+    failed: "<red>The import could not run: <reason>"
+    preview: "<yellow>Import from <source>, nothing written: <read> read, <imported> to change, <skipped> skipped, <warnings> notes."
+    done: "<green>Import from <source>: <read> read, <imported> changed, <skipped> skipped, <warnings> notes."
+    imported: "<green>+ <gray><line>"
+    skipped: "<red>- <gray><line>"
+    warning: "<yellow>! <gray><line>"
+    apply: "<yellow>Run /glintwork import <source> apply to make these changes. Each changed file is copied to backups/import first."
+    reload: "<yellow>Run /glintwork reload to put the changed files in effect."
 
 # What combat enchantments show. rage.bar shows above the hotbar after each hit that builds rage, or is the title of
 # the boss bar under display: boss_bar: <multiplier> is what the next hit is multiplied by, <hits> the hits that

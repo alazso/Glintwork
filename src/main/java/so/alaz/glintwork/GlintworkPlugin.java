@@ -48,6 +48,9 @@ import so.alaz.glintwork.api.Glintwork;
 import so.alaz.glintwork.ce.CeAliases;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
+import so.alaz.glintwork.ce.CeDefaults;
+import so.alaz.glintwork.ce.CeEnchantmentImport;
+import so.alaz.glintwork.ce.CeImporter;
 import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.EconomySettings;
 import so.alaz.glintwork.config.HeadsFile;
@@ -268,6 +271,7 @@ import so.alaz.taffy.platform.EntityThread;
 import so.alaz.taffy.platform.RecipeGuard;
 import so.alaz.taffy.platform.DiagnosticReport;
 import so.alaz.taffy.platform.ErrorReports;
+import so.alaz.taffy.platform.Importers;
 import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.RecentLog;
 import so.alaz.taffy.platform.Scheduler;
@@ -562,6 +566,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         mirror = CeMirror.detect(folder, folder.resolveSibling(CeStandby.PLUGIN),
             error -> errors.report("ce:mirror", error));
         CeAliases aliases = CeAliases.load();
+        Importers importers = Importers.create(getLogger(), errors).register(new CeImporter(
+            folder.resolveSibling(CeStandby.PLUGIN), folder, new CeEnchantmentImport(aliases, CeDefaults.load(),
+                () -> catalog.groups().ids(), () -> catalog.categories().ids()), scheduler));
         CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
             CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), error -> errors.report("ce:lore", error)));
         items = new ItemAccess(new ItemData(ceFormat),
@@ -902,7 +909,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                     && headsLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
-                blacksmith::open));
+                blacksmith::open, importers));
         command.register(this);
         intervalStats = new IntervalStats();
         IntervalTasks tasks = intervalTasks = new IntervalTasks(scheduler, equipment, pipeline, standby::active,
