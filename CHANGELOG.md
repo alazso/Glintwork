@@ -114,6 +114,10 @@ All notable changes to Glintwork are documented here. The format follows
   pieces answer once per hit.
 - `kill` and `death` run their effects once the death stands, so a death a plugin cancels runs nothing.
   Destroying an armor stand or a mannequin starts neither, and a player who kills themselves starts no `kill`.
+- `interact`, `sneak`, `move_block` and `fish` run their effects once the click, the sneak, the move or the reel
+  stands, so one a plugin cancels runs nothing and gives the cooldown back. A click counts as cancelled when a
+  plugin denied the use of the item, and a move when a plugin cancelled it or sent the player somewhere other than
+  the block it went into.
 - An enchantment whose effects all changed nothing does not use its cooldown, and `/glintwork explain` shows the
   attempt as `unchanged`, with the reason. An effect whose target the trigger does not have, such as an attacker
   when a fall hurts the holder, counts as unchanged too. Doctor, Enlightened, Lifesteal and Vampire show it when the
