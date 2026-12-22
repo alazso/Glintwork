@@ -5,6 +5,7 @@
 # One item pays base, plus per-level for every level of each enchantment it holds. An enchantment listed under
 # enchantments pays its own amount per level instead. Name a Glintwork enchantment by its id, such as viper, and a
 # vanilla one by its key, such as minecraft:sharpness. A stack pays the amount of one item for each item in it.
+# An entry may also be {base: 20, per-level: 1}: 20 for holding the enchantment and 1 more for each level.
 # An item that would pay nothing cannot be sold. Every amount is a whole number from 0 to 1000000000.
 #
 # reward is what the item is paid in:

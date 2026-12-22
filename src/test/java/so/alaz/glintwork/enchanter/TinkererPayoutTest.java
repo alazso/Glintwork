@@ -40,6 +40,41 @@ class TinkererPayoutTest {
         assertThat(appraisal).isEqualTo(new Appraisal(null, Reward.CURRENCY, 5 + 50 + 4 * 5 + 4 * 2));
     }
 
+    private static TinkererFile based(Reward reward, int base, int perLevel) {
+        return new TinkererFile("money", 25, RATES.books(), new Rates(reward, 5, 4,
+            Map.of("minecraft:sharpness", perLevel, "viper", 0), Map.of("minecraft:sharpness", base, "viper", 100)));
+    }
+
+    @Test
+    void theBaseOfAnEntryIsPaidOnceForEachEnchantmentWhateverItsLevel() {
+        TinkererFile rates = based(Reward.CURRENCY, 50, 2);
+
+        assertThat(TinkererPayout.appraise(new Item(Kind.ITEM, Map.of("minecraft:sharpness", 1), 1), rates).amount())
+            .isEqualTo(5 + 50 + 2);
+        assertThat(TinkererPayout.appraise(new Item(Kind.ITEM, Map.of("minecraft:sharpness", 5), 1), rates).amount())
+            .isEqualTo(5 + 50 + 2 * 5);
+        assertThat(TinkererPayout.appraise(new Item(Kind.ITEM,
+            Map.of("minecraft:sharpness", 5, "viper", 3, "minecraft:looting", 2), 1), rates).amount())
+            .isEqualTo(5 + 50 + 2 * 5 + 100 + 4 * 2);
+    }
+
+    @Test
+    void aStackPaysTheBaseOfAnEntryForEachItem() {
+        assertThat(TinkererPayout.appraise(new Item(Kind.ITEM, Map.of("minecraft:sharpness", 5), 16),
+            based(Reward.CURRENCY, 50, 2)).amount()).isEqualTo(16 * (5 + 50 + 2 * 5));
+    }
+
+    @Test
+    void aBaseThatOverflowsIsTooMuch() {
+        TinkererFile rates = based(Reward.XP_BOTTLE, TinkererFile.MOST, 0);
+
+        assertThat(TinkererPayout.appraise(new Item(Kind.ITEM, Map.of("minecraft:sharpness", 1), 1), rates).refusal())
+            .isEqualTo(TinkererPayout.TOO_MUCH);
+        assertThat(TinkererPayout.appraise(new Item(Kind.ITEM, Map.of("minecraft:sharpness", Integer.MAX_VALUE), 64),
+            based(Reward.CURRENCY, TinkererFile.MOST, TinkererFile.MOST)).refusal())
+            .isEqualTo(TinkererPayout.TOO_MUCH);
+    }
+
     @Test
     void aTokenANewerItemAnItemWithoutEnchantmentsAndAWorthlessItemAreNotSold() {
         assertThat(TinkererPayout.appraise(new Item(Kind.TOKEN, Map.of(), 1), RATES).refusal())

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 class CeKeysTest {
 
     private static final String FILE = CeKeys.CONFIG;
+    private static final List<String> FILES = List.of(CeKeys.CONFIG, CeKeys.TINKER, CeKeys.BLOCKS, CeKeys.HEADS);
     private static final Pattern BY_HAND = Pattern.compile("Set (\\S+) in config\\.yml by hand\\.");
 
     private static boolean matches(CeKeys.Rule rule, String path) {
@@ -31,31 +32,38 @@ class CeKeysTest {
 
     @Test
     void everyKeyOfTheDefaultFileHasExactlyOneRule() {
-        List<CeKeys.Rule> rules = CeKeys.all(FILE);
+        for (String file : FILES) {
+            List<CeKeys.Rule> rules = CeKeys.all(file);
 
-        for (String path : CeConfigFixture.DEFAULTS.paths(FILE)) {
-            assertThat(rules).as(path).filteredOn(rule -> matches(rule, path)).hasSize(1)
-                .containsExactly(CeKeys.rule(FILE, path).orElseThrow());
+            assertThat(CeConfigFixture.DEFAULTS.paths(file)).as(file).isNotEmpty();
+            for (String path : CeConfigFixture.DEFAULTS.paths(file)) {
+                assertThat(rules).as(file + " " + path).filteredOn(rule -> matches(rule, path)).hasSize(1)
+                    .containsExactly(CeKeys.rule(file, path).orElseThrow());
+            }
         }
     }
 
     @Test
     void noTwoRulesHaveOnePattern() {
-        Set<String> seen = new HashSet<>();
+        for (String file : FILES) {
+            Set<String> seen = new HashSet<>();
 
-        assertThat(CeKeys.all(FILE)).allSatisfy(rule -> assertThat(seen.add(rule.pattern())).as(rule.pattern())
-            .isTrue());
+            assertThat(CeKeys.all(file)).isNotEmpty().allSatisfy(rule -> assertThat(seen.add(rule.pattern()))
+                .as(file + " " + rule.pattern()).isTrue());
+        }
     }
 
     @Test
     void everyRuleStandsForAKeyOfTheDefaultFileOrOneItLacks() {
-        Set<String> paths = CeConfigFixture.DEFAULTS.paths(FILE);
+        for (String file : FILES) {
+            Set<String> paths = CeConfigFixture.DEFAULTS.paths(file);
 
-        for (CeKeys.Rule rule : CeKeys.all(FILE)) {
-            boolean lacking = rule.pattern().endsWith(".Player")
-                || rule.pattern().equals("Settings.Dust.MysteryDust.PercentRange.Min");
-            assertThat(paths.stream().anyMatch(path -> matches(rule, path))).as(rule.pattern())
-                .isEqualTo(!lacking);
+            for (CeKeys.Rule rule : CeKeys.all(file)) {
+                boolean lacking = file.equals(FILE) && (rule.pattern().endsWith(".Player")
+                    || rule.pattern().equals("Settings.Dust.MysteryDust.PercentRange.Min"));
+                assertThat(paths.stream().anyMatch(path -> matches(rule, path))).as(file + " " + rule.pattern())
+                    .isEqualTo(!lacking);
+            }
         }
     }
 
@@ -92,13 +100,45 @@ class CeKeysTest {
     }
 
     @Test
+    void theKeysOfTheOtherFilesHaveTheirRules() {
+        CeKeys.Rule amount = CeKeys.rule(CeKeys.TINKER, "Tinker.Vanilla-Enchantments.DAMAGE_ALL").orElseThrow();
+        assertThat(amount.kind()).isEqualTo(CeKeys.Kind.IMPORTED);
+        assertThat(amount.absent()).isNull();
+        assertThat(CeKeys.rule(CeKeys.TINKER, "Tinker.Crazy-Enchantments.Viper.Items")).isPresent();
+        assertThat(CeKeys.rule(CeKeys.TINKER, "Tinker.Crazy-Enchantments.Viper.Book")).isPresent();
+        assertThat(CeKeys.rule(CeKeys.TINKER, "Tinker.Crazy-Enchantments.Viper.Other")).isEmpty();
+        assertThat(CeKeys.rule(CeKeys.TINKER, "Settings.GUIName").orElseThrow().note())
+            .isEqualTo("Set gui.tinkerer.title in the lang file by hand.");
+        assertThat(CeKeys.rule(CeKeys.TINKER, "Settings.BottleOptions.Lore").orElseThrow().shape())
+            .isEqualTo(CeKeys.Shape.TEXT);
+        assertThat(CeKeys.rule(CeKeys.BLOCKS, "Block-List").orElseThrow().shape()).isEqualTo(CeKeys.Shape.IDS);
+        assertThat(CeKeys.rule(CeKeys.HEADS, "HeadOdds.ZOMBIE_HEAD").orElseThrow().kind())
+            .isEqualTo(CeKeys.Kind.UNREAD);
+        assertThat(CeKeys.rule(CeKeys.HEADS, "HeadOdds")).isEmpty();
+    }
+
+    @Test
+    void everyKeyOfTheLangFileANoteOfTinkerNamesIsInTheShippedFile() {
+        YamlConfiguration lang = CeConfigFixture.parse(CeConfigFixture.shipped("/lang/en.yml"));
+        Pattern named = Pattern.compile("Set (\\S+) in the lang file by hand\\.");
+
+        for (CeKeys.Rule rule : CeKeys.all(CeKeys.TINKER)) {
+            Matcher note = named.matcher(String.valueOf(rule.note()));
+            if (note.find()) {
+                assertThat(lang.contains(note.group(1))).as(rule.pattern() + ": " + note.group(1)).isTrue();
+            }
+        }
+    }
+
+    @Test
     void aKeyWithoutARuleAndAnotherFileHaveNone() {
         assertThat(CeKeys.rule(FILE, "Settings.Made-Up")).isEmpty();
         assertThat(CeKeys.rule(FILE, "Categories.Common")).isEmpty();
         assertThat(CeKeys.rule(FILE, "Categories.Common.Cost.More")).isEmpty();
         assertThat(CeKeys.rule(FILE, "Other.Common.Cost")).isEmpty();
-        assertThat(CeKeys.rule("Tinker.yml", "Settings.Prefix")).isEmpty();
-        assertThat(CeKeys.all("Tinker.yml")).isEmpty();
+        assertThat(CeKeys.rule(CeKeys.TINKER, "Settings.Prefix")).isEmpty();
+        assertThat(CeKeys.rule("Messages.yml", "Settings.Prefix")).isEmpty();
+        assertThat(CeKeys.all("Messages.yml")).isEmpty();
         assertThat(CeKeys.rule(FILE, "Categories.Heroic.Cost").orElseThrow().absent()).isEqualTo("100");
         assertThat(CeKeys.rule(FILE, "Settings.EnchantmentOptions.Ally-Mobs.Fox").orElseThrow().shape())
             .isEqualTo(CeKeys.Shape.TEXT);

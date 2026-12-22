@@ -23,7 +23,8 @@ import so.alaz.taffy.config.ConfigReader;
 
 /**
  * What the tinkerer pays, as {@code tinkerer.yml} gives it: for books and for enchanted items, the kind of reward
- * and an amount of it made of a base and an amount per level of each enchantment.
+ * and an amount of it made of a base and an amount per level of each enchantment. An entry under
+ * {@code enchantments} is an amount per level, or a base for holding the enchantment and an amount per level.
  *
  * @param currency the id of the currency a reward of {@link Reward#CURRENCY} is paid in
  * @param dustPercent the percent of each mystery dust a reward of {@link Reward#MYSTERY_DUST} pays, 1 to 100
@@ -74,18 +75,37 @@ public record TinkererFile(String currency, int dustPercent, Rates books, Rates 
      * @param perLevel the amount for each level of an enchantment {@code enchantments} does not name
      * @param enchantments the amount for each level of an enchantment, by the id of a Glintwork enchantment or the
      *     key of a vanilla one, such as {@code minecraft:sharpness}
+     * @param bases the amount an item is paid once for holding an enchantment, by the same ids, for the entries
+     *     that give a base above 0
      */
-    public record Rates(Reward reward, int base, int perLevel, Map<String, Integer> enchantments) {
+    public record Rates(Reward reward, int base, int perLevel, Map<String, Integer> enchantments,
+                        Map<String, Integer> bases) {
 
-        /** Copies the map and keeps its order. */
+        /** Copies the maps, keeps their order and drops each base of 0. */
         public Rates {
             Objects.requireNonNull(reward, "reward");
             enchantments = Collections.unmodifiableMap(new LinkedHashMap<>(enchantments));
+            Map<String, Integer> held = new LinkedHashMap<>(bases);
+            held.values().removeIf(amount -> amount == 0);
+            bases = Collections.unmodifiableMap(held);
+        }
+
+        /** Rates whose entries pay per level only. */
+        public Rates(Reward reward, int base, int perLevel, Map<String, Integer> enchantments) {
+            this(reward, base, perLevel, enchantments, Map.of());
         }
 
         /** The amount for each level of the enchantment {@code id}. */
         public int perLevel(String id) {
             return enchantments.getOrDefault(id, perLevel);
+        }
+
+        /**
+         * The amount an item pays once for holding the enchantment {@code id}, whatever its level: 0 unless its
+         * entry gives a base.
+         */
+        public int baseOf(String id) {
+            return bases.getOrDefault(id, 0);
         }
     }
 
@@ -155,6 +175,7 @@ public record TinkererFile(String currency, int dustPercent, Rates books, Rates 
         Integer base = required(reader, path + ".base", AMOUNT);
         Integer perLevel = required(reader, path + ".per-level", AMOUNT);
         Map<String, Integer> enchantments = new LinkedHashMap<>();
+        Map<String, Integer> bases = new LinkedHashMap<>();
         String listed = path + ".enchantments";
         Object value = reader.value(listed);
         if (value != null && !reader.isSection(listed)) {
@@ -170,13 +191,15 @@ public record TinkererFile(String currency, int dustPercent, Rates books, Rates 
                 reader.value(entry);
                 continue;
             }
-            Integer amount = required(reader, entry, AMOUNT);
-            if (amount != null) {
+            Integer held = reader.isSection(entry) ? required(reader, entry + ".base", AMOUNT) : Integer.valueOf(0);
+            Integer amount = required(reader, reader.isSection(entry) ? entry + ".per-level" : entry, AMOUNT);
+            if (amount != null && held != null) {
                 enchantments.put(id, amount);
+                bases.put(id, held);
             }
         }
         return reward == null || base == null || perLevel == null ? null
-            : new Rates(reward, base, perLevel, enchantments);
+            : new Rates(reward, base, perLevel, enchantments, bases);
     }
 
     private static @Nullable Reward reward(ConfigReader reader, String path, boolean books) {

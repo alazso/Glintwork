@@ -33,6 +33,9 @@ import so.alaz.taffy.platform.ImportReport;
  */
 public final class CeGroupImport {
 
+    /** The start of the warning that names the groups that include a changed group. */
+    static final String FOLLOWING = "These groups include a changed group and follow the change: ";
+
     private static final String FILE = "groups.yml";
     private static final String MATERIALS = "materials";
     private static final String EXCLUDE = "exclude";
@@ -124,8 +127,7 @@ public final class CeGroupImport {
         }
         draft.lines.forEach(report::imported);
         if (!following.isEmpty()) {
-            report.warning("These groups include a changed group and follow the change: "
-                + String.join(", ", following) + ".");
+            report.warning(FOLLOWING + String.join(", ", following) + ".");
         }
     }
 

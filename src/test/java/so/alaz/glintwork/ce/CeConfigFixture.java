@@ -60,10 +60,18 @@ final class CeConfigFixture {
      * hash, is left out.
      */
     static YamlConfiguration source() {
+        return source(FILE);
+    }
+
+    /**
+     * The default file {@code file} of CrazyEnchantments with every scalar and every list of names of the table. A
+     * text, which the table holds as a hash, is left out.
+     */
+    static YamlConfiguration source(String file) {
         YamlConfiguration yaml = new YamlConfiguration();
-        for (String path : DEFAULTS.paths(FILE)) {
-            String stored = DEFAULTS.of(FILE, path).orElseThrow();
-            switch (CeKeys.rule(FILE, path).orElseThrow().shape()) {
+        for (String path : DEFAULTS.paths(file)) {
+            String stored = DEFAULTS.of(file, path).orElseThrow();
+            switch (CeKeys.rule(file, path).orElseThrow().shape()) {
                 case VALUE -> yaml.set(path, typed(stored));
                 case IDS -> yaml.set(path, List.of(stored.split(",")));
                 case TEXT -> { }
@@ -88,13 +96,13 @@ final class CeConfigFixture {
             .count();
     }
 
-    /** The line of the table for every value of the default file {@code yaml}, in its order. */
-    static List<String> table(YamlConfiguration yaml) {
+    /** The line of the table for every value of {@code yaml}, the default file {@code file}, in its order. */
+    static List<String> table(String file, YamlConfiguration yaml) {
         List<String> lines = new ArrayList<>();
         yaml.getValues(true).forEach((path, value) -> {
             if (!(value instanceof ConfigurationSection)) {
-                lines.add(FILE + "/" + path + "=" + CeSettingsDefaults.stored(
-                    CeKeys.rule(FILE, path).orElseThrow(() -> new AssertionError(path + " has no rule")).shape(),
+                lines.add(file + "/" + path + "=" + CeSettingsDefaults.stored(
+                    CeKeys.rule(file, path).orElseThrow(() -> new AssertionError(path + " has no rule")).shape(),
                     value));
             }
         });

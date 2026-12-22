@@ -1,15 +1,19 @@
 package so.alaz.glintwork.ce;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Adds item ids to a list of an item group in the text of {@code groups.yml} and leaves every other byte as it was,
- * comments and line endings included. It only adds to the end of a list and never touches {@code block-groups}.
+ * Adds item ids to a list of an item group in the text of {@code groups.yml} and replaces the content of a block
+ * group, and leaves every other byte as it was, comments and line endings included.
  */
 final class GroupsEdit {
 
     private static final String SECTION = "groups";
+    private static final String BLOCKS = "block-groups";
+    private static final String MATERIALS = "materials: [";
+    private static final int STEP = 2;
     private static final int WIDTH = 120;
 
     private GroupsEdit() {
@@ -82,6 +86,128 @@ final class GroupsEdit {
             changed = false;
         }
         return changed ? Optional.of(lines.text()) : Optional.empty();
+    }
+
+    /**
+     * {@code text} with the block group {@code group} holding exactly {@code ids} as one {@code materials} list in
+     * brackets, wrapped so that no line passes 120 characters, with the lines after the first indented to the first
+     * id. The lines of the group from its first key to its last are replaced. A group the {@code block-groups}
+     * section lacks is added after the last line of the section, and a section the text lacks is added at its end.
+     *
+     * @param ids the block ids, at least one
+     * @return empty when the section holds a value on its line, is there twice or in quotes, when the group is
+     *     written on one line, is there twice or in quotes, holds a comment between its first and last key or a
+     *     {@code #} on one of its lines, or holds a tab in an indent
+     */
+    static Optional<String> replaceBlocks(String text, String group, List<String> ids) {
+        TextLines lines = TextLines.of(text);
+        int section = -1;
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
+            if (line.startsWith("\"" + BLOCKS + "\"") || line.startsWith("'" + BLOCKS + "'")) {
+                return Optional.empty();
+            }
+            if (TextLines.colon(line, BLOCKS, 0) < 0) {
+                continue;
+            }
+            if (section >= 0 || !TextLines.opens(line, BLOCKS, 0)) {
+                return Optional.empty();
+            }
+            section = index;
+        }
+        if (section < 0) {
+            lines.append(BLOCKS + ":");
+            lines.append(" ".repeat(STEP) + group + ":");
+            materials(2 * STEP, ids).forEach(lines::append);
+            return Optional.of(lines.text());
+        }
+        int sectionEnd = TextLines.end(lines, section, 0);
+        int first = TextLines.real(lines, section + 1, sectionEnd);
+        int groupIndent = first < 0 ? STEP : TextLines.indent(lines.get(first));
+        int name = -1;
+        int last = section;
+        for (int index = Math.max(first, section + 1); first >= 0 && index < sectionEnd; index++) {
+            String line = lines.get(index);
+            if (!TextLines.real(line)) {
+                continue;
+            }
+            last = index;
+            if (TextLines.indent(line) != groupIndent) {
+                continue;
+            }
+            if (tabbed(line) || line.startsWith("\"" + group + "\"", groupIndent)
+                || line.startsWith("'" + group + "'", groupIndent)) {
+                return Optional.empty();
+            }
+            if (TextLines.colon(line, group, groupIndent) >= 0) {
+                if (name >= 0) {
+                    return Optional.empty();
+                }
+                name = index;
+            }
+        }
+        if (name < 0) {
+            lines.addAfter(last, " ".repeat(groupIndent) + group + ":");
+            addAfter(lines, last + 1, materials(groupIndent + STEP, ids));
+            return Optional.of(lines.text());
+        }
+        if (!TextLines.opens(lines.get(name), group, groupIndent)) {
+            return Optional.empty();
+        }
+        int blockEnd = TextLines.end(lines, name, groupIndent);
+        int from = TextLines.real(lines, name + 1, blockEnd);
+        if (from < 0) {
+            addAfter(lines, name, materials(groupIndent + STEP, ids));
+            return Optional.of(lines.text());
+        }
+        int to = from;
+        for (int index = from; index < blockEnd; index++) {
+            if (TextLines.real(lines.get(index))) {
+                to = index;
+            }
+        }
+        for (int index = from; index <= to; index++) {
+            String line = lines.get(index);
+            if (!line.isBlank() && (tabbed(line) || line.indexOf('#') >= 0)) {
+                return Optional.empty();
+            }
+        }
+        List<String> written = materials(TextLines.indent(lines.get(from)), ids);
+        for (int index = to; index > from; index--) {
+            lines.remove(index);
+        }
+        lines.set(from, written.getFirst());
+        addAfter(lines, from, written.subList(1, written.size()));
+        return Optional.of(lines.text());
+    }
+
+    /** Puts {@code added} after the line at {@code index}, in their order. */
+    private static void addAfter(TextLines lines, int index, List<String> added) {
+        int at = index;
+        for (String line : added) {
+            lines.addAfter(at++, line);
+        }
+    }
+
+    /** The lines of a {@code materials} list of {@code ids} in brackets at {@code indent}, none above 120 long. */
+    private static List<String> materials(int indent, List<String> ids) {
+        String start = " ".repeat(indent) + MATERIALS;
+        List<String> written = new ArrayList<>();
+        StringBuilder current = new StringBuilder(start);
+        boolean empty = true;
+        for (String id : ids) {
+            if (empty) {
+                current.append(id);
+                empty = false;
+            } else if (current.length() + 2 + id.length() + 1 <= WIDTH) {
+                current.append(", ").append(id);
+            } else {
+                written.add(current.append(',').toString());
+                current = new StringBuilder(" ".repeat(start.length())).append(id);
+            }
+        }
+        written.add(current.append(']').toString());
+        return written;
     }
 
     private static boolean tabbed(String line) {

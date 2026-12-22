@@ -14,6 +14,13 @@ import so.alaz.glintwork.definition.TestMaterials;
 class GroupsEditTest {
 
     private static final String SHIPPED = shipped();
+    private static final String BLAST = """
+          blast_blocks:
+            tags: [base_stone_overworld, base_stone_nether, terracotta]
+            materials: [cobblestone, cobbled_deepslate, calcite, dripstone_block, smooth_basalt, end_stone, sandstone,
+                        red_sandstone]
+            include: [ores]
+        """;
 
     /** The text of the {@code groups.yml} of the plugin jar. */
     static String shipped() {
@@ -163,5 +170,159 @@ class GroupsEditTest {
         assertThat(add(twice, "bow", "materials", "stick")).isEqualTo(
             twice.replace("materials: [bow]", "materials: [bow, stick]"));
         assertThat(GroupsEdit.add(twice, "ores", "materials", List.of("stick"))).isEmpty();
+    }
+
+    /** The groups of {@code text}, which must load, with their block groups as a server with blocks has them. */
+    private static ItemGroups blocks(String text) {
+        try {
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.loadFromString(text);
+            return ItemGroups.read(yaml, "groups.yml", new TestBlocks());
+        } catch (Exception failure) {
+            throw new AssertionError(text, failure);
+        }
+    }
+
+    private static String replace(String text, String... ids) {
+        String changed = GroupsEdit.replaceBlocks(text, "blast_blocks", List.of(ids)).orElseThrow();
+        assertThat(blocks(changed).blocks("blast_blocks")).containsExactlyInAnyOrder(ids);
+        return changed;
+    }
+
+    @Test
+    void onlyTheLinesOfTheGroupChangeInTheShippedFile() {
+        String changed = replace(SHIPPED, "stone", "obsidian");
+
+        assertThat(changed).isEqualTo(SHIPPED.replace(BLAST, "  blast_blocks:\n    materials: [stone, obsidian]\n"));
+        assertThat(changed).contains("  # What Blast breaks: natural stone of the three dimensions, terracotta and the"
+            + " ores.\n  blast_blocks:\n    materials: [stone, obsidian]\n  # The crops Harvester breaks");
+        assertThat(changed.lines().count()).isEqualTo(SHIPPED.lines().count() - 3);
+        assertThat(blocks(changed).blocks("ores")).isEqualTo(blocks(SHIPPED).blocks("ores"));
+        assertThat(blocks(changed).materials("helmet")).isEqualTo(blocks(SHIPPED).materials("helmet"));
+    }
+
+    @Test
+    void theListWrapsBefore120() {
+        String[] ids = new TestBlocks().blocks().stream().filter(id -> id.endsWith("_terracotta")).sorted()
+            .toArray(String[]::new);
+
+        String changed = replace(SHIPPED, ids);
+
+        assertThat(ids.length).isGreaterThan(20);
+        assertThat(changed.lines()).allSatisfy(line -> assertThat(line.length()).isLessThanOrEqualTo(120));
+        assertThat(changed).contains("    materials: [" + ids[0] + ", " + ids[1] + ", ");
+        assertThat(changed.lines().filter(line -> line.startsWith(" ".repeat(16)) && line.contains("_terracotta")))
+            .hasSizeGreaterThan(2).allSatisfy(line -> assertThat(line.charAt(16)).isNotEqualTo(' '));
+        assertThat(changed).contains(ids[ids.length - 1] + "]\n  # The crops Harvester breaks");
+    }
+
+    @Test
+    void windowsLineEndingsStay() {
+        String windows = SHIPPED.replace("\n", "\r\n");
+        String[] ids = new TestBlocks().blocks().stream().filter(id -> id.endsWith("_terracotta")).sorted()
+            .toArray(String[]::new);
+
+        String changed = replace(windows, ids);
+
+        assertThat(changed.replace("\r\n", "")).doesNotContain("\n").doesNotContain("\r");
+        assertThat(changed.replace("\r\n", "\n")).isEqualTo(replace(SHIPPED, ids));
+    }
+
+    @Test
+    void aGroupTheFileLacksIsAddedAtTheEndOfTheSection() {
+        String without = SHIPPED.replace("  # What Blast breaks: natural stone of the three dimensions, terracotta and"
+            + " the ores.\n" + BLAST, "");
+        assertThat(without).isNotEqualTo(SHIPPED);
+
+        assertThat(replace(without, "stone", "obsidian"))
+            .isEqualTo(without + "  blast_blocks:\n    materials: [stone, obsidian]\n");
+        assertThat(replace("groups:\n  a:\n    materials: [stick]\nblock-groups:\n# none yet\n", "stone"))
+            .isEqualTo("groups:\n  a:\n    materials: [stick]\nblock-groups:\n  blast_blocks:\n"
+                + "    materials: [stone]\n# none yet\n");
+    }
+
+    @Test
+    void aSectionTheFileLacksIsAddedAtTheEnd() {
+        String items = "groups:\n  a:\n    materials: [stick]";
+
+        assertThat(replace(items + "\n", "stone"))
+            .isEqualTo(items + "\nblock-groups:\n  blast_blocks:\n    materials: [stone]\n");
+        assertThat(replace(items, "stone"))
+            .isEqualTo(items + "\nblock-groups:\n  blast_blocks:\n    materials: [stone]\n");
+    }
+
+    @Test
+    void aGroupWrittenAsABlockListIsReplaced() {
+        String text = """
+            groups:
+              a:
+                materials: [stick]
+            block-groups:
+                blast_blocks: # what Blast breaks
+                    materials:
+                      - stone
+
+                      - dirt
+                    exclude: []
+
+                # Next.
+                other:
+                    materials: [sand]
+            """;
+
+        assertThat(replace(text, "obsidian", "stone")).isEqualTo(text.replace("""
+                    materials:
+                      - stone
+
+                      - dirt
+                    exclude: []
+            """, "        materials: [obsidian, stone]\n"));
+    }
+
+    @Test
+    void theLastGroupOfAFileWithoutAFinalNewline() {
+        String start = "groups:\n  a:\n    materials: [stick]\nblock-groups:\n  blast_blocks:\n";
+
+        assertThat(replace(start + "    tags: [terracotta]\n    materials: [dirt]", "stone"))
+            .isEqualTo(start + "    materials: [stone]");
+        assertThat(replace(start + "    materials: [dirt]", "stone")).isEqualTo(start + "    materials: [stone]");
+        assertThat(replace(start.stripTrailing(), "stone")).isEqualTo(start + "    materials: [stone]");
+        assertThat(replace(start, "stone")).isEqualTo(start + "    materials: [stone]\n");
+    }
+
+    @Test
+    void aGroupOnOneLineACommentInsideAQuotedKeyAndATabAreRefused() {
+        String start = "groups:\n  a:\n    materials: [stick]\nblock-groups:\n";
+        List<String> ids = List.of("stone");
+
+        assertThat(GroupsEdit.replaceBlocks(start + "  blast_blocks: {materials: [dirt]}\n", "blast_blocks", ids))
+            .isEmpty();
+        assertThat(GroupsEdit.replaceBlocks(start + "  blast_blocks:\n    tags: [terracotta]\n    # more\n"
+            + "    materials: [dirt]\n", "blast_blocks", ids)).isEmpty();
+        assertThat(GroupsEdit.replaceBlocks(start + "  blast_blocks:\n    materials: [dirt] # soil\n",
+            "blast_blocks", ids)).isEmpty();
+        assertThat(GroupsEdit.replaceBlocks(start + "  \"blast_blocks\":\n    materials: [dirt]\n", "blast_blocks",
+            ids)).isEmpty();
+        assertThat(GroupsEdit.replaceBlocks(start + "  'blast_blocks':\n    materials: [dirt]\n", "blast_blocks",
+            ids)).isEmpty();
+        assertThat(GroupsEdit.replaceBlocks(start + "  blast_blocks:\n\t  materials: [dirt]\n", "blast_blocks", ids))
+            .isEmpty();
+        assertThat(GroupsEdit.replaceBlocks(start + "  blast_blocks:\n    materials: [dirt]\n  blast_blocks:\n"
+            + "    materials: [sand]\n", "blast_blocks", ids)).isEmpty();
+        assertThat(GroupsEdit.replaceBlocks("groups:\n  a:\n    materials: [stick]\nblock-groups: {}\n",
+            "blast_blocks", ids)).isEmpty();
+        assertThat(GroupsEdit.replaceBlocks(start + "  x:\n    materials: [dirt]\nblock-groups:\n", "blast_blocks",
+            ids)).isEmpty();
+    }
+
+    @Test
+    void aSectionInQuotesIsRefused() {
+        String items = "groups:\n  a:\n    materials: [stick]\n";
+        String group = "  blast_blocks:\n    tags: [terracotta]\n";
+        List<String> ids = List.of("stone");
+
+        assertThat(GroupsEdit.replaceBlocks(items + "\"block-groups\":\n" + group, "blast_blocks", ids)).isEmpty();
+        assertThat(GroupsEdit.replaceBlocks(items + "'block-groups':\n" + group, "blast_blocks", ids)).isEmpty();
+        assertThat(GroupsEdit.replaceBlocks(items + "\"block-groups\" :\n" + group, "blast_blocks", ids)).isEmpty();
     }
 }

@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
@@ -32,6 +33,7 @@ import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.config.LoreSettings;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.config.ShopItem;
+import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
@@ -43,6 +45,7 @@ import so.alaz.glintwork.enchanter.MysteryDustOpen;
 import so.alaz.glintwork.enchanter.ShopFixtures;
 import so.alaz.glintwork.enchanter.ShopOffer;
 import so.alaz.glintwork.enchanter.ShopOffers;
+import so.alaz.glintwork.enchanter.TinkererPayout;
 import so.alaz.glintwork.info.InfoDetail;
 import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.item.Applicant;
@@ -105,6 +108,8 @@ class CeImportScenarioTest {
         Files.writeString(data.resolve("groups.yml"), GroupsEditTest.shipped());
         Files.writeString(data.resolve("categories.yml"), CeConfigFixture.shipped("/categories.yml"));
         Files.writeString(data.resolve("config.yml"), CeConfigFixture.shipped("/config.yml"));
+        Files.writeString(data.resolve("tinkerer.yml"), CeConfigFixture.shipped("/tinkerer.yml"));
+        Files.writeString(data.resolve("enchantments/blast.yml"), CeConfigFixture.shipped("/enchantments/blast.yml"));
         try (InputStream stream = getClass().getResourceAsStream("/categories.yml")) {
             categories = Categories.read(
                 StrictYaml.parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8), "categories.yml"),
@@ -115,7 +120,8 @@ class CeImportScenarioTest {
     private ImportReport apply(String locale) {
         return new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, Set::of, Set::of),
             new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()),
-            new CeConfigImport(CeConfigFixture.DEFAULTS), () -> locale, mock(Scheduler.class)).work(false);
+            new CeConfigImport(CeConfigFixture.DEFAULTS), CeFilesFixture.files(), () -> locale,
+            mock(Scheduler.class)).work(false);
     }
 
     private void types(Consumer<Map<String, List<String>>> edit) throws IOException {
@@ -481,6 +487,226 @@ class CeImportScenarioTest {
         Settings settings = settingsOnDisk();
         assertThat(settings.books().failTakesSlot()).isFalse();
         assertThat(settings.enchant().limit()).isEqualTo(10);
+    }
+
+    private void tinker(Consumer<YamlConfiguration> edit) throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source(CeKeys.TINKER);
+        edit.accept(yaml);
+        Files.writeString(source.resolve("Tinker.yml"), yaml.saveToString());
+    }
+
+    /** Writes the default block list of CrazyEnchantments after {@code edit} changed it. */
+    private void blockList(Consumer<List<String>> edit) throws IOException {
+        List<String> names = new ArrayList<>(List.of(CeConfigFixture.DEFAULTS.of(CeKeys.BLOCKS, "Block-List")
+            .orElseThrow().split(",")));
+        edit.accept(names);
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("Block-List", names);
+        Files.writeString(source.resolve("BlockList.yml"), yaml.saveToString());
+    }
+
+    private TinkererFile tinkererOnDisk() throws Exception {
+        return TinkererFile.read(StrictYaml.parse(Files.readString(data.resolve("tinkerer.yml")), TinkererFile.NAME),
+            TinkererFile.NAME);
+    }
+
+    /** The groups of the data folder as the plugin loads them on a server where an item is not always a block. */
+    private ItemGroups groupsOnDisk() throws Exception {
+        return ItemGroups.read(StrictYaml.parse(Files.readString(data.resolve("groups.yml")), "groups.yml"),
+            "groups.yml", new TestBlocks(), StrictYaml.parse(GroupsEditTest.shipped(), "groups.yml"));
+    }
+
+    private static TinkererPayout.Appraisal sell(TinkererFile rates, String enchantment, int level) {
+        return TinkererPayout.appraise(new TinkererPayout.Item(TinkererPayout.Kind.ITEM,
+            Map.of(enchantment, level), 1), rates);
+    }
+
+    /** Every file of the data folder with its text. */
+    private TreeMap<String, String> dataFiles() throws IOException {
+        TreeMap<String, String> files = new TreeMap<>();
+        try (Stream<Path> paths = Files.walk(data)) {
+            for (Path file : paths.filter(Files::isRegularFile).toList()) {
+                files.put(data.relativize(file).toString().replace('\\', '/'), Files.readString(file));
+            }
+        }
+        return files;
+    }
+
+    @Test
+    void aServerThatPaid50PlusTwoPerLevelForSharpnessStillDoes() throws Exception {
+        tinker(yaml -> yaml.set("Tinker.Vanilla-Enchantments.DAMAGE_ALL", "50, 2"));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported())
+            .containsExactly("tinkerer.yml: items.enchantments.minecraft:sharpness none to {base: 50, per-level: 2}");
+        assertThat(report.skipped()).isEmpty();
+        TinkererFile rates = tinkererOnDisk();
+        assertThat(sell(rates, "minecraft:sharpness", 1))
+            .isEqualTo(new TinkererPayout.Appraisal(null, TinkererFile.Reward.XP_BOTTLE, 52));
+        assertThat(sell(rates, "minecraft:sharpness", 5).amount()).isEqualTo(60);
+        assertThat(sell(rates, "minecraft:looting", 3).amount()).isEqualTo(30);
+        assertThat(TinkererPayout.appraise(new TinkererPayout.Item(TinkererPayout.Kind.ITEM,
+            Map.of("minecraft:sharpness", 5, "minecraft:looting", 3), 1), rates).amount()).isEqualTo(90);
+    }
+
+    @Test
+    void aServerThatPaid100ForAViperItemStillDoes() throws Exception {
+        tinker(yaml -> yaml.set("Tinker.Crazy-Enchantments.Viper.Items", "100, 0"));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported())
+            .containsExactly("tinkerer.yml: items.enchantments.viper none to {base: 100, per-level: 0}");
+        TinkererFile rates = tinkererOnDisk();
+        assertThat(sell(rates, "viper", 1).amount()).isEqualTo(100);
+        assertThat(sell(rates, "viper", 3).amount()).isEqualTo(100);
+        assertThat(sell(rates, "glowing", 3).amount()).isEqualTo(30);
+    }
+
+    @Test
+    void aServerThatPaidTheTinkererInMoneyStillDoes() throws Exception {
+        tinker(yaml -> yaml.set("Settings.Currency", "Vault"));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported()).containsExactly("tinkerer.yml: items.reward xp-bottle to currency");
+        assertThat(report.warnings()).contains("A payout in money needs an economy plugin. See economy.provider in"
+            + " config.yml.");
+        TinkererFile rates = tinkererOnDisk();
+        assertThat(rates.currency()).isEqualTo("money");
+        assertThat(sell(rates, "minecraft:sharpness", 3))
+            .isEqualTo(new TinkererPayout.Appraisal(null, TinkererFile.Reward.CURRENCY, 30));
+        assertThat(rates.books().reward()).isEqualTo(TinkererFile.Reward.XP_BOTTLE);
+    }
+
+    @Test
+    void aServerThatTookTntOffTheBlastListNoLongerBlastsIt() throws Exception {
+        assertThat(groupsOnDisk().holdsBlock("blast_blocks", "obsidian")).isFalse();
+        blockList(names -> names.remove("TNT"));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported())
+            .containsExactly("groups.yml: block-groups.blast_blocks is now the 107 blocks of Block-List");
+        ItemGroups groups = groupsOnDisk();
+        assertThat(groups.holdsBlock("blast_blocks", "tnt")).isFalse();
+        assertThat(groups.holdsBlock("blast_blocks", "stone")).isTrue();
+        assertThat(groups.holdsBlock("blast_blocks", "obsidian")).isTrue();
+        assertThat(groups.blocks("ores")).hasSize(18);
+        assertThat(groups.materials("helmet")).contains("leather_helmet");
+    }
+
+    @Test
+    void aWallOfObsidianIsBlastedOnlyWhileTheListHoldsObsidian() throws Exception {
+        blockList(names -> names.add("BEDROCK"));
+        apply("en");
+        assertThat(groupsOnDisk().holdsBlock("blast_blocks", "obsidian")).isTrue();
+        assertThat(groupsOnDisk().holdsBlock("blast_blocks", "bedrock")).isTrue();
+
+        blockList(names -> names.remove("OBSIDIAN"));
+        ImportReport report = apply("en");
+
+        assertThat(report.imported())
+            .containsExactly("groups.yml: block-groups.blast_blocks is now the 107 blocks of Block-List");
+        ItemGroups groups = groupsOnDisk();
+        assertThat(groups.holdsBlock("blast_blocks", "obsidian")).isFalse();
+        assertThat(groups.holdsBlock("blast_blocks", "bedrock")).isFalse();
+        assertThat(groups.holdsBlock("blast_blocks", "stone")).isTrue();
+    }
+
+    @Test
+    void aBuildOfStoneBricksIsNotBlastedAlthoughTheListNamesStoneBrick() throws Exception {
+        blockList(names -> names.add("BEDROCK"));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.warnings()).filteredOn(line -> line.startsWith("BlockList.yml")).singleElement().asString()
+            .contains("STONE_BRICK, NETHER_BRICK, BROW_TERRACOTTA", "stone_bricks, nether_bricks, brown_terracotta");
+        ItemGroups groups = groupsOnDisk();
+        assertThat(groups.holdsBlock("blast_blocks", "stone_bricks")).isFalse();
+        assertThat(groups.holdsBlock("blast_blocks", "nether_bricks")).isFalse();
+        assertThat(groups.holdsBlock("blast_blocks", "brown_terracotta")).isFalse();
+        assertThat(groups.holdsBlock("blast_blocks", "stone")).isTrue();
+    }
+
+    @Test
+    void anOwnerWhoEditedNothingKeepsEveryFileOfGlintwork() throws Exception {
+        settings(yaml -> { });
+        tinker(yaml -> { });
+        blockList(names -> { });
+        Files.writeString(source.resolve("HeadMap.yml"), CeConfigFixture.source(CeKeys.HEADS).saveToString());
+        Files.writeString(source.resolve("Messages.yml"), "Messages:\n  Prefix: '&8[&bCE&8]'\n");
+        types(lists -> { });
+        TreeMap<String, String> before = dataFiles();
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.warnings()).filteredOn(line -> line.contains("Tinker.yml") || line.contains("BlockList.yml")
+            || line.contains("HeadMap.yml") || line.contains("tinkerer.yml") || line.contains("groups.yml")).isEmpty();
+        assertThat(report.warnings()).last().isEqualTo("Messages.yml of CrazyEnchantments is not imported. Glintwork"
+            + " words its messages in the files of its lang folder.");
+        assertThat(dataFiles()).isEqualTo(before);
+    }
+
+    @Test
+    void aTinkererFileTheOwnerTunedKeepsItsCommentsAndStillLoads() throws Exception {
+        String tuned = """
+            # Our tinkerer. Ask before changing.
+            config-version: 1
+            currency: xp_levels # levels feel better
+            mystery-dust-percent: 45
+
+            books:
+              reward: mystery-dust
+              base: 1
+              per-level: 1
+              enchantments: {}
+
+            items:
+              reward: xp-bottle
+              base: 5
+              per-level: 15
+              enchantments:
+                # never pay for curses
+                minecraft:binding_curse: 0
+                minecraft:mending: 80 # rare
+                viper: {base: 10, per-level: 5}
+            """;
+        Files.writeString(data.resolve("tinkerer.yml"), tuned);
+        tinker(yaml -> {
+            yaml.set("Settings.Currency", "Vault");
+            yaml.set("Tinker.Vanilla-Enchantments.MENDING", "90, 5");
+            yaml.set("Tinker.Vanilla-Enchantments.DAMAGE_ALL", "50, 2");
+            yaml.set("Tinker.Crazy-Enchantments.Viper.Items", "0, 7");
+            yaml.set("Tinker.Crazy-Enchantments.Viper.Book", "10, 5");
+        });
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported()).containsExactly("tinkerer.yml: currency xp_levels to money",
+            "tinkerer.yml: items.reward xp-bottle to currency",
+            "tinkerer.yml: items.enchantments.minecraft:sharpness none to {base: 50, per-level: 2}",
+            "tinkerer.yml: items.enchantments.minecraft:mending 80 to {base: 90, per-level: 5}",
+            "tinkerer.yml: items.enchantments.viper {base: 10, per-level: 5} to 7");
+        assertThat(report.skipped()).singleElement().asString().contains("the Book amounts of Viper");
+        String after = Files.readString(data.resolve("tinkerer.yml"));
+        assertThat(comments(after)).isEqualTo(comments(tuned));
+        assertThat(after).isEqualTo(tuned.replace("currency: xp_levels # levels", "currency: money # levels")
+            .replace("items:\n  reward: xp-bottle", "items:\n  reward: currency")
+            .replace("minecraft:mending: 80 # rare", "minecraft:mending: {base: 90, per-level: 5} # rare")
+            .replace("viper: {base: 10, per-level: 5}", "viper: 7")
+            + "    minecraft:sharpness: {base: 50, per-level: 2}\n");
+        TinkererFile rates = tinkererOnDisk();
+        assertThat(rates.dustPercent()).isEqualTo(45);
+        assertThat(rates.books()).isEqualTo(new TinkererFile.Rates(TinkererFile.Reward.MYSTERY_DUST, 1, 1, Map.of()));
+        assertThat(sell(rates, "minecraft:mending", 1))
+            .isEqualTo(new TinkererPayout.Appraisal(null, TinkererFile.Reward.CURRENCY, 5 + 90 + 5));
+        assertThat(sell(rates, "viper", 2).amount()).isEqualTo(5 + 14);
+        assertThat(apply("en").imported()).isEmpty();
+        assertThat(Files.readString(data.resolve("tinkerer.yml"))).isEqualTo(after);
     }
 
     @Test

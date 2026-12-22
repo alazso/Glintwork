@@ -10,13 +10,20 @@ import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.config.TinkererFile;
 
 /**
- * What the import does with each key CrazyEnchantments 2.9.0 reads or ships in a file. A key is a dotted path, and
- * {@code *} in a pattern stands for one key of any name.
+ * What the import does with each key CrazyEnchantments 2.9.0 reads or ships in {@code config.yml},
+ * {@code Tinker.yml}, {@code BlockList.yml} and {@code HeadMap.yml}. A key is a dotted path, and {@code *} in a
+ * pattern stands for one key of any name.
  */
 final class CeKeys {
 
-    /** The file whose keys have a rule. */
+    /** The settings file of CrazyEnchantments. */
     static final String CONFIG = "config.yml";
+    /** The file of CrazyEnchantments with what its tinkerer pays. */
+    static final String TINKER = "Tinker.yml";
+    /** The file of CrazyEnchantments with the blocks Blast breaks. */
+    static final String BLOCKS = "BlockList.yml";
+    /** The file of CrazyEnchantments with the odds of mob heads. */
+    static final String HEADS = "HeadMap.yml";
     /** What a note holds in place of the id of the category the key belongs to. */
     static final String ID = "<id>";
 
@@ -38,7 +45,8 @@ final class CeKeys {
     private static final String LOST = "Glintwork lists lost books on their own page and shows the item itself.";
     private static final String LOST_EFFECT = "Glintwork has one firework and one sound for lost books.";
 
-    private static final Table TABLE = config();
+    private static final Map<String, Table> TABLES = Map.of(CONFIG, config(), TINKER, tinker(), BLOCKS, blocks(),
+        HEADS, heads());
 
     private CeKeys() {
     }
@@ -101,6 +109,14 @@ final class CeKeys {
             add(Kind.IMPORTED, Shape.VALUE, absent, null, patterns);
         }
 
+        void read(String... patterns) {
+            add(Kind.IMPORTED, Shape.VALUE, null, null, patterns);
+        }
+
+        void importedIds(String... patterns) {
+            add(Kind.IMPORTED, Shape.IDS, null, null, patterns);
+        }
+
         void noted(String note, String... patterns) {
             add(Kind.NOTED, Shape.VALUE, null, note, patterns);
         }
@@ -124,20 +140,22 @@ final class CeKeys {
 
     /** The rule of the key {@code path} of the file {@code file}, or empty for a key without one. */
     static Optional<Rule> rule(String file, String path) {
-        if (!CONFIG.equals(file)) {
+        Table table = TABLES.get(file);
+        if (table == null) {
             return Optional.empty();
         }
-        Rule exact = TABLE.exact.get(path);
+        Rule exact = table.exact.get(path);
         if (exact != null) {
             return Optional.of(exact);
         }
         String[] keys = path.split("\\.", -1);
-        return TABLE.starred.stream().filter(rule -> matches(rule.pattern().split("\\."), keys)).findFirst();
+        return table.starred.stream().filter(rule -> matches(rule.pattern().split("\\."), keys)).findFirst();
     }
 
-    /** Every rule of the file {@code file}, in the order of its sections. */
+    /** Every rule of the file {@code file}, in the order of its sections, or none for a file without rules. */
     static List<Rule> all(String file) {
-        return CONFIG.equals(file) ? List.copyOf(TABLE.all) : List.of();
+        Table table = TABLES.get(file);
+        return table == null ? List.of() : List.copyOf(table.all);
     }
 
     private static boolean matches(String[] pattern, String[] keys) {
@@ -166,6 +184,34 @@ final class CeKeys {
         mechanics(table);
         options(table);
         categories(table);
+        return table;
+    }
+
+    private static Table tinker() {
+        Table table = new Table();
+        table.text(hand("gui.tinkerer.title", LANG), SETTINGS + "GUIName");
+        table.read(SETTINGS + "Currency");
+        table.text(hand("gui.tinkerer.confirm.name", LANG), SETTINGS + "TradeButton");
+        table.text(hand("gui.tinkerer.confirm.lore", LANG), SETTINGS + "TradeButton-Lore");
+        table.noted(FIXED, SETTINGS + "TradeButton-Type", SETTINGS + "BottleOptions.Item");
+        table.noted(MODEL, SETTINGS + "TradeButton-Model.Namespace", SETTINGS + "TradeButton-Model.Key",
+            SETTINGS + "BottleOptions.Model.Namespace", SETTINGS + "BottleOptions.Model.Key");
+        table.text(hand("xp-bottle.name", LANG), SETTINGS + "BottleOptions.Name");
+        table.text(hand("xp-bottle.lore", LANG) + " <points> stands for %total%.", SETTINGS + "BottleOptions.Lore");
+        table.read("Tinker.Vanilla-Enchantments.*", "Tinker.Crazy-Enchantments.*.Items",
+            "Tinker.Crazy-Enchantments.*.Book");
+        return table;
+    }
+
+    private static Table blocks() {
+        Table table = new Table();
+        table.importedIds("Block-List");
+        return table;
+    }
+
+    private static Table heads() {
+        Table table = new Table();
+        table.unread("HeadOdds.*");
         return table;
     }
 

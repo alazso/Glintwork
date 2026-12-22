@@ -72,6 +72,18 @@ final class TextLines {
         endings.add(ending);
     }
 
+    /**
+     * Drops the line at {@code index} with its line ending. The line before it loses its line ending when the
+     * dropped line was the last and had none.
+     */
+    void remove(int index) {
+        lines.remove(index);
+        String own = endings.remove(index);
+        if (own.isEmpty() && index > 0 && index == lines.size()) {
+            endings.set(index - 1, "");
+        }
+    }
+
     String text() {
         StringBuilder text = new StringBuilder();
         for (int index = 0; index < lines.size(); index++) {
