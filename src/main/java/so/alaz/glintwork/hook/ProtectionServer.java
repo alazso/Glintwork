@@ -120,7 +120,13 @@ public interface ProtectionServer {
     Outcome modifyBlock(LivingEntity actor, Block block, BlockData data, Protection.Change change,
                         Protection.@Nullable Use use, boolean canBuild);
 
-    /** Spawns an entity of {@code type}; {@code null} when the spawn was cancelled. */
+    /**
+     * Spawns an entity of {@code type} with the spawn reason CUSTOM and without the random traits the server gives a
+     * mob it spawns: it is no baby, wears and holds nothing, rides nothing and has the plain attributes of its kind.
+     *
+     * @param setup runs on the entity before it is in the world and before the spawn event
+     * @return the entity, or {@code null} when the spawn was cancelled
+     */
     <T extends LivingEntity> @Nullable T spawn(Location place, Class<T> type, Consumer<? super T> setup);
 
     /** The name of the world of {@code place}, empty when it has none. */

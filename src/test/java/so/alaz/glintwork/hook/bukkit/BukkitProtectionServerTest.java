@@ -8,20 +8,25 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.BlockFertilizeEvent;
 import org.bukkit.event.block.BlockGrowEvent;
@@ -285,6 +290,22 @@ class BukkitProtectionServerTest {
         assertThat(server.modifyBlock(mob, block, farmland, Protection.Change.GROWTH, null, true))
             .isEqualTo(Outcome.CANCELLED);
         assertThat(current).isSameAs(grass);
+    }
+
+    @Test
+    void aSpawnAsksTheWorldForAMobWithoutRandomTraits() {
+        World world = mock(World.class);
+        Location place = new Location(world, 0.5, 64, 0.5);
+        Zombie zombie = mock(Zombie.class);
+        Consumer<Zombie> setup = mob -> { };
+        when(world.spawn(place, Zombie.class, false, setup)).thenReturn(zombie);
+
+        assertThat(server.spawn(place, Zombie.class, setup)).isNull();
+        when(zombie.isValid()).thenReturn(true);
+        assertThat(server.spawn(place, Zombie.class, setup)).isSameAs(zombie);
+        assertThat(server.spawn(new Location(null, 0.5, 64, 0.5), Zombie.class, setup)).isNull();
+        verify(world, times(2)).spawn(place, Zombie.class, false, setup);
+        verifyNoMoreInteractions(world);
     }
 
     /** A state of the block whose data is what was last set on it. */

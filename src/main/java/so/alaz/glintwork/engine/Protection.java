@@ -273,9 +273,10 @@ public interface Protection {
     Decision modifyBlock(LivingEntity actor, Block block, BlockData data, Change change, @Nullable Use use);
 
     /**
-     * Spawns an entity of {@code type} at {@code place}.
+     * Spawns an entity of {@code type} at {@code place}, without the random traits the server gives a mob it spawns:
+     * it is no baby, wears and holds nothing, rides nothing and has the plain attributes of its kind.
      *
-     * @param setup runs on the entity before the spawn event
+     * @param setup runs on the entity before it is in the world and before the spawn event
      * @return the decision, and the entity when it was allowed
      */
     <T extends LivingEntity> Spawned<T> spawn(LivingEntity actor, Location place, Class<T> type,
