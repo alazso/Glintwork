@@ -48,6 +48,46 @@ All notable changes to Glintwork are documented here. The format follows
   `hotbar_shuffle`, `armor_wear`, `xp_steal` and `rage`.
 - `/glintwork diagnostics` has a Combat section: kills and deaths, pushes, friends counted, hits on players and
   rage.
+- Ten movement and aura enchantments. Nursery (armor) may heal half a heart and Implants (helmet) may restore food
+  points while the wearer walks, runs, swims or glides, on a chance rolled once a second; neither acts at full
+  health or on a full food bar, and riding or being carried by water does not count as moving. HellForged (any item
+  that wears out) may give durability back, while the wearer moves, to each worn or held item that carries it, by
+  the level that item holds; it needs no other enchantment and repairs no other item. Commander (helmet) gives
+  Haste to the friends within 5 blocks of the wearer, one block more with each level, and Angel (armor) gives them
+  Regeneration, both kept topped up while the friends stay near; the wearer gets neither. Blizzard (armor) gives
+  Slowness to the players within 3 blocks of the wearer who are not friends, and Intimidate (armor) gives them
+  Weakness. AcidRain (armor) may give them Poison, which never kills, and SandStorm (armor) may give them
+  Blindness, on a chance rolled once a second. Radiant (armor) sets them on fire; Fire Protection shortens the
+  fire, and it never spreads to blocks. These five auras act at most once every 5 seconds for each wearer, reach
+  only players in clear sight of the wearer, let protection plugins decide for each of them, and never reach mobs,
+  villagers, animals or armor stands.
+- The `interval` trigger fires once a second, on the player's own thread, for each player who wears or holds, in a
+  slot where it counts, an item with an enchantment that answers it. A player who wears or holds none has no check
+  and costs nothing, and mobs, armor stands and mannequins never run it. `/glintwork info` says an enchantment with
+  an `interval` trigger without a chance always acts while its item is worn or held.
+- The conditions `moving`, `food_below` and `repairable`. `moving` holds, under `interval` only, when the wearer
+  moved on their own since the check a second before: at least `blocks` (1 by default) and at most 64 blocks, while
+  steering, riding nothing and having turned the view within `turned-within` (1 minute by default). `food_below`
+  holds while a player's food level is under `food`. `repairable` holds when an item that carries the enchantment,
+  in a slot where it counts, has lost durability it can regain.
+- The effects `repair`, `aura_potion` and `aura_fire`. `repair` gives each item that carries the enchantment, in a
+  slot where it counts, `amount` durability at the level that item holds, at most what it has lost, and loads under
+  `interval` only, as `moving` does. `aura_potion` gives harmful potion effects and `aura_fire` sets on fire the
+  entities within `radius` of the wearer that `foes` names: `players` by default, `hostile` or `all`. Each player
+  an aura reaches asks protection first, through the rules and `protection.unhooked-pvp-check`, and `aura_fire`
+  then fires the server's fire event. A cancelled probe for an aura is kept for 30 seconds, apart from the answers
+  for other effects between the same two players.
+- `friends_potion` takes `renew`: a potion effect is given only to one who has this much or less of it left, at
+  that level or higher. Commander and Angel use `renew: 11s`, so their effects never run out or blink while friends
+  stay near.
+- The permission `glintwork.bypass.aura`, default false: a player for whom it is set to true is never reached by an
+  aura. Operators do not have it unless it is given, while the players of a LuckPerms group with `*` or
+  `glintwork.*` have it unless the group is also given `glintwork.bypass.aura` set to false.
+- `/glintwork diagnostics` has a Movement and auras section: the checks each second that run and why they stopped,
+  repairs, and the entities auras reached, passed over and stopped.
+- `/glintwork explain <player> <enchantment>` shows, under Checked each second, the latest check of each `interval`
+  trigger of that enchantment and the last check that fired, kept apart from the attempts of other triggers, so a
+  key checked every second never pushes the hits of a fight out of it.
 
 ### Changed
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment
@@ -58,6 +98,16 @@ All notable changes to Glintwork are documented here. The format follows
   pieces answer once per hit.
 - `kill` and `death` run their effects once the death stands, so a death a plugin cancels runs nothing.
   Destroying an armor stand or a mannequin starts neither, and a player who kills themselves starts no `kill`.
+- An enchantment whose effects all changed nothing does not use its cooldown, and `/glintwork explain` shows the
+  attempt as `unchanged`, with the reason. Doctor, Enlightened, Lifesteal and Vampire show it when the one they
+  heal is at full health, FeedMe when the food bar is full, Nutrition when the saturation is as high as the food
+  level and Revenge when no friend is near. SystemReboot still counts as fired, because it stops the hit. Each
+  trigger line in the Engine section of `/glintwork diagnostics` counts these attempts as unchanged, apart from
+  fired, and the usage statistics count only the attempts that did something.
+- `heal` on a target at full health heals nothing and fires no event other plugins see.
+- `friends_potion` gives a potion effect only to a friend, or the holder, who has less of it left than its
+  duration, at that level or higher, so a stronger or longer effect, such as Haste II from a beacon, is kept and
+  not sent again. It takes one of `engine.budget.targets` only for each friend it gives something to.
 
 ## [0.2.0] - 2026-12-20
 
