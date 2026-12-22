@@ -11,8 +11,17 @@ import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityEnterBlockEvent;
+import org.bukkit.event.entity.EntityInteractEvent;
+import org.bukkit.event.entity.EntityMountEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.entity.EntityTeleportEvent;
+import org.bukkit.event.entity.EntityTransformEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.engine.Host;
 import so.alaz.glintwork.engine.bukkit.ProtectionProbe;
@@ -38,6 +47,13 @@ import so.alaz.glintwork.mechanic.AllyStats;
  * read but its id and who owns it. The probe of the protection check is no hit. Each handler runs on the thread of
  * its event, which owns the entity that picks a target and the entity hit. The two that cancel return after two
  * lookups when neither entity is an ally, and the one that records foes returns at once while there is no ally.
+ *
+ * <p>An ally also leaves the world around it as it is. It changes no block, so a silverfish enters no stone and wakes
+ * no infested block, a bee grows no crop and a zombie breaks no door. It presses no plate, trips no wire and tramples
+ * no farmland and no turtle egg, enters no hive, turns into no other mob, picks up no item, rides nothing and carries
+ * nothing, takes no portal and is teleported to no other world, and the right click of a player on it is cancelled.
+ * Each of these handlers runs before the plugins that listen at a higher priority and returns after one lookup, or
+ * two for a mount, when no entity of its event is an ally.
  */
 public final class BukkitAllyListener implements Listener {
 
@@ -125,6 +141,100 @@ public final class BukkitAllyListener implements Listener {
             Location place = victim.getLocation();
             made.forEach(foe -> turn(foe, place));
         }
+    }
+
+    /**
+     * Keeps an ally from changing a block: a silverfish enters no stone and wakes no infested block, a bee grows no
+     * crop, and farmland stays farmland. The event of a zombie that breaks a door is an event of this kind and has
+     * no handler list of its own, so this handler receives it too.
+     */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onBlockChange(EntityChangeBlockEvent event) {
+        if (ally(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Keeps an ally from working the block it touches: a pressure plate, a tripwire, farmland or a turtle egg. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onInteract(EntityInteractEvent event) {
+        if (ally(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Keeps an ally out of a block it would enter: a bee that entered a hive would leave it as a wild bee. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onEnterBlock(EntityEnterBlockEvent event) {
+        if (ally(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Keeps an ally from turning into another mob: the drowned a zombie turns into under water would be no ally. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onTransform(EntityTransformEvent event) {
+        if (ally(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Keeps an ally out of a portal. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onPortal(EntityPortalEvent event) {
+        if (ally(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * Keeps an ally from riding anything and anything from riding an ally. A boat or a minecart picks up a mob it
+     * touches, and a vehicle takes its riders with it through a portal.
+     */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onMount(EntityMountEvent event) {
+        if (ally(event.getEntity()) || ally(event.getMount())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * Cancels a teleport that would take an ally to another world, as a command, a plugin or a vehicle that goes
+     * through a portal asks for. A teleport inside the world of the ally is left alone. The event of a portal has a
+     * handler list of its own and does not come here.
+     */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onTeleport(EntityTeleportEvent event) {
+        Entity entity = event.getEntity();
+        Location to = event.getTo();
+        if (to != null && ally(entity) && !entity.getWorld().equals(to.getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Keeps an ally from picking up an item. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        if (ally(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * Cancels the right click of a player on an ally, which would leash, name, feed, tame, breed, dress, repair or
+     * ride it. The event that carries where the entity was clicked is an event of this kind and has no handler list
+     * of its own, so this handler receives it too.
+     */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onRightClick(PlayerInteractEntityEvent event) {
+        if (ally(event.getRightClicked())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Whether {@code entity} is an ally. Reads nothing of it but its id. */
+    private boolean ally(Entity entity) {
+        return allies.known(entity.getUniqueId());
     }
 
     /**

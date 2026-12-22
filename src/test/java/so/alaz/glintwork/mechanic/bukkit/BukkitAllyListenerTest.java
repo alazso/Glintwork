@@ -10,27 +10,57 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.EndGateway;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Bee;
 import org.bukkit.entity.Boat;
+import org.bukkit.entity.Drowned;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.IronGolem;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Silverfish;
 import org.bukkit.entity.Skeleton;
 import org.bukkit.entity.Villager;
 import org.bukkit.entity.Wolf;
 import org.bukkit.entity.Zombie;
+import org.bukkit.event.Cancellable;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityBreakDoorEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
+import org.bukkit.event.entity.EntityEnterBlockEvent;
+import org.bukkit.event.entity.EntityInteractEvent;
+import org.bukkit.event.entity.EntityMountEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.entity.EntityTargetEvent.TargetReason;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.entity.EntityTeleportEvent;
+import org.bukkit.event.entity.EntityTransformEvent;
+import org.bukkit.event.entity.EntityTransformEvent.TransformReason;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.engine.Relations;
@@ -47,6 +77,8 @@ class BukkitAllyListenerTest {
     private final Player alex = rig.at(rig.player("Alex"), 0, 3);
     private final UUID owner = steve.getUniqueId();
     private final Mob golem = rig.at(rig.ally(steve, AllyProfile.IRON_GOLEM, "golem"), 0, 0);
+    /** A world other than the one of the rig, held here because a location does not keep its world from collection. */
+    private final World beyond = mock(World.class);
 
     /** A wild zombie, standing at the origin of the world. */
     private Zombie wild(String name) {
@@ -504,5 +536,203 @@ class BukkitAllyListenerTest {
 
         assertThat(foe(villager)).isFalse();
         verify(golem, never()).setTarget(any());
+    }
+
+    /** An entity of {@code type} that is no ally: a boat, an item, a mob of the wild. */
+    private static <T extends Entity> T other(Class<T> type) {
+        T entity = mock(type);
+        when(entity.getUniqueId()).thenReturn(UUID.randomUUID());
+        return entity;
+    }
+
+    /** A block of {@code material}. */
+    private static Block block(Material material) {
+        Block block = mock(Block.class);
+        when(block.getType()).thenReturn(material);
+        return block;
+    }
+
+    /** Whether {@code handler} leaves {@code event} cancelled. */
+    private static <E extends Event & Cancellable> boolean cancels(Consumer<E> handler, E event) {
+        handler.accept(event);
+        return event.isCancelled();
+    }
+
+    @Test
+    void theWorldGuardsRunBeforeThePluginsThatListenHigher() throws NoSuchMethodException {
+        Map<String, Class<? extends Event>> guards = Map.of("onBlockChange", EntityChangeBlockEvent.class,
+            "onInteract", EntityInteractEvent.class, "onEnterBlock", EntityEnterBlockEvent.class,
+            "onTransform", EntityTransformEvent.class, "onPortal", EntityPortalEvent.class,
+            "onMount", EntityMountEvent.class, "onTeleport", EntityTeleportEvent.class,
+            "onPickup", EntityPickupItemEvent.class, "onRightClick", PlayerInteractEntityEvent.class);
+
+        for (Map.Entry<String, Class<? extends Event>> guard : guards.entrySet()) {
+            EventHandler handler = BukkitAllyListener.class.getMethod(guard.getKey(), guard.getValue())
+                .getAnnotation(EventHandler.class);
+            assertThat(handler.priority()).as(guard.getKey()).isEqualTo(EventPriority.LOW);
+            assertThat(handler.ignoreCancelled()).as(guard.getKey()).isTrue();
+        }
+    }
+
+    @Test
+    void aSilverfishAllyEntersNoBlock() {
+        Mob silverfish = rig.ally(steve, AllyProfile.SILVERFISH, "silverfish");
+        Block wall = block(Material.STONE_BRICKS);
+        Block nest = block(Material.INFESTED_DEEPSLATE);
+        BlockData infested = mock(BlockData.class);
+        BlockData air = mock(BlockData.class);
+
+        assertThat(cancels(listener::onBlockChange, new EntityChangeBlockEvent(silverfish, wall, infested))).isTrue();
+        assertThat(cancels(listener::onBlockChange, new EntityChangeBlockEvent(silverfish, nest, air))).isTrue();
+
+        Silverfish wild = other(Silverfish.class);
+        assertThat(cancels(listener::onBlockChange, new EntityChangeBlockEvent(wild, wall, infested))).isFalse();
+        assertThat(cancels(listener::onBlockChange, new EntityChangeBlockEvent(wild, nest, air))).isFalse();
+        assertThat(cancels(listener::onBlockChange, new EntityChangeBlockEvent(steve, wall, air))).isFalse();
+        assertThat(cancels(listener::onBlockChange,
+            new EntityChangeBlockEvent(other(FallingBlock.class), wall, air))).isFalse();
+        verifyNoInteractions(wall, nest);
+    }
+
+    @Test
+    void aBeeAllyGrowsNoCropAndAnAllyLeavesFarmlandAlone() {
+        Mob bee = rig.ally(steve, AllyProfile.BEE, "bee");
+        BlockData grown = mock(BlockData.class);
+        BlockData dirt = mock(BlockData.class);
+
+        assertThat(cancels(listener::onBlockChange,
+            new EntityChangeBlockEvent(bee, block(Material.WHEAT), grown))).isTrue();
+        assertThat(cancels(listener::onBlockChange,
+            new EntityChangeBlockEvent(golem, block(Material.FARMLAND), dirt))).isTrue();
+        assertThat(cancels(listener::onBlockChange,
+            new EntityChangeBlockEvent(other(IronGolem.class), block(Material.FARMLAND), dirt))).isFalse();
+    }
+
+    @Test
+    void aZombieAllyBreaksNoDoor() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Block door = block(Material.OAK_DOOR);
+        BlockData air = mock(BlockData.class);
+        EntityBreakDoorEvent broken = new EntityBreakDoorEvent(zombie, door, air);
+
+        assertThat(cancels(listener::onBlockChange, broken)).isTrue();
+        assertThat(cancels(listener::onBlockChange, new EntityBreakDoorEvent(wild("wild"), door, air))).isFalse();
+        assertThat(broken.getHandlers()).isSameAs(EntityChangeBlockEvent.getHandlerList());
+    }
+
+    @Test
+    void anAllyPressesNoPlate() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Zombie wild = wild("wild");
+
+        for (Material touched : List.of(Material.STONE_PRESSURE_PLATE, Material.HEAVY_WEIGHTED_PRESSURE_PLATE,
+            Material.TRIPWIRE, Material.FARMLAND, Material.TURTLE_EGG, Material.BIG_DRIPLEAF,
+            Material.REDSTONE_ORE)) {
+            Block block = block(touched);
+            assertThat(cancels(listener::onInteract, new EntityInteractEvent(golem, block))).as("%s", touched)
+                .isTrue();
+            assertThat(cancels(listener::onInteract, new EntityInteractEvent(zombie, block))).as("%s", touched)
+                .isTrue();
+            assertThat(cancels(listener::onInteract, new EntityInteractEvent(wild, block))).as("%s", touched)
+                .isFalse();
+            verifyNoInteractions(block);
+        }
+    }
+
+    @Test
+    void aBeeAllyEntersNoHive() {
+        Mob bee = rig.ally(steve, AllyProfile.BEE, "bee");
+
+        for (Material home : List.of(Material.BEEHIVE, Material.BEE_NEST)) {
+            Block hive = block(home);
+            assertThat(cancels(listener::onEnterBlock, new EntityEnterBlockEvent(bee, hive))).isTrue();
+            assertThat(cancels(listener::onEnterBlock, new EntityEnterBlockEvent(other(Bee.class), hive))).isFalse();
+        }
+    }
+
+    @Test
+    void aZombieAllyDoesNotDrown() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        List<Entity> drowned = List.of(other(Drowned.class));
+
+        assertThat(cancels(listener::onTransform,
+            new EntityTransformEvent(zombie, drowned, TransformReason.DROWNED))).isTrue();
+        assertThat(cancels(listener::onTransform,
+            new EntityTransformEvent(wild("wild"), drowned, TransformReason.DROWNED))).isFalse();
+    }
+
+    @Test
+    void anAllyTakesNoPortal() {
+        Location here = new Location(rig.world, 0, 64, 0);
+        Location nether = new Location(beyond, 0, 64, 0);
+        Location there = new Location(rig.world, 300, 64, 0);
+        EntityPortalEvent taken = new EntityPortalEvent(golem, here, nether);
+
+        assertThat(cancels(listener::onPortal, taken)).isTrue();
+        assertThat(cancels(listener::onPortal, new EntityPortalEvent(golem, here, there))).isTrue();
+        assertThat(cancels(listener::onPortal, new EntityPortalEvent(wild("wild"), here, nether))).isFalse();
+        assertThat(taken.getHandlers()).isNotSameAs(EntityTeleportEvent.getHandlerList());
+    }
+
+    @Test
+    void anAllyRidesNothing() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Boat boat = other(Boat.class);
+        Minecart cart = other(Minecart.class);
+        Zombie wild = wild("wild");
+
+        assertThat(cancels(listener::onMount, new EntityMountEvent(zombie, boat))).isTrue();
+        assertThat(cancels(listener::onMount, new EntityMountEvent(golem, cart))).isTrue();
+        assertThat(cancels(listener::onMount, new EntityMountEvent(zombie, other(Skeleton.class)))).isTrue();
+        assertThat(cancels(listener::onMount, new EntityMountEvent(wild, golem))).isTrue();
+        assertThat(cancels(listener::onMount, new EntityMountEvent(alex, zombie))).isTrue();
+        assertThat(cancels(listener::onMount, new EntityMountEvent(zombie, golem))).isTrue();
+
+        assertThat(cancels(listener::onMount, new EntityMountEvent(wild, boat))).isFalse();
+        assertThat(cancels(listener::onMount, new EntityMountEvent(steve, cart))).isFalse();
+    }
+
+    @Test
+    void anAllyIsNotTeleportedToAnotherWorld() {
+        Location here = new Location(rig.world, 0, 64, 0);
+        Location nether = new Location(beyond, 0, 64, 0);
+        Location there = new Location(rig.world, 300, 64, 0);
+        Zombie wild = wild("wild");
+
+        assertThat(cancels(listener::onTeleport, new EntityTeleportEvent(golem, here, nether))).isTrue();
+
+        assertThat(cancels(listener::onTeleport, new EntityTeleportEvent(golem, here, there))).isFalse();
+        assertThat(cancels(listener::onTeleport,
+            new EntityTeleportEndGatewayEvent(golem, here, there, mock(EndGateway.class)))).isFalse();
+        assertThat(cancels(listener::onTeleport, new EntityTeleportEvent(golem, here, null))).isFalse();
+        assertThat(cancels(listener::onTeleport, new EntityTeleportEvent(wild, here, nether))).isFalse();
+        assertThat(cancels(listener::onTeleport, new EntityTeleportEvent(steve, here, nether))).isFalse();
+    }
+
+    @Test
+    void anAllyPicksUpNoItem() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Item sword = other(Item.class);
+
+        assertThat(cancels(listener::onPickup, new EntityPickupItemEvent(zombie, sword, 0))).isTrue();
+        assertThat(cancels(listener::onPickup, new EntityPickupItemEvent(wild("wild"), sword, 0))).isFalse();
+    }
+
+    @Test
+    void aPlayerCannotTameOrLeashAnAlly() {
+        Mob wolf = rig.ally(steve, AllyProfile.WOLF, "wolf");
+        Wolf wild = other(Wolf.class);
+        PlayerInteractAtEntityEvent at = new PlayerInteractAtEntityEvent(steve, wolf, new Vector(0, 1, 0));
+
+        assertThat(cancels(listener::onRightClick, new PlayerInteractEntityEvent(alex, wolf))).isTrue();
+        assertThat(cancels(listener::onRightClick, at)).isTrue();
+        assertThat(cancels(listener::onRightClick,
+            new PlayerInteractAtEntityEvent(alex, golem, new Vector(0, 2, 0), EquipmentSlot.OFF_HAND))).isTrue();
+        assertThat(at.getHandlers()).isSameAs(PlayerInteractEntityEvent.getHandlerList());
+
+        assertThat(cancels(listener::onRightClick, new PlayerInteractEntityEvent(steve, wild))).isFalse();
+        assertThat(cancels(listener::onRightClick,
+            new PlayerInteractAtEntityEvent(steve, wild, new Vector(0, 1, 0)))).isFalse();
+        assertThat(cancels(listener::onRightClick, new PlayerInteractEntityEvent(steve, alex))).isFalse();
     }
 }
