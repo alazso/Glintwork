@@ -63,7 +63,7 @@ class EngineTypesTest {
         EngineTypes types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
 
-        assertThat(types.triggers().ids()).hasSize(16)
+        assertThat(types.triggers().ids()).hasSize(17)
             .contains("melee_hit", "damage_taken", "fish", "block_mined", "block_use");
         assertThat(BuiltInTriggers.BLOCK_USE).isEqualTo("block_use");
         assertThat(types.triggers().find("block_use")).get().extracting(EngineType::description)
@@ -96,6 +96,19 @@ class EngineTypesTest {
         assertThat(types.conditions().noun()).isEqualTo("a condition");
         assertThat(types.targets().noun()).isEqualTo("a target");
         assertThat(types.mechanics().noun()).isEqualTo("a mechanic");
+    }
+
+    @Test
+    void theIntervalTriggerHasNoOptions() {
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+
+        assertThat(BuiltInTriggers.INTERVAL).isEqualTo("interval");
+        assertThat(types.triggers().find(BuiltInTriggers.INTERVAL)).get().satisfies(interval -> {
+            assertThat(interval.options()).isEqualTo(OptionSchema.NONE);
+            assertThat(interval.description()).isEqualTo("Once a second while a player wears or holds the item in a"
+                + " slot where it is active. Mobs, armor stands and mannequins start nothing.");
+        });
     }
 
     @Test

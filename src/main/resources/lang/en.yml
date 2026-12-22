@@ -96,6 +96,7 @@ info:
     sneak: "sneaking"
     move_block: "moving"
     fish: "reeling in"
+    interval: "a check each second"
   book: "<yellow><name> <level><gray>: <description>"
   # /glintwork list. <count> is the number of enabled enchantments, <page> the page and <pages> the number of pages.
   # A name shows the details when hovered and, for a reader with glintwork.player.info, runs /glintwork info when

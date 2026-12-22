@@ -36,6 +36,11 @@ public final class BuiltInTriggers {
      * death stands.
      */
     public static final String DEATH = "death";
+    /**
+     * Once a second while a player wears or holds the item in a slot where it is active; mobs, armor stands and
+     * mannequins start nothing.
+     */
+    public static final String INTERVAL = "interval";
 
     /** How often the hits of the projectiles of one shot may start an enchantment: hit, projectile or shot. */
     public static final Option<String> PER_HIT = Option.optional("per",
@@ -83,5 +88,7 @@ public final class BuiltInTriggers {
         triggers.register(TypeSpec.of("sneak", "The wearer starts or stops sneaking."));
         triggers.register(TypeSpec.of("move_block", "The wearer moves from one block to another."));
         triggers.register(TypeSpec.of("fish", "The holder reels in a fishing rod."));
+        triggers.register(TypeSpec.of(INTERVAL, "Once a second while a player wears or holds the item in a slot where"
+            + " it is active. Mobs, armor stands and mannequins start nothing."));
     }
 }

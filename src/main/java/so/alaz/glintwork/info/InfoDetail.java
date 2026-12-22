@@ -9,6 +9,7 @@ import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.TriggerBinding;
+import so.alaz.glintwork.engine.BuiltInTriggers;
 
 /**
  * What players are told about one enchantment, read from one definition snapshot.
@@ -18,9 +19,10 @@ import so.alaz.glintwork.definition.TriggerBinding;
  * @param groups the item groups its file names, in the order of {@code groups.yml}, then those it lacks by id
  * @param categories the categories that offer it, in the order of {@code categories.yml}
  * @param conflicts the ids that cannot share an item with it, whichever file lists the conflict, by id
- * @param chances the chance of each of its triggers, in file order; empty for an enchantment without triggers
+ * @param chances the chance of each of its triggers, in file order, without an {@code interval} trigger whose
+ *     chance is 100 at every level; empty for an enchantment without triggers
  * @param passive whether it gives something for as long as its item is worn or held, as its {@code passive} key
- *     says
+ *     or an {@code interval} trigger whose chance is 100 at every level says
  */
 public record InfoDetail(String id, int maxLevel, List<String> groups, List<Category> categories,
                          List<String> conflicts, List<Chance> chances, boolean passive) {
@@ -56,15 +58,20 @@ public record InfoDetail(String id, int maxLevel, List<String> groups, List<Cate
         List<Category> offering = categories.all().stream()
             .filter(category -> definition.categories().contains(category.id())).toList();
         List<Chance> chances = new ArrayList<>();
+        boolean always = !definition.passives().isEmpty();
         for (TriggerBinding binding : definition.triggers()) {
             List<Double> percents = new ArrayList<>();
             for (int level = 1; level <= definition.maxLevel(); level++) {
                 percents.add(binding.chance().at(level));
             }
-            chances.add(new Chance(binding.trigger(), percents));
+            if (BuiltInTriggers.INTERVAL.equals(binding.trigger())
+                && percents.stream().allMatch(percent -> percent >= 100)) {
+                always = true;
+            } else {
+                chances.add(new Chance(binding.trigger(), percents));
+            }
         }
         return new InfoDetail(definition.id(), definition.maxLevel(), named, offering,
-            List.copyOf(new TreeSet<>(registry.conflictsOf(definition.id()))), chances,
-            !definition.passives().isEmpty());
+            List.copyOf(new TreeSet<>(registry.conflictsOf(definition.id()))), chances, always);
     }
 }
