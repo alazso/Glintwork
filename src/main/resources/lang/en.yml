@@ -798,6 +798,9 @@ combat:
 # The enchantments: the name item lore and books show, and what a book says the enchantment does.
 # An enchantment without a name here shows its id.
 enchant:
+  acidrain:
+    name: "AcidRain"
+    description: "May poison players within 3 blocks who are not friends for 4 seconds, more often with each level."
   adrenaline:
     name: "Adrenaline"
     description: "Being hit at 2 hearts or less may give a burst of Speed, longer with each level."
@@ -1020,6 +1023,9 @@ enchant:
   rocket:
     name: "Rocket"
     description: "Being hit at 4 hearts or less may throw the wearer back, safe from fall damage for 8 seconds."
+  sandstorm:
+    name: "SandStorm"
+    description: "May blind players within 3 blocks who are not friends for 3 seconds, at most every 5 seconds."
   savior:
     name: "Savior"
     description: "A hit may be halved."

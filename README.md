@@ -94,7 +94,8 @@ Haste and Regeneration, kept topped up while they stay near; the wearer gets non
 gives nothing. So are Blizzard and Intimidate: armor that gives the players within 3 blocks of the wearer who are
 not friends Slowness and Weakness for a few seconds, at most once every 5 seconds; only players in clear sight of
 the wearer are reached, protection plugins decide for each of them, and mobs, villagers, animals and armor stands
-are never reached.
+are never reached. So are AcidRain and SandStorm: armor that may give the same players Poison and Blindness, on a
+chance rolled once a second; the poison never kills.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -102,9 +103,10 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: angel, battlecry, blizzard, boom, charge, commander, decapitation, demonforged, disarmer,
-disorder, doctor, headless, hellforged, implants, inquisitive, intimidate, leadership, lightning, multiarrow,
-nursery, paralyze, rage, recover, revenge, selfdestruct, skillswipe, sticky_shot and stormcaller.
+Added on main for 0.3.0: acidrain, angel, battlecry, blizzard, boom, charge, commander, decapitation, demonforged,
+disarmer, disorder, doctor, headless, hellforged, implants, inquisitive, intimidate, leadership, lightning,
+multiarrow, nursery, paralyze, rage, recover, revenge, sandstorm, selfdestruct, skillswipe, sticky_shot and
+stormcaller.
 
 ## Install the alpha
 
@@ -146,7 +148,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 96 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 98 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then

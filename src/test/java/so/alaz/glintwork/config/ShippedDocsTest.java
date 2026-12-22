@@ -192,10 +192,10 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("angel", "battlecry", "blizzard", "boom", "charge", "commander",
-            "decapitation", "demonforged", "disarmer", "disorder", "doctor", "headless", "hellforged", "implants",
-            "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery", "paralyze", "rage",
-            "recover", "revenge", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "blizzard", "boom", "charge",
+            "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "headless", "hellforged",
+            "implants", "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery", "paralyze",
+            "rage", "recover", "revenge", "sandstorm", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -565,6 +565,34 @@ class ShippedDocsTest {
             "level", 1, "duration", "3s", "radius", 3));
         assertThat(firstEffect("intimidate")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("weakness"),
             "level", 1, "duration", "3s", "duration-per-level", "1s", "radius", 3));
+    }
+
+    @Test
+    void theReadmeSaysAcidRainAndSandStormRollOnceASecondAndThePoisonNeverKills() throws IOException {
+        assertThat(prose("README.md")).contains("So are AcidRain and SandStorm: armor that may give the same players"
+            + " Poison and Blindness, on a chance rolled once a second; the poison never kills.");
+        assertThat(comments(ENCHANTMENTS.resolve("acidrain.yml").toString())).contains("Each second, a chance of 5%,"
+            + " 5% more with each level, to give the players within 3 blocks of the wearer who are not friends Poison I"
+            + " for 4 seconds, which takes 1.5 hearts and never kills; at most once every 5 seconds.")
+            .contains("the undead take no poison.");
+        assertThat(comments(ENCHANTMENTS.resolve("sandstorm.yml").toString())).contains("Each second, a chance of 5%"
+            + " to give the players within 3 blocks of the wearer who are not friends Blindness for 3 seconds, at most"
+            + " once every 5 seconds.");
+        for (Map.Entry<String, Object> key : Map.<String, Object>of("acidrain", Map.of("base", 5, "per-level", 5),
+            "sandstorm", 5).entrySet()) {
+            String id = key.getKey();
+            assertThat(comments(ENCHANTMENTS.resolve(id + ".yml").toString())).as(id).contains("When no one is"
+                + " reached, the wait is not used. Only players in clear sight of the wearer are reached").contains(
+                "protection plugins decide for every other player, so no one in a region that denies PvP is reached.");
+            Map<?, ?> trigger = firstTrigger(id);
+            assertThat(trigger.get("trigger")).as(id).isEqualTo(BuiltInTriggers.INTERVAL);
+            assertThat(trigger.get("chance")).as(id).isEqualTo(key.getValue());
+            assertThat(trigger.get("cooldown")).as(id).isEqualTo("5s");
+        }
+        assertThat(firstEffect("acidrain")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("poison"),
+            "level", 1, "duration", "4s", "radius", 3));
+        assertThat(firstEffect("sandstorm")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("blindness"),
+            "level", 1, "duration", "3s", "radius", 3));
     }
 
     @Test

@@ -296,7 +296,7 @@ class ShippedEnchantmentsTest {
         "nursery, 5, armor, CRL, 5, 25", "implants, 5, helmet, CRL, 5, 25",
         "hellforged, 4, damaged_items, CRL, 5, 20", "commander, 5, helmet, CRL, 100, 100",
         "angel, 5, armor, CRL, 100, 100", "blizzard, 1, armor, CRL, 100, 100",
-        "intimidate, 2, armor, CRL, 100, 100",
+        "intimidate, 2, armor, CRL, 100, 100", "acidrain, 3, armor, CRL, 5, 15", "sandstorm, 1, armor, CRL, 5, 5",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
@@ -531,7 +531,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(96).containsExactlyElementsOf(
+        assertThat(listed).hasSize(98).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1272,6 +1272,8 @@ class ShippedEnchantmentsTest {
         "angel | 5 | near self 9.0; potion bob regeneration 0 320",
         "blizzard | 1 | near self 3.0; potion foe slowness 0 60",
         "intimidate | 2 | near self 3.0; potion foe weakness 0 80",
+        "acidrain | 3 | near self 3.0; potion foe poison 0 80",
+        "sandstorm | 1 | near self 3.0; potion foe blindness 0 60",
     })
     void anIntervalEnchantmentDoesWhatItsFileSaysWhileTheWearerMoves(String id, int level, String expected) {
         host.health.put("self", 50.0);
@@ -1548,6 +1550,36 @@ class ShippedEnchantmentsTest {
 
         assertThat(checkAgain(self, pieces, STILL)).isEmpty();
         assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.COOLDOWN);
+    }
+
+    @Test
+    void acidRainSkipsAnAlreadyPoisonedPlayer() {
+        String covered = "1 player near the wearer already had as much of what aura_potion gives, or cannot take it.";
+        host.nearby.addAll(List.of(foe, Fakes.player("fresh")));
+        host.active.put("foe poison", new RecordingHost.Active(0, 80));
+
+        assertThat(check(List.of(worn("acidrain", 1)), STILL)).containsExactly("near self 3.0",
+            "potion fresh poison 0 80");
+        assertThat(protection.asked).containsExactly("aura fresh");
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(attempt.notes()).containsExactly(covered);
+        });
+
+        host.nearby.removeLast();
+        host.active.put("foe poison", new RecordingHost.Active(1, Integer.MAX_VALUE));
+        assertThat(check(List.of(worn("acidrain", 1)), STILL)).containsExactly("near self 3.0");
+        assertThat(protection.asked).isEmpty();
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+            assertThat(attempt.notes()).containsExactly(covered,
+                "No player within 3 blocks of the wearer was reached.", Pending.GIVEN_BACK);
+        });
+
+        host.active.put("foe poison", new RecordingHost.Active(0, 79));
+        assertThat(check(List.of(worn("acidrain", 1)), STILL)).containsExactly("near self 3.0",
+            "potion foe poison 0 80");
+        assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
     }
 
     /** A region plugin with a region that denies PvP to whoever stands in it, as the wearer or as the target. */
