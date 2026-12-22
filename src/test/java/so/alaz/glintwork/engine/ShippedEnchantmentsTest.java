@@ -80,6 +80,7 @@ import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeAllyServer;
 import so.alaz.glintwork.mechanic.FakeFarm;
+import so.alaz.glintwork.mechanic.FakeFlight;
 import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeRageView;
 import so.alaz.glintwork.mechanic.FakeRepair;
@@ -89,6 +90,10 @@ import so.alaz.glintwork.mechanic.FakeWorld;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
 import so.alaz.glintwork.mechanic.FarmStats;
+import so.alaz.glintwork.mechanic.FlightEffects;
+import so.alaz.glintwork.mechanic.FlightKeeper;
+import so.alaz.glintwork.mechanic.FlightStats;
+import so.alaz.glintwork.mechanic.FlightView;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
@@ -147,6 +152,22 @@ class ShippedEnchantmentsTest {
     private final Pipeline pipeline;
     private final List<String> described = new ArrayList<>();
     private final Player miner = Fakes.player("miner");
+    @Test
+    void wingsLetsTheWearerFlyAndTakesAwayOnlyTheFlightItGave() {
+        List<Held> boots = List.of(held("wings", 1, Slot.FEET));
+
+        assertThat(check(wearer, boots, STILL)).containsExactly("near wearer 25.0", "lift wearer");
+        assertThat(protection.asked).singleElement().asString().startsWith("allow_flight wearer at");
+        assertThat(checks(wearer)).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(checkAgain(wearer, boots, STILL)).containsExactly("near wearer 25.0");
+        assertThat(checks(wearer)).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.UNCHANGED);
+        assertThat(flight.markers).containsEntry("wearer", FlightKeeper.GRANTED);
+
+        flight.mayFly.add("bob");
+        assertThat(check(bob, boots, STILL)).isEmpty();
+        assertThat(flight.mayFly).contains("bob");
+    }
+
     private final FakeBreakXp xp = new FakeBreakXp();
     private final DropStats dropStats = new DropStats();
     private final PendingXp heldXp = new PendingXp(dropStats);
@@ -158,6 +179,8 @@ class ShippedEnchantmentsTest {
     private final FakeRageView rageView = new FakeRageView();
     /** The items each entity wears and holds for the repair types; repairs are written to the calls of the host. */
     private final FakeRepair repair = new FakeRepair(host.calls);
+    /** The flight of each player for the flight types; lifts and grounds are written to the calls of the host. */
+    private final FakeFlight flight = new FakeFlight(host.calls);
 
     ShippedEnchantmentsTest() throws Exception {
         host.beneficial.addAll(ShippedTypes.BENEFICIAL);
@@ -205,6 +228,8 @@ class ShippedEnchantmentsTest {
         RageEffects.register(types, new RageEffects.Context(host, rages, rageView, event -> true));
         RepairEffects.register(types, new RepairEffects.Context(repair, new RepairStats()));
         AuraEffects.register(types, names, new AuraEffects.Context(host, protection, relations, new AuraStats()));
+        FlightEffects.register(types, new FlightKeeper(new FlightKeeper.Context(flight, host, relations, protection,
+            FlightView.NONE, new FlightStats(), id -> true, () -> 0L)));
         SummonEffects.register(types, new SummonEffects.Context(host, protection,
             new AllyGuard(host, allies, relations, protection, id -> null), allies, allyServer,
             () -> new SummonEffects.Caps(16, 24), allyStats));
@@ -326,7 +351,7 @@ class ShippedEnchantmentsTest {
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
         "experience, 3, pickaxe, CRL, 25, 75", "telepathy, 1, tool, CRL, 100, 100",
         "harvester, 1, hoe, CRL, 100, 100", "tiller, 1, hoe, CRL, 100, 100", "planter, 1, hoe, CRL, 100, 100",
-        "greenthumb, 3, hoe, CRL, 10, 30",
+        "greenthumb, 3, hoe, CRL, 10, 30", "wings, 1, boots, CRL, 100, 100",
     })
     void eachFileCarriesTheDefaultLevelGroupCategoriesAndChance(String id, int max, String group, String categories,
                                                                 Double atOne, Double atMax) {
@@ -740,7 +765,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(104).containsExactlyElementsOf(
+        assertThat(listed).hasSize(105).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 

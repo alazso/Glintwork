@@ -46,6 +46,14 @@ public interface Effect extends EngineType {
         return true;
     }
 
+    /**
+     * Whether this effect must run at each activation of its trigger: a trigger that holds it takes no conditions,
+     * chance or cooldown, and an enchantment holds it at most once.
+     */
+    default boolean everyTime() {
+        return false;
+    }
+
     /** When this effect runs on a trigger that holds effects until its event stands. */
     default Stage stage() {
         return Stage.OUTCOME;

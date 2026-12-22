@@ -1011,6 +1011,24 @@ class ProtectionCheckTest {
     }
 
     @Test
+    void aFlightRegionWithAWorldCountsOnlyInThatWorld() {
+        Location place = new Location(null, 0, 64, 0);
+        Action action = Action.ALLOW_FLIGHT;
+        Protection.FlightArea area = new Protection.FlightArea(null, List.of("Lobby:spawn"));
+        regions.here = List.of("SPAWN");
+
+        server.world = "lobby";
+        assertThat(check.allowsFlight(player, place, area)).isEqualTo(Decision.allow(action));
+        server.world = "world";
+        assertThat(check.allowsFlight(player, place, area))
+            .isEqualTo(denied(action, "flight is not allowed in the world world or the regions here"));
+        assertThat(ProtectionCheck.names("spawn", "nether", "Spawn")).isTrue();
+        assertThat(ProtectionCheck.names("world:spawn", "WORLD", "spawn")).isTrue();
+        assertThat(ProtectionCheck.names("world:spawn", "world_nether", "spawn")).isFalse();
+        assertThat(ProtectionCheck.names("world:", "world", "spawn")).isFalse();
+    }
+
+    @Test
     void theDiagnosticsLinesNameTheStateTheCheckAndTheCounters() {
         server.probeAnswer = false;
         check.allows(Action.APPLY_EFFECT, player, other);

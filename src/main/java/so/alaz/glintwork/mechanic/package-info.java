@@ -40,9 +40,17 @@
  * the protection check at a free spot near the player and sends it against the target, through the port AllyServer,
  * which BukkitAllies implements, and gives back the cooldown when none came.
  *
+ * <p>Flight: the effect flight lets a player in survival or adventure fly in the worlds and regions it lists, and
+ * FlightKeeper keeps that flight. It records only the flight it gave and takes away no other; it ends it outside the
+ * area, when an enemy comes near (after a warning while the player flies), when the item comes off and at a quit; it
+ * keeps a flying player from flying out of the area; and it cancels the fall damage of the landing after a flight
+ * ended in the air. It reads and changes players through the port FlightServer, shows why a flight ends through
+ * FlightView and counts what it did in FlightStats. A listener in the bukkit subpackage tells it of joins, moves,
+ * falls, respawns and changes of world and of game mode.
+ *
  * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
  * rage, MovementLines those of the Movement and auras section, the counts of the interval tasks and their checks, of
- * repairs and of auras, and AllyLines those of the Ally summons section, the allies out now and the counts of
- * AllyStats.
+ * repairs, of auras and of flight, and AllyLines those of the Ally summons section, the allies out now and the counts
+ * of AllyStats.
  */
 package so.alaz.glintwork.mechanic;

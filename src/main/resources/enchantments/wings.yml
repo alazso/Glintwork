@@ -1,0 +1,20 @@
+# Lets a player in survival or adventure fly while wearing the boots, in the worlds and regions listed below. A
+# player whom the game mode or another plugin already lets fly keeps that flight, and Wings never takes it away.
+# Another player who is not a friend, within 25 blocks and in clear sight, ends the flight: a flying wearer is warned
+# and the flight ends 3 seconds later, with no fall damage on that landing. A flying wearer cannot fly out of the
+# area. Taking the boots off in the air also ends the flight with no fall damage on the landing. Wings is checked
+# every second, so its trigger takes no chance, cooldown or conditions.
+config-version: 1
+max-level: 1
+groups: [boots]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: interval
+    effects:
+      # worlds: world names, where * stands for any run of characters. regions: region ids, or <world>:<id> for the
+      # region of one world. enemy-radius: 0 turns the enemy rule off. warning: 0s ends the flight at once.
+      - type: flight
+        worlds: [world]
+        regions: []
+        enemy-radius: 25
+        warning: 3s

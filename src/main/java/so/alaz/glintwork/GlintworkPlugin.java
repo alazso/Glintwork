@@ -216,6 +216,10 @@ import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
 import so.alaz.glintwork.mechanic.FarmStats;
+import so.alaz.glintwork.mechanic.Flight;
+import so.alaz.glintwork.mechanic.FlightEffects;
+import so.alaz.glintwork.mechanic.FlightKeeper;
+import so.alaz.glintwork.mechanic.FlightStats;
 import so.alaz.glintwork.mechanic.MinedFaces;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
@@ -232,6 +236,8 @@ import so.alaz.glintwork.mechanic.SummonEffects;
 import so.alaz.glintwork.mechanic.bukkit.BukkitAllies;
 import so.alaz.glintwork.mechanic.bukkit.BukkitAllyListener;
 import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitFlightServer;
+import so.alaz.glintwork.mechanic.bukkit.BukkitFlightView;
 import so.alaz.glintwork.mechanic.bukkit.BukkitHarm;
 import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitPvpServer;
@@ -240,6 +246,7 @@ import so.alaz.glintwork.mechanic.bukkit.BukkitRepairServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitVolleyServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitWebs;
 import so.alaz.glintwork.mechanic.bukkit.FaceListener;
+import so.alaz.glintwork.mechanic.bukkit.FlightListener;
 import so.alaz.glintwork.mechanic.bukkit.MinedFaceLookup;
 import so.alaz.glintwork.mechanic.bukkit.RageListener;
 import so.alaz.glintwork.mechanic.bukkit.WearGuard;
@@ -321,6 +328,8 @@ public final class GlintworkPlugin extends JavaPlugin {
     private IntervalStats intervalStats;
     private RepairStats repairStats;
     private AuraStats auraStats;
+    private FlightStats flightStats;
+    private @Nullable FlightKeeper flightKeeper;
     private @Nullable BukkitAllies allyServer;
     private AllyStats allyStats;
     private Allies allies;
@@ -484,6 +493,11 @@ public final class GlintworkPlugin extends JavaPlugin {
             new BukkitRepairServer(getServer()::isOwnedByCurrentRegion, () -> equipmentReader), repairStats));
         auraStats = new AuraStats();
         AuraEffects.register(types, names, new AuraEffects.Context(host, protection, relations, auraStats));
+        flightStats = new FlightStats();
+        FlightKeeper keeper = flightKeeper = new FlightKeeper(new FlightKeeper.Context(new BukkitFlightServer(), host,
+            relations, protection, new BukkitFlightView(this::rageLine), flightStats, this::flies, System::nanoTime));
+        FlightEffects.register(types, keeper);
+        getServer().getPluginManager().registerEvents(new FlightListener(keeper), this);
         AllyGuard allyGuard = new AllyGuard(host, allies, relations, protection, getServer()::getPlayer);
         SummonEffects.register(types, new SummonEffects.Context(host, protection, allyGuard, allies, summons,
             () -> new SummonEffects.Caps(settings.get().engine().alliesPerPlayer(),
@@ -894,6 +908,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         IntervalTasks tasks = intervalTasks = new IntervalTasks(scheduler, equipment, pipeline, standby::active,
             intervalStats, errors::report);
         worn = new WornState(equipment, types.passives(), deny, wornDenials, tasks);
+        worn.watch(keeper);
         wornSweep = new WornSweep(worn, scheduler, getServer());
         worn.standDown(standby::active);
         pipeline.standDown(standby::active);
@@ -1040,10 +1055,19 @@ public final class GlintworkPlugin extends JavaPlugin {
         return CombatLines.of(deathStats, pvp, store, bars == null ? () -> 0 : bars::bars);
     }
 
-    /** The lines of the Movement and auras section of the diagnostics: interval tasks, repairs and auras. */
+    /** The lines of the Movement and auras section of the diagnostics: interval tasks, repairs, auras and flight. */
     private List<DiagnosticReport.Line> movementLines() {
         IntervalTasks tasks = intervalTasks;
-        return MovementLines.of(intervalStats, tasks == null ? () -> 0 : tasks::live, repairStats, auraStats);
+        FlightKeeper keeper = flightKeeper;
+        return MovementLines.of(intervalStats, tasks == null ? () -> 0 : tasks::live, repairStats, auraStats,
+            flightStats, keeper == null ? () -> 0 : keeper::live);
+    }
+
+    /** Whether the enchantment {@code id} gives flight under the interval trigger. */
+    private boolean flies(String id) {
+        return catalog.enchantments().find(id).map(definition -> definition.bindings(BuiltInTriggers.INTERVAL)
+            .stream().anyMatch(binding -> binding.effects().stream().anyMatch(use -> Flight.ID.equals(use.type()))))
+            .orElse(false);
     }
 
     private void nextTick(Location location, Runnable task) {

@@ -795,6 +795,15 @@ combat:
     bar: "<red>Rage <white>x<multiplier></white> <dark_gray>(<hits>/<most>)"
     lost: "<gray>Rage lost"
 
+# What movement enchantments show above the hotbar. flight.warning shows when an enemy comes near a flying player
+# whose flight Glintwork gave, with <seconds> until it ends; flight.ended shows when it ends because an enemy is near,
+# and flight.left when it ends because the player may not fly where it is. An empty line shows nothing.
+movement:
+  flight:
+    warning: "<red>An enemy is near. Your flight ends in <seconds>s."
+    ended: "<red>An enemy is near, so your flight ended."
+    left: "<gray>You may not fly here, so your flight ended."
+
 # The enchantments: the name item lore and books show, and what a book says the enchantment does.
 # An enchantment without a name here shows its id.
 enchant:
@@ -1110,6 +1119,9 @@ enchant:
   voodoo:
     name: "Voodoo"
     description: "Being hit may give the attacker Weakness for 5 seconds."
+  wings:
+    name: "Wings"
+    description: "Lets you fly where the server allows it. An enemy near ends the flight, with no fall damage."
   wither:
     name: "Wither"
     description: "A hit may give the victim Wither III for 2 seconds."
