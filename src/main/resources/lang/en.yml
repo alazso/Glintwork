@@ -1119,6 +1119,9 @@ enchant:
   voodoo:
     name: "Voodoo"
     description: "Being hit may give the attacker Weakness for 5 seconds."
+  wings:
+    name: "Wings"
+    description: "Lets you fly where the server allows it. An enemy near ends the flight, with no fall damage."
   wither:
     name: "Wither"
     description: "A hit may give the victim Wither III for 2 seconds."

@@ -227,7 +227,7 @@ class ShippedDocsTest {
             "charge", "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "guards",
             "headless", "hellforged", "implants", "infestation", "inquisitive", "intimidate", "leadership", "lightning",
             "multiarrow", "necromancer", "nursery", "paralyze", "radiant", "rage", "recover", "revenge", "sandstorm",
-            "selfdestruct", "skillswipe", "sticky_shot", "stormcaller", "tamer");
+            "selfdestruct", "skillswipe", "sticky_shot", "stormcaller", "tamer", "wings");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");

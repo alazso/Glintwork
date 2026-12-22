@@ -152,6 +152,22 @@ class ShippedEnchantmentsTest {
     private final Pipeline pipeline;
     private final List<String> described = new ArrayList<>();
     private final Player miner = Fakes.player("miner");
+    @Test
+    void wingsLetsTheWearerFlyAndTakesAwayOnlyTheFlightItGave() {
+        List<Held> boots = List.of(held("wings", 1, Slot.FEET));
+
+        assertThat(check(wearer, boots, STILL)).containsExactly("near wearer 25.0", "lift wearer");
+        assertThat(protection.asked).singleElement().asString().startsWith("allow_flight wearer at");
+        assertThat(checks(wearer)).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(checkAgain(wearer, boots, STILL)).containsExactly("near wearer 25.0");
+        assertThat(checks(wearer)).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.UNCHANGED);
+        assertThat(flight.markers).containsEntry("wearer", FlightKeeper.GRANTED);
+
+        flight.mayFly.add("bob");
+        assertThat(check(bob, boots, STILL)).isEmpty();
+        assertThat(flight.mayFly).contains("bob");
+    }
+
     private final FakeBreakXp xp = new FakeBreakXp();
     private final DropStats dropStats = new DropStats();
     private final PendingXp heldXp = new PendingXp(dropStats);
@@ -335,7 +351,7 @@ class ShippedEnchantmentsTest {
         "rocket, 3, boots, CRL, 15, 25", "autosmelt, 5, pickaxe, CRL, 25, 100", "furnace, 1, pickaxe, CRL, 100, 100",
         "experience, 3, pickaxe, CRL, 25, 75", "telepathy, 1, tool, CRL, 100, 100",
         "harvester, 1, hoe, CRL, 100, 100", "tiller, 1, hoe, CRL, 100, 100", "planter, 1, hoe, CRL, 100, 100",
-        "greenthumb, 3, hoe, CRL, 10, 30",
+        "greenthumb, 3, hoe, CRL, 10, 30", "wings, 1, boots, CRL, 100, 100",
     })
     void eachFileCarriesTheDefaultLevelGroupCategoriesAndChance(String id, int max, String group, String categories,
                                                                 Double atOne, Double atMax) {
@@ -749,7 +765,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(104).containsExactlyElementsOf(
+        assertThat(listed).hasSize(105).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 

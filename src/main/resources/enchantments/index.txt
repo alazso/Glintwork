@@ -102,4 +102,5 @@ veinminer.yml
 venom.yml
 viper.yml
 voodoo.yml
+wings.yml
 wither.yml

@@ -112,7 +112,7 @@ systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, ve
 Added on main for 0.3.0: acidrain, angel, battlecry, beekeeper, blizzard, boom, charge, commander, decapitation,
 demonforged, disarmer, disorder, doctor, guards, headless, hellforged, implants, infestation, inquisitive,
 intimidate, leadership, lightning, multiarrow, necromancer, nursery, paralyze, radiant, rage, recover, revenge,
-sandstorm, selfdestruct, skillswipe, sticky_shot, stormcaller and tamer.
+sandstorm, selfdestruct, skillswipe, sticky_shot, stormcaller, tamer and wings.
 
 ## Install the alpha
 
@@ -154,7 +154,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 104 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 105 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
