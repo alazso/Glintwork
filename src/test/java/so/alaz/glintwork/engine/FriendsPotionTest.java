@@ -84,6 +84,12 @@ class FriendsPotionTest {
 
     /** Fires {@code effect} on {@code trigger} for Alex at {@link #level} with {@code seed}; returns the host calls. */
     private List<String> fire(String trigger, String effect, Consumer<Activation> seed) throws Exception {
+        return fire(Attempt.Outcome.FIRED, trigger, effect, seed);
+    }
+
+    /** Fires {@code effect} as the other {@code fire} does, into an attempt that ends {@code outcome}. */
+    private List<String> fire(Attempt.Outcome outcome, String trigger, String effect, Consumer<Activation> seed)
+        throws Exception {
         EnchantmentDefinition definition = parser.parse("sample", "sample.yml", yaml(file(trigger, effect))).entry();
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(definition));
         Pipeline pipeline = new Pipeline(() -> registry, types, new Random(7), (who, id) -> false,
@@ -93,13 +99,19 @@ class FriendsPotionTest {
             StoredEnchant.of(ItemState.EMPTY.with("sample", level), registry))), seed);
         assertThat(errors).isEmpty();
         last = pipeline.trace().of(alex.getUniqueId()).getLast();
-        assertThat(last.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last.outcome()).isEqualTo(outcome);
         return List.copyOf(host.calls);
     }
 
     /** Fires {@code effect} on a trigger with no attacker and no victim. */
     private List<String> around(String effect) throws Exception {
         return fire("sneak", effect, activation -> {
+        });
+    }
+
+    /** Fires {@code effect} as {@link #around} does, into an attempt that gave no one anything. */
+    private List<String> unchanged(String effect) throws Exception {
+        return fire(Attempt.Outcome.UNCHANGED, "sneak", effect, activation -> {
         });
     }
 
@@ -149,8 +161,8 @@ class FriendsPotionTest {
             .set(Keys.DAMAGE, new DamageBox(6)))).containsExactly("near Alex 8.0", "potion Sam speed 0 100");
         assertThat(last.notes()).containsExactly("The victim" + SKIPPED);
 
-        assertThat(fire("damage_taken", SPEED, activation -> activation.set(Keys.ATTACKER, sam)
-            .set(Keys.VICTIM, kim).set(Keys.DAMAGE, new DamageBox(6)))).containsExactly("near Alex 8.0");
+        assertThat(fire(Attempt.Outcome.UNCHANGED, "damage_taken", SPEED, activation -> activation.set(Keys.ATTACKER,
+            sam).set(Keys.VICTIM, kim).set(Keys.DAMAGE, new DamageBox(6)))).containsExactly("near Alex 8.0");
         assertThat(last.notes()).containsExactly("The attacker" + SKIPPED, "The victim" + SKIPPED);
 
         assertThat(fire("death", SPEED, activation -> activation.set(Keys.ATTACKER, lee)))
@@ -167,7 +179,9 @@ class FriendsPotionTest {
             + " early.");
 
         targets = 0;
-        assertThat(around(SPEED)).containsExactly("near Alex 8.0");
+        assertThat(unchanged(SPEED)).containsExactly("near Alex 8.0");
+        assertThat(last.notes()).containsExactly("The budget of targets or blocks ran out, so the effect stopped"
+            + " early.");
     }
 
     @Test
@@ -187,7 +201,9 @@ class FriendsPotionTest {
             "{type: friends_potion, potions: []}", "potions", "{type: friends_potion, potions: speed}", "duration",
             "{type: friends_potion, potions: speed, duration: 2h}", "duration",
             "{type: friends_potion, potions: speed, duration: 5s, radius: 17}", "radius",
-            "{type: friends_potion, potions: speed, duration: 5s, holder: yes please}", "holder");
+            "{type: friends_potion, potions: speed, duration: 5s, holder: yes please}", "holder",
+            "{type: friends_potion, potions: speed, duration: 5s, renew: 2h}", "renew",
+            "{type: friends_potion, potions: speed, duration: 5s, renew: soon}", "renew");
         for (Map.Entry<String, String> use : wrong.entrySet()) {
             assertThat(problems(use.getKey())).as(use.getKey()).extracting(ConfigProblem::path)
                 .contains("triggers[0].effects[0]." + use.getValue());
@@ -202,7 +218,7 @@ class FriendsPotionTest {
         assertThat(effect.stage()).isEqualTo(Effect.Stage.OUTCOME);
         assertThat(effect.description()).contains("never gives them to the attacker or the victim of the trigger");
         assertThat(effect.options().names()).containsExactly("potions", "level", "duration", "duration-per-level",
-            "radius", "holder");
+            "radius", "holder", "renew");
 
         for (boolean cancelled : List.of(false, true)) {
             EnchantmentDefinition definition = parser.parse("sample", "sample.yml", yaml(file("melee_hit", SPEED)))
@@ -226,22 +242,161 @@ class FriendsPotionTest {
     @Test
     void noFriendIsNotedWithTheReason() throws Exception {
         friendless = "the player is on no scoreboard team";
-        assertThat(around(SPEED)).isEmpty();
+        assertThat(unchanged(SPEED)).isEmpty();
         assertThat(last.notes()).containsExactly("No friend was found: the player is on no scoreboard team.");
 
         friendless = null;
         relationOf.clear();
-        assertThat(around(SPEED)).containsExactly("near Alex 8.0");
+        assertThat(unchanged(SPEED)).containsExactly("near Alex 8.0");
         assertThat(last.notes()).containsExactly("No friend was within 8 blocks.");
 
         relationOf.put("Sam", Relations.Relation.UNKNOWN);
-        assertThat(around(SPEED)).containsExactly("near Alex 8.0");
+        assertThat(unchanged(SPEED)).containsExactly("near Alex 8.0");
         assertThat(last.notes()).containsExactly("The relation check failed for 1 player within 8 blocks, so it did"
             + " not count as a friend.");
 
         host.spectators.add("Alex");
-        assertThat(around(SPEED)).isEmpty();
+        assertThat(unchanged(SPEED)).isEmpty();
         assertThat(last.notes()).containsExactly("No friend was found: the player is in spectator mode.");
+    }
+
+    @Test
+    void aFriendWithEnoughLeftIsSkippedAndTakesNoTarget() throws Exception {
+        targets = 1;
+        host.active.put("Sam speed", new RecordingHost.Active(0, 100));
+
+        assertThat(around(SPEED)).containsExactly("near Alex 8.0", "potion Kim speed 0 100");
+        assertThat(last.notes()).containsExactly("1 friend within 8 blocks still had enough of what friends_potion"
+            + " gives.");
+    }
+
+    @Test
+    void renewGivesOnlyAtOrUnderTheRenewTime() throws Exception {
+        String haste = "{type: friends_potion, potions: haste, level: 1, duration: 16s, renew: 11s}";
+        host.active.put("Sam haste", new RecordingHost.Active(0, 240));
+        host.active.put("Kim haste", new RecordingHost.Active(0, 220));
+
+        assertThat(around(haste)).containsExactly("near Alex 8.0", "potion Kim haste 0 320");
+        host.active.put("Sam haste", new RecordingHost.Active(0, 221));
+        assertThat(around(haste)).containsExactly("near Alex 8.0", "potion Kim haste 0 320");
+        host.active.put("Sam haste", new RecordingHost.Active(0, 220));
+        assertThat(around(haste)).containsExactly("near Alex 8.0", "potion Sam haste 0 320", "potion Kim haste 0 320");
+        assertThat(last.notes()).isEmpty();
+    }
+
+    @Test
+    void withoutRenewOnlyAFriendWithTheFullDurationIsSkipped() throws Exception {
+        host.active.put("Sam speed", new RecordingHost.Active(0, 100));
+        host.active.put("Kim speed", new RecordingHost.Active(0, 99));
+
+        assertThat(around(SPEED)).containsExactly("near Alex 8.0", "potion Kim speed 0 100");
+        assertThat(around("{type: friends_potion, potions: speed, duration: 5s, renew: 30s}"))
+            .containsExactly("near Alex 8.0", "potion Kim speed 0 100");
+        host.active.put("Kim speed", new RecordingHost.Active(0, 100));
+        assertThat(unchanged(SPEED)).containsExactly("near Alex 8.0");
+        assertThat(last.notes()).containsExactly("2 friends within 8 blocks still had enough of what friends_potion"
+            + " gives.");
+    }
+
+    @Test
+    void anInfiniteWornEffectIsNeverSentAgain() throws Exception {
+        host.active.put("Sam haste", new RecordingHost.Active(0, Integer.MAX_VALUE));
+        host.active.put("Kim haste", new RecordingHost.Active(0, Integer.MAX_VALUE));
+
+        assertThat(unchanged("{type: friends_potion, potions: haste, level: 1, duration: 1h}"))
+            .containsExactly("near Alex 8.0");
+        assertThat(unchanged("{type: friends_potion, potions: haste, level: 1, duration: 16s, renew: 1h}"))
+            .containsExactly("near Alex 8.0");
+    }
+
+    @Test
+    void aStrongerEffectIsKept() throws Exception {
+        host.active.put("Sam haste", new RecordingHost.Active(1, 360));
+        host.active.put("Kim haste", new RecordingHost.Active(0, 360));
+
+        assertThat(unchanged("{type: friends_potion, potions: haste, level: 1, duration: 16s, renew: 11s}"))
+            .containsExactly("near Alex 8.0");
+        assertThat(around("{type: friends_potion, potions: haste, level: 2, duration: 16s, renew: 11s}"))
+            .containsExactly("near Alex 8.0", "potion Kim haste 1 320");
+        assertThat(last.notes()).containsExactly("1 friend within 8 blocks still had enough of what friends_potion"
+            + " gives.");
+    }
+
+    @Test
+    void onlyThePotionsThatAreDueAreGiven() throws Exception {
+        host.active.put("Sam speed", new RecordingHost.Active(0, 300));
+        host.active.put("Kim regeneration", new RecordingHost.Active(0, 150));
+
+        assertThat(around("{type: friends_potion, potions: [speed, regeneration], level: 1, duration: 10s}"))
+            .containsExactly("near Alex 8.0", "potion Sam regeneration 0 200", "potion Kim speed 0 200",
+                "potion Kim regeneration 0 200");
+    }
+
+    @Test
+    void noFriendGivenAnythingIsUnchangedAndSpendsNoCooldown() throws Exception {
+        host.active.put("Sam speed", new RecordingHost.Active(0, 100));
+        host.active.put("Kim speed", new RecordingHost.Active(0, 100));
+        EnchantmentDefinition definition = parser.parse("sample", "sample.yml", yaml("config-version: 1\n"
+            + "max-level: 10\ngroups: [armor]\ntriggers:\n  - trigger: sneak\n    cooldown: 1m\n    effects: ["
+            + SPEED + "]\n")).entry();
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(definition));
+        Pipeline pipeline = new Pipeline(() -> registry, types, new Random(7), (who, id) -> false,
+            () -> new Budget(targets, 4), (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
+        List<Held> worn = List.of(new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("sample", 1), registry)));
+
+        pipeline.fire("sneak", alex, worn, activation -> {
+        });
+        host.active.remove("Kim speed");
+        pipeline.fire("sneak", alex, worn, activation -> {
+        });
+        pipeline.fire("sneak", alex, worn, activation -> {
+        });
+
+        assertThat(errors).isEmpty();
+        assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::outcome).containsExactly(
+            Attempt.Outcome.UNCHANGED, Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+        assertThat(pipeline.trace().of(alex.getUniqueId()).getFirst().notes()).containsExactly("2 friends within 8"
+            + " blocks still had enough of what friends_potion gives.", "The cooldown was given back.");
+        assertThat(host.calls).containsExactly("near Alex 8.0", "near Alex 8.0", "potion Kim speed 0 100");
+    }
+
+    @Test
+    void aRefusedPotionGivesItsTargetBack() throws Exception {
+        targets = 1;
+        host.refused.add("Sam");
+
+        assertThat(around(SPEED)).containsExactly("near Alex 8.0", "potion Sam speed 0 100", "potion Kim speed 0 100");
+        assertThat(last.notes()).containsExactly("The server or a plugin refused what friends_potion gives to 1 friend"
+            + " within 8 blocks.");
+
+        host.refused.add("Kim");
+        assertThat(unchanged(SPEED)).containsExactly("near Alex 8.0", "potion Sam speed 0 100",
+            "potion Kim speed 0 100");
+        assertThat(last.notes()).containsExactly("The server or a plugin refused what friends_potion gives to 2"
+            + " friends within 8 blocks.");
+    }
+
+    @Test
+    void theHolderFollowsTheSameRuleAndTakesNoTarget() throws Exception {
+        String lead = "{type: friends_potion, potions: speed, duration: 5s, holder: true}";
+        targets = 1;
+        host.active.put("Alex speed", new RecordingHost.Active(0, 100));
+        host.active.put("Sam speed", new RecordingHost.Active(0, 100));
+
+        assertThat(around(lead)).containsExactly("near Alex 8.0", "potion Kim speed 0 100");
+        assertThat(last.notes()).containsExactly("The holder still had enough of what friends_potion gives.",
+            "1 friend within 8 blocks still had enough of what friends_potion gives.");
+
+        relationOf.clear();
+        assertThat(unchanged(lead)).containsExactly("near Alex 8.0");
+        assertThat(last.notes()).containsExactly("No friend was within 8 blocks.", "The holder still had enough of"
+            + " what friends_potion gives.");
+
+        host.active.clear();
+        host.refused.add("Alex");
+        assertThat(unchanged(lead)).containsExactly("potion Alex speed 0 100", "near Alex 8.0");
+        assertThat(last.notes()).containsExactly("No friend was within 8 blocks.", "The server or a plugin refused"
+            + " what friends_potion gives to the holder.");
     }
 
     @Test

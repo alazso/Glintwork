@@ -136,13 +136,21 @@ public final class Activation {
         note(Objects.requireNonNull(note, "note"));
     }
 
-    /** Marks the start of one effect, which counts as a change unless it reports {@link #unchanged}. */
+    /**
+     * Reports that the effect running now changed nothing, as {@link #unchanged(String)} does, for an effect whose
+     * notes, or those of the search it ran, already say why.
+     */
+    public void unchanged() {
+        unchangedNow = true;
+    }
+
+    /** Marks the start of one effect, which counts as a change unless it reports {@link #unchanged(String)}. */
     void effectStarted() {
         unchangedNow = false;
     }
 
     /**
-     * Marks the end of one effect. It changed something unless it reported {@link #unchanged} since
+     * Marks the end of one effect. It changed something unless it reported {@link #unchanged(String)} since
      * {@link #effectStarted}; one that threw always counts as a change.
      */
     void effectEnded(boolean threw) {

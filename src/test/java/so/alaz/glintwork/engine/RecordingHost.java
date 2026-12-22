@@ -49,6 +49,10 @@ final class RecordingHost implements Host {
     final Set<String> full = new HashSet<>();
     /** The names of the entities whose food and saturation a feed cannot raise. */
     final Set<String> fed = new HashSet<>();
+    /** The names of the entities whose potion effects a potion never changes, as when a plugin cancels it. */
+    final Set<String> refused = new HashSet<>();
+    /** The potion effect each entity has, by {@code name type}; one not listed has none. */
+    final Map<String, Active> active = new HashMap<>();
     /** The standing of each entity by name; one not listed stands as a player or as another living entity. */
     final Map<String, Standing> standings = new HashMap<>();
     /** Whether standings are read from the entities themselves, as on a server, instead of {@link #standings}. */
@@ -59,6 +63,15 @@ final class RecordingHost implements Host {
     final List<String> rays = new ArrayList<>();
     /** The named places, each the middle of the entity of that name or a place a test named. */
     private final Map<String, Location> spots = new LinkedHashMap<>();
+
+    /**
+     * A potion effect an entity has.
+     *
+     * @param amplifier 0 for level one
+     * @param ticks the ticks it has left, {@link Integer#MAX_VALUE} for one without end
+     */
+    record Active(int amplifier, int ticks) {
+    }
 
     /** The place named {@code name}, made apart from every other named place on the first call. */
     Location spot(String name) {
@@ -86,8 +99,15 @@ final class RecordingHost implements Host {
     }
 
     @Override
-    public void potion(LivingEntity target, String type, int amplifier, int ticks) {
+    public boolean potion(LivingEntity target, String type, int amplifier, int ticks) {
         calls.add("potion " + target.getName() + " " + type + " " + amplifier + " " + ticks);
+        return !refused.contains(target.getName());
+    }
+
+    @Override
+    public int potionLeft(LivingEntity target, String type, int amplifier) {
+        Active has = active.get(target.getName() + " " + type);
+        return has != null && has.amplifier() >= amplifier ? has.ticks() : 0;
     }
 
     @Override

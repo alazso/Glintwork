@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -75,11 +76,41 @@ public final class BukkitHost implements Host {
     }
 
     @Override
-    public void potion(LivingEntity target, String type, int amplifier, int ticks) {
+    public boolean potion(LivingEntity target, String type, int amplifier, int ticks) {
         PotionEffectType potion = potionType(type);
-        if (potion != null) {
-            target.addPotionEffect(new PotionEffect(potion, ticks, amplifier));
+        return potion != null && give(target, new PotionEffect(potion, ticks, amplifier));
+    }
+
+    /**
+     * Gives {@code target} {@code effect} and tells whether its effect of that type changed, a hidden weaker one
+     * included. {@code addPotionEffect} returns true on 26.1.2 whatever the server did, so the effect is read before
+     * and after. An effect given while {@code target} ticks its own effects is added after that tick and reads as
+     * unchanged.
+     */
+    static boolean give(LivingEntity target, PotionEffect effect) {
+        PotionEffect before = target.getPotionEffect(effect.getType());
+        target.addPotionEffect(effect);
+        return !Objects.equals(before, target.getPotionEffect(effect.getType()));
+    }
+
+    @Override
+    public int potionLeft(LivingEntity target, String type, int amplifier) {
+        PotionEffectType potion = potionType(type);
+        return potion == null ? 0 : left(target.getPotionEffect(potion), amplifier);
+    }
+
+    /**
+     * The ticks left of {@code effect} and the effects it hides at {@code amplifier} or higher, the most of them;
+     * {@link Integer#MAX_VALUE} for one without end, and 0 when none is.
+     */
+    static int left(@Nullable PotionEffect effect, int amplifier) {
+        int most = 0;
+        for (PotionEffect each = effect; each != null; each = each.getHiddenPotionEffect()) {
+            if (each.getAmplifier() >= amplifier) {
+                most = Math.max(most, each.isInfinite() ? Integer.MAX_VALUE : each.getDuration());
+            }
         }
+        return most;
     }
 
     @Override

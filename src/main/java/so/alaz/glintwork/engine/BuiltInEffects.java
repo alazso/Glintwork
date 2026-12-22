@@ -77,6 +77,9 @@ public final class BuiltInEffects {
         "How far from the holder a friend may be, in blocks.");
     private static final Option<Boolean> HOLDER = Option.optional("holder", OptionTypes.bool(), false,
         "Whether the holder gets them too.");
+    private static final Option<Duration> RENEW = Option.absent("renew", OptionTypes.duration(LONGEST_POTION),
+        "Gives a friend a potion effect only when what they have of it, at this level or higher, has this much or less"
+            + " left. Without it, a friend is given it when they have less than the duration left.");
     private static final Option<Scaled> PER_FRIEND = Option.optional("amount", OptionTypes.scaled(0, MOST_HEALTH),
         Scaled.constant(0.5), "What each friend adds, in half hearts.");
     private static final Option<Integer> MOST_FRIENDS = Option.optional("most", OptionTypes.integer(1, 16), 8,
@@ -157,7 +160,7 @@ public final class BuiltInEffects {
         effects.register(Types.effect(FRIENDS_POTION, "Gives the friends near the holder helpful potion effects for a"
                 + " time, and the holder too when holder is true. It never gives them to the attacker or the victim of"
                 + " the trigger.",
-            OptionSchema.of(helpfulPotions, LEVEL, POTION_TIME, POTION_TIME_STEP, FRIEND_RADIUS, HOLDER),
+            OptionSchema.of(helpfulPotions, LEVEL, POTION_TIME, POTION_TIME_STEP, FRIEND_RADIUS, HOLDER, RENEW),
             (activation, options) -> giveFriends(host, relations, new Use(activation, options),
                 options.get(helpfulPotions))));
 
@@ -379,30 +382,78 @@ public final class BuiltInEffects {
 
     /**
      * Gives {@code potions} to the holder when {@code holder} is set, taking nothing from the budget, and to each
-     * friend {@link #beside} finds, taking one target of the budget for each and stopping when the budget runs out.
-     * Asks no protection: every potion is helpful.
+     * friend {@link #beside} finds, taking one target of the budget for each friend a potion is due to and stopping
+     * when the budget runs out. A potion is due to one who has less than its duration left of it, at its level or
+     * higher, and no more than {@code renew} when it is set. A friend no potion is due to takes no target, and one
+     * whose every potion the server or a plugin refused gives the target back. Reports that it changed nothing when
+     * it gave no one anything. Asks no protection: every potion is helpful.
      */
     private static void giveFriends(Host host, Relations relations, Use use, List<String> potions) {
         Activation activation = use.activation();
+        LivingEntity actor = activation.actor();
         int amplifier = (int) Math.round(use.scaled(LEVEL)) - 1;
         int ticks = ticks(use.options().get(POTION_TIME), use.options().get(POTION_TIME_STEP), activation.level(),
             LONGEST_POTION);
+        int most = use.options().find(RENEW).map(renew -> Math.min(ticks - 1, ticks(renew))).orElse(ticks - 1);
+        double radius = use.scaled(FRIEND_RADIUS);
+        List<String> notes = new ArrayList<>();
+        boolean gave = false;
         if (use.options().get(HOLDER)) {
-            give(host, activation.actor(), potions, amplifier, ticks);
-        }
-        for (LivingEntity friend : beside(host, relations, activation, use.scaled(FRIEND_RADIUS),
-            FRIENDS_POTION + " never gives to")) {
-            if (!activation.budget().takeTarget()) {
-                return;
+            List<String> due = due(host, actor, potions, amplifier, most);
+            if (due.isEmpty()) {
+                notes.add("The holder still had enough of what " + FRIENDS_POTION + " gives.");
+            } else if (give(host, actor, due, amplifier, ticks)) {
+                gave = true;
+            } else {
+                notes.add("The server or a plugin refused what " + FRIENDS_POTION + " gives to the holder.");
             }
-            give(host, friend, potions, amplifier, ticks);
+        }
+        int covered = 0;
+        int refused = 0;
+        for (LivingEntity friend : beside(host, relations, activation, radius, FRIENDS_POTION + " never gives to")) {
+            List<String> due = due(host, friend, potions, amplifier, most);
+            if (due.isEmpty()) {
+                covered++;
+            } else if (!activation.budget().takeTarget()) {
+                break;
+            } else if (give(host, friend, due, amplifier, ticks)) {
+                gave = true;
+            } else {
+                activation.budget().returnTarget();
+                refused++;
+            }
+        }
+        String within = " within " + Nearby.blocks(radius) + " blocks";
+        if (covered > 0) {
+            notes.add((covered == 1 ? "1 friend" : covered + " friends") + within + " still had enough of what "
+                + FRIENDS_POTION + " gives.");
+        }
+        if (refused > 0) {
+            notes.add("The server or a plugin refused what " + FRIENDS_POTION + " gives to "
+                + (refused == 1 ? "1 friend" : refused + " friends") + within + ".");
+        }
+        if (gave) {
+            notes.forEach(activation::note);
+        } else if (notes.isEmpty()) {
+            activation.unchanged();
+        } else {
+            notes.subList(0, notes.size() - 1).forEach(activation::note);
+            activation.unchanged(notes.getLast());
         }
     }
 
-    private static void give(Host host, LivingEntity target, List<String> potions, int amplifier, int ticks) {
+    /** The potions of {@code potions} {@code target} has {@code most} ticks or less of, at {@code amplifier} or up. */
+    private static List<String> due(Host host, LivingEntity target, List<String> potions, int amplifier, int most) {
+        return potions.stream().filter(potion -> host.potionLeft(target, potion, amplifier) <= most).toList();
+    }
+
+    /** Gives {@code target} each of {@code potions}; returns whether the server took at least one. */
+    private static boolean give(Host host, LivingEntity target, List<String> potions, int amplifier, int ticks) {
+        boolean took = false;
         for (String potion : potions) {
-            host.potion(target, potion, amplifier, ticks);
+            took |= host.potion(target, potion, amplifier, ticks);
         }
+        return took;
     }
 
     /**

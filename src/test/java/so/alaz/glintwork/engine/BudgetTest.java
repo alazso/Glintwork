@@ -17,4 +17,16 @@ class BudgetTest {
         assertThat(budget.takeBlock()).isTrue();
         assertThat(budget.takeBlock()).isFalse();
     }
+
+    @Test
+    void aTargetGivenBackCanBeTakenAgain() {
+        Budget budget = new Budget(1, 0);
+
+        assertThat(budget.takeTarget()).isTrue();
+        assertThat(budget.takeTarget()).isFalse();
+        budget.returnTarget();
+        assertThat(budget.exhausted()).isTrue();
+        assertThat(budget.takeTarget()).isTrue();
+        assertThat(budget.takeTarget()).isFalse();
+    }
 }

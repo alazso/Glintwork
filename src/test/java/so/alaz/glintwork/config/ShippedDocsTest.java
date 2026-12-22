@@ -572,7 +572,8 @@ class ShippedDocsTest {
             assertThat(combat).contains("| `" + id + "` |");
             for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
                 assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())
-                    .contains(option.fallback() == null ? "| required |" : "| `" + shown(option.fallback()) + "` |");
+                    .contains(option.required() ? "| required |" : option.fallback() == null ? "| the duration |"
+                        : "| `" + shown(option.fallback()) + "` |");
             }
         }
     }
@@ -585,8 +586,9 @@ class ShippedDocsTest {
             .contains("Only friends count, so for a player on no team it reaches no one besides the holder, and"
                 + " `/glintwork explain` says why.")
             .contains("It never gives them to the attacker or the victim of the trigger, even a friend, so a killer who"
-                + " is a friend gains nothing from a `death` trigger. Each friend takes one of"
-                + " `engine.budget.targets`, and the holder takes none.")
+                + " is a friend gains nothing from a `death` trigger.")
+            .contains("Each friend it gives a potion to takes one of `engine.budget.targets`; a friend who still has"
+                + " enough of it, as `renew` says, takes none, and the holder takes none.")
             .contains("a harmful or neutral one, and `instant_health`, which hurts the undead, is refused when the"
                 + " file loads.");
     }

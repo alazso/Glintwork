@@ -1048,7 +1048,8 @@ change, and so does an effect that fails with an error. `heal` reports it for a 
 health, and then fires no event other plugins see; `feed` reports it when the food and saturation it restores are
 already as high as they go. So Doctor, Enlightened, Lifesteal and Vampire show `unchanged` when the one they heal
 is at full health, FeedMe when the food bar is full and Nutrition when the saturation is as high as the food level.
-SystemReboot still counts as fired, because it stops the hit.
+`friends_potion` reports it when it gives no one a potion effect, so Revenge shows `unchanged` when no friend is
+near. SystemReboot still counts as fired, because it stops the hit.
 
 `hit-percent` reads the damage the hit lands with after every plugin and enchantment changed it, before shields and
 armor. A second hit within the moment a mob or player cannot be hurt again counts only the part above the earlier
@@ -1552,10 +1553,15 @@ says whom it left and why.
 [Friends](#friends) makes a friend, nearest first. Only friends count, so for a player on no team it reaches no one
 besides the holder, and `/glintwork explain` says why. Players in spectator mode, players the holder cannot see and
 players who cannot see the holder never count. It never gives them to the attacker or the victim of the trigger,
-even a friend, so a killer who is a friend gains nothing from a `death` trigger. Each friend takes one of
-`engine.budget.targets`, and the holder takes none. It asks no protection, since every potion effect it gives
-helps: a harmful or neutral one, and `instant_health`, which hurts the undead, is refused when the file loads.
-`friends_potion` loads under any trigger, `on-generated: true` included.
+even a friend, so a killer who is a friend gains nothing from a `death` trigger. A friend, or the holder, who still
+has enough of a potion effect is not given it again: enough is more than `renew` left of it at that level or
+higher, and without `renew` at least the whole duration. So a stronger or longer effect, such as a beacon's or one
+an armor piece gives while worn, is kept and never sent again. Each friend it gives a potion to takes one of
+`engine.budget.targets`; a friend who still has enough of it, as `renew` says, takes none, and the holder takes
+none. When it gives no one anything, it reports that it changed nothing (see
+[When effects run](#when-effects-run)), and `/glintwork explain` says why. It asks no protection, since every
+potion effect it gives helps: a harmful or neutral one, and `instant_health`, which hurts the undead, is refused
+when the file loads. `friends_potion` loads under any trigger, `on-generated: true` included.
 
 `damage_per_friend` adds `amount` to the hit for each friend within `radius` of the holder, counting at most `most`
 friends, so by default a hit gains at most 4 (2 hearts). It finds friends as `friends_potion` does and never counts
@@ -1651,6 +1657,7 @@ says why it moved nothing.
 | `duration-per-level` | `friends_potion` | `0s` | What each level above the first adds to the duration |
 | `radius` | `friends_potion` | `8` | How far from the holder a friend may be, from 1 to 16 blocks |
 | `holder` | `friends_potion` | `false` | Whether the holder gets them too |
+| `renew` | `friends_potion` | the duration | Gives a potion effect only to one who has this much or less of it left, at that level or higher, up to 1 hour. Without it, to one who has less than the duration left |
 | `amount` | `damage_per_friend` | `0.5` | What each friend adds to the hit, in half hearts |
 | `radius` | `damage_per_friend` | `8` | How far from the holder a friend may be, from 1 to 16 blocks |
 | `most` | `damage_per_friend` | `8` | The most friends that count, from 1 to 16 |
@@ -1777,10 +1784,11 @@ in spectator mode, players the wearer cannot see, players who cannot see the wea
 count. What Leadership adds is not multiplied by `damage_multiply` or `rage`, as with `damage_add`.
 
 Charge and Revenge count friends the same way, within 8 blocks of the killer or of where the holder fell, and give
-each friend the potion effects once, taking one of `engine.budget.targets` for each. Charge gives the killer Speed
-too, through `holder: true` in its file, without taking from the budget. For a player on no team, Charge speeds up
-the killer alone and Revenge gives nothing, and `/glintwork explain` says why. They never give to the player killed
-or to the killer of the holder, even a friend.
+each friend the potion effects once, taking one of `engine.budget.targets` for each friend given one. Charge gives
+the killer Speed too, through `holder: true` in its file, without taking from the budget. A friend who already has
+as much of an effect keeps theirs. For a player on no team, Charge speeds up the killer alone and Revenge gives
+nothing, and `/glintwork explain` says why. They never give to the player killed or to the killer of the holder,
+even a friend.
 
 ### Hits on players
 

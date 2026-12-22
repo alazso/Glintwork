@@ -55,8 +55,20 @@ public interface Host {
      * @param type the id of the effect type, such as {@code poison}
      * @param amplifier 0 for level one
      * @param ticks how long it lasts
+     * @return whether the effect of that type {@code target} has changed: false when the server or a plugin refused
+     *     it, or when {@code target} already had it at least as strong and as long
      */
-    void potion(LivingEntity target, String type, int amplifier, int ticks);
+    boolean potion(LivingEntity target, String type, int amplifier, int ticks);
+
+    /**
+     * The ticks left of the potion effect {@code type} that {@code target} has at {@code amplifier} or higher: the
+     * most of the effect it has and of the weaker ones that effect hides until it ends. {@link Integer#MAX_VALUE} for
+     * an effect without end, and 0 when it has none.
+     *
+     * @param type the id of the effect type, such as {@code haste}
+     * @param amplifier 0 for level one
+     */
+    int potionLeft(LivingEntity target, String type, int amplifier);
 
     /** Whether the potion effect {@code type}, such as {@code speed}, is one the server counts as beneficial. */
     boolean beneficial(String type);
