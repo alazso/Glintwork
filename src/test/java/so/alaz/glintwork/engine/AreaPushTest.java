@@ -391,6 +391,7 @@ class AreaPushTest {
 
         assertThat(hit(zombie, "{type: area_push, at: attacker}")).isEmpty();
         assertThat(protection.asked).isEmpty();
+        assertThat(last.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
         assertThat(notes()).containsExactly("The trigger melee_hit has no attacker, so nothing happened to it.");
     }
 

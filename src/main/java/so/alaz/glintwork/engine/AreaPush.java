@@ -94,6 +94,7 @@ public final class AreaPush implements Effect {
     public void apply(Activation activation, Options options) {
         LivingEntity centre = BuiltInTargets.resolve(host, targets, at, activation, options);
         if (centre == null) {
+            activation.unchanged();
             return;
         }
         int level = activation.level();

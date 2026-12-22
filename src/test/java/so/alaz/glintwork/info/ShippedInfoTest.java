@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.logging.Logger;
+import java.util.stream.IntStream;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.MaterialSource;
 import so.alaz.glintwork.definition.TestMaterials;
+import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.taffy.platform.Messages;
 
@@ -83,6 +85,12 @@ class ShippedInfoTest {
         Object max = scaled.get("max");
         double value = base + (perLevel == null ? 0 : ((Number) perLevel).doubleValue()) * (level - 1);
         return Math.max(0, Math.min(max == null ? 100 : ((Number) max).doubleValue(), value));
+    }
+
+    /** Whether {@code trigger} in a file runs on {@code interval} at 100 percent at every level up to {@code max}. */
+    private static boolean always(Map<?, ?> trigger, int max) {
+        return "interval".equals(trigger.get("trigger"))
+            && IntStream.rangeClosed(1, max).allMatch(level -> chance(trigger.get("chance"), level) >= 100);
     }
 
     /** {@code named} and every group those include in the shipped {@code groups.yml}, directly or not. */
@@ -156,7 +164,8 @@ class ShippedInfoTest {
                 .containsExactlyInAnyOrderElementsOf(file.getStringList("categories"));
             assertThat(detail.conflicts()).as(definition.id())
                 .containsExactlyElementsOf(conflicts.getOrDefault(definition.id(), Set.of()));
-            List<Map<?, ?>> triggers = file.getMapList("triggers");
+            List<Map<?, ?>> triggers = file.getMapList("triggers").stream()
+                .filter(trigger -> !always(trigger, max)).toList();
             assertThat(detail.chances()).as(definition.id()).hasSize(triggers.size());
             for (int trigger = 0; trigger < triggers.size(); trigger++) {
                 InfoDetail.Chance shown = detail.chances().get(trigger);
@@ -198,6 +207,26 @@ class ShippedInfoTest {
             "Chance: always, while the item is worn or held", "Chance on being hit: 10%");
         assertThat(InfoDetail.of(catalog.enchantments().find("lifesteal").orElseThrow(), catalog.enchantments(),
             catalog.groups(), catalog.categories()).passive()).isFalse();
+    }
+
+    @Test
+    void anIntervalBindingThatAlwaysRunsShowsTheAlwaysLine() throws Exception {
+        EnchantmentDefinition aura = InfoFixtures.definition("aura", true, 3, Set.of("boots"), Set.of(), Set.of(),
+            List.of(InfoFixtures.trigger("interval", Scaled.constant(100))));
+        EnchantmentDefinition rain = InfoFixtures.definition("rain", true, 3, Set.of("boots"), Set.of(), Set.of(),
+            List.of(InfoFixtures.trigger("interval", new Scaled(5, 5, 0, 100))));
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(aura, rain));
+        InfoText text = new InfoText(messages());
+
+        List<String> always = text.chat(Locale.ENGLISH, InfoDetail.of(aura, registry, InfoFixtures.groups(),
+            InfoFixtures.categories())).stream().map(PLAIN::serialize).toList();
+        List<String> rolled = text.chat(Locale.ENGLISH, InfoDetail.of(rain, registry, InfoFixtures.groups(),
+            InfoFixtures.categories())).stream().map(PLAIN::serialize).toList();
+
+        assertThat(always).endsWith("Cannot share an item with: none",
+            "Chance: always, while the item is worn or held");
+        assertThat(rolled).endsWith("Cannot share an item with: none",
+            "Chance on a check each second: 5%, 10%, 15%");
     }
 
     @Test

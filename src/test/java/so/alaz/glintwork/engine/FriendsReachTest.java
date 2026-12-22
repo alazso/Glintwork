@@ -129,11 +129,16 @@ class FriendsReachTest {
 
     /** Fires {@code id} for {@code actor} and returns who got a potion effect. */
     private List<String> fire(Player actor, String id) {
+        return fire(actor, id, Attempt.Outcome.FIRED);
+    }
+
+    /** Fires {@code id} for {@code actor} into an attempt that ends {@code ends}; returns who got a potion effect. */
+    private List<String> fire(Player actor, String id, Attempt.Outcome ends) {
         host.calls.clear();
         pipeline.fire("sneak", actor, List.of(new Held(Slot.CHEST,
             StoredEnchant.of(ItemState.EMPTY.with(id, 1), registry))), activation -> { });
         Attempt attempt = pipeline.trace().of(actor.getUniqueId()).getLast();
-        assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(attempt.outcome()).isEqualTo(ends);
         notes = attempt.notes();
         assertThat(errors).isEmpty();
         return host.calls.stream().filter(call -> call.startsWith("potion ")).toList();
@@ -166,7 +171,7 @@ class FriendsReachTest {
         board.main.put("Alex", rank);
         board.main.put("Sam", rank);
         board.main.put("Kim", rank);
-        assertThat(fire(alex, "rally")).isEmpty();
+        assertThat(fire(alex, "rally", Attempt.Outcome.UNCHANGED)).isEmpty();
         assertThat(notes).containsExactly("No friend was found: the team rank of the player has friendly fire on, and"
             + " relations.scoreboard-teams counts only teams with friendly fire off.");
     }
@@ -356,8 +361,10 @@ class FriendsReachTest {
 
         assertThat(charge(alex, 3, lee, "player")).containsExactly("potion Alex speed 1 180");
         assertThat(notes).containsExactly("No friend was within 8 blocks.");
+        assertThat(outcome).isEqualTo(Attempt.Outcome.FIRED);
         assertThat(revenge(alex, null, false)).isEmpty();
         assertThat(notes).containsExactly("No friend was within 8 blocks.");
+        assertThat(outcome).isEqualTo(Attempt.Outcome.UNCHANGED);
 
         board.main.remove("Alex");
         assertThat(charge(alex, 3, lee, "player")).containsExactly("potion Alex speed 1 180");

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.Mockito.mock;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -124,7 +125,9 @@ class BuiltInTypesTest {
             settle.accept(pending);
         }
         assertThat(errors).isEmpty();
-        last = pipeline.trace().of(self.getUniqueId()).getLast();
+        last = BuiltInTriggers.INTERVAL.equals(trigger)
+            ? pipeline.trace().checks(self.getUniqueId()).getLast().latest()
+            : pipeline.trace().of(self.getUniqueId()).getLast();
         return last.outcome();
     }
 
@@ -215,6 +218,57 @@ class BuiltInTypesTest {
         assertThat(effect(1, feed)).containsExactly("feed self 2 1.0");
         assertThat(effect(8, feed)).containsExactly("feed self 6 2.0");
         assertThat(effect(1, "{type: feed, food: 3}")).containsExactly("feed self 3 0.0");
+    }
+
+    @Test
+    void healAtFullHealthIsUnchanged() throws Exception {
+        host.full.add("self");
+
+        assertThat(run(1, "", "{type: heal, amount: 2}", activation -> { })).isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(host.calls).containsExactly("heal self 2.0");
+        assertThat(last.notes()).containsExactly("The heal effect restored no health: the target is dead or at full"
+            + " health, the amount is 0, or a plugin cancelled the healing.");
+    }
+
+    @Test
+    void healThatRestoresHealthFires() throws Exception {
+        host.full.add("victim");
+
+        assertThat(run(1, "", "{type: heal, amount: 2}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last.notes()).isEmpty();
+        assertThat(run(1, "", "{type: heal, target: victim, amount: 2}, {type: heal, amount: 1}",
+            activation -> activation.set(Keys.VICTIM, victim))).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).containsExactly("heal victim 2.0", "heal self 1.0");
+    }
+
+    @Test
+    void anEffectWhoseTargetTheTriggerLacksChangesNothing() throws Exception {
+        assertThat(run(1, "", "{type: heal, target: attacker, amount: 2}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(host.calls).isEmpty();
+        assertThat(last.notes()).containsExactly("The trigger melee_hit has no attacker, so nothing happened to it.");
+
+        assertThat(run(1, "", "{type: push, from: attacker, power: 1}",
+            activation -> activation.set(Keys.VICTIM, victim))).isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(host.calls).isEmpty();
+        assertThat(last.notes()).containsExactly("The trigger melee_hit has no attacker, so nothing happened to it.");
+
+        assertThat(run(1, "", "{type: heal, target: attacker, amount: 2}, {type: heal, amount: 1}",
+            activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).containsExactly("heal self 1.0");
+    }
+
+    @Test
+    void feedOnAFullBarIsUnchanged() throws Exception {
+        host.fed.add("self");
+
+        assertThat(run(1, "", "{type: feed, food: 2}", activation -> { })).isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(host.calls).containsExactly("feed self 2 0.0");
+        assertThat(last.notes()).containsExactly("The feed effect restored nothing: the target has no hunger, or its"
+            + " food and saturation are already as high as the effect takes them.");
+        host.fed.clear();
+        assertThat(run(1, "", "{type: feed, food: 2}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last.notes()).isEmpty();
     }
 
     @Test
@@ -414,6 +468,32 @@ class BuiltInTypesTest {
     }
 
     @Test
+    void foodBelowHoldsUnderTheNumber() throws Exception {
+        host.food.put("self", 12);
+
+        assertThat(condition("{type: food_below, food: 13}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: food_below, food: 12}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("food_below");
+
+        host.food.put("self", 20);
+        assertThat(condition("{type: food_below, food: 20}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        host.food.put("self", 0);
+        assertThat(condition("{type: food_below, food: 1}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void foodBelowNeverHoldsForAMob() throws Exception {
+        assertThat(host.food(self)).isEqualTo(-1);
+        assertThat(condition("{type: food_below, food: 20}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition("{type: food_below, food: 1}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(host.food(Fakes.player("alex"))).isEqualTo(20);
+    }
+
+    @Test
     void sneakingTargetTypeWorldAndItemGroupReadTheHost() throws Exception {
         Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker);
 
@@ -541,6 +621,72 @@ class BuiltInTypesTest {
         assertThat(host.calls).contains("typeIn iron_ore [ores, logs]").noneMatch(call -> call.startsWith("blockIn"));
     }
 
+    /** A check of the interval trigger after the wearer walked {@code distance} blocks, steering. */
+    private static MotionCheck walked(double distance, Duration sinceTurn) {
+        return new MotionCheck(false, false, distance, null, true, sinceTurn);
+    }
+
+    /** Fires {@code condition} on the interval trigger with {@code motion} and returns how the check ended. */
+    private Attempt.Outcome moving(String condition, @Nullable MotionCheck motion) throws Exception {
+        return run(BuiltInTriggers.INTERVAL, 1, condition, "{type: extinguish}", activation -> {
+            if (motion != null) {
+                activation.set(Keys.MOTION, motion);
+            }
+        });
+    }
+
+    @Test
+    void movingReadsItsOptions() throws Exception {
+        assertThat(moving("{type: moving}", walked(1, Duration.ofSeconds(60)))).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(moving("{type: moving}", walked(0.9, Duration.ZERO))).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("moving");
+        assertThat(last.notes()).containsExactly("The wearer moved 0.9 blocks since the last check, less than 1.");
+        assertThat(moving("{type: moving}", walked(5, Duration.ofSeconds(61)))).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The wearer has not turned the view for more than 1m.");
+
+        assertThat(moving("{type: moving, blocks: 2}", walked(1.5, Duration.ZERO)))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The wearer moved 1.5 blocks since the last check, less than 2.");
+        assertThat(moving("{type: moving, blocks: 2}", walked(2.5, Duration.ZERO))).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(moving("{type: moving, turned-within: 10s}", walked(5, Duration.ofSeconds(11))))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The wearer has not turned the view for more than 10s.");
+        assertThat(moving("{type: moving, turned-within: 10m}", walked(5, Duration.ofMinutes(9))))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(moving("{type: moving}", new MotionCheck(false, false, 5, "minecart", true, Duration.ZERO)))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The wearer rides a minecart, which does not count as moving.");
+    }
+
+    @Test
+    void movingWithoutAMotionIsFalseWithANote() throws Exception {
+        assertThat(moving("{type: moving}", null)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("moving");
+        assertThat(last.notes()).containsExactly("The trigger interval carries no check of how the wearer moved.");
+    }
+
+    @Test
+    void movingUnderMeleeHitIsAnError() throws Exception {
+        assertThat(problems("{type: moving}", "{type: extinguish}")).singleElement().extracting(ConfigProblem::message)
+            .isEqualTo("triggers[0].conditions[0].type is moving, which holds only under the trigger interval;"
+                + " move it under trigger: interval.");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "{type: moving, blocks: 0.05} | triggers[0].conditions[0].blocks",
+        "{type: moving, blocks: 17} | triggers[0].conditions[0].blocks",
+        "{type: moving, turned-within: 0s} | triggers[0].conditions[0].turned-within",
+        "{type: moving, turned-within: 11m} | triggers[0].conditions[0].turned-within",
+    })
+    void aMovingOptionOutsideItsRangeIsALoadError(String condition, String path) throws Exception {
+        YamlConfiguration yaml = yaml(file(BuiltInTriggers.INTERVAL, condition, "{type: extinguish}"));
+        ConfigLoadException failure =
+            catchThrowableOfType(ConfigLoadException.class, () -> parser.parse("sample", "sample.yml", yaml));
+
+        assertThat(failure.problems()).extracting(ConfigProblem::path).containsExactly(path);
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
         "{type: damage_cause} | triggers[0].conditions[0].causes",
@@ -553,6 +699,10 @@ class BuiltInTypesTest {
         "{type: sneaking, target: bystander} | triggers[0].conditions[0].target",
         "{type: world} | triggers[0].conditions[0].worlds",
         "{type: health_at_most, health: 2000} | triggers[0].conditions[0].health",
+        "{type: food_below} | triggers[0].conditions[0].food",
+        "{type: food_below, food: 0} | triggers[0].conditions[0].food",
+        "{type: food_below, food: 21} | triggers[0].conditions[0].food",
+        "{type: food_below, food: 2.5} | triggers[0].conditions[0].food",
     })
     void aMistakeInAConditionIsALoadError(String condition, String path) throws Exception {
         assertThat(problems(condition, "{type: extinguish}")).extracting(ConfigProblem::path).containsExactly(path);
@@ -565,8 +715,9 @@ class BuiltInTypesTest {
             "damage_add", "damage_cancel", "damage_multiply", "damage_per_friend", "damage_reduce", "extinguish",
             "feed", "friends_potion", "heal", "ignite", "launch", "lightning", "message", "particle", "potion", "pull",
             "push", "sound");
-        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "friendly",
-            "health_at_most", "health_below", "item_group", "lethal", "sneaking", "target_type", "world");
+        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "food_below",
+            "friendly", "health_at_most", "health_below", "item_group", "lethal", "moving", "sneaking", "target_type",
+            "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.conditions().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.targets().find("victim").orElseThrow().resolve(

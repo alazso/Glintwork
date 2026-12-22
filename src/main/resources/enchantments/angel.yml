@@ -1,0 +1,19 @@
+# Each second, the friends within 5 blocks of the wearer, one block more with each level, get Regeneration I for
+# 16 seconds, which heals half a heart every 2.5 seconds, as a potion of Regeneration does. It is topped up only
+# once 11 seconds or less are left, so the healing keeps its pace while they stay near, and it fades 11 to 16
+# seconds after they leave. A stronger or longer Regeneration a friend already has is kept. Friends are the
+# players the relations in config.yml make friends, such as the members of a scoreboard team with friendly fire
+# off. The wearer gets nothing, and a player without friends gives nothing.
+config-version: 1
+max-level: 5
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: interval
+    effects:
+      - type: friends_potion
+        potions: [regeneration]
+        level: 1
+        duration: 16s
+        renew: 11s
+        radius: {base: 5, per-level: 1}

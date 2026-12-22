@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -19,12 +20,14 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Registry;
 import org.bukkit.SoundCategory;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -52,6 +55,8 @@ public final class BukkitHost implements Host {
     private static final double SEARCH_MARGIN = 2;
     /** The volume of the sound of an explosion, as the server plays it for one. */
     private static final float EXPLOSION_VOLUME = 4;
+    /** The metadata key plugins such as Citizens set on an entity that stands for a non-player character. */
+    private static final String NPC = "NPC";
 
     private final Scheduler scheduler;
     private final Supplier<ItemGroups> groups;
@@ -75,11 +80,53 @@ public final class BukkitHost implements Host {
     }
 
     @Override
-    public void potion(LivingEntity target, String type, int amplifier, int ticks) {
+    public boolean potion(LivingEntity target, String type, int amplifier, int ticks) {
         PotionEffectType potion = potionType(type);
-        if (potion != null) {
-            target.addPotionEffect(new PotionEffect(potion, ticks, amplifier));
+        return potion != null && give(target, new PotionEffect(potion, ticks, amplifier));
+    }
+
+    /**
+     * Gives {@code target} {@code effect} and tells whether its effect of that type changed, a hidden weaker one
+     * included. {@code addPotionEffect} returns true on 26.1.2 whatever the server did, so the effect is read before
+     * and after. An effect given while {@code target} ticks its own effects is added after that tick and reads as
+     * unchanged.
+     */
+    static boolean give(LivingEntity target, PotionEffect effect) {
+        PotionEffect before = target.getPotionEffect(effect.getType());
+        target.addPotionEffect(effect);
+        return !Objects.equals(before, target.getPotionEffect(effect.getType()));
+    }
+
+    @Override
+    public int potionLeft(LivingEntity target, String type, int amplifier) {
+        PotionEffectType potion = potionType(type);
+        return potion == null ? 0 : left(target.getPotionEffect(potion), amplifier);
+    }
+
+    /**
+     * The ticks left of {@code effect} and the effects it hides at {@code amplifier} or higher, the most of them;
+     * {@link Integer#MAX_VALUE} for one without end, and 0 when none is.
+     */
+    static int left(@Nullable PotionEffect effect, int amplifier) {
+        int most = 0;
+        for (PotionEffect each = effect; each != null; each = each.getHiddenPotionEffect()) {
+            if (each.getAmplifier() >= amplifier) {
+                most = Math.max(most, each.isInfinite() ? Integer.MAX_VALUE : each.getDuration());
+            }
         }
+        return most;
+    }
+
+    /** The undead and the other types a tag of the server lists never take the effects that tag names. */
+    @Override
+    public boolean ignores(LivingEntity target, String type) {
+        EntityType entity = target.getType();
+        return switch (type) {
+            case "poison", "regeneration" -> Tag.ENTITY_TYPES_IGNORES_POISON_AND_REGEN.isTagged(entity);
+            case "infested" -> Tag.ENTITY_TYPES_IMMUNE_TO_INFESTED.isTagged(entity);
+            case "oozing" -> Tag.ENTITY_TYPES_IMMUNE_TO_OOZING.isTagged(entity);
+            default -> false;
+        };
     }
 
     @Override
@@ -99,18 +146,34 @@ public final class BukkitHost implements Host {
     }
 
     @Override
-    public void heal(LivingEntity target, double amount) {
-        if (!target.isDead() && amount > 0) {
-            target.heal(amount);
+    public double heal(LivingEntity target, double amount) {
+        if (target.isDead() || amount <= 0 || full(target)) {
+            return 0;
         }
+        double before = target.getHealth();
+        target.heal(amount);
+        return Math.max(0, target.getHealth() - before);
+    }
+
+    /**
+     * Whether {@code entity} is at its maximum health. The server keeps health as a float, at most the float of the
+     * maximum, so the maximum is compared as a float too.
+     */
+    private static boolean full(LivingEntity entity) {
+        AttributeInstance health = entity.getAttribute(Attribute.MAX_HEALTH);
+        return entity.getHealth() >= (float) (health == null ? 0 : health.getValue());
     }
 
     @Override
-    public void feed(LivingEntity target, int food, double saturation) {
-        if (target instanceof Player player) {
-            player.setFoodLevel(Math.min(20, player.getFoodLevel() + food));
-            player.setSaturation((float) Math.min(player.getFoodLevel(), player.getSaturation() + saturation));
+    public boolean feed(LivingEntity target, int food, double saturation) {
+        if (!(target instanceof Player player)) {
+            return false;
         }
+        int hunger = player.getFoodLevel();
+        float filled = player.getSaturation();
+        player.setFoodLevel(Math.min(20, hunger + food));
+        player.setSaturation((float) Math.min(player.getFoodLevel(), filled + saturation));
+        return player.getFoodLevel() > hunger || player.getSaturation() > filled;
     }
 
     @Override
@@ -136,6 +199,32 @@ public final class BukkitHost implements Host {
     @Override
     public void ignite(LivingEntity target, int ticks) {
         target.setFireTicks(Math.max(target.getFireTicks(), ticks));
+    }
+
+    @Override
+    public int burnTicks(LivingEntity target, int ticks) {
+        AttributeInstance burning = target.getAttribute(Attribute.BURNING_TIME);
+        return burned(ticks, burning == null ? 1 : burning.getValue());
+    }
+
+    /** {@code ticks} times {@code burning}, the burning time of an entity, rounded up. */
+    static int burned(int ticks, double burning) {
+        return (int) Math.ceil(ticks * burning);
+    }
+
+    @Override
+    public int fireTicks(LivingEntity target) {
+        return target.getFireTicks();
+    }
+
+    @Override
+    public boolean fireResistant(LivingEntity target) {
+        return target.hasPotionEffect(PotionEffectType.FIRE_RESISTANCE);
+    }
+
+    @Override
+    public boolean wet(LivingEntity target) {
+        return target.isInWaterOrRainOrBubbleColumn() || target.isInPowderedSnow();
     }
 
     @Override
@@ -292,6 +381,16 @@ public final class BukkitHost implements Host {
     }
 
     @Override
+    public boolean character(LivingEntity entity) {
+        return entity.hasMetadata(NPC);
+    }
+
+    @Override
+    public boolean permitted(LivingEntity entity, String node) {
+        return entity instanceof Player player && player.isPermissionSet(node) && player.hasPermission(node);
+    }
+
+    @Override
     public void message(LivingEntity target, String text, boolean actionBar, Map<String, String> placeholders) {
         TagResolver[] tags = placeholders.entrySet().stream()
             .map(entry -> Placeholder.unparsed(entry.getKey(), entry.getValue())).toArray(TagResolver[]::new);
@@ -334,6 +433,11 @@ public final class BukkitHost implements Host {
     @Override
     public boolean sneaking(LivingEntity entity) {
         return entity.isSneaking();
+    }
+
+    @Override
+    public int food(LivingEntity entity) {
+        return entity instanceof Player player ? player.getFoodLevel() : -1;
     }
 
     @Override

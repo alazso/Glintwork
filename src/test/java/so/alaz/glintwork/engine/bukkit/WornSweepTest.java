@@ -57,6 +57,32 @@ class WornSweepTest {
     }
 
     @Test
+    void anEnableRefreshesEachOnlinePlayerOnItsOwnThread() {
+        sweep.atEnable();
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).entity(eq(first), task.capture());
+        verify(scheduler).entity(eq(second), task.capture());
+        verify(scheduler, never()).global(any(Runnable.class));
+        verify(worn, never()).refresh(any());
+
+        task.getAllValues().forEach(Runnable::run);
+
+        verify(worn).refresh(first);
+        verify(worn).refresh(second);
+        assertThat(sweep.rechecks()).isZero();
+    }
+
+    @Test
+    void anEnableWithNoPlayerOnlineSchedulesNothing() {
+        doReturn(List.of()).when(server).getOnlinePlayers();
+
+        sweep.atEnable();
+
+        verify(scheduler, never()).entity(any(), any(Runnable.class));
+        verify(scheduler, never()).global(any(Runnable.class));
+    }
+
+    @Test
     void eachSweepIsCounted() {
         assertThat(sweep.rechecks()).isZero();
 

@@ -139,12 +139,9 @@ public final class Nearby {
     }
 
     /**
-     * The living entities within {@code radius} blocks of {@code center} that a harmful effect may reach, nearest
-     * first. Leaves out, without a note, the actor, {@code skip}, statues, the actor's own pets and mounts and those
-     * who ride with it, players kept apart from the actor, and standings {@code kind} refuses. Leaves out with a note
-     * kept mobs that do not attack the actor, friends of the actor, entities whose relation failed, and entities
-     * that no clear line joins to {@code center}, and counts them. Takes one target of the budget for each entity it
-     * returns and stops when the budget runs out; what it leaves out takes nothing.
+     * The living entities within {@code radius} blocks of {@code center} that a harmful effect may reach, as
+     * {@link #foes(Host, Relations, Activation, Location, double, String, String, LivingEntity, Predicate, Predicate)}
+     * with every entity due.
      *
      * @param center the place the effect comes from, owned by the calling thread
      * @param around names {@code center} in a note, such as {@code the landing spot}
@@ -155,6 +152,29 @@ public final class Nearby {
      */
     public static Reach foes(Host host, Relations relations, Activation activation, Location center, double radius,
                              String around, String effect, @Nullable LivingEntity skip, Predicate<Standing> kind) {
+        return foes(host, relations, activation, center, radius, around, effect, skip, kind, found -> true);
+    }
+
+    /**
+     * The living entities within {@code radius} blocks of {@code center} that a harmful effect may reach, nearest
+     * first. Leaves out, without a note, the actor, {@code skip}, entities {@code due} refuses, statues, the actor's
+     * own pets and mounts and those who ride with it, players kept apart from the actor, and standings {@code kind}
+     * refuses. Leaves out with a note kept mobs that do not attack the actor, friends of the actor, entities whose
+     * relation failed, and entities that no clear line joins to {@code center}, and counts them. Takes one target of
+     * the budget for each entity it returns and stops when the budget runs out; what it leaves out takes nothing.
+     *
+     * @param center the place the effect comes from, owned by the calling thread
+     * @param around names {@code center} in a note, such as {@code the landing spot}
+     * @param effect the id of the effect, which the notes name
+     * @param skip an entity that is never returned, such as the one the effect already struck
+     * @param kind which standings the effect reaches
+     * @param due whether the effect would change an entity; tested on the thread that owns it, before its standing is
+     *     read, a line of sight is cast to it or the budget is taken, and never once the budget ran out
+     * @throws IllegalArgumentException when {@code radius} is not above 0 and at most {@link #WIDEST}
+     */
+    public static Reach foes(Host host, Relations relations, Activation activation, Location center, double radius,
+                             String around, String effect, @Nullable LivingEntity skip, Predicate<Standing> kind,
+                             Predicate<LivingEntity> due) {
         check(radius);
         LivingEntity actor = activation.actor();
         if (host.spectating(actor)) {
@@ -174,7 +194,7 @@ public final class Nearby {
                 foreign = true;
                 continue;
             }
-            if (full || found.equals(actor) || found.equals(skip)) {
+            if (full || found.equals(actor) || found.equals(skip) || !due.test(found)) {
                 continue;
             }
             Standing standing = host.standing(actor, found);
@@ -230,7 +250,7 @@ public final class Nearby {
             activation.note("Part of the area near " + around + " is in a part of the world another thread runs, so"
                 + " the effect did not reach it.");
         }
-        return new Reach(foes, kept, spared + failed, behind);
+        return new Reach(foes, kept, spared + failed, behind, foreign);
     }
 
     /**
@@ -358,7 +378,7 @@ public final class Nearby {
     }
 
     /** {@code radius} without decimals when it is whole, and with one otherwise. */
-    static String blocks(double radius) {
+    public static String blocks(double radius) {
         return radius == Math.rint(radius) ? OptionTypes.plain(radius) : String.format(Locale.ROOT, "%.1f", radius);
     }
 
@@ -369,11 +389,12 @@ public final class Nearby {
      * @param kept the kept mobs left because they do not attack the actor
      * @param spared the friends of the actor and the entities whose relation could not be told
      * @param behind the entities that no clear line joins to the place
+     * @param foreign whether part of the area is in a part of the world another thread runs, which was not searched
      */
-    public record Reach(List<LivingEntity> foes, int kept, int spared, int behind) {
+    public record Reach(List<LivingEntity> foes, int kept, int spared, int behind, boolean foreign) {
 
         /** No entity reached and none left out. */
-        public static final Reach NONE = new Reach(List.of(), 0, 0, 0);
+        public static final Reach NONE = new Reach(List.of(), 0, 0, 0, false);
 
         /** Copies the list. */
         public Reach {

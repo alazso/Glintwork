@@ -24,6 +24,8 @@ final class RecordingHost implements Host {
     final Map<String, Double> health = new HashMap<>();
     final Map<String, Double> points = new HashMap<>();
     final Set<String> sneaking = new HashSet<>();
+    /** The food level of each entity by name; one not listed has 20 as a player and none, -1, otherwise. */
+    final Map<String, Integer> food = new HashMap<>();
     final Map<String, String> types = new HashMap<>();
     final Set<String> blockGroups = new HashSet<>();
     /** The block groups each block type id is in, for {@link #typeIn}. */
@@ -43,16 +45,48 @@ final class RecordingHost implements Host {
     String world = "world";
     /** Whether a heal raises the health {@link #health} reads, as on a server. */
     boolean healRaisesHealth;
+    /** The names of the entities at full health, to which a heal restores nothing. */
+    final Set<String> full = new HashSet<>();
+    /** The names of the entities whose food and saturation a feed cannot raise. */
+    final Set<String> fed = new HashSet<>();
+    /** The names of the entities whose potion effects a potion never changes, as when a plugin cancels it. */
+    final Set<String> refused = new HashSet<>();
+    /** The potion effect each entity has, by {@code name type}; one not listed has none. */
+    final Map<String, Active> active = new HashMap<>();
+    /** The potion effects entities never take, by {@code name type}. */
+    final Set<String> ignoring = new HashSet<>();
+    /** The burning time of each entity by name, which the ticks of a fire are multiplied by; 1 when not listed. */
+    final Map<String, Double> burning = new HashMap<>();
+    /** The ticks each entity is still on fire for, by name; one not listed is not burning. */
+    final Map<String, Integer> fire = new HashMap<>();
+    /** The names of the entities with Fire Resistance. */
+    final Set<String> resisting = new HashSet<>();
+    final Set<String> wet = new HashSet<>();
+    /** The names of the entities that stand for non-player characters. */
+    final Set<String> characters = new HashSet<>();
+    /** The permissions set to true, by {@code name node}. */
+    final Set<String> permissions = new HashSet<>();
     /** The standing of each entity by name; one not listed stands as a player or as another living entity. */
     final Map<String, Standing> standings = new HashMap<>();
     /** Whether standings are read from the entities themselves, as on a server, instead of {@link #standings}. */
     boolean classify;
+    /** The names of the entities whose standing was read, in order. */
+    final List<String> standingsRead = new ArrayList<>();
     /** The names of the entities a block hides from every place. */
     final Set<String> behind = new HashSet<>();
     /** Each line of sight asked for, as {@code from > name}. */
     final List<String> rays = new ArrayList<>();
     /** The named places, each the middle of the entity of that name or a place a test named. */
     private final Map<String, Location> spots = new LinkedHashMap<>();
+
+    /**
+     * A potion effect an entity has.
+     *
+     * @param amplifier 0 for level one
+     * @param ticks the ticks it has left, {@link Integer#MAX_VALUE} for one without end
+     */
+    record Active(int amplifier, int ticks) {
+    }
 
     /** The place named {@code name}, made apart from every other named place on the first call. */
     Location spot(String name) {
@@ -80,8 +114,20 @@ final class RecordingHost implements Host {
     }
 
     @Override
-    public void potion(LivingEntity target, String type, int amplifier, int ticks) {
+    public boolean potion(LivingEntity target, String type, int amplifier, int ticks) {
         calls.add("potion " + target.getName() + " " + type + " " + amplifier + " " + ticks);
+        return !refused.contains(target.getName());
+    }
+
+    @Override
+    public int potionLeft(LivingEntity target, String type, int amplifier) {
+        Active has = active.get(target.getName() + " " + type);
+        return has != null && has.amplifier() >= amplifier ? has.ticks() : 0;
+    }
+
+    @Override
+    public boolean ignores(LivingEntity target, String type) {
+        return ignoring.contains(target.getName() + " " + type);
     }
 
     @Override
@@ -95,16 +141,21 @@ final class RecordingHost implements Host {
     }
 
     @Override
-    public void heal(LivingEntity target, double amount) {
+    public double heal(LivingEntity target, double amount) {
         calls.add("heal " + target.getName() + " " + amount);
+        if (full.contains(target.getName())) {
+            return 0;
+        }
         if (healRaisesHealth) {
             points.put(target.getName(), health(target) + amount);
         }
+        return amount;
     }
 
     @Override
-    public void feed(LivingEntity target, int food, double saturation) {
+    public boolean feed(LivingEntity target, int food, double saturation) {
         calls.add("feed " + target.getName() + " " + food + " " + saturation);
+        return !fed.contains(target.getName());
     }
 
     @Override
@@ -116,6 +167,26 @@ final class RecordingHost implements Host {
     @Override
     public void ignite(LivingEntity target, int ticks) {
         calls.add("ignite " + target.getName() + " " + ticks);
+    }
+
+    @Override
+    public int burnTicks(LivingEntity target, int ticks) {
+        return (int) Math.ceil(ticks * burning.getOrDefault(target.getName(), 1.0));
+    }
+
+    @Override
+    public int fireTicks(LivingEntity target) {
+        return fire.getOrDefault(target.getName(), 0);
+    }
+
+    @Override
+    public boolean fireResistant(LivingEntity target) {
+        return resisting.contains(target.getName());
+    }
+
+    @Override
+    public boolean wet(LivingEntity target) {
+        return wet.contains(target.getName());
     }
 
     @Override
@@ -163,6 +234,7 @@ final class RecordingHost implements Host {
 
     @Override
     public Standing standing(LivingEntity actor, LivingEntity found) {
+        standingsRead.add(found.getName());
         if (classify) {
             return Nearby.standing(actor, found);
         }
@@ -195,6 +267,16 @@ final class RecordingHost implements Host {
     }
 
     @Override
+    public boolean character(LivingEntity entity) {
+        return characters.contains(entity.getName());
+    }
+
+    @Override
+    public boolean permitted(LivingEntity entity, String node) {
+        return permissions.contains(entity.getName() + " " + node);
+    }
+
+    @Override
     public void message(LivingEntity target, String text, boolean actionBar, Map<String, String> placeholders) {
         calls.add("message " + target.getName() + " " + (actionBar ? "action_bar" : "chat") + " " + text + " "
             + new TreeMap<>(placeholders));
@@ -223,6 +305,11 @@ final class RecordingHost implements Host {
     @Override
     public boolean sneaking(LivingEntity entity) {
         return sneaking.contains(entity.getName());
+    }
+
+    @Override
+    public int food(LivingEntity entity) {
+        return food.getOrDefault(entity.getName(), entity instanceof Player ? 20 : -1);
     }
 
     @Override

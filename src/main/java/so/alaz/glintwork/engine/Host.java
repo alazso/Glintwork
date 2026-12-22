@@ -55,8 +55,28 @@ public interface Host {
      * @param type the id of the effect type, such as {@code poison}
      * @param amplifier 0 for level one
      * @param ticks how long it lasts
+     * @return whether the effect of that type {@code target} has changed: false when the server or a plugin refused
+     *     it, or when {@code target} already had it at least as strong and as long
      */
-    void potion(LivingEntity target, String type, int amplifier, int ticks);
+    boolean potion(LivingEntity target, String type, int amplifier, int ticks);
+
+    /**
+     * The ticks left of the potion effect {@code type} that {@code target} has at {@code amplifier} or higher: the
+     * most of the effect it has and of the weaker ones that effect hides until it ends. {@link Integer#MAX_VALUE} for
+     * an effect without end, and 0 when it has none.
+     *
+     * @param type the id of the effect type, such as {@code haste}
+     * @param amplifier 0 for level one
+     */
+    int potionLeft(LivingEntity target, String type, int amplifier);
+
+    /**
+     * Whether {@code target} never takes the potion effect {@code type}, as the undead never take poison or
+     * regeneration.
+     *
+     * @param type the id of the effect type, such as {@code poison}
+     */
+    boolean ignores(LivingEntity target, String type);
 
     /** Whether the potion effect {@code type}, such as {@code speed}, is one the server counts as beneficial. */
     boolean beneficial(String type);
@@ -64,11 +84,20 @@ public interface Host {
     /** Removes the potion effects of {@code types} from {@code target}. */
     void cleanse(LivingEntity target, Collection<String> types);
 
-    /** Restores {@code amount} health, up to the maximum of {@code target}. */
-    void heal(LivingEntity target, double amount);
+    /**
+     * Restores {@code amount} health, up to the maximum of {@code target}. A target that is dead or at full health is
+     * left alone, and no event fires for it.
+     *
+     * @return the health restored, in half hearts: 0 when none was, such as when a plugin cancelled the healing
+     */
+    double heal(LivingEntity target, double amount);
 
-    /** Restores food and saturation. Does nothing for an entity that has no hunger. */
-    void feed(LivingEntity target, int food, double saturation);
+    /**
+     * Restores food and saturation. Does nothing for an entity that has no hunger.
+     *
+     * @return whether the food level or the saturation rose
+     */
+    boolean feed(LivingEntity target, int food, double saturation);
 
     /** Deals {@code amount} damage to {@code target} with {@code cause} as the attacker. */
     default void damage(LivingEntity target, double amount, LivingEntity cause) {
@@ -85,6 +114,21 @@ public interface Host {
 
     /** Sets {@code target} on fire for at least {@code ticks}. */
     void ignite(LivingEntity target, int ticks);
+
+    /**
+     * The ticks {@code target} burns for when a fire of {@code ticks} reaches it: {@code ticks} times its burning
+     * time, which Fire Protection lowers, rounded up, as the server counts a fire it sets. 0 when it would not burn.
+     */
+    int burnTicks(LivingEntity target, int ticks);
+
+    /** The ticks {@code target} is still on fire for; 0 or less when it is not burning. */
+    int fireTicks(LivingEntity target);
+
+    /** Whether {@code target} has Fire Resistance, so fire does not hurt it. */
+    boolean fireResistant(LivingEntity target);
+
+    /** Whether {@code target} is in water, rain, a bubble column or powder snow, which put out a fire at once. */
+    boolean wet(LivingEntity target);
 
     /** Puts out {@code target}. */
     void extinguish(LivingEntity target);
@@ -158,6 +202,18 @@ public interface Host {
     boolean vanished(LivingEntity entity);
 
     /**
+     * Whether {@code entity} stands for a non-player character, through the {@code NPC} metadata Citizens sets. Runs
+     * on the thread that owns it.
+     */
+    boolean character(LivingEntity entity);
+
+    /**
+     * Whether {@code entity} is a player for whom the permission {@code node} is set to true, given or inherited.
+     * Runs on the thread that owns it.
+     */
+    boolean permitted(LivingEntity entity, String node);
+
+    /**
      * Shows {@code text} to {@code target}.
      *
      * @param text MiniMessage text
@@ -180,6 +236,9 @@ public interface Host {
 
     /** Whether {@code entity} sneaks. */
     boolean sneaking(LivingEntity entity);
+
+    /** The food level of {@code entity}, 20 for a full food bar, or -1 for an entity that has no hunger. */
+    int food(LivingEntity entity);
 
     /** The id of the type of {@code entity}, such as {@code zombie} or {@code player}. */
     String type(LivingEntity entity);

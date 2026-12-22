@@ -1,0 +1,17 @@
+# The players within 3 blocks of the wearer who are not friends are set on fire for 2 seconds, 1 second more with
+# each level, at most once every 5 seconds. Fire Protection shortens the fire as it shortens any fire, and a
+# player with Fire Resistance or in water, rain or powder snow, which put fire out, is left alone. When no one is
+# set on fire, the wait is not used. The fire never spreads to blocks. Only players in clear sight of the wearer
+# are reached: glass, closed doors and other blocks with a collision box stop it. Friends, players in creative or
+# spectator mode, vanished players, NPCs and players the wearer cannot see are spared, and protection plugins
+# decide for every other player, so no one in a region that denies PvP is reached. Mobs, villagers, animals, pets,
+# armor stands and mannequins are never reached. To reach hostile mobs too, set foes: hostile.
+config-version: 1
+max-level: 3
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: interval
+    cooldown: 5s
+    effects:
+      - {type: aura_fire, duration: 2s, duration-per-level: 1s, radius: 3}

@@ -29,24 +29,39 @@ import so.alaz.glintwork.engine.AreaDamage;
 import so.alaz.glintwork.engine.AreaPush;
 import so.alaz.glintwork.engine.BuiltInEffects;
 import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.Condition;
+import so.alaz.glintwork.engine.EngineType;
 import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.IntervalStats;
+import so.alaz.glintwork.engine.IntervalTickets;
+import so.alaz.glintwork.engine.MotionTracker;
 import so.alaz.glintwork.engine.Nearby;
 import so.alaz.glintwork.engine.Option;
 import so.alaz.glintwork.engine.OptionTypes;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.ShippedTypes;
+import so.alaz.glintwork.engine.TraceLog;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
+import so.alaz.glintwork.engine.bukkit.WornSweep;
+import so.alaz.glintwork.hook.ProbeCache;
 import so.alaz.glintwork.mechanic.ArmorWear;
+import so.alaz.glintwork.mechanic.Aura;
+import so.alaz.glintwork.mechanic.AuraFire;
+import so.alaz.glintwork.mechanic.AuraPotion;
+import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
 import so.alaz.glintwork.mechanic.Disarm;
 import so.alaz.glintwork.mechanic.HotbarShuffle;
+import so.alaz.glintwork.mechanic.MovementLines;
 import so.alaz.glintwork.mechanic.MultiArrow;
 import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.Rage;
 import so.alaz.glintwork.mechanic.RageStore;
+import so.alaz.glintwork.mechanic.Repair;
+import so.alaz.glintwork.mechanic.RepairStats;
 import so.alaz.glintwork.mechanic.SeedPlant;
 import so.alaz.glintwork.mechanic.SoilTill;
 import so.alaz.glintwork.mechanic.StickyWeb;
@@ -190,9 +205,11 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "demonforged",
-            "disarmer", "disorder", "doctor", "headless", "inquisitive", "leadership", "lightning", "multiarrow",
-            "paralyze", "rage", "recover", "revenge", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "blizzard", "boom", "charge",
+            "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "headless", "hellforged",
+            "implants", "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery", "paralyze",
+            "radiant", "rage", "recover", "revenge", "sandstorm", "selfdestruct", "skillswipe", "sticky_shot",
+            "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -494,6 +511,124 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysNurseryAndImplantsActOnlyWhileTheWearerMoves() throws IOException {
+        assertThat(prose("README.md")).contains("Nursery and Implants are on main for 0.3.0: while the wearer walks,"
+            + " runs, swims or glides, armor may heal half a heart and a helmet may restore food points, on a chance"
+            + " rolled once a second. Neither acts at full health or on a full food bar, riding or being carried by"
+            + " water does not count as moving, and the check runs only for players who wear one.");
+        assertThat(comments(ENCHANTMENTS.resolve("nursery.yml").toString())).contains("It does nothing at full"
+            + " health.")
+            .contains("Riding a horse, a boat or a minecart and being carried by water do not count.");
+        assertThat(comments(ENCHANTMENTS.resolve("implants.yml").toString())).contains("It does nothing on a full"
+            + " food bar and gives no saturation.");
+        assertThat(entries("nursery", "conditions")).containsExactly(Map.of("type", "moving"),
+            Map.of("type", "health_below", "percent", 100));
+        assertThat(entries("implants", "conditions")).containsExactly(Map.of("type", "moving"),
+            Map.of("type", "food_below", "food", 20));
+    }
+
+    @Test
+    void theReadmeSaysHellForgedNeedsNoOtherEnchantmentAndRepairsNoOtherItem() throws IOException {
+        assertThat(prose("README.md")).contains("So is HellForged: while the wearer moves, each worn or held item that"
+            + " carries it may regain durability by the level that item holds; it needs no other enchantment, and no"
+            + " other item is repaired.");
+        assertThat(comments(ENCHANTMENTS.resolve("hellforged.yml").toString())).contains("Items without HellForged"
+            + " are not repaired, nor are unbreakable items, and nothing is repaired in creative or spectator mode. It"
+            + " needs no other enchantment.");
+        assertThat(entries("hellforged", "conditions")).containsExactly(Map.of("type", "moving"),
+            Map.of("type", "repairable"));
+        assertThat(firstEffect("hellforged")).isEqualTo(Map.of("type", Repair.ID, "amount", Map.of("base", 1,
+            "per-level", 1)));
+    }
+
+    @Test
+    void theReadmeSaysCommanderAndAngelGiveOnlyFriendsAndNeverTheWearer() throws IOException {
+        assertThat(prose("README.md")).contains("So are Commander and Angel: a helmet and armor that give the friends"
+            + " within 5 blocks of the wearer, one block more with each level, Haste and Regeneration, kept topped up"
+            + " while they stay near; the wearer gets none, and a player without friends gives nothing.");
+        for (Map.Entry<String, String> key : Map.of("commander", "haste", "angel", "regeneration").entrySet()) {
+            String id = key.getKey();
+            assertThat(comments(ENCHANTMENTS.resolve(id + ".yml").toString())).as(id).contains("topped up only once"
+                + " 11 seconds or less are left").contains("The wearer gets nothing, and a player without friends"
+                + " gives nothing.");
+            assertThat(firstEffect(id)).as(id).isEqualTo(Map.of("type", BuiltInEffects.FRIENDS_POTION, "potions",
+                List.of(key.getValue()), "level", 1, "duration", "16s", "renew", "11s", "radius", Map.of("base", 5,
+                "per-level", 1)));
+        }
+    }
+
+    @Test
+    void theReadmeSaysBlizzardAndIntimidateReachOnlyPlayersInSightWhoAreNotFriends() throws IOException {
+        assertThat(prose("README.md")).contains("So are Blizzard and Intimidate: armor that gives the players within 3"
+            + " blocks of the wearer who are not friends Slowness and Weakness for a few seconds, at most once every 5"
+            + " seconds; only players in clear sight of the wearer are reached, protection plugins decide for each of"
+            + " them, and mobs, villagers, animals and armor stands are never reached.");
+        for (Map.Entry<String, String> key : Map.of("blizzard", "slowness", "intimidate", "weakness").entrySet()) {
+            String id = key.getKey();
+            assertThat(comments(ENCHANTMENTS.resolve(id + ".yml").toString())).as(id).contains("at most once every 5"
+                + " seconds. When no one is reached, the wait is not used. Only players in clear sight of the wearer"
+                + " are reached").contains("protection plugins decide for every other player, so no one in a region"
+                + " that denies PvP is reached. Mobs, villagers, animals, pets, armor stands and mannequins are never"
+                + " reached.");
+            Map<?, ?> trigger = firstTrigger(id);
+            assertThat(trigger.get("trigger")).as(id).isEqualTo(BuiltInTriggers.INTERVAL);
+            assertThat(trigger.get("cooldown")).as(id).isEqualTo("5s");
+            assertThat(trigger.containsKey("chance")).as(id).isFalse();
+        }
+        assertThat(firstEffect("blizzard")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("slowness"),
+            "level", 1, "duration", "3s", "radius", 3));
+        assertThat(firstEffect("intimidate")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("weakness"),
+            "level", 1, "duration", "3s", "duration-per-level", "1s", "radius", 3));
+    }
+
+    @Test
+    void theReadmeSaysAcidRainAndSandStormRollOnceASecondAndThePoisonNeverKills() throws IOException {
+        assertThat(prose("README.md")).contains("So are AcidRain and SandStorm: armor that may give the same players"
+            + " Poison and Blindness, on a chance rolled once a second; the poison never kills.");
+        assertThat(comments(ENCHANTMENTS.resolve("acidrain.yml").toString())).contains("Each second, a chance of 5%,"
+            + " 5% more with each level, to give the players within 3 blocks of the wearer who are not friends Poison I"
+            + " for 4 seconds, which takes 1.5 hearts and never kills; at most once every 5 seconds.")
+            .contains("the undead take no poison.");
+        assertThat(comments(ENCHANTMENTS.resolve("sandstorm.yml").toString())).contains("Each second, a chance of 5%"
+            + " to give the players within 3 blocks of the wearer who are not friends Blindness for 3 seconds, at most"
+            + " once every 5 seconds.");
+        for (Map.Entry<String, Object> key : Map.<String, Object>of("acidrain", Map.of("base", 5, "per-level", 5),
+            "sandstorm", 5).entrySet()) {
+            String id = key.getKey();
+            assertThat(comments(ENCHANTMENTS.resolve(id + ".yml").toString())).as(id).contains("When no one is"
+                + " reached, the wait is not used. Only players in clear sight of the wearer are reached").contains(
+                "protection plugins decide for every other player, so no one in a region that denies PvP is reached.");
+            Map<?, ?> trigger = firstTrigger(id);
+            assertThat(trigger.get("trigger")).as(id).isEqualTo(BuiltInTriggers.INTERVAL);
+            assertThat(trigger.get("chance")).as(id).isEqualTo(key.getValue());
+            assertThat(trigger.get("cooldown")).as(id).isEqualTo("5s");
+        }
+        assertThat(firstEffect("acidrain")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("poison"),
+            "level", 1, "duration", "4s", "radius", 3));
+        assertThat(firstEffect("sandstorm")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("blindness"),
+            "level", 1, "duration", "3s", "radius", 3));
+    }
+
+    @Test
+    void theReadmeSaysRadiantFireIsShortenedByFireProtectionAndNeverSpreadsToBlocks() throws IOException {
+        assertThat(prose("README.md")).contains("So is Radiant: armor that sets the same players on fire for 2"
+            + " seconds, 1 second more with each level; Fire Protection shortens the fire, and it never spreads to"
+            + " blocks.");
+        assertThat(comments(ENCHANTMENTS.resolve("radiant.yml").toString())).contains("at most once every 5 seconds."
+            + " Fire Protection shortens the fire as it shortens any fire, and a player with Fire Resistance or in"
+            + " water, rain or powder snow, which put fire out, is left alone. When no one is set on fire, the wait is"
+            + " not used. The fire never spreads to blocks.")
+            .contains("protection plugins decide for every other player, so no one in a region that denies PvP is"
+                + " reached.");
+        Map<?, ?> trigger = firstTrigger("radiant");
+        assertThat(trigger.get("trigger")).isEqualTo(BuiltInTriggers.INTERVAL);
+        assertThat(trigger.get("cooldown")).isEqualTo("5s");
+        assertThat(trigger.containsKey("chance")).isFalse();
+        assertThat(firstEffect("radiant")).isEqualTo(Map.of("type", AuraFire.ID, "duration", "2s",
+            "duration-per-level", "1s", "radius", 3));
+    }
+
+    @Test
     void theMultiArrowFileSaysItsExtraArrowsStrikeOnlyFoes() throws IOException {
         assertThat(comments("src/main/resources/enchantments/multiarrow.yml")).contains("They strike only players who"
             + " are not friends, hostile mobs nobody keeps and mobs attacking the shooter, fly through everything else"
@@ -572,7 +707,8 @@ class ShippedDocsTest {
             assertThat(combat).contains("| `" + id + "` |");
             for (Option<?> option : types.effects().find(id).orElseThrow().options().options()) {
                 assertThat(line(combat, "| `" + option.name() + "` | `" + id + "` |")).as(id + " " + option.name())
-                    .contains(option.fallback() == null ? "| required |" : "| `" + shown(option.fallback()) + "` |");
+                    .contains(option.required() ? "| required |" : option.fallback() == null ? "| the duration |"
+                        : "| `" + shown(option.fallback()) + "` |");
             }
         }
     }
@@ -585,8 +721,9 @@ class ShippedDocsTest {
             .contains("Only friends count, so for a player on no team it reaches no one besides the holder, and"
                 + " `/glintwork explain` says why.")
             .contains("It never gives them to the attacker or the victim of the trigger, even a friend, so a killer who"
-                + " is a friend gains nothing from a `death` trigger. Each friend takes one of"
-                + " `engine.budget.targets`, and the holder takes none.")
+                + " is a friend gains nothing from a `death` trigger.")
+            .contains("Each friend it gives a potion to takes one of `engine.budget.targets`; a friend who still has"
+                + " enough of it, as `renew` says, takes none, and the holder takes none.")
             .contains("a harmful or neutral one, and `instant_health`, which hurts the undead, is refused when the"
                 + " file loads.");
     }
@@ -653,6 +790,242 @@ class ShippedDocsTest {
         }
         assertThat(section(prose("README.md"), "### Protection and Folia")).contains("Its area damage counts every run"
             + " of `area_damage`, Paralyze, StormCaller and SelfDestruct included.");
+    }
+
+    @Test
+    void theReadmeNamesEveryLabelOfTheMovementDiagnostics() throws IOException {
+        String diagnostics = section(prose("README.md"), "### Movement and aura diagnostics");
+        assertThat(diagnostics).contains("`/glintwork diagnostics` has a Movement and auras section after the Combat"
+            + " section, with these lines in order:");
+        int from = 0;
+        for (DiagnosticReport.Line line : MovementLines.of(new IntervalStats(), () -> 0, new RepairStats(),
+            new AuraStats())) {
+            int at = diagnostics.indexOf(line.label(), from);
+            assertThat(at).as(line.label()).isNotNegative();
+            from = at + line.label().length();
+        }
+        String plugin = read("src/main/java/so/alaz/glintwork/GlintworkPlugin.java");
+        int combat = plugin.indexOf(".section(\"Combat\", this::combatLines)");
+        int movement = plugin.indexOf(".section(\"Movement and auras\", this::movementLines)");
+        assertThat(combat).isNotNegative();
+        assertThat(movement).isGreaterThan(combat).isLessThan(plugin.indexOf(".section(\"Metrics\""));
+        assertThat(plugin.substring(combat + 1, movement)).doesNotContain(".section(");
+    }
+
+    @Test
+    void theReadmeSaysNoTaskRunsForAPlayerWhoWearsNone() throws IOException {
+        assertThat(IntervalTickets.PERIOD).isEqualTo(Duration.ofSeconds(1));
+        assertThat(WornSweep.RECHECK).isEqualTo(Duration.ofSeconds(2));
+        assertThat(section(prose("README.md"), "### Checked each second")).contains("`interval` fires once a second"
+            + " for each player who wears or holds, in a slot where it counts, an item with an enchantment that answers"
+            + " it")
+            .contains("A player who wears or holds none has no check and costs nothing.")
+            .contains("What a player wears is read again on join, on respawn, on a change of world, on every change of"
+                + " equipment, durability included, after `/glintwork reload`, and within two seconds after a deny"
+                + " permission changes, and each read starts the check or stops it. The check stops when the last such"
+                + " item comes off, when its enchantment is switched off or removed at a reload, when"
+                + " `glintwork.deny.<id>` withholds it, when the player leaves, and when Glintwork stands by")
+            .contains("A check skips a player who is dead or in spectator mode. Mobs, armor stands and mannequins never"
+                + " run `interval`, also with `engine.mobs` on.")
+            .contains("When every effect of an attempt changed nothing, such as an aura that reached no one or"
+                + " Commander with no friend near, its cooldown is not used")
+            .contains("After the attempts it shows, under Checked each second, the latest check of each `interval`"
+                + " trigger of that enchantment, and the last check that fired when that came before it.");
+        YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
+            .toFile());
+        assertThat(lang.getString("command.explain.checks")).contains("Checked each second");
+        assertThat(line(read("README.md"), "| `/glintwork explain <player> <enchantment>` |"))
+            .contains("and for one checked each second its latest check and the last that fired |");
+        assertThat(section(prose("README.md"), "## Write an enchantment")).contains("`interval` has no event: it fires"
+            + " once a second for a player who wears or holds the item in a slot where it counts. See"
+            + " [Checked each second](#checked-each-second).");
+    }
+
+    @Test
+    void theMovementSectionSaysWhatMovingMeans() throws IOException {
+        Condition moving = ShippedTypes.of(Set.of()).conditions().find("moving").orElseThrow();
+        assertThat(moving.triggers()).containsExactly(BuiltInTriggers.INTERVAL);
+        assertThat(section(prose("README.md"), "### Moving")).contains("`moving` holds when the wearer moved on their"
+            + " own since the check a second before:")
+            .contains("They moved at least `blocks`, " + shown(fallback(moving, "blocks")) + " by default, from where"
+                + " they stood at that check, climbing and falling included.")
+            .contains("They steered: a movement key or jump was pressed at the check, they sprinted, glided or swam, or"
+                + " they turned the view by half a degree or more since the check before.")
+            .contains("They ride nothing: a horse, a boat, a minecart, a pig and a strider all count as riding.")
+            .contains("They turned the view within `turned-within`, " + ((Duration) fallback(moving, "turned-within"))
+                .toMinutes() + " minute by default.")
+            .contains("They moved no more than " + OptionTypes.plain(MotionTracker.TELEPORT) + " blocks, since a"
+                + " longer move counts as a teleport, in the same world.")
+            .contains("So walking, running, swimming, climbing and gliding count, while standing still, riding, being"
+                + " carried by a water stream or a bubble column without steering, and a key held down by a weight for"
+                + " more than a minute do not.");
+        for (String id : List.of("nursery", "implants", "hellforged")) {
+            assertThat(entries(id, "conditions")).as(id).contains(Map.of("type", "moving"));
+        }
+    }
+
+    @Test
+    void theReadmeSaysHellForgedRepairsOnlyItsCarriers() throws IOException {
+        YamlConfiguration file;
+        try (Reader reader = Files.newBufferedReader(ENCHANTMENTS.resolve("hellforged.yml"))) {
+            file = YamlConfiguration.loadConfiguration(reader);
+        }
+        assertThat(file.getInt("max-level")).isEqualTo(4);
+        assertThat(file.getStringList("groups")).containsExactly("damaged_items");
+        assertThat(firstTrigger("hellforged").get("chance")).isEqualTo(Map.of("base", 5, "per-level", 5));
+        String movement = section(prose("README.md"), "## Movement and auras");
+        assertThat(section(movement, "### Nursery, Implants and HellForged")).contains("**HellForged.** On any item"
+            + " that wears out, while the wearer moves, each check may give durability back to every worn or held item"
+            + " that carries it in a slot where it counts: 1 point at level I and 1 more with each level, each item at"
+            + " the level it holds itself. The chance is 5% of the checks at level I and 5% more with each level, so"
+            + " 20% at level IV, rolled once a check at the highest level the player has.")
+            .contains("HellForged repairs only the items that carry it: an item without it is never repaired, whatever"
+                + " else the player wears, and it needs no other enchantment, Angel included. It leaves alone an"
+                + " unbreakable item, an item that has lost no durability and the items of a player in creative or"
+                + " spectator mode, and it gives an item at most what it has lost.")
+            .contains("so an item another plugin put in the slot in between is left alone. An armor stand, a mannequin"
+                + " or an item frame holding a HellForged item repairs nothing.");
+        assertThat(section(movement, "### Movement and aura known limits")).contains("HellForged repairs only the"
+            + " items that carry it, so the rest of a kit wears down as usual.");
+    }
+
+    @Test
+    void theReadmeSaysAurasReachPlayersOnlyAndSpareFriends() throws IOException {
+        YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
+            .toFile());
+        List<String> auras = new ArrayList<>();
+        for (String id : shipped()) {
+            List<Map<?, ?>> effects = entries(id, "effects");
+            if (effects.stream().anyMatch(effect -> List.of(AuraPotion.ID, AuraFire.ID).contains(effect.get("type")))) {
+                auras.add(lang.getString("enchant." + id + ".name"));
+                for (Map<?, ?> effect : effects) {
+                    assertThat(effect.containsKey("foes")).as(id).isFalse();
+                    assertThat(effect.get("radius")).as(id).isEqualTo(3);
+                }
+                assertThat(firstTrigger(id).get("cooldown")).as(id).isEqualTo("5s");
+            }
+        }
+        assertThat(auras).containsExactlyInAnyOrder("AcidRain", "Blizzard", "Intimidate", "Radiant", "SandStorm");
+        EngineTypes types = ShippedTypes.of(Set.of());
+        for (String id : List.of(AuraPotion.ID, AuraFire.ID)) {
+            assertThat(fallback(types.effects().find(id).orElseThrow(), "foes")).as(id).isEqualTo(Aura.PLAYERS);
+        }
+        String reach = section(prose("README.md"), "### Who auras reach");
+        assertThat(reach).contains("Blizzard, Intimidate, AcidRain, SandStorm and Radiant are armor that acts on the"
+            + " players within 3 blocks of the wearer who are not friends, at most once every 5 seconds:")
+            .contains("With the shipped `foes: " + Aura.PLAYERS + "`, an aura reaches players only: every other entity"
+                + " is passed over before anything about it is read, so a mob farm, a trading hall or an animal pen"
+                + " next to a wearer costs nothing.")
+            .contains("| Players in clear sight of the wearer who are not friends | yes | yes | yes |")
+            .contains("| Villagers, animals, golems and other players' pets | no | no | yes |")
+            .contains("| Friends (see [Friends](#friends)), players in creative or spectator mode, and players the"
+                + " wearer cannot see | no | no | no |")
+            .contains("| Non-player characters, such as a Citizens shopkeeper, and players with `" + Aura.BYPASS
+                + "` | no | no | no |")
+            .contains("| Armor stands and mannequins | no | no | no |")
+            .contains("a WorldGuard region that denies PvP stops it on a player inside the region, and on every player"
+                + " while the wearer stands inside it.")
+            .contains("A player who already has as much of an aura is passed over before anything is asked")
+            .contains("Each entity an aura reaches takes one of `engine.budget.targets` and gives it back when nothing"
+                + " changed, so players passed over never use up the budget of others.");
+        assertThat(section(prose("README.md"), "### When effects run")).contains("`repair` reports it when it repairs"
+            + " nothing, and `aura_potion` and `aura_fire` when they reach no one");
+    }
+
+    @Test
+    void theMovementSectionNamesEveryOptionOfTheMovementEffectsWithItsDefault() throws IOException {
+        String movement = section(read("README.md"), "## Movement and auras");
+        EngineTypes types = ShippedTypes.of(Set.of());
+        for (EngineType type : List.<EngineType>of(types.conditions().find("moving").orElseThrow(),
+            types.conditions().find("food_below").orElseThrow(), types.effects().find(Repair.ID).orElseThrow(),
+            types.effects().find(AuraPotion.ID).orElseThrow(), types.effects().find(AuraFire.ID).orElseThrow())) {
+            assertThat(type.options().options()).as(type.id()).isNotEmpty();
+            for (Option<?> option : type.options().options()) {
+                assertThat(line(movement, "| `" + option.name() + "` | `" + type.id() + "` |"))
+                    .as(type.id() + " " + option.name())
+                    .contains(option.required() ? "| required |" : "| `" + shown(option.fallback()) + "` |");
+            }
+        }
+        assertThat(types.conditions().find(Repair.REPAIRABLE).orElseThrow().options().options()).isEmpty();
+        assertThat(movement.replaceAll("\\s+", " ")).contains("`repairable` has no options")
+            .contains("`repair` gives each such item `amount` at the level that item holds, at most what it has lost,"
+                + " and loads under `interval` only.");
+        assertThat(movement).contains("| `radius` | `aura_potion` | `3` | How far from the wearer it reaches, from 1"
+            + " to " + OptionTypes.plain(Nearby.WIDEST) + " blocks |")
+            .contains("| `duration` | `aura_fire` | required | How long the fire lasts, "
+                + BuiltInEffects.LONGEST_FIRE.toMinutes() + " minutes at most; Fire Protection shortens it as it"
+                + " shortens any fire |");
+    }
+
+    @Test
+    void theMovementSectionListsItsKnownLimits() throws IOException {
+        String movement = section(prose("README.md"), "## Movement and auras");
+        assertThat(movement).contains("Their known limits are listed under"
+            + " [Movement and aura known limits](#movement-and-aura-known-limits).");
+        long held = ProbeCache.AURA_DENIED_HELD.toSeconds();
+        assertThat(section(movement, "### Movement and aura known limits"))
+            .contains("The movement and aura enchantments have these limits:")
+            .contains("`moving` needs a turn of the view within the last minute by default")
+            .contains("Riding never counts as moving, horses included")
+            .contains("The chances are rolled once a second, not on each step as in CrazyEnchantments")
+            .contains("Only players run these enchantments: a mob, an armor stand or a mannequin wearing them does"
+                + " nothing, also with `engine.mobs` on.")
+            .contains("Under the default `protection.unhooked-pvp-check: probe`, each player an aura reaches is checked"
+                + " with a zero-damage probe (see [Protection](#protection)), which combat-tag plugins may count as a"
+                + " hit between the wearer and that player each time the aura acts.")
+            .contains("A cancelled probe for an aura is kept for " + held + " seconds, so the message comes about once"
+                + " every " + held + " seconds for each such player near the wearer, and an aura can stay off a player"
+                + " for up to " + held + " seconds after they leave the region.")
+            .contains("whether that flag stops an aura between two connected players is untested")
+            .contains("With `protection.unhooked-pvp-check: allow`, auras reach players in regions that deny PvP")
+            .contains("The probe answers of every effect share " + ProbeCache.MOST + " places, and a cancelled answer"
+                + " for an aura keeps its place for " + held + " seconds")
+            .contains("On Folia, the auras, Commander and Angel never reach a player in a part of the world another"
+                + " thread runs")
+            .contains("Commander's Haste and Angel's Regeneration last up to 16 seconds after a friend walks away.")
+            .contains("Members of a scoreboard team with friendly fire on are not friends by default, so auras reach"
+                + " them; `relations.scoreboard-teams: all` makes every team friends")
+            .contains("Radiant's fire hurts as any fire does")
+            .contains("Implants sets the food level directly, as FeedMe and Nutrition do, so no food level change event"
+                + " fires")
+            .contains("only its latest check and the last that fired, for at most " + TraceLog.CHECKED + " such"
+                + " triggers a player.")
+            .contains("While CrazyEnchantments is on the server, Glintwork stands by and no check runs");
+        assertThat(read("src/main/resources/config.yml")).contains("  unhooked-pvp-check: probe",
+            "  scoreboard-teams: friendly-fire-off");
+        assertThat(firstEffect("commander").get("duration")).isEqualTo("16s");
+    }
+
+    @Test
+    void theProtectionSectionNamesWhatAurasAsk() throws IOException {
+        YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
+            .toFile());
+        List<String> potions = new ArrayList<>();
+        List<String> fires = new ArrayList<>();
+        for (String id : shipped()) {
+            for (Map<?, ?> effect : entries(id, "effects")) {
+                if (AuraPotion.ID.equals(effect.get("type"))) {
+                    potions.add(lang.getString("enchant." + id + ".name"));
+                } else if (AuraFire.ID.equals(effect.get("type"))) {
+                    fires.add(lang.getString("enchant." + id + ".name"));
+                }
+            }
+        }
+        assertThat(potions).containsExactlyInAnyOrder("AcidRain", "Blizzard", "Intimidate", "SandStorm");
+        assertThat(fires).containsExactly("Radiant");
+        assertThat(ProbeCache.ALLOWED_HELD).isEqualTo(Duration.ofSeconds(1));
+        assertThat(ProbeCache.DENIED_HELD).isEqualTo(Duration.ofSeconds(5));
+        String protection = section(read("README.md"), "## Protection\n").replaceAll("\\s+", " ");
+        assertThat(protection).contains("The first three rules also stop fire on another entity before its event"
+            + " fires, and for the fire of an aura, such as Radiant's, `protection.unhooked-pvp-check` decides next,"
+            + " before the event.")
+            .contains("an allowed answer is kept for one second and a cancelled one for five. A cancelled answer for an"
+                + " aura is kept for " + ProbeCache.AURA_DENIED_HELD.toSeconds() + " seconds, apart from the answers"
+                + " for other effects between the same two, which keep their five.")
+            .contains("Blizzard, AcidRain, SandStorm and Intimidate ask the rules above for each player they reach, and"
+                + " Radiant asks them and then fires the server's fire event for each; see"
+                + " [Who auras reach](#who-auras-reach). Nursery, Implants, HellForged, Commander and Angel act only on"
+                + " the wearer, the wearer's own items or friends, and give only what helps, so none of them asks.");
     }
 
     @Test
@@ -806,13 +1179,15 @@ class ShippedDocsTest {
                 counting.add(lang.getString("enchant." + id + ".name"));
             }
         }
-        assertThat(counting).containsExactlyInAnyOrder("Charge", "Leadership", "Revenge");
+        assertThat(counting).containsExactlyInAnyOrder("Angel", "Charge", "Commander", "Leadership", "Revenge");
         String friends = section(prose("README.md"), "## Friends");
-        assertThat(friends).contains("Leadership, Charge and Revenge count only friends: Leadership adds to the"
-            + " wearer's hit for each friend nearby, Charge gives the killer and the killer's friends nearby Speed, and"
-            + " Revenge gives potion effects to the friends near a holder who died. For a player without friends,"
-            + " such as one on no team, Leadership and Revenge do nothing and Charge speeds up the killer alone, and"
-            + " `/glintwork explain` says why; see [Friends nearby](#friends-nearby).")
+        assertThat(friends).contains("Leadership, Charge, Revenge, Commander and Angel count only friends: Leadership"
+            + " adds to the wearer's hit for each friend nearby, Charge gives the killer and the killer's friends"
+            + " nearby Speed, Revenge gives potion effects to the friends near a holder who died, Commander gives the"
+            + " friends near the wearer Haste, and Angel gives them Regeneration. For a player without friends, such"
+            + " as one on no team, Charge speeds up the killer alone and the others do nothing, and `/glintwork"
+            + " explain` says why; see [Friends nearby](#friends-nearby) and"
+            + " [Commander and Angel](#commander-and-angel).")
             .contains("fire, pushes such as BattleCry's, pulls, launches,")
             .contains("BattleCry pushes and spares as area damage does.");
         assertThat(firstEffect("battlecry").get("type")).isEqualTo(AreaPush.ID);
@@ -1125,13 +1500,24 @@ class ShippedDocsTest {
         };
     }
 
+    /** The default of the option {@code name} of {@code type}. */
+    private static Object fallback(EngineType type, String name) {
+        return type.options().options().stream().filter(option -> option.name().equals(name)).findFirst()
+            .orElseThrow(() -> new AssertionError(type.id() + " has no option " + name)).fallback();
+    }
+
     /** The first effect of the first trigger of the shipped enchantment {@code id}. */
     private static Map<?, ?> firstEffect(String id) throws IOException {
+        return (Map<?, ?>) ((List<?>) firstTrigger(id).get("effects")).getFirst();
+    }
+
+    /** The first trigger of the shipped enchantment {@code id}. */
+    private static Map<?, ?> firstTrigger(String id) throws IOException {
         YamlConfiguration file;
         try (Reader reader = Files.newBufferedReader(ENCHANTMENTS.resolve(id + ".yml"))) {
             file = YamlConfiguration.loadConfiguration(reader);
         }
-        return (Map<?, ?>) ((List<?>) file.getMapList("triggers").getFirst().get("effects")).getFirst();
+        return file.getMapList("triggers").getFirst();
     }
 
     /** The maps under {@code key}, such as the effects, in every trigger of the shipped enchantment {@code id}. */

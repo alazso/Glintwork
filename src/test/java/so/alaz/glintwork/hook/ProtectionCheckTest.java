@@ -227,7 +227,7 @@ class ProtectionCheckTest {
 
         assertThat(check.allows(Action.APPLY_EFFECT, player, other))
             .isEqualTo(denied(Action.APPLY_EFFECT, "the probe failed"));
-        assertThat(probes.held(player.getUniqueId(), other.getUniqueId())).isEqualTo(ProbeCache.State.DENIED);
+        assertThat(probes.held(player.getUniqueId(), other.getUniqueId(), false)).isEqualTo(ProbeCache.State.DENIED);
         clock[0] = 5 * SECOND;
         assertThat(check.allows(Action.APPLY_EFFECT, player, other).outcome()).isEqualTo(Outcome.DENIED);
         assertThat(server.probes).isEqualTo(2);
@@ -247,12 +247,13 @@ class ProtectionCheckTest {
     @Test
     void aFullCacheDeniesWithoutProbing() {
         for (int index = 0; index < ProbeCache.MOST; index++) {
-            assertThat(probes.reserve(new UUID(1, index), new UUID(2, index))).isTrue();
+            assertThat(probes.reserve(new UUID(1, index), new UUID(2, index), false)).isTrue();
         }
 
         String full = "more pairs were probed in the last seconds than the check holds";
         assertThat(check.allows(Action.APPLY_EFFECT, player, other)).isEqualTo(denied(Action.APPLY_EFFECT, full));
         assertThat(check.allows(Action.APPLY_EFFECT, player, other)).isEqualTo(denied(Action.APPLY_EFFECT, full));
+        assertThat(check.aura(player, other)).isEqualTo(denied(Action.APPLY_EFFECT, full));
         assertThat(server.probes).isZero();
     }
 
@@ -286,6 +287,173 @@ class ProtectionCheckTest {
         assertThat(check.ignite(player, other, 40))
             .isEqualTo(denied(Action.APPLY_EFFECT, "WorldGuard denies it here"));
         assertThat(server.calls).containsExactly("facts other", "facts other", "facts other");
+    }
+
+    @Test
+    void anAuraOnATeammateIsDenied() {
+        server.facts = new VanillaRules.Facts(false, false, null, true, true, "world",
+            new VanillaRules.Team("red", false, true));
+        assertThat(check.aura(player, other)).isEqualTo(denied(Action.APPLY_EFFECT,
+            "both are on the team red, which has friendly fire off"));
+
+        server.facts = VanillaRules.Facts.clear("world");
+        relations = (actor, target) -> Relations.Relation.FRIENDLY;
+        assertThat(check.aura(player, other)).isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.FRIEND));
+        assertThat(regions.asked).isEmpty();
+        assertThat(server.probes).isZero();
+    }
+
+    @Test
+    void anAuraWherePvpIsOffInTheWorldIsDenied() {
+        server.facts = new VanillaRules.Facts(false, false, null, true, false, "spawn", null);
+
+        String off = "PvP is off in the world spawn";
+        assertThat(check.aura(player, other)).isEqualTo(denied(Action.APPLY_EFFECT, off));
+        assertThat(check.burn(player, other, 40)).isEqualTo(denied(Action.APPLY_EFFECT, off));
+        assertThat(server.calls).containsExactly("facts other", "facts other");
+        assertThat(regions.asked).isEmpty();
+        assertThat(server.probes).isZero();
+    }
+
+    @Test
+    void anAuraWhereTheRegionPluginDeniesPvpIsDenied() {
+        regions.pvp = RegionSource.Answer.DENY;
+        assertThat(check.aura(player, other)).isEqualTo(denied(Action.APPLY_EFFECT, "WorldGuard denies it here"));
+        regions.pvp = RegionSource.Answer.FAILED;
+        assertThat(check.aura(player, other))
+            .isEqualTo(denied(Action.APPLY_EFFECT, "WorldGuard failed, so it is denied"));
+        assertThat(regions.asked).containsExactly("pvp other", "pvp other");
+        assertThat(server.probes).isZero();
+    }
+
+    @Test
+    void anAuraFromAWearerInsideANoPvpRegionIsDenied() {
+        server.inNoPvpRegion.add(player);
+
+        assertThat(check.aura(player, other))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(check.burn(player, mob, 40))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(check.aura(other, player))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(check.aura(other, mob)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(server.probed).containsExactly("player hits other", "player hits mob", "other hits player",
+            "other hits mob");
+        assertThat(server.calls).noneMatch(call -> call.startsWith("ignite"));
+    }
+
+    @Test
+    void aCancelledAuraProbeDeniesAndIsHeldThirtySeconds() {
+        server.probeAnswer = false;
+        assertThat(check.aura(player, other))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        server.probeAnswer = true;
+        clock[0] = 30 * SECOND - 1;
+        assertThat(check.aura(player, other))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(check.burn(player, other, 40))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(server.probes).isEqualTo(1);
+
+        clock[0] = 30 * SECOND;
+        assertThat(check.aura(player, other)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(server.probes).isEqualTo(2);
+        assertThat(server.calls).noneMatch(call -> call.startsWith("ignite"));
+        assertThat(line("apply_effect")).isEqualTo("allowed 1, denied 3, dealt nothing 0");
+    }
+
+    @Test
+    void anAuraDenialLeavesOtherActionsOfThePairAlone() {
+        server.probeAnswer = false;
+        assertThat(check.aura(player, other).outcome()).isEqualTo(Outcome.DENIED);
+        server.probeAnswer = true;
+        clock[0] = SECOND;
+        assertThat(check.allows(Action.APPLY_EFFECT, player, other)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(check.allows(Action.MOVE_ENTITY, player, other)).isEqualTo(Decision.allow(Action.MOVE_ENTITY));
+        assertThat(server.probes).isEqualTo(2);
+        clock[0] = 6 * SECOND;
+        assertThat(check.allows(Action.APPLY_EFFECT, player, other)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(server.probes).isEqualTo(3);
+        assertThat(check.aura(player, other))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(server.probes).isEqualTo(3);
+
+        server.probeAnswer = false;
+        assertThat(check.allows(Action.MOVE_ENTITY, other, player).outcome()).isEqualTo(Outcome.DENIED);
+        server.probeAnswer = true;
+        assertThat(check.aura(other, player)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(server.probes).isEqualTo(5);
+    }
+
+    @Test
+    void anAllowedAuraProbeIsHeldOneSecond() {
+        assertThat(check.aura(player, other)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        server.probeAnswer = false;
+        clock[0] = SECOND - 1;
+        assertThat(check.aura(player, other)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(server.probes).isEqualTo(1);
+
+        clock[0] = SECOND;
+        assertThat(check.aura(player, other))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(server.probes).isEqualTo(2);
+    }
+
+    @Test
+    void denyModeDeniesEveryAura() {
+        settings = new ProtectionSettings(Fallback.DENY);
+
+        String deny = "no protection plugin answered and protection.unhooked-pvp-check is deny";
+        assertThat(check.aura(player, other)).isEqualTo(denied(Action.APPLY_EFFECT, deny));
+        assertThat(check.aura(player, mob)).isEqualTo(denied(Action.APPLY_EFFECT, deny));
+        assertThat(check.burn(player, other, 40)).isEqualTo(denied(Action.APPLY_EFFECT, deny));
+        assertThat(server.calls).noneMatch(call -> call.startsWith("ignite"));
+        assertThat(server.probes).isZero();
+
+        settings = new ProtectionSettings(Fallback.ALLOW);
+        assertThat(check.aura(player, other)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(server.probes).isZero();
+    }
+
+    @Test
+    void burnAsksTheRulesThenTheProbeThenTheFireEvent() {
+        server.duringProbe = () -> server.calls.add("probe");
+
+        assertThat(check.burn(player, other, 40)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(server.calls).containsExactly("facts other", "probe", "ignite other 40");
+        assertThat(regions.asked).containsExactly("pvp other");
+
+        server.calls.clear();
+        server.igniteAnswer = false;
+        clock[0] = SECOND;
+        assertThat(check.burn(player, other, 40))
+            .isEqualTo(denied(Action.APPLY_EFFECT, "a plugin cancelled the fire"));
+        assertThat(server.calls).containsExactly("facts other", "probe", "ignite other 40");
+
+        server.calls.clear();
+        server.igniteAnswer = true;
+        assertThat(check.burn(player, other, 0)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(check.burn(player, player, 40)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(server.calls).containsExactly("ignite player 40");
+        assertThat(line("apply_effect")).isEqualTo("allowed 3, denied 1, dealt nothing 0");
+    }
+
+    @Test
+    void aDeniedBurnFiresNoFireEvent() {
+        relations = (actor, target) -> Relations.Relation.FRIENDLY;
+        assertThat(check.burn(player, other, 40)).isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.FRIEND));
+        relations = Relations.NONE;
+        regions.pvp = RegionSource.Answer.DENY;
+        assertThat(check.burn(player, other, 40)).isEqualTo(denied(Action.APPLY_EFFECT, "WorldGuard denies it here"));
+        regions.pvp = RegionSource.Answer.ABSTAIN;
+        server.probeAnswer = false;
+        assertThat(check.burn(player, other, 40))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        server.foreign.add(other);
+        assertThat(check.burn(player, other, 40)).isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.THREAD));
+
+        assertThat(server.calls).noneMatch(call -> call.startsWith("ignite"));
+        assertThat(server.probes).isEqualTo(1);
     }
 
     @Test
@@ -793,6 +961,8 @@ class ProtectionCheckTest {
         final List<String> calls = new ArrayList<>();
         final Set<Entity> foreign = new HashSet<>();
         final Set<LivingEntity> gone = new HashSet<>();
+        final Set<LivingEntity> inNoPvpRegion = new HashSet<>();
+        final List<String> probed = new ArrayList<>();
         boolean blockOwned = true;
         boolean loaded = true;
         boolean placeOwned = true;
@@ -846,13 +1016,14 @@ class ProtectionCheckTest {
         @Override
         public boolean probe(LivingEntity actor, LivingEntity target) {
             probes++;
+            probed.add(actor.getName() + " hits " + target.getName());
             if (duringProbe != null) {
                 duringProbe.run();
             }
             if (probeFailure != null) {
                 throw probeFailure;
             }
-            return probeAnswer;
+            return probeAnswer && !inNoPvpRegion.contains(actor) && !inNoPvpRegion.contains(target);
         }
 
         @Override

@@ -35,12 +35,16 @@ public final class WornPlan {
         return effects;
     }
 
-    /** The highest level of each active enchantment of {@code held} that gives something while worn, by id. */
+    /**
+     * The highest level of each active enchantment of {@code held} that gives something while worn or binds the
+     * {@code interval} trigger, by id.
+     */
     public static SortedMap<String, Integer> giving(Collection<Held> held) {
         SortedMap<String, Integer> giving = new TreeMap<>();
         for (Held item : held) {
             for (StoredEnchant stored : item.enchants()) {
-                stored.activeDefinition().filter(definition -> !definition.passives().isEmpty())
+                stored.activeDefinition().filter(definition -> !definition.passives().isEmpty()
+                        || !definition.bindings(BuiltInTriggers.INTERVAL).isEmpty())
                     .ifPresent(definition -> giving.merge(stored.id(), stored.level(), Math::max));
             }
         }

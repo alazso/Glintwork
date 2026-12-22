@@ -22,6 +22,8 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import so.alaz.glintwork.engine.Held;
+import so.alaz.glintwork.engine.IntervalPlan;
+import so.alaz.glintwork.engine.IntervalStats;
 import so.alaz.glintwork.engine.Passive;
 import so.alaz.glintwork.engine.TypeRegistry;
 import so.alaz.glintwork.engine.WornDenials;
@@ -38,8 +40,9 @@ import so.alaz.glintwork.item.ItemData;
  * source gives the same type. An effect of the type with another duration or amplifier stays. An attribute
  * change is a transient modifier whose key is {@code glintwork:worn_<attribute>_<operation>}.
  *
- * <p>A player gets nothing from a worn enchantment whose deny permission is set. {@link #watches} may be called
- * from any thread; every other method runs on the thread that owns the entity.
+ * <p>A player gets nothing from a worn enchantment whose deny permission is set. Each refresh of a player also starts
+ * or ends its interval task, and {@link #clear} and standby end it. {@link #watches} may be called from any thread;
+ * every other method runs on the thread that owns the entity.
  */
 public final class WornState {
 
@@ -52,6 +55,7 @@ public final class WornState {
     private final TypeRegistry<Passive> passives;
     private final BiPredicate<LivingEntity, String> denied;
     private final WornDenials denials;
+    private final IntervalTasks tasks;
     private final ThreadLocal<Boolean> busy = ThreadLocal.withInitial(() -> false);
 
     /**
@@ -59,13 +63,15 @@ public final class WornState {
      * @param passives the registry passive types are looked up in
      * @param denied whether an entity is denied an enchantment, by its id
      * @param denials the worn enchantments of each online player and which of them are withheld
+     * @param tasks the interval task of each player
      */
     public WornState(EquipmentReader equipment, TypeRegistry<Passive> passives,
-                     BiPredicate<LivingEntity, String> denied, WornDenials denials) {
+                     BiPredicate<LivingEntity, String> denied, WornDenials denials, IntervalTasks tasks) {
         this.equipment = equipment;
         this.passives = passives;
         this.denied = denied;
         this.denials = denials;
+        this.tasks = tasks;
     }
 
     /** Whether the calling thread is inside {@link #refresh} or {@link #clear}. */
@@ -105,10 +111,12 @@ public final class WornState {
     /**
      * Brings {@code entity} in line with what it wears now. On standby that is nothing. A player gets nothing from a
      * worn enchantment whose deny permission is set. For an online player, the worn enchantments and which of them
-     * are denied are recorded for {@link #recheck}; a player that is not online has no record.
+     * are denied are recorded for {@link #recheck}; a player that is not online has no record. The interval task of
+     * a player starts or ends with what it wears.
      */
     public void refresh(LivingEntity entity) {
         if (standby.getAsBoolean()) {
+            tasks.stop(entity, IntervalStats.Ended.STANDBY);
             denials.forget(entity.getUniqueId());
             apply(entity, new WornEffects());
             return;
@@ -133,6 +141,7 @@ public final class WornState {
         } else {
             denials.forget(player.getUniqueId());
         }
+        tasks.refresh(player, IntervalPlan.of(held, withheld::contains));
     }
 
     /**
@@ -145,8 +154,9 @@ public final class WornState {
         }
     }
 
-    /** Removes everything Glintwork gave {@code entity} and drops its record. */
+    /** Ends the interval task of {@code entity}, removes everything Glintwork gave it and drops its record. */
     public void clear(LivingEntity entity) {
+        tasks.stop(entity, IntervalStats.Ended.LEFT_OR_DIED);
         denials.forget(entity.getUniqueId());
         apply(entity, new WornEffects());
     }

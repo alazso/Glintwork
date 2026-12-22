@@ -1,0 +1,16 @@
+# The players within 3 blocks of the wearer who are not friends get Weakness I for 3 seconds, 1 second more at
+# level II, at most once every 5 seconds. When no one is reached, the wait is not used. Only players in clear
+# sight of the wearer are reached: glass, closed doors and other blocks with a collision box stop it. Friends,
+# players in creative or spectator mode, vanished players, NPCs and players the wearer cannot see are spared, and
+# protection plugins decide for every other player, so no one in a region that denies PvP is reached. Mobs,
+# villagers, animals, pets, armor stands and mannequins are never reached. To reach hostile mobs too, set
+# foes: hostile.
+config-version: 1
+max-level: 2
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: interval
+    cooldown: 5s
+    effects:
+      - {type: aura_potion, potions: [weakness], level: 1, duration: 3s, duration-per-level: 1s, radius: 3}

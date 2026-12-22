@@ -40,4 +40,38 @@ class InfoDetailTest {
         assertThat(quiet.conflicts()).containsExactly("storm");
         assertThat(detail.passive()).isFalse();
     }
+
+    @Test
+    void anIntervalTriggerThatAlwaysRunsIsShownAsAlways() throws Exception {
+        EnchantmentDefinition aura = definition("aura", true, 3, Set.of("boots"), Set.of(), Set.of(),
+            List.of(trigger("interval", Scaled.constant(100)), trigger("melee_hit", new Scaled(10, 5, 0, 100))));
+        EnchantmentDefinition calm = definition("calm", true, 3, Set.of("boots"), Set.of(), Set.of(),
+            List.of(trigger("sneak", Scaled.constant(100))));
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(aura, calm));
+
+        InfoDetail detail = InfoDetail.of(aura, registry, InfoFixtures.groups(), InfoFixtures.categories());
+        InfoDetail sneaking = InfoDetail.of(calm, registry, InfoFixtures.groups(), InfoFixtures.categories());
+
+        assertThat(detail.chances()).containsExactly(new InfoDetail.Chance("melee_hit", List.of(10.0, 15.0, 20.0)));
+        assertThat(detail.passive()).isTrue();
+        assertThat(sneaking.chances()).containsExactly(new InfoDetail.Chance("sneak", List.of(100.0, 100.0, 100.0)));
+        assertThat(sneaking.passive()).isFalse();
+    }
+
+    @Test
+    void anIntervalTriggerWithAChanceKeepsItsChances() throws Exception {
+        EnchantmentDefinition rain = definition("rain", true, 3, Set.of("boots"), Set.of(), Set.of(),
+            List.of(trigger("interval", new Scaled(5, 5, 0, 100))));
+        EnchantmentDefinition late = definition("late", true, 2, Set.of("boots"), Set.of(), Set.of(),
+            List.of(trigger("interval", new Scaled(50, 50, 0, 100))));
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(rain, late));
+
+        InfoDetail detail = InfoDetail.of(rain, registry, InfoFixtures.groups(), InfoFixtures.categories());
+        InfoDetail rising = InfoDetail.of(late, registry, InfoFixtures.groups(), InfoFixtures.categories());
+
+        assertThat(detail.chances()).containsExactly(new InfoDetail.Chance("interval", List.of(5.0, 10.0, 15.0)));
+        assertThat(detail.passive()).isFalse();
+        assertThat(rising.chances()).containsExactly(new InfoDetail.Chance("interval", List.of(50.0, 100.0)));
+        assertThat(rising.passive()).isFalse();
+    }
 }

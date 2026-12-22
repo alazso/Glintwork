@@ -41,8 +41,10 @@ import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopNotices;
 import so.alaz.glintwork.enchanter.ShopOffer;
 import so.alaz.glintwork.enchanter.SlotCrystalNotice;
+import so.alaz.glintwork.engine.Attempt;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.TraceLog;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.InfoKind;
 import so.alaz.glintwork.gui.ScramblerKind;
@@ -368,6 +370,19 @@ class LanguageFileTest {
         assertThat(placeholders(english.get("command.limit.max.base"))).containsExactlyInAnyOrder("max");
         assertThat(placeholders(english.get("command.limit.newer"))).containsExactlyInAnyOrder("item", "player");
         assertThat(placeholders(english.get("book.failed-slot"))).containsExactlyInAnyOrder("free");
+    }
+
+    @Test
+    void theChecksOfExplainNameTheValuesTheirCodeGives() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        Attempt fired = new Attempt(0, BuiltInTriggers.INTERVAL, "nursery", 1, Attempt.Outcome.FIRED, "", List.of());
+        List<Reports.Message> lines = Reports.checks(List.of(new TraceLog.Check("nursery#0#interval", fired, fired)),
+            "nursery", "Steve", 0);
+
+        assertThat(lines).extracting(Reports.Message::key)
+            .containsExactly("command.explain.checks", "command.explain.check");
+        assertThat(lines).allSatisfy(line ->
+            assertThat(placeholders(english.get(line.key()))).as(line.key()).isEqualTo(line.tags().keySet()));
     }
 
     @Test

@@ -96,6 +96,7 @@ info:
     sneak: "sneaking"
     move_block: "moving"
     fish: "reeling in"
+    interval: "a check each second"
   book: "<yellow><name> <level><gray>: <description>"
   # /glintwork list. <count> is the number of enabled enchantments, <page> the page and <pages> the number of pages.
   # A name shows the details when hovered and, for a reader with glintwork.player.info, runs /glintwork info when
@@ -772,6 +773,8 @@ command:
     header: "<yellow>Last attempts of <enchantment> for <player>, newest first"
     none: "<gray>No attempt of <enchantment> is recorded for <player>."
     line: "<gray><ago> ago <white><trigger> <gray>level <level> <yellow><outcome> <gray><detail>"
+    checks: "<yellow>Checked each second: the latest check of <enchantment> for <player>, and the last that fired"
+    check: "<gray><ago> ago <white>check <gray>level <level> <yellow><outcome> <gray><detail>"
   transactions:
     empty: "<green>No transaction needs an admin."
     header: "<yellow><count> transactions need an admin, oldest first. Mark one with /glintwork transactions resolve <white>reference"
@@ -795,9 +798,15 @@ combat:
 # The enchantments: the name item lore and books show, and what a book says the enchantment does.
 # An enchantment without a name here shows its id.
 enchant:
+  acidrain:
+    name: "AcidRain"
+    description: "May poison players within 3 blocks who are not friends for 4 seconds, more often with each level."
   adrenaline:
     name: "Adrenaline"
     description: "Being hit at 2 hearts or less may give a burst of Speed, longer with each level."
+  angel:
+    name: "Angel"
+    description: "Friends within 5 blocks get Regeneration, one block farther with each level. The wearer gets none."
   antigravity:
     name: "AntiGravity"
     description: "A high Jump Boost while worn, two levels above the enchantment."
@@ -819,6 +828,9 @@ enchant:
   blindness:
     name: "Blindness"
     description: "A hit may blind the victim for 3 seconds."
+  blizzard:
+    name: "Blizzard"
+    description: "Players within 3 blocks who are not friends get Slowness for 3 seconds, at most every 5 seconds."
   boom:
     name: "Boom"
     description: "An arrow or trident that lands may hurt the hostile mobs and players within 3 blocks for 2.5 hearts."
@@ -831,6 +843,9 @@ enchant:
   charge:
     name: "Charge"
     description: "Killing a player gives the killer and their friends within 8 blocks Speed II, longer with each level."
+  commander:
+    name: "Commander"
+    description: "Friends within 5 blocks get Haste, one block farther with each level. The wearer gets none."
   confusion:
     name: "Confusion"
     description: "A hit may give the victim Nausea, longer with each level."
@@ -915,18 +930,27 @@ enchant:
   headless:
     name: "Headless"
     description: "A kill may drop the head of the mob or player killed."
+  hellforged:
+    name: "HellForged"
+    description: "While moving, a chance each second for the item to regain durability, one point per level."
   hulk:
     name: "Hulk"
     description: "Strength, Resistance and Slowness while worn."
   icefreeze:
     name: "IceFreeze"
     description: "An arrow or trident may give who it hits Slowness II for 5 seconds."
+  implants:
+    name: "Implants"
+    description: "While moving, a chance each second to restore food points, one per level."
   inquisitive:
     name: "Inquisitive"
     description: "A kill may make a mob drop more XP: twice as much at level I, six times as much at level V."
   insomnia:
     name: "Insomnia"
     description: "Nausea, Mining Fatigue and Slowness while worn. Being hit may deal the hit back to the attacker."
+  intimidate:
+    name: "Intimidate"
+    description: "Players within 3 blocks who are not friends get Weakness for 3 seconds, longer at level II."
   leadership:
     name: "Leadership"
     description: "A hit by the wearer may deal a quarter heart more for each friend within 8 blocks, up to 2 hearts more."
@@ -954,6 +978,9 @@ enchant:
   ninja:
     name: "Ninja"
     description: "Health Boost and Speed while worn."
+  nursery:
+    name: "Nursery"
+    description: "While moving, a chance each second to heal half a heart, higher with each level."
   nutrition:
     name: "Nutrition"
     description: "A hit may restore saturation."
@@ -981,6 +1008,9 @@ enchant:
   pull:
     name: "Pull"
     description: "An arrow or trident may pull who it hits toward the shooter."
+  radiant:
+    name: "Radiant"
+    description: "Sets players within 3 blocks who are not friends on fire for 2 seconds, longer with each level."
   rage:
     name: "Rage"
     description: "Each hit builds rage for more damage, up to double at level III. Being hit or 5 idle seconds end it."
@@ -996,6 +1026,9 @@ enchant:
   rocket:
     name: "Rocket"
     description: "Being hit at 4 hearts or less may throw the wearer back, safe from fall damage for 8 seconds."
+  sandstorm:
+    name: "SandStorm"
+    description: "May blind players within 3 blocks who are not friends for 3 seconds, at most every 5 seconds."
   savior:
     name: "Savior"
     description: "A hit may be halved."

@@ -1,0 +1,16 @@
+# While the wearer moves, each second a chance of 5%, 5% more with each level, to restore 1 food point, 1 more
+# with each level. It does nothing on a full food bar and gives no saturation. Moving means walking, running,
+# swimming or gliding a block or more since the last second while steering, having looked around in the last
+# minute. Riding and being carried by water do not count.
+config-version: 1
+max-level: 5
+groups: [helmet]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: interval
+    chance: {base: 5, per-level: 5}
+    conditions:
+      - {type: moving}
+      - {type: food_below, food: 20}
+    effects:
+      - {type: feed, food: {base: 1, per-level: 1}}

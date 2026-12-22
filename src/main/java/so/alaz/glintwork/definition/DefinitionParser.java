@@ -13,6 +13,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.engine.BuiltInEffects;
 import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.Condition;
 import so.alaz.glintwork.engine.Effect;
 import so.alaz.glintwork.engine.EngineType;
 import so.alaz.glintwork.engine.EngineTypes;
@@ -229,20 +230,18 @@ public final class DefinitionParser {
                     keys.addAll(trigger.options().names());
                     options = trigger.options().read(entry, "");
                 }
-                List<TypeUse> conditions = uses(entry, "conditions", types.conditions(), (use, type) -> { });
+                List<TypeUse> conditions = uses(entry, "conditions", types.conditions(), (use, type) -> {
+                    if (type instanceof Condition condition) {
+                        only(use, type, "holds", condition.triggers(), trigger);
+                    }
+                });
                 boolean generated = common.get(ON_GENERATED);
                 boolean[] refused = {false};
                 List<TypeUse> effects = uses(entry, "effects", types.effects(), (use, type) -> {
                     if (!(type instanceof Effect effect)) {
                         return;
                     }
-                    if (trigger != null && !effect.triggers().isEmpty() && !effect.triggers().contains(trigger.id())) {
-                        List<String> allowed = effect.triggers().stream().sorted().toList();
-                        use.error("type", "is " + type.id() + ", which acts only under the "
-                                + (allowed.size() == 1 ? "trigger " : "triggers ") + String.join(", ", allowed),
-                            allowed.size() == 1 ? "move it under trigger: " + allowed.getFirst()
-                                : "move it under one of the triggers " + String.join(", ", allowed));
-                    }
+                    only(use, type, "acts", effect.triggers(), trigger);
                     if (generated && !effect.onGenerated() && !refused[0]) {
                         refused[0] = true;
                         entry.error("on-generated", "is true, but " + type.id()
@@ -259,6 +258,24 @@ public final class DefinitionParser {
                 }
             }
             return bindings;
+        }
+
+        /**
+         * Reports the use {@code use} of {@code type} when {@code type} may be used only under the triggers
+         * {@code allowed} and {@code trigger} is not one of them.
+         *
+         * @param verb what the type does under its triggers, such as {@code acts}
+         */
+        private static void only(ConfigReader use, EngineType type, String verb, Set<String> allowed,
+                                 @Nullable EngineType trigger) {
+            if (trigger == null || allowed.isEmpty() || allowed.contains(trigger.id())) {
+                return;
+            }
+            List<String> sorted = allowed.stream().sorted().toList();
+            use.error("type", "is " + type.id() + ", which " + verb + " only under the "
+                    + (sorted.size() == 1 ? "trigger " : "triggers ") + String.join(", ", sorted),
+                sorted.size() == 1 ? "move it under trigger: " + sorted.getFirst()
+                    : "move it under one of the triggers " + String.join(", ", sorted));
         }
 
         /**

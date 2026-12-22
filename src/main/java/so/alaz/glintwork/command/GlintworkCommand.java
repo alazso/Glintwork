@@ -753,15 +753,17 @@ public final class GlintworkCommand {
         standby(sender);
         String id = id(context);
         Map<String, String> details = Map.of("enchantment", id, "player", target.getName());
-        List<Reports.Shown> shown = Reports.explain(tools.pipeline().trace().of(target.getUniqueId()), id,
-            System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        List<Reports.Shown> shown = Reports.explain(tools.pipeline().trace().of(target.getUniqueId()), id, now);
+        List<Reports.Message> checks = Reports.checks(tools.pipeline().trace().checks(target.getUniqueId()), id,
+            target.getName(), now);
         String idle = Reports.idle(catalog.enchantments().find(id).orElse(null));
         if (idle != null) {
             send(sender, idle, details);
         }
         if (!shown.isEmpty()) {
             send(sender, "command.explain.header", details);
-        } else if (idle == null) {
+        } else if (idle == null && checks.isEmpty()) {
             send(sender, "command.explain.none", details);
         }
         for (Reports.Shown line : shown) {
@@ -769,6 +771,7 @@ public final class GlintworkCommand {
                 "level", Integer.toString(line.attempt().level()),
                 "outcome", line.attempt().outcome().name().toLowerCase(Locale.ROOT), "detail", line.detail()));
         }
+        checks.forEach(line -> send(sender, line.key(), line.tags()));
         return Command.SINGLE_SUCCESS;
     }
 

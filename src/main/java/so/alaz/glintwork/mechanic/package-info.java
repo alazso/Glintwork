@@ -1,6 +1,6 @@
 /**
- * Built-in mechanics that a definition cannot express: mining, farming, projectiles, hits on players, rage, summons
- * and flight.
+ * Built-in mechanics that a definition cannot express: mining, farming, projectiles, hits on players, rage, repair,
+ * auras, summons and flight.
  *
  * <p>Mining: the effects area_break, vein_break and tree_break plan the blocks one break takes behind a port that
  * never loads a chunk, then break them through the protection check. The classes that read the server are in the
@@ -17,7 +17,17 @@
  * through a port that never writes in chat. A listener in the bukkit subpackage ends it on damage, death and a change
  * of world.
  *
+ * <p>Repair: the effect repair gives durability back to the worn and held items that carry its enchantment, each at
+ * its own level, through a port that writes the damage of the item in its slot in place, and the condition repairable
+ * holds when one of them can regain some.
+ *
+ * <p>Auras: Aura reaches the entities near the wearer that its option foes names, by default players only, and leaves
+ * out non-player characters, players with glintwork.bypass.aura and entities that already have what it gives before
+ * it reads their standing or takes the budget for them. The effect aura_potion gives harmful potion effects and
+ * aura_fire sets on fire, each after asking protection for every entity it reaches.
+ *
  * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
- * rage.
+ * rage, and MovementLines those of the Movement and auras section, the counts of the interval tasks and their checks,
+ * of repairs and of auras.
  */
 package so.alaz.glintwork.mechanic;

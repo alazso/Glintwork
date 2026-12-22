@@ -38,6 +38,11 @@ public final class Budget {
         return true;
     }
 
+    /** Gives back one entity taken with {@link #takeTarget} for an entity that was left as it was. */
+    public void returnTarget() {
+        targets++;
+    }
+
     /** Gives back one block taken with {@link #takeBlock} for a block that was not changed. */
     public void returnBlock() {
         blocks++;

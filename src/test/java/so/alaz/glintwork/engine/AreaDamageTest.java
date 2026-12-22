@@ -340,7 +340,7 @@ class AreaDamageTest {
         assertThat(hit.result()).isEqualTo(6);
         assertThat(host.calls).isEmpty();
         assertThat(protection.asked).isEmpty();
-        assertThat(last.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
         assertThat(notes()).containsExactly(none);
         assertThat(areaLine()).startsWith("1 runs, 0 of 0 entities damaged");
 

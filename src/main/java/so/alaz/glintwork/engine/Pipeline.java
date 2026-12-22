@@ -39,11 +39,16 @@ import so.alaz.taffy.platform.CooldownManager;
  * <p>An event that arrives while a frame is open on the thread was caused by Glintwork. It activates only
  * bindings with {@code on-generated: true} or {@link TriggerBinding#defends()}, and only from a frame of depth 0, so
  * a chain is at most two activations long. While one frame is open, the attempts of one binding of one enchantment
- * are traced once for each outcome, and counted each time.
+ * are traced once for each outcome, and counted each time. An attempt of the {@code interval} trigger is traced as
+ * the latest check of its binding, apart from the attempts of other triggers.
  *
  * <p>With a {@link Pending}, the effects whose stage is OUTCOME wait in it until the trigger settles the event, and
  * the attempts of that event are traced and counted then. An event that ends cancelled gives back the turns its
  * attempts took.
+ *
+ * <p>An activation that ran at least one effect, and whose every effect reported {@link Activation#unchanged}, ends
+ * {@link Attempt.Outcome#UNCHANGED} and gives back the cooldown it started; a turn it took stays taken. An effect
+ * that throws counts as a change.
  *
  * <p>{@link #fire} is called on the thread of the event. The other methods may be called from any thread.
  */
@@ -155,6 +160,7 @@ public final class Pipeline {
      * Runs every enchantment of {@code held} that answers {@code trigger}, once for each id. With {@code pending},
      * each activation that fires runs its EVENT effects and the {@link Effect#prepare} step of the others now and
      * keeps the others in {@code pending}, and every attempt is traced and counted when {@code pending} is settled.
+     * Every activation carries {@code held} under {@link Keys#HELD}.
      *
      * @param actor the entity that wears, holds or shot the items
      * @param held the items that take part, in the order that decides between items of the same level
@@ -169,6 +175,7 @@ public final class Pipeline {
         }
         boolean allowed = false;
         Execution.Frame outer = Execution.current();
+        List<Held> taking = List.copyOf(held);
         Map<String, StoredEnchant> highest = new HashMap<>();
         Map<String, Integer> items = new HashMap<>();
         for (Held item : held) {
@@ -189,7 +196,8 @@ public final class Pipeline {
                 List<TriggerBinding> bindings = definition == null ? List.of() : definition.bindings(trigger);
                 for (int index = 0; index < bindings.size(); index++) {
                     long started = System.nanoTime();
-                    Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), item.slot());
+                    Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), item.slot())
+                        .set(Keys.HELD, taking);
                     if (on > 1) {
                         activation.note("On " + on + " items; it counts once, at its highest level, " + stored.level()
                             + ".");
@@ -250,9 +258,8 @@ public final class Pipeline {
         }
         Pending.Cooldown refund = null;
         if (cooldowns != null) {
-            if (pending != null) {
-                refund = new Pending.Cooldown(cooldowns, key, cooldown, pending.now());
-            }
+            refund = new Pending.Cooldown(cooldowns, key, cooldown, pending == null ? System.nanoTime()
+                : pending.now());
             cooldowns.set(key, cooldown);
         }
         Budget budget = budgets.get();
@@ -345,8 +352,9 @@ public final class Pipeline {
     }
 
     /**
-     * Runs the effects {@code entry} keeps inside its frame, then traces and counts it as fired. The budget note is
-     * added once every effect of the activation ran.
+     * Runs the effects {@code entry} keeps inside its frame, then traces and counts it as fired, or as unchanged with
+     * its cooldown given back when every effect it ran reported that it changed nothing. The budget note is added once
+     * every effect of the activation ran.
      */
     void release(Pending.Entry entry) {
         long started = System.nanoTime();
@@ -358,16 +366,27 @@ public final class Pipeline {
         if (frame.budget().exhausted()) {
             activation.note(BUDGET_NOTE);
         }
-        record(entry, end(activation, Attempt.Outcome.FIRED, ""), entry.nanos() + System.nanoTime() - started);
+        Attempt.Outcome outcome = Attempt.Outcome.FIRED;
+        if (activation.changedNothing()) {
+            outcome = Attempt.Outcome.UNCHANGED;
+            Pending.Cooldown cooldown = entry.cooldown();
+            if (cooldown != null) {
+                cooldown.manager().set(cooldown.key(), Duration.ZERO);
+                activation.note(Pending.GIVEN_BACK);
+            }
+        }
+        record(entry, end(activation, outcome, ""), entry.nanos() + System.nanoTime() - started);
     }
 
     /**
      * Traces {@code attempt} for the actor of {@code entry}, once for each outcome of a binding while one frame is
-     * open, and counts it.
+     * open, and counts it. An attempt of the {@code interval} trigger is kept as the latest check of its binding.
      */
     void record(Pending.Entry entry, Attempt attempt, long nanos) {
         Execution.Frame outer = entry.outer();
-        if (outer == null || outer.recorded().add(entry.key() + "#" + attempt.outcome())) {
+        if (BuiltInTriggers.INTERVAL.equals(entry.trigger())) {
+            trace.latest(entry.actor(), entry.key(), attempt);
+        } else if (outer == null || outer.recorded().add(entry.key() + "#" + attempt.outcome())) {
             trace.record(entry.actor(), attempt);
         }
         stats.record(entry.trigger(), attempt.outcome(), nanos);
@@ -403,16 +422,20 @@ public final class Pipeline {
             activation.note("The effect " + use.type() + " is no longer registered.");
             return;
         }
+        activation.effectStarted();
+        boolean threw = false;
         try {
             effect.apply(activation, use.options());
         } catch (RuntimeException | LinkageError error) {
+            threw = true;
             report(activation, use, error);
         }
+        activation.effectEnded(threw);
     }
 
     /**
      * Runs the step of the held effect {@code use} names that changes the event when the trigger fires; skips an
-     * effect that is no longer registered.
+     * effect that is no longer registered. A step that throws counts as a change.
      */
     private void prepare(Activation activation, TypeUse use) {
         Effect effect = types.effects().find(use.type()).orElse(null);
@@ -423,6 +446,7 @@ public final class Pipeline {
             effect.prepare(activation, use.options());
         } catch (RuntimeException | LinkageError error) {
             report(activation, use, error);
+            activation.effectEnded(true);
         }
     }
 

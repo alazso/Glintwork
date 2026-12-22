@@ -102,6 +102,7 @@ import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineStats;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Host;
+import so.alaz.glintwork.engine.IntervalStats;
 import so.alaz.glintwork.engine.Marks;
 import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Pipeline;
@@ -112,6 +113,7 @@ import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
 import so.alaz.glintwork.engine.bukkit.FriendTrace;
+import so.alaz.glintwork.engine.bukkit.IntervalTasks;
 import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
@@ -201,6 +203,8 @@ import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemPresenter;
 import so.alaz.glintwork.item.LoreLines;
+import so.alaz.glintwork.mechanic.AuraEffects;
+import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.FarmEffect;
@@ -210,16 +214,20 @@ import so.alaz.glintwork.mechanic.MinedFaces;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
+import so.alaz.glintwork.mechanic.MovementLines;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
 import so.alaz.glintwork.mechanic.PvpEffects;
 import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.RageEffects;
 import so.alaz.glintwork.mechanic.RageStore;
+import so.alaz.glintwork.mechanic.RepairEffects;
+import so.alaz.glintwork.mechanic.RepairStats;
 import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitHarm;
 import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitPvpServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
+import so.alaz.glintwork.mechanic.bukkit.BukkitRepairServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitVolleyServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitWebs;
 import so.alaz.glintwork.mechanic.bukkit.FaceListener;
@@ -281,6 +289,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private WornSweep wornSweep;
     private WornDenials wornDenials;
     private @Nullable ScheduledTask wornRecheck;
+    private @Nullable IntervalTasks intervalTasks;
     private Eligibility eligibility;
     private ItemEnchanter enchanter;
     private BookItems books;
@@ -300,6 +309,9 @@ public final class GlintworkPlugin extends JavaPlugin {
     private PvpStats pvp;
     private @Nullable RageStore rages;
     private @Nullable BukkitRageView rageView;
+    private IntervalStats intervalStats;
+    private RepairStats repairStats;
+    private AuraStats auraStats;
     private FurnaceRecipes furnaceRecipes;
     private RecipeListener recipeListener;
     private RelationProvider relations;
@@ -444,6 +456,11 @@ public final class GlintworkPlugin extends JavaPlugin {
         BukkitRageView rageDisplay = rageView = new BukkitRageView(scheduler, rageStore, this::rageLine);
         RageEffects.register(types, new RageEffects.Context(host, rageStore, rageDisplay, BukkitHarm::harmed));
         getServer().getPluginManager().registerEvents(new RageListener(rageStore, rageDisplay), this);
+        repairStats = new RepairStats();
+        RepairEffects.register(types, new RepairEffects.Context(
+            new BukkitRepairServer(getServer()::isOwnedByCurrentRegion, () -> equipmentReader), repairStats));
+        auraStats = new AuraStats();
+        AuraEffects.register(types, names, new AuraEffects.Context(host, protection, relations, auraStats));
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);
@@ -841,7 +858,10 @@ public final class GlintworkPlugin extends JavaPlugin {
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
                 blacksmith::open));
         command.register(this);
-        worn = new WornState(equipment, types.passives(), deny, wornDenials);
+        intervalStats = new IntervalStats();
+        IntervalTasks tasks = intervalTasks = new IntervalTasks(scheduler, equipment, pipeline, standby::active,
+            intervalStats, errors::report);
+        worn = new WornState(equipment, types.passives(), deny, wornDenials, tasks);
         wornSweep = new WornSweep(worn, scheduler, getServer());
         worn.standDown(standby::active);
         pipeline.standDown(standby::active);
@@ -861,6 +881,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new WornListener(worn, pipeline, equipment, scheduler,
             () -> settings.get().engine().mobs(), standby::active), this);
         wornRecheck = scheduler.repeatingGlobal(wornSweep::recheck, WornSweep.RECHECK, WornSweep.RECHECK);
+        wornSweep.atEnable();
 
         Set<String> shipped = Catalog.shippedIds(this::getResource);
         MetricsBuilder builder = new MetricsBuilder(this, errors, settings.get().metrics())
@@ -940,6 +961,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             .section("Farming", farming::lines)
             .section("Projectiles", projectiles::lines)
             .section("Combat", this::combatLines)
+            .section("Movement and auras", this::movementLines)
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {
@@ -961,8 +983,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                     Integer.toString(wornDenials.withheld())));
                 lines.add(new DiagnosticReport.Line("Deny changes found", Long.toString(wornDenials.found())));
                 pipeline.stats().totals().forEach((trigger, totals) -> lines.add(new DiagnosticReport.Line(trigger,
-                    totals.attempts() + " attempts, " + totals.fired() + " fired, " + totals.cancelled()
-                        + " cancelled, " + totals.nanos() / 1_000_000 + " ms")));
+                    totals.attempts() + " attempts, " + totals.fired() + " fired, " + totals.unchanged()
+                        + " unchanged, " + totals.cancelled() + " cancelled, " + totals.nanos() / 1_000_000
+                        + " ms")));
                 return lines;
             })
             .build();
@@ -983,6 +1006,12 @@ public final class GlintworkPlugin extends JavaPlugin {
         return CombatLines.of(deathStats, pvp, store, bars == null ? () -> 0 : bars::bars);
     }
 
+    /** The lines of the Movement and auras section of the diagnostics: interval tasks, repairs and auras. */
+    private List<DiagnosticReport.Line> movementLines() {
+        IntervalTasks tasks = intervalTasks;
+        return MovementLines.of(intervalStats, tasks == null ? () -> 0 : tasks::live, repairStats, auraStats);
+    }
+
     private void nextTick(Location location, Runnable task) {
         scheduler.delayedRegion(location, task, Duration.ofMillis(50));
     }
@@ -998,6 +1027,10 @@ public final class GlintworkPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        IntervalTasks tasks = intervalTasks;
+        if (tasks != null) {
+            tasks.close();
+        }
         if (webs != null) {
             Shutdown.closeQuietly("remove the webs", webs::close, getLogger(), errors);
         }

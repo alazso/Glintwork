@@ -26,6 +26,9 @@ public final class Activation {
     private @Nullable Budget budget;
     private boolean claimsCancel;
     private boolean cancelStands;
+    private boolean unchangedNow;
+    private boolean ran;
+    private boolean changed;
 
     /**
      * @param trigger the id of the trigger
@@ -120,6 +123,46 @@ public final class Activation {
     /** Adds a sentence to the trace of this activation, for the explain command. */
     public void note(String note) {
         notes.add(note);
+    }
+
+    /**
+     * Reports that the effect running now changed nothing, and why, for the explain command. When every effect the
+     * activation ran reports it, the attempt ends {@link Attempt.Outcome#UNCHANGED} and gives back the cooldown it
+     * started. Call it from {@link Effect#apply}; an effect whose {@link Effect#prepare} step changed the event does
+     * not call it.
+     */
+    public void unchanged(String note) {
+        unchangedNow = true;
+        note(Objects.requireNonNull(note, "note"));
+    }
+
+    /**
+     * Reports that the effect running now changed nothing, as {@link #unchanged(String)} does, for an effect whose
+     * notes, or those of the search it ran, already say why.
+     */
+    public void unchanged() {
+        unchangedNow = true;
+    }
+
+    /** Marks the start of one effect, which counts as a change unless it reports {@link #unchanged(String)}. */
+    void effectStarted() {
+        unchangedNow = false;
+    }
+
+    /**
+     * Marks the end of one effect. It changed something unless it reported {@link #unchanged(String)} since
+     * {@link #effectStarted}; one that threw always counts as a change.
+     */
+    void effectEnded(boolean threw) {
+        ran = true;
+        if (threw || !unchangedNow) {
+            changed = true;
+        }
+    }
+
+    /** Whether at least one effect ran and every effect that ran reported that it changed nothing. */
+    boolean changedNothing() {
+        return ran && !changed;
     }
 
     List<String> notes() {

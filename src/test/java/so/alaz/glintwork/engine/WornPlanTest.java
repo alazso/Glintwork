@@ -161,6 +161,28 @@ class WornPlanTest {
     }
 
     @Test
+    void intervalKeysAreWatchedForDeny() {
+        TriggerBinding check = new TriggerBinding(BuiltInTriggers.INTERVAL, Scaled.constant(5), Duration.ZERO, false,
+            false, Options.NONE, List.of(), List.of());
+        TriggerBinding hit = new TriggerBinding("melee_hit", Scaled.constant(100), Duration.ZERO, false, false,
+            Options.NONE, List.of(), List.of());
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(
+            new EnchantmentDefinition("nursery", true, 5, Set.of("armor"), Set.of(), Set.of(), Set.of(),
+                List.of(check), List.of(), null),
+            new EnchantmentDefinition("venom", true, 5, Set.of("armor"), Set.of(), Set.of(), Set.of(),
+                List.of(hit), List.of(), null),
+            new EnchantmentDefinition("asleep", false, 5, Set.of("armor"), Set.of(), Set.of(), Set.of(),
+                List.of(check), List.of(), null),
+            definition("swift", true, potion("speed", null))));
+
+        assertThat(WornPlan.giving(held(registry, ItemState.EMPTY.with("nursery", 2).with("venom", 1),
+            ItemState.EMPTY.with("nursery", 4).with("asleep", 3).with("swift", 1))))
+            .containsExactly(Map.entry("nursery", 4), Map.entry("swift", 1));
+        assertThat(WornPlan.of(held(registry, ItemState.EMPTY.with("nursery", 2)), passives, id -> false).isEmpty())
+            .isTrue();
+    }
+
+    @Test
     void theBuiltInPassivesDescribeTheirOptions() {
         assertThat(passives.ids()).containsExactly("attribute", "potion");
         assertThat(passives.find("potion").orElseThrow().options().names()).containsExactly("potion", "level");

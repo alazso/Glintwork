@@ -1,6 +1,7 @@
 package so.alaz.glintwork.command;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -10,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.Attempt;
+import so.alaz.glintwork.engine.TraceLog;
 import so.alaz.glintwork.hook.ReviewEntry;
 import so.alaz.glintwork.item.SlotLimit;
 import so.alaz.glintwork.item.StoredEnchant;
@@ -111,11 +113,48 @@ public final class Reports {
         for (int index = attempts.size() - 1; index >= 0 && shown.size() < SHOWN; index--) {
             Attempt attempt = attempts.get(index);
             if (attempt.enchantment().equals(enchantment)) {
-                long seconds = Math.max(0, (nowMillis - attempt.millis()) / 1000);
-                shown.add(new Shown(seconds < 60 ? seconds + "s" : seconds / 60 + "m " + seconds % 60 + "s", attempt));
+                shown.add(shown(attempt, nowMillis));
             }
         }
         return shown;
+    }
+
+    private static Shown shown(Attempt attempt, long nowMillis) {
+        long seconds = Math.max(0, (nowMillis - attempt.millis()) / 1000);
+        return new Shown(seconds < 60 ? seconds + "s" : seconds / 60 + "m " + seconds % 60 + "s", attempt);
+    }
+
+    /**
+     * The lines explain shows for the checks of the {@code interval} trigger of {@code enchantment}: a header, then
+     * for each binding, ordered by its key, its latest check and, when an earlier check fired, the last that fired.
+     * Empty when {@code checks} holds no check of {@code enchantment}.
+     *
+     * @param checks the checks of the player, as {@link TraceLog#checks} gives them
+     * @param player the name of the player
+     */
+    public static List<Message> checks(List<TraceLog.Check> checks, String enchantment, String player,
+                                       long nowMillis) {
+        List<TraceLog.Check> kept = checks.stream().filter(check -> check.latest().enchantment().equals(enchantment))
+            .sorted(Comparator.comparing(TraceLog.Check::key)).toList();
+        if (kept.isEmpty()) {
+            return List.of();
+        }
+        List<Message> lines = new ArrayList<>();
+        lines.add(new Message("command.explain.checks", Map.of("enchantment", enchantment, "player", player)));
+        for (TraceLog.Check check : kept) {
+            lines.add(check(shown(check.latest(), nowMillis)));
+            Attempt fired = check.lastFired();
+            if (fired != null && fired != check.latest()) {
+                lines.add(check(shown(fired, nowMillis)));
+            }
+        }
+        return lines;
+    }
+
+    private static Message check(Shown shown) {
+        return new Message("command.explain.check", Map.of("ago", shown.ago(),
+            "level", Integer.toString(shown.attempt().level()),
+            "outcome", shown.attempt().outcome().name().toLowerCase(Locale.ROOT), "detail", shown.detail()));
     }
 
     /**

@@ -406,9 +406,96 @@ class NearbyTest {
         relations.answers.put("Kim", Relation.UNKNOWN);
         host.behind.add("Lee");
 
-        assertThat(reach(null, standing -> true)).isEqualTo(new Nearby.Reach(List.of(guard), 2, 2, 1));
+        assertThat(reach(null, standing -> true)).isEqualTo(new Nearby.Reach(List.of(guard), 2, 2, 1, false));
         assertThat(reach(null, standing -> standing.kind() != Kind.OTHER))
-            .isEqualTo(new Nearby.Reach(List.of(guard), 1, 2, 1));
+            .isEqualTo(new Nearby.Reach(List.of(guard), 1, 2, 1, false));
+    }
+
+    private Nearby.Reach reach(Predicate<LivingEntity> due) {
+        return Nearby.foes(host, relations, activation, host.spot("landing"), 5, "the landing spot", "sample", null,
+            standing -> true, due);
+    }
+
+    @Test
+    void aPlayersOnlySearchNeverReadsTheStandingOfAMob() {
+        activation = activation(alex, 16);
+        for (int index = 0; index < 30; index++) {
+            host.nearby.add(Fakes.living("zombie " + index));
+        }
+        host.nearby.add(sam);
+
+        assertThat(reach(found -> found instanceof Player).foes()).containsExactly(sam);
+        assertThat(host.standingsRead).containsExactly("Sam");
+        assertThat(host.rays).containsExactly("landing > Sam");
+        assertThat(relations.asked).containsExactly("Sam");
+        assertThat(host.reads).noneMatch(read -> read.contains("zombie"));
+        assertThat(notes()).isEmpty();
+    }
+
+    @Test
+    void aTargetThatIsNotDueTakesNoBudgetAndNoSightRay() {
+        activation = activation(alex, 1);
+        host.nearby.addAll(List.of(sam, kim));
+
+        assertThat(reach(found -> !found.equals(sam)).foes()).containsExactly(kim);
+        assertThat(host.standingsRead).containsExactly("Kim");
+        assertThat(host.rays).containsExactly("landing > Kim");
+        assertThat(relations.asked).containsExactly("Kim");
+        assertThat(activation.budget().exhausted()).isFalse();
+        assertThat(notes()).isEmpty();
+    }
+
+    @Test
+    void coveredPlayersDoNotStarveOthers() {
+        activation = activation(alex, 16);
+        List<LivingEntity> crowd = new ArrayList<>();
+        for (int index = 0; index < 20; index++) {
+            crowd.add(Fakes.player("Player " + index));
+        }
+        host.nearby.addAll(crowd);
+        List<LivingEntity> covered = crowd.subList(0, 16);
+
+        assertThat(reach(found -> !covered.contains(found)).foes()).containsExactlyElementsOf(crowd.subList(16, 20));
+        assertThat(activation.budget().exhausted()).isFalse();
+        assertThat(host.rays).hasSize(4);
+    }
+
+    @Test
+    void aPlayersOnlySearchStillSparesFriendsAndPlayersBehindBlocks() {
+        host.nearby.addAll(List.of(sam, zombie, kim, lee));
+        relations.answers.put("Sam", Relation.FRIENDLY);
+        host.behind.add("Kim");
+
+        assertThat(reach(found -> found instanceof Player))
+            .isEqualTo(new Nearby.Reach(List.of(lee), 0, 1, 1, false));
+        assertThat(notes()).containsExactly("1 friend near the landing spot was spared.", "1 entity near the landing"
+            + " spot was behind a block, so sample did not reach it.");
+    }
+
+    @Test
+    void theDueTestSeesOnlyOwnedEntitiesBesideTheActorAndTheSkippedUntilTheBudgetRunsOut() {
+        activation = activation(alex, 1);
+        host.nearby.addAll(List.of(alex, wolf, kim, sam, lee, zombie));
+        host.foreign.add("wolf");
+        List<String> asked = new ArrayList<>();
+
+        Nearby.Reach reach = Nearby.foes(host, relations, activation, host.spot("landing"), 5, "the landing spot",
+            "sample", kim, standing -> true, found -> asked.add(found.getName()));
+        assertThat(reach.foes()).containsExactly(sam);
+        assertThat(asked).containsExactly("Sam", "Lee");
+        assertThat(activation.budget().exhausted()).isTrue();
+    }
+
+    @Test
+    void foreignIsReported() {
+        host.nearby.addAll(List.of(sam, wolf));
+
+        assertThat(reach(found -> true).foreign()).isFalse();
+        host.foreign.add("wolf");
+        activation = activation(alex, 8);
+        assertThat(reach(found -> true)).isEqualTo(new Nearby.Reach(List.of(sam), 0, 0, 0, true));
+        activation = activation(alex, 8);
+        assertThat(reach(found -> false)).isEqualTo(new Nearby.Reach(List.of(), 0, 0, 0, true));
     }
 
     @Test

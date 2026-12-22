@@ -1,0 +1,16 @@
+# While the wearer moves, each second a chance of 5%, 5% more with each level, to heal half a heart. It does
+# nothing at full health. Moving means walking, running, swimming or gliding a block or more since the last
+# second while steering, having looked around in the last minute. Riding a horse, a boat or a minecart and being
+# carried by water do not count. Worn on several pieces, it tries once, at its highest level.
+config-version: 1
+max-level: 5
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: interval
+    chance: {base: 5, per-level: 5}
+    conditions:
+      - {type: moving}
+      - {type: health_below, percent: 100}
+    effects:
+      - {type: heal, amount: 1}

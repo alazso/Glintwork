@@ -197,7 +197,8 @@ class PipelineTest {
             assertThat(attempt.detail()).isEqualTo("the player has no friends: the player is on no scoreboard team");
             assertThat(attempt.notes()).isEmpty();
         });
-        assertThat(pipeline.stats().totals().get("projectile_friend")).isEqualTo(new EngineStats.Totals(1, 0, 0, 0));
+        assertThat(pipeline.stats().totals().get("projectile_friend")).isEqualTo(new EngineStats.Totals(1, 0, 0, 0,
+            0));
         assertThat(ran).isEmpty();
 
         Execution.run(new Execution.Frame("boom", 0, new Budget(8, 8)), () -> {
@@ -552,6 +553,27 @@ class PipelineTest {
     /** Fires damage_taken for alex wearing {@code held}, hit by steve. */
     private void hitWearing(List<Held> held) {
         pipeline.fire("damage_taken", alex, held, activation -> activation.set(Keys.ATTACKER, steve));
+    }
+
+    @Test
+    void heldIsSeededOnEveryActivation() {
+        List<List<Held>> seen = new ArrayList<>();
+        types.conditions().register(Types.condition("sees_held", "Records the items of the trigger.",
+            OptionSchema.NONE, (activation, options) -> seen.add(activation.get(Keys.HELD).orElseThrow())));
+        TriggerBinding seeing = binding("damage_taken", Scaled.constant(100), Duration.ZERO, false,
+            List.of("sees_held"), "mark");
+        define("guard", true, seeing);
+        define("thorns", true, seeing, seeing);
+        List<Held> held = heldOn(Map.of(Slot.HEAD, ItemState.EMPTY.with("guard", 1),
+            Slot.CHEST, ItemState.EMPTY.with("guard", 2).with("thorns", 1)));
+
+        hitWearing(held);
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire("damage_taken", alex, held, pending, activation -> activation.set(Keys.ATTACKER, steve));
+        pending.settle(false);
+
+        assertThat(seen).hasSize(6).allSatisfy(items -> assertThat(items).isEqualTo(held));
+        assertThat(ran).hasSize(6);
     }
 
     @Test
@@ -1023,6 +1045,183 @@ class PipelineTest {
         assertThat(ran).containsExactly("alex:burst");
         assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.CANCELLED,
             Attempt.Outcome.COOLDOWN);
+    }
+
+    /** Registers idle, which reports that it changed nothing, and fizzle, which reports it and then throws. */
+    private void idle() {
+        types.effects().register(Types.effect("idle", "Changes nothing.", OptionSchema.NONE, (activation, options) -> {
+            ran.add("idle");
+            activation.unchanged("Nothing to change.");
+        }));
+        types.effects().register(Types.effect("fizzle", "Changes nothing, then throws.", OptionSchema.NONE,
+            (activation, options) -> {
+                activation.unchanged("Nothing to change.");
+                throw new IllegalStateException("fizzled");
+            }));
+    }
+
+    @Test
+    void anAttemptWhoseEffectsAllChangedNothingGivesItsCooldownBack() {
+        idle();
+        burst("idle", "idle");
+
+        hit(steve, alex);
+        hit(steve, alex);
+
+        assertThat(ran).containsExactly("idle", "idle", "idle", "idle");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.UNCHANGED, Attempt.Outcome.UNCHANGED);
+        assertThat(lastOf(alex).detail()).isEmpty();
+        assertThat(lastOf(alex).notes()).containsExactly("Nothing to change.", "Nothing to change.",
+            "The cooldown was given back.");
+    }
+
+    @Test
+    void oneEffectThatChangedSomethingKeepsTheCooldown() {
+        idle();
+        burst("idle", "mark");
+
+        hit(steve, alex);
+        hit(steve, alex);
+
+        assertThat(ran).containsExactly("idle", "alex:burst");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+        assertThat(pipeline.trace().of(alex.getUniqueId()).getFirst().notes()).containsExactly("Nothing to change.");
+    }
+
+    @Test
+    void anAttemptThatRanNoEffectKeepsTheCooldown() {
+        burst("gone");
+
+        hit(steve, alex);
+        hit(steve, alex);
+
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+        assertThat(pipeline.trace().of(alex.getUniqueId()).getFirst().notes())
+            .containsExactly("The effect gone is no longer registered.");
+    }
+
+    @Test
+    void aThrownEffectCountsAsAChange() {
+        idle();
+        burst("idle", "fizzle");
+
+        hit(steve, alex);
+        hit(steve, alex);
+
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+        assertThat(errors).containsExactly("enchantment burst, fizzle: fizzled");
+    }
+
+    @Test
+    void aHeldStepThatThrowsCountsAsAChange() {
+        types.effects().register(new Effect() {
+            @Override
+            public String id() {
+                return "brittle";
+            }
+
+            @Override
+            public String description() {
+                return "Throws while the trigger fires, then changes nothing.";
+            }
+
+            @Override
+            public OptionSchema options() {
+                return OptionSchema.NONE;
+            }
+
+            @Override
+            public void prepare(Activation activation, Options options) {
+                throw new IllegalStateException("cracked");
+            }
+
+            @Override
+            public void apply(Activation activation, Options options) {
+                activation.unchanged("Nothing to change.");
+            }
+        });
+        burst("brittle");
+
+        hold(steve, alex).settle(false);
+        hold(steve, alex).settle(false);
+
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+        assertThat(errors).containsExactly("enchantment burst, brittle: cracked");
+    }
+
+    @Test
+    void aHeldAttemptWhoseHeldEffectsChangedNothingEndsUnchangedAndRefunds() {
+        idle();
+        burst("idle");
+
+        hold(steve, alex).settle(false);
+        hold(steve, alex).settle(false);
+
+        assertThat(ran).containsExactly("idle", "idle");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.UNCHANGED, Attempt.Outcome.UNCHANGED);
+        assertThat(lastOf(alex).notes()).containsExactly("Nothing to change.", "The cooldown was given back.");
+
+        burst("shape", "idle");
+        hold(steve, alex).settle(false);
+        hold(steve, alex).settle(false);
+
+        assertThat(ran).containsExactly("idle", "idle", "shape", "idle");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.UNCHANGED, Attempt.Outcome.UNCHANGED,
+            Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+    }
+
+    @Test
+    void unchangedIsTracedAndCountedApartFromFired() {
+        idle();
+        simple("calm", "idle");
+        worn.put(alex, ItemState.EMPTY.with("calm", 1));
+
+        hit(steve, alex);
+
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.UNCHANGED);
+        assertThat(lastOf(alex).notes()).containsExactly("Nothing to change.");
+        EngineStats.Totals totals = pipeline.stats().totals().get("damage_taken");
+        assertThat(totals.attempts()).isEqualTo(1);
+        assertThat(totals.fired()).isZero();
+        assertThat(totals.unchanged()).isEqualTo(1);
+        assertThat(totals.cancelled()).isZero();
+    }
+
+    @Test
+    void intervalAttemptsAreKeptAsTheLatestCheckOfTheirBinding() {
+        define("nursery", true, binding(BuiltInTriggers.INTERVAL, Scaled.constant(100), Duration.ZERO, false,
+            List.of(), "mark"));
+        simple("calm", "mark");
+        worn.put(alex, ItemState.EMPTY.with("nursery", 1).with("calm", 1));
+
+        hit(steve, alex);
+        for (int second = 0; second < 100; second++) {
+            pipeline.fire(BuiltInTriggers.INTERVAL, alex, held(alex), activation -> { });
+        }
+
+        assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::trigger)
+            .containsExactly("damage_taken");
+        assertThat(pipeline.trace().checks(alex.getUniqueId())).singleElement().satisfies(check -> {
+            assertThat(check.key()).isEqualTo("nursery#0#interval");
+            assertThat(check.latest().outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(check.lastFired()).isSameAs(check.latest());
+        });
+        assertThat(pipeline.stats().totals().get(BuiltInTriggers.INTERVAL).attempts()).isEqualTo(100);
+    }
+
+    @Test
+    void anActorWithOnlyIntervalChecksIsTrackedUntilForgotten() {
+        define("nursery", true, binding(BuiltInTriggers.INTERVAL, Scaled.constant(100), Duration.ZERO, false,
+            List.of(), "mark"));
+        worn.put(alex, ItemState.EMPTY.with("nursery", 1));
+
+        pipeline.fire(BuiltInTriggers.INTERVAL, alex, held(alex), activation -> { });
+
+        assertThat(pipeline.trace().of(alex.getUniqueId())).isEmpty();
+        assertThat(pipeline.tracked()).isEqualTo(1);
+        pipeline.forget(alex.getUniqueId());
+        assertThat(pipeline.trace().checks(alex.getUniqueId())).isEmpty();
+        assertThat(pipeline.tracked()).isZero();
     }
 
     @Test

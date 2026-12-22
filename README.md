@@ -84,15 +84,31 @@ player may shuffle their hotbar. So is DemonForged: an axe hit on a player may w
 So is SkillSwipe: a sword hit on a player may move some of their experience points to the attacker. So is Rage:
 each sword hit that lands builds a multiplier for the later hits, shown above the hotbar and never in chat.
 
+Nursery and Implants are on main for 0.3.0: while the wearer walks, runs, swims or glides, armor may heal half a
+heart and a helmet may restore food points, on a chance rolled once a second. Neither acts at full health or on a
+full food bar, riding or being carried by water does not count as moving, and the check runs only for players who
+wear one. So is HellForged: while the wearer moves, each worn or held item that carries it may regain durability by
+the level that item holds; it needs no other enchantment, and no other item is repaired. So are Commander and
+Angel: a helmet and armor that give the friends within 5 blocks of the wearer, one block more with each level,
+Haste and Regeneration, kept topped up while they stay near; the wearer gets none, and a player without friends
+gives nothing. So are Blizzard and Intimidate: armor that gives the players within 3 blocks of the wearer who are
+not friends Slowness and Weakness for a few seconds, at most once every 5 seconds; only players in clear sight of
+the wearer are reached, protection plugins decide for each of them, and mobs, villagers, animals and armor stands
+are never reached. So are AcidRain and SandStorm: armor that may give the same players Poison and Blindness, on a
+chance rolled once a second; the poison never kills. So is Radiant: armor that sets the same players on fire for 2
+seconds, 1 second more with each level; Fire Protection shortens the fire, and it never spreads to blocks. See
+[Movement and auras](#movement-and-auras).
+
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
 fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harvester, haste, hulk, icefreeze,
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: battlecry, boom, charge, decapitation, demonforged, disarmer, disorder, doctor, headless,
-inquisitive, leadership, lightning, multiarrow, paralyze, rage, recover, revenge, selfdestruct, skillswipe,
-sticky_shot and stormcaller.
+Added on main for 0.3.0: acidrain, angel, battlecry, blizzard, boom, charge, commander, decapitation, demonforged,
+disarmer, disorder, doctor, headless, hellforged, implants, inquisitive, intimidate, leadership, lightning,
+multiarrow, nursery, paralyze, radiant, rage, recover, revenge, sandstorm, selfdestruct, skillswipe, sticky_shot
+and stormcaller.
 
 ## Install the alpha
 
@@ -134,7 +150,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 89 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 99 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -208,7 +224,7 @@ The player comes last in a command and defaults to you.
 | `/glintwork reload` | Reads every file again | `glintwork.admin.reload` |
 | `/glintwork validate` | Lists the mistakes in the files | `glintwork.admin.validate` |
 | `/glintwork inspect [player]` | Lists the enchantments on held and worn items, and whether each is active | `glintwork.admin.inspect` |
-| `/glintwork explain <player> <enchantment>` | Shows the last ten attempts of an enchantment and what decided each | `glintwork.admin.explain` |
+| `/glintwork explain <player> <enchantment>` | Shows the last ten attempts of an enchantment and what decided each, and for one checked each second its latest check and the last that fired | `glintwork.admin.explain` |
 | `/glintwork diagnostics` | Writes a file with versions, file errors, protection state, counters and recent log lines | `glintwork.admin.diagnostics` |
 | `/glintwork status` | Says whether Glintwork runs or stands by | `glintwork.admin.status` |
 | `/glintwork transactions` | Lists the transactions that need an admin | `glintwork.admin.transactions` |
@@ -222,6 +238,7 @@ permissions default to everyone, and `glintwork.player.*` grants all twelve.
 | `glintwork.enchant.<id>` | Needed to add that enchantment when `enchanting.require-permission` is on. Where it is not set, `glintwork.enchant.*` decides |
 | `glintwork.deny.<id>` | A player for whom it is set to true gets nothing from that enchantment: no trigger runs, and nothing it gives while worn applies. Triggers and `/glintwork inspect` read it at once; worn effects follow within two seconds, without a change of equipment |
 | `glintwork.bypass.policy` | Lets an admin command go past the enchanting rules. Each use is written to the log |
+| `glintwork.bypass.aura` | A player for whom it is set to true is never reached by an aura, the effects `aura_potion` and `aura_fire`. Operators do not have it unless it is given |
 | `glintwork.base-limit.<n>` | Raises the places every item has for this player above `enchanting.base-limit`. See [Slot limits and slot crystals](#slot-limits-and-slot-crystals) |
 | `glintwork.limit.<n>` | Raises the most enchantments an item holds for this player above `enchanting.limit` |
 | `glintwork.player.shop.<button>` | Shows that button of the shop and lets a player buy from it. The buttons are `lost-books`, `dust`, `scrolls`, `crystals` and `scrambler`. See [The shop](#the-shop) |
@@ -234,6 +251,10 @@ wildcard, also give that group `glintwork.deny.*` set to false, for example
 `glintwork.deny.<id>` set to true still denies that one enchantment. Another permission plugin may resolve
 wildcards the same way: `/glintwork inspect <player>` shows each enchantment a deny permission stops as denied by
 permission.
+
+`glintwork.bypass.aura` also counts only where it is set, so an operator is reached by an aura, while a LuckPerms
+group with `*` or `glintwork.*` is never reached. To keep the wildcard and still be reached, also give that group
+`glintwork.bypass.aura` set to false.
 
 ## Enchantment books
 
@@ -649,11 +670,12 @@ Players look up what the enchantments do in three ways:
   on a group shows its enchantments, a page at a time. The item of an enchantment shows its name, what it does, its
   levels, the item groups it goes on, the categories that offer it, the enchantments it cannot share an item with
   and, for each trigger, its chance at every level. An enchantment with no trigger, or one that also gives
-  something for as long as its item is worn or held, says it always acts while its item is worn or held. A chance
-  shows at most two decimals. Long lines are cut to fit the item. The Search button asks for a part of a name, in
-  an anvil for Java players and in chat for Bedrock players through Floodgate or Geyser, and shows every enchantment whose name in the player's language or
-  whose id holds it, in any case. The question ends after 30 seconds, with `cancel`, or when the player leaves.
-  The shop has a button that opens the same menu.
+  something for as long as its item is worn or held, through `passive` or an `interval` trigger without a chance,
+  says it always acts while its item is worn or held. A chance shows at most two decimals. Long lines are cut to
+  fit the item. The Search button asks for a part of a name, in an anvil for Java players and in chat for Bedrock
+  players through Floodgate or Geyser, and shows every enchantment whose name in the player's language or whose id
+  holds it, in any case. The question ends after 30 seconds, with `cancel`, or when the player leaves. The shop has
+  a button that opens the same menu.
 - **`/glintwork info <enchantment>`** prints the same details in chat. The id completes with Tab. An unknown id
   or a switched off enchantment gets a line that says so.
 - **`/glintwork list [page]`** prints the enabled enchantments, ten to a page, sorted by name. Hovering a name
@@ -961,6 +983,8 @@ triggers:
   roll again. `/glintwork explain` shows an attempt that `per` refused as `once`. A shot, a hit or a landing that a
   plugin cancels gives its turn back. Whatever `per` says, the projectiles of one shot reach each friend once. See
   [Once per shot](#once-per-shot) for what the shipped files use.
+- `interval` has no event: it fires once a second for a player who wears or holds the item in a slot where it
+  counts. See [Checked each second](#checked-each-second).
 - Damage, a break or a launch that an enchantment causes starts no enchantment unless its trigger sets
   `on-generated: true`. One exception: a `damage_taken` trigger whose effects only change the hit
   (`damage_reduce`, `damage_cancel`, `damage_add`, `damage_multiply`) or heal the wearer also answers such damage,
@@ -979,9 +1003,9 @@ load.
 
 | Kind | Names |
 | --- | --- |
-| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish` |
-| Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `disarm`, `hotbar_shuffle`, `armor_wear`, `xp_steal`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb` |
+| Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish`, `interval` |
+| Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly`, `moving`, `food_below`, `repairable` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `disarm`, `hotbar_shuffle`, `armor_wear`, `xp_steal`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb`, `repair`, `aura_potion`, `aura_fire` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing
@@ -1041,6 +1065,18 @@ nothing else and its cooldown is not used, and `/glintwork explain` shows the at
 whose own `damage_cancel` cancelled the hit counts as fired: it still runs its other effects, its cooldown is used
 and `/glintwork explain` shows the attempt as `fired`. SystemReboot heals the wearer whose hit it stops, while a hit
 Maneuver dodges runs none of the attacker's effects.
+
+An effect may report that it changed nothing. When every effect an enchantment ran reports that, its cooldown is
+not used and `/glintwork explain` shows the attempt as `unchanged`, with the reason. Any other effect counts as a
+change, and so does an effect that fails with an error. An effect whose target the trigger does not have, such as
+`heal` with `target: attacker` when a fall hurts the holder, reports it too. `heal` reports it for a target that is
+dead or at full health, and then fires no event other plugins see; `feed` reports it when the food and saturation
+it restores are already as high as they go. So Doctor, Enlightened, Lifesteal and Vampire show `unchanged` when the
+one they heal is at full health, FeedMe when the food bar is full and Nutrition when the saturation is as high as
+the food level. `friends_potion` reports it when it gives no one a potion effect, so Revenge, Commander and Angel
+show `unchanged` when no friend is near. `repair` reports it when it repairs nothing, and `aura_potion` and
+`aura_fire` when they reach no one (see [Movement and auras](#movement-and-auras)). SystemReboot still counts as
+fired, because it stops the hit.
 
 `hit-percent` reads the damage the hit lands with after every plugin and enchantment changed it, before shields and
 armor. A second hit within the moment a mob or player cannot be hurt again counts only the part above the earlier
@@ -1544,10 +1580,15 @@ says whom it left and why.
 [Friends](#friends) makes a friend, nearest first. Only friends count, so for a player on no team it reaches no one
 besides the holder, and `/glintwork explain` says why. Players in spectator mode, players the holder cannot see and
 players who cannot see the holder never count. It never gives them to the attacker or the victim of the trigger,
-even a friend, so a killer who is a friend gains nothing from a `death` trigger. Each friend takes one of
-`engine.budget.targets`, and the holder takes none. It asks no protection, since every potion effect it gives
-helps: a harmful or neutral one, and `instant_health`, which hurts the undead, is refused when the file loads.
-`friends_potion` loads under any trigger, `on-generated: true` included.
+even a friend, so a killer who is a friend gains nothing from a `death` trigger. A friend, or the holder, who still
+has enough of a potion effect is not given it again: enough is more than `renew` left of it at that level or
+higher, and without `renew` at least the whole duration. So a stronger or longer effect, such as a beacon's or one
+an armor piece gives while worn, is kept and never sent again. Each friend it gives a potion to takes one of
+`engine.budget.targets`; a friend who still has enough of it, as `renew` says, takes none, and the holder takes
+none. When it gives no one anything, it reports that it changed nothing (see
+[When effects run](#when-effects-run)), and `/glintwork explain` says why. It asks no protection, since every
+potion effect it gives helps: a harmful or neutral one, and `instant_health`, which hurts the undead, is refused
+when the file loads. `friends_potion` loads under any trigger, `on-generated: true` included.
 
 `damage_per_friend` adds `amount` to the hit for each friend within `radius` of the holder, counting at most `most`
 friends, so by default a hit gains at most 4 (2 hearts). It finds friends as `friends_potion` does and never counts
@@ -1643,6 +1684,7 @@ says why it moved nothing.
 | `duration-per-level` | `friends_potion` | `0s` | What each level above the first adds to the duration |
 | `radius` | `friends_potion` | `8` | How far from the holder a friend may be, from 1 to 16 blocks |
 | `holder` | `friends_potion` | `false` | Whether the holder gets them too |
+| `renew` | `friends_potion` | the duration | Gives a potion effect only to one who has this much or less of it left, at that level or higher, up to 1 hour. Without it, to one who has less than the duration left |
 | `amount` | `damage_per_friend` | `0.5` | What each friend adds to the hit, in half hearts |
 | `radius` | `damage_per_friend` | `8` | How far from the holder a friend may be, from 1 to 16 blocks |
 | `most` | `damage_per_friend` | `8` | The most friends that count, from 1 to 16 |
@@ -1769,10 +1811,11 @@ in spectator mode, players the wearer cannot see, players who cannot see the wea
 count. What Leadership adds is not multiplied by `damage_multiply` or `rage`, as with `damage_add`.
 
 Charge and Revenge count friends the same way, within 8 blocks of the killer or of where the holder fell, and give
-each friend the potion effects once, taking one of `engine.budget.targets` for each. Charge gives the killer Speed
-too, through `holder: true` in its file, without taking from the budget. For a player on no team, Charge speeds up
-the killer alone and Revenge gives nothing, and `/glintwork explain` says why. They never give to the player killed
-or to the killer of the holder, even a friend.
+each friend the potion effects once, taking one of `engine.budget.targets` for each friend given one. Charge gives
+the killer Speed too, through `holder: true` in its file, without taking from the budget. A friend who already has
+as much of an effect keeps theirs. For a player on no team, Charge speeds up the killer alone and Revenge gives
+nothing, and `/glintwork explain` says why. They never give to the player killed or to the killer of the holder,
+even a friend.
 
 ### Hits on players
 
@@ -1932,6 +1975,244 @@ The combat enchantments have these limits:
 - Whether an ender dragon kill drops its head, where the head lands and whether Inquisitive multiplies its XP is
   untested.
 
+## Movement and auras
+
+Nursery, Implants and HellForged act while the wearer moves, Commander and Angel give potion effects to the friends
+near the wearer, and Blizzard, AcidRain, SandStorm, Radiant and Intimidate are auras on the players near the wearer
+who are not friends. All ten answer the `interval` trigger, a check once a second that runs only for a player who
+wears or holds one of them; see [Checked each second](#checked-each-second).
+
+Nursery, Implants and HellForged act only while the wearer moves on their own, as the `moving` condition tests (see
+[Moving](#moving)), and HellForged repairs with the `repair` effect; see
+[Nursery, Implants and HellForged](#nursery-implants-and-hellforged). Commander and Angel give their potion effects
+with `friends_potion` (see [Commander and Angel](#commander-and-angel)), and the auras reach the players near the
+wearer with `aura_potion` and `aura_fire` (see [Who auras reach](#who-auras-reach)). Their known limits are listed
+under [Movement and aura known limits](#movement-and-aura-known-limits).
+
+### Checked each second
+
+`interval` fires once a second for each player who wears or holds, in a slot where it counts, an item with an
+enchantment that answers it, such as armor in its armor slot or a sword in the main hand. Each such player has one
+check, which runs on the player's own thread; on Folia that is the thread of the part of the world the player is
+in. A player who wears or holds none has no check and costs nothing. The first check comes 1 to 2 seconds after the
+item goes on, so the checks of many players spread over the ticks of a second.
+
+What a player wears is read again on join, on respawn, on a change of world, on every change of equipment,
+durability included, after `/glintwork reload`, and within two seconds after a deny permission changes, and each
+read starts the check or stops it. The check stops when the last such item comes off, when its enchantment is
+switched off or removed at a reload, when `glintwork.deny.<id>` withholds it, when the player leaves, and when
+Glintwork stands by (see [Coming from CrazyEnchantments](#coming-from-crazyenchantments)). A check skips a player
+who is dead or in spectator mode. Mobs, armor stands and mannequins never run `interval`, also with `engine.mobs`
+on.
+
+Each enchantment makes one attempt a check, at its highest level, as on every trigger: one chance roll, one
+cooldown and one run (see [When effects run](#when-effects-run)). A `cooldown` counts for each wearer apart. When
+every effect of an attempt changed nothing, such as an aura that reached no one or Commander with no friend near,
+its cooldown is not used.
+
+`interval` takes no options. It fires outside any event, so `on-generated` changes nothing under it. `moving` and
+`repair` load under `interval` only: a file that uses them under another trigger is not loaded, and the console
+says to move them under `trigger: interval`.
+
+`/glintwork explain <player> <enchantment>` keeps these checks apart from the attempts of other triggers, so a key
+checked every second never pushes the hits of a fight out of it. After the attempts it shows, under Checked each
+second, the latest check of each `interval` trigger of that enchantment, and the last check that fired when that
+came before it.
+
+### Moving
+
+`moving` holds when the wearer moved on their own since the check a second before:
+
+- They moved at least `blocks`, 1 by default, from where they stood at that check, climbing and falling included.
+- They steered: a movement key or jump was pressed at the check, they sprinted, glided or swam, or they turned the
+  view by half a degree or more since the check before.
+- They ride nothing: a horse, a boat, a minecart, a pig and a strider all count as riding.
+- They turned the view within `turned-within`, 1 minute by default.
+- They moved no more than 64 blocks, since a longer move counts as a teleport, in the same world. The first check
+  after the check starts, such as on join, and the first in another world do not count.
+
+So walking, running, swimming, climbing and gliding count, while standing still, riding, being carried by a water
+stream or a bubble column without steering, and a key held down by a weight for more than a minute do not.
+`/glintwork explain` names the first rule that failed. `moving` loads under `interval` only.
+
+| Option | Condition | Default | Does |
+| --- | --- | --- | --- |
+| `blocks` | `moving` | `1` | The least distance since the check before, from 0.1 to 16 blocks |
+| `turned-within` | `moving` | `60s` | How recently the view must have turned, from 1 second to 10 minutes. A player at the keyboard turns it often, a key held down by a weight does not |
+
+### Nursery, Implants and HellForged
+
+- **Nursery.** On armor, while the wearer moves, each check may heal half a heart: 5% of the checks at level I and
+  5% more with each level, so 25% at level V. It rolls only while the wearer is under full health. On several
+  pieces it tries once a check, at its highest level.
+- **Implants.** On a helmet, while the wearer moves, each check may restore 1 food point at level I and 1 more with
+  each level, so 5 at level V, on 5% of the checks at level I and 5% more with each level. It gives no saturation
+  and rolls only while the food bar is under full.
+- **HellForged.** On any item that wears out, while the wearer moves, each check may give durability back to every
+  worn or held item that carries it in a slot where it counts: 1 point at level I and 1 more with each level, each
+  item at the level it holds itself. The chance is 5% of the checks at level I and 5% more with each level, so 20%
+  at level IV, rolled once a check at the highest level the player has.
+
+HellForged repairs only the items that carry it: an item without it is never repaired, whatever else the player
+wears, and it needs no other enchantment, Angel included. It leaves alone an unbreakable item, an item that has
+lost no durability and the items of a player in creative or spectator mode, and it gives an item at most what it
+has lost. It writes the durability of the item in its slot after reading again that the item there still carries
+HellForged, so an item another plugin put in the slot in between is left alone. An armor stand, a mannequin or an
+item frame holding a HellForged item repairs nothing.
+
+A check that finds the wearer still, at full health, on a full food bar or with nothing to repair stops at that
+condition and rolls no chance, and `/glintwork explain` names it.
+
+### Commander and Angel
+
+- **Commander.** On a helmet, each check gives the friends within 5 blocks of the wearer, one block more with each
+  level, so 9 at level V, Haste I for 16 seconds.
+- **Angel.** On armor, each check gives the same friends Regeneration I for 16 seconds, which heals half a heart
+  every 2.5 seconds, as a potion of Regeneration does.
+
+A friend is given the effect only once 11 seconds or less of it are left, as `renew: 11s` in the files says, so it
+never runs out and its icon never blinks while they stay near, and it fades 11 to 16 seconds after they leave. A
+stronger or longer effect a friend already has, such as Haste II from a beacon or one an armor piece gives while
+worn, is kept and never sent again. They count friends as `friends_potion` does (see
+[Combat effects](#combat-effects)): the players [Friends](#friends) makes friends, nearest first, never players in
+spectator mode, players the wearer cannot see or players who cannot see the wearer. Each friend given something
+takes one of `engine.budget.targets`. The wearer gets nothing, and a player without friends, such as one on no
+team, gives nothing: `/glintwork explain` shows that check as `unchanged`, with the reason. Neither needs the
+wearer to move, no other key needs Angel, and on several pieces each gives once a check, at its highest level. They
+only help, so they ask no protection.
+
+### Who auras reach
+
+Blizzard, Intimidate, AcidRain, SandStorm and Radiant are armor that acts on the players within 3 blocks of the
+wearer who are not friends, at most once every 5 seconds:
+
+- **Blizzard.** Slowness I for 3 seconds.
+- **Intimidate.** Weakness I for 3 seconds, 4 seconds at level II.
+- **AcidRain.** Poison I for 4 seconds, which takes 1.5 hearts and never kills, on 5% of the checks at level I and
+  5% more with each level, so 15% at level III.
+- **SandStorm.** Blindness for 3 seconds, on 5% of the checks.
+- **Radiant.** Fire for 2 seconds at level I and 1 second more with each level, so 4 seconds at level III.
+
+The 5 seconds are the `cooldown: 5s` of each file, counted for each wearer and each key. A check that reached no
+one does not use them, so an aura acts within a second of a player coming near. With the shipped `foes: players`,
+an aura reaches players only: every other entity is passed over before anything about it is read, so a mob farm, a
+trading hall or an animal pen next to a wearer costs nothing.
+
+| Entity | `foes: players` (shipped) | `foes: hostile` | `foes: all` |
+| --- | --- | --- | --- |
+| Players in clear sight of the wearer who are not friends | yes | yes | yes |
+| A mob attacking the wearer | no | yes | yes |
+| Hostile mobs, neutral ones such as zombified piglins, piglins, endermen and spiders included | no | yes | yes |
+| Villagers, animals, golems and other players' pets | no | no | yes |
+| Mobs that are named, leashed, in a boat or a minecart, or converting, and hostile mobs kept from despawning, unless they attack the wearer | no | no | no |
+| Friends (see [Friends](#friends)), players in creative or spectator mode, and players the wearer cannot see | no | no | no |
+| Non-player characters, such as a Citizens shopkeeper, and players with `glintwork.bypass.aura` | no | no | no |
+| Anything behind a block from the middle of the wearer | no | no | no |
+| The wearer, the wearer's own pets, the mount they ride and the others on it | no | no | no |
+| Armor stands and mannequins | no | no | no |
+| Items, XP orbs, item frames, paintings, end crystals, boats, minecarts | no | no | no |
+
+Each player an aura reaches asks protection first (see [Protection](#protection)): the rules there, then
+`protection.unhooked-pvp-check`, so a player in creative mode is left alone, a plugin that cancels damage between
+the wearer and the player stops it, and a WorldGuard region that denies PvP stops it on a player inside the region,
+and on every player while the wearer stands inside it. Radiant then sets the player on fire through the server's
+own fire event, which protection plugins can cancel too. The fire lasts as long as the server makes any fire last
+on that player, so Fire Protection shortens it, and it is entity fire, which never spreads to blocks.
+
+A player who already has as much of an aura is passed over before anything is asked: the same effect at that level
+or higher with at least as long left, or, for Radiant, Fire Resistance, enough Fire Protection to burn for no time,
+standing in water, rain or powder snow, which put fire out, or a fire that lasts as long already. The undead take
+no poison, so with `foes: hostile` AcidRain passes them over. So an aura never sends its effect again while it
+lasts, and two wearers of one aura near one player ask for that player once. Each entity an aura reaches takes one
+of `engine.budget.targets` and gives it back when nothing changed, so players passed over never use up the budget
+of others. Non-player characters and players with `glintwork.bypass.aura` are spared (see
+[Commands and permissions](#commands-and-permissions)). `/glintwork explain` says how many players each check
+spared, passed over and stopped, and why.
+
+### Movement and aura options
+
+`food_below` holds while the player's food level is under `food`, and never for a mob; it loads under any trigger.
+`repairable` has no options: it holds when an item that carries the enchantment, worn or held in a slot where it
+counts, has lost durability it can regain, for a player in survival or adventure mode, and loads under any trigger.
+`repair` gives each such item `amount` at the level that item holds, at most what it has lost, and loads under
+`interval` only. `aura_potion` gives the listed harmful potion effects and `aura_fire` sets on fire, as
+[Who auras reach](#who-auras-reach) says; both load under any trigger and never run with `on-generated: true`.
+`repair`, `aura_potion` and `aura_fire` report that they changed nothing when they repair or reach nothing (see
+[When effects run](#when-effects-run)).
+
+| Option | Condition or effect | Default | Does |
+| --- | --- | --- | --- |
+| `food` | `food_below` | required | The food level it must be under, from 1 to 20; a full food bar is 20 |
+| `amount` | `repair` | required | The durability each item regains at the level it holds, from 1 to 1000, rounded to a whole number |
+| `potions` | `aura_potion` | required | The harmful potion effects, such as `slowness` or `poison`. A helpful effect, an instant one or an omen is refused when the file loads |
+| `level` | `aura_potion` | `{base: 1, per-level: 1}` | The level of the potion effects, from 1 to 256: the level of the enchantment unless set |
+| `duration` | `aura_potion` | required | How long they last, 1 hour at most |
+| `duration-per-level` | `aura_potion` | `0s` | What each level above the first adds to the duration |
+| `radius` | `aura_potion` | `3` | How far from the wearer it reaches, from 1 to 16 blocks |
+| `foes` | `aura_potion` | `players` | `players`, `hostile` or `all`, as in [Who auras reach](#who-auras-reach) |
+| `duration` | `aura_fire` | required | How long the fire lasts, 5 minutes at most; Fire Protection shortens it as it shortens any fire |
+| `duration-per-level` | `aura_fire` | `0s` | What each level above the first adds to the duration |
+| `radius` | `aura_fire` | `3` | How far from the wearer it reaches, from 1 to 16 blocks |
+| `foes` | `aura_fire` | `players` | `players`, `hostile` or `all`, as in [Who auras reach](#who-auras-reach) |
+
+### Movement and aura diagnostics
+
+`/glintwork diagnostics` has a Movement and auras section after the Combat section, with these lines in order:
+
+- **The check each second:** Interval tasks, Interval tasks ended and Interval checks. Interval tasks counts the
+  players whose check runs now and the checks started, Interval tasks ended why a check stopped (nothing left to
+  run, the player left or died, standby, found stopped or an error), and Interval checks the checks run and those
+  skipped because the player was dead or in spectator mode.
+- **Repairs:** the items `repair` gave durability back to, the points it gave, and the items that carry its
+  enchantment it left as they were: undamaged, unbreakable, changed before the repair, or held by a player in
+  creative or spectator mode.
+- **Auras:** Aura runs, with the runs that reached nobody, and Aura targets: the entities an aura changed, those
+  that already had as much of it or could not take it, those protection stopped it on, those the server or a plugin
+  refused it for, and the non-player characters and players with `glintwork.bypass.aura` it spared.
+
+### Movement and aura known limits
+
+The movement and aura enchantments have these limits:
+
+- `moving` needs a turn of the view within the last minute by default, so a player who travels without looking
+  around, such as with a key held down, gets nothing from Nursery, Implants and HellForged after a minute.
+- A macro or a modified client that walks and turns the view counts as moving, as a player at the keyboard does.
+- Riding never counts as moving, horses included, so Nursery, Implants and HellForged do nothing on a long ride.
+- The chances are rolled once a second, not on each step as in CrazyEnchantments, so the pace differs.
+- Only players run these enchantments: a mob, an armor stand or a mannequin wearing them does nothing, also with
+  `engine.mobs` on.
+- Under the default `protection.unhooked-pvp-check: probe`, each player an aura reaches is checked with a
+  zero-damage probe (see [Protection](#protection)), which combat-tag plugins may count as a hit between the wearer
+  and that player each time the aura acts.
+- A player in a WorldGuard region that denies PvP, or a wearer standing in one, makes the probe fail, and
+  WorldGuard tells the wearer that PvP is off there. A cancelled probe for an aura is kept for 30 seconds, so the
+  message comes about once every 30 seconds for each such player near the wearer, and an aura can stay off a player
+  for up to 30 seconds after they leave the region. `deny` stops every aura on other players.
+- Glintwork does not read WorldGuard's `pvp` flag itself, and whether that flag stops an aura between two connected
+  players is untested; see [Tested protection plugins](#tested-protection-plugins).
+- With `protection.unhooked-pvp-check: allow`, auras reach players in regions that deny PvP; Glintwork logs a
+  warning at startup when WorldGuard is hooked.
+- The probe answers of every effect share 4096 places, and a cancelled answer for an aura keeps its place for 30
+  seconds; while every place is taken, an effect that needs a new probe is stopped.
+- On Folia, the auras, Commander and Angel never reach a player in a part of the world another thread runs, and
+  `/glintwork explain` says so.
+- Commander's Haste and Angel's Regeneration last up to 16 seconds after a friend walks away.
+- Commander and Angel find friends only through scoreboard teams, and Glintwork reads no party, clan or faction
+  plugin.
+- Members of a scoreboard team with friendly fire on are not friends by default, so auras reach them;
+  `relations.scoreboard-teams: all` makes every team friends (see [Friends](#friends)).
+- Radiant's fire hurts as any fire does, so a player who stays near a Radiant wearer, such as one AFK at a farm,
+  keeps burning and may die; make them friends, or deny PvP there.
+- HellForged repairs only the items that carry it, so the rest of a kit wears down as usual.
+- A plugin that keeps a durability of its own on an item, as some custom item plugins do, is not read, so
+  HellForged repairs only the server's durability of that item. This is untested.
+- Implants sets the food level directly, as FeedMe and Nutrition do, so no food level change event fires and
+  plugins that watch hunger do not see it.
+- `/glintwork explain` keeps, for each key checked every second, only its latest check and the last that fired, for
+  at most 32 such triggers a player.
+- While CrazyEnchantments is on the server, Glintwork stands by and no check runs; the checks start again once
+  CrazyEnchantments is removed and the server restarted.
+
 ## Protection
 
 Effects that reach an entity other than the one an enchantment hit ask first.
@@ -1958,20 +2239,22 @@ event, so Glintwork checks, in order:
 3. The target is a friend (see [Friends](#friends)): the effect stops.
 4. `protection.unhooked-pvp-check` decides.
 
-The first three rules also stop fire on another entity before its event fires.
+The first three rules also stop fire on another entity before its event fires, and for the fire of an aura, such as
+Radiant's, `protection.unhooked-pvp-check` decides next, before the event.
 
 | Key | Default | Does |
 | --- | --- | --- |
 | `protection.unhooked-pvp-check` | `probe` | `probe`, `deny` or `allow`: what decides when the rules above let an effect through |
 
 - `probe` fires one damage event of 0 from the player to the target and lets the effect happen only when no plugin
-  cancels it, so plugins that cancel damage between the two can stop it. A pair is probed at most once a second:
-  an allowed answer is kept for one second and a cancelled one for five. Plugins that react to any damage event see
-  the probe: combat tag plugins may tag both players, damage logs, quests and damage indicators may count it, and
-  other plugins' on-hit abilities may run. A plugin that cancels it may tell the player why: WorldGuard sends its
-  message that PvP is off here, and a claim plugin may send its own. On a WorldGuard server the probe also passes
-  WorldGuard's check of the item in the player's hand, so blacklist rules that log or notify on item use can react.
-  Glintwork's own enchantments ignore the probe.
+  cancels it, so plugins that cancel damage between the two can stop it. A pair is probed at most once a second: an
+  allowed answer is kept for one second and a cancelled one for five. A cancelled answer for an aura is kept for 30
+  seconds, apart from the answers for other effects between the same two, which keep their five. Plugins that react
+  to any damage event see the probe: combat tag plugins may tag both players, damage logs, quests and damage
+  indicators may count it, and other plugins' on-hit abilities may run. A plugin that cancels it may tell the
+  player why: WorldGuard sends its message that PvP is off here, and a claim plugin may send its own. On a
+  WorldGuard server the probe also passes WorldGuard's check of the item in the player's hand, so blacklist rules
+  that log or notify on item use can react. Glintwork's own enchantments ignore the probe.
 - `deny` stops every such effect that reaches another entity. Choose it when the side effects of the probe matter
   more than auras and reflections.
 - `allow` lets every such effect through. Glintwork does not read the pvp flag of WorldGuard regions itself, so with
@@ -1985,10 +2268,14 @@ and each entity the blast of SelfDestruct reaches, with the holder as the attack
 before it pushes each entity besides the one a hit struck. Disarmer, Disorder, DemonForged and SkillSwipe act only
 on the player a hit that stands struck, and Rage, Leadership, Headless, Decapitation, Inquisitive, Recover, Charge
 and Revenge only change a hit or the drops of a death or give helpful potion effects, so none of them asks.
-Sticky-Shot places its web with the server's place event for the player who shot, holding a cobweb, so a region
-where the player may not build gets no web. `/glintwork explain` names the reason for every effect that was stopped
-or dealt nothing. `/glintwork diagnostics` shows whether WorldGuard is hooked, the check in use, whether
-WorldGuard's damage handlers run before Glintwork's, and how often each kind of action was allowed or stopped.
+Blizzard, AcidRain, SandStorm and Intimidate ask the rules above for each player they reach, and Radiant asks them
+and then fires the server's fire event for each; see [Who auras reach](#who-auras-reach). Nursery, Implants,
+HellForged, Commander and Angel act only on the wearer, the wearer's own items or friends, and give only what
+helps, so none of them asks. Sticky-Shot places its web with the server's place event for the player who shot,
+holding a cobweb, so a region where the player may not build gets no web. `/glintwork explain` names the reason for
+every effect that was stopped or dealt nothing. `/glintwork diagnostics` shows whether WorldGuard is hooked, the
+check in use, whether WorldGuard's damage handlers run before Glintwork's, and how often each kind of action was
+allowed or stopped.
 
 ### Tested protection plugins
 
@@ -2046,10 +2333,12 @@ a mob that a hit struck when `foes` reaches its kind. BattleCry pushes and spare
 
 Doctor heals the friends an arrow or trident reaches; see [Doctor and friends](#doctor-and-friends).
 
-Leadership, Charge and Revenge count only friends: Leadership adds to the wearer's hit for each friend nearby,
-Charge gives the killer and the killer's friends nearby Speed, and Revenge gives potion effects to the friends near
-a holder who died. For a player without friends, such as one on no team, Leadership and Revenge do nothing and
-Charge speeds up the killer alone, and `/glintwork explain` says why; see [Friends nearby](#friends-nearby).
+Leadership, Charge, Revenge, Commander and Angel count only friends: Leadership adds to the wearer's hit for each
+friend nearby, Charge gives the killer and the killer's friends nearby Speed, Revenge gives potion effects to the
+friends near a holder who died, Commander gives the friends near the wearer Haste, and Angel gives them
+Regeneration. For a player without friends, such as one on no team, Charge speeds up the killer alone and the
+others do nothing, and `/glintwork explain` says why; see [Friends nearby](#friends-nearby) and
+[Commander and Angel](#commander-and-angel).
 
 `/glintwork explain` says when a friend was spared and when a relation could not be read. `/glintwork diagnostics`
 shows whether teams are read, failed reads, and how often each relation was answered.
@@ -2057,9 +2346,10 @@ shows whether teams are read, failed reads, and how often each relation was answ
 ## Metrics
 
 Glintwork sends pseudonymous usage statistics and error reports to FastStats, under a random server id:
-the server and Java version, the player count, the number of enchantments, how often enchantments ran and
-books were applied, whether messages follow each player's language, and errors Glintwork handled. It never sends player names, addresses, items or the content
-of your files. Set `metrics.enabled: false` in `config.yml` to turn it off.
+the server and Java version, the player count, the number of enchantments, how often enchantments did something
+and books were applied, whether messages follow each player's language, and errors Glintwork handled. It never
+sends player names, addresses, items or the content of your files. Set `metrics.enabled: false` in `config.yml` to
+turn it off.
 
 ## Build
 

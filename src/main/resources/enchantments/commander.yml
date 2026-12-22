@@ -1,0 +1,18 @@
+# Each second, the friends within 5 blocks of the wearer, one block more with each level, get Haste I for 16
+# seconds. A friend's Haste is topped up only once 11 seconds or less are left, so it never runs out or blinks
+# while they stay near, and it fades 11 to 16 seconds after they leave. A stronger or longer Haste a friend
+# already has is kept. Friends are the players the relations in config.yml make friends, such as the members of a
+# scoreboard team with friendly fire off. The wearer gets nothing, and a player without friends gives nothing.
+config-version: 1
+max-level: 5
+groups: [helmet]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: interval
+    effects:
+      - type: friends_potion
+        potions: [haste]
+        level: 1
+        duration: 16s
+        renew: 11s
+        radius: {base: 5, per-level: 1}

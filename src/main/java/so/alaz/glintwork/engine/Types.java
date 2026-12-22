@@ -78,7 +78,17 @@ public final class Types {
     /** A condition that holds when {@code test} does. */
     public static Condition condition(String id, String description, OptionSchema options,
                                       BiPredicate<Activation, Options> test) {
+        return condition(id, description, options, Set.of(), test);
+    }
+
+    /**
+     * A condition that holds when {@code test} does and may be used only under the triggers {@code triggers}, or
+     * under any trigger when {@code triggers} is empty.
+     */
+    public static Condition condition(String id, String description, OptionSchema options, Set<String> triggers,
+                                      BiPredicate<Activation, Options> test) {
         TypeSpec spec = new TypeSpec(id, description, options);
+        Set<String> allowed = Set.copyOf(triggers);
         return new Condition() {
             @Override
             public String id() {
@@ -98,6 +108,11 @@ public final class Types {
             @Override
             public boolean test(Activation activation, Options values) {
                 return test.test(activation, values);
+            }
+
+            @Override
+            public Set<String> triggers() {
+                return allowed;
             }
         };
     }
