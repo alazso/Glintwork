@@ -104,6 +104,19 @@ All notable changes to Glintwork are documented here. The format follows
 - `/glintwork diagnostics` has an Ally summons section: the allies out now, those summoned and not summoned and why,
   why allies went, and the targets and hits that were stopped.
 - `/glintwork explain` names why a summon called fewer allies than its count, or none.
+- Wings (boots) lets a player in survival or adventure fly in the worlds and regions `wings.yml` lists, the world
+  named `world` as shipped. Another player who is not a friend, within 25 blocks and in clear sight, ends the flight
+  3 seconds after a warning above the hotbar, and the fall damage of that landing is cancelled; so is the landing
+  after the boots come off in the air, or after a quit in the air. A flying wearer cannot fly out of the area.
+  Flight from creative, spectator or another plugin is never taken away: Glintwork removes only the flight it gave.
+- The `flight` effect, with `worlds`, `regions`, `enemy-radius` and `warning`, under `interval` only. Its trigger
+  takes no `chance`, `cooldown` or `conditions`, so each check runs, and an enchantment holds one `flight` effect at
+  most.
+- `glintwork.bypass.wings` keeps a player's flight when an enemy comes near. It counts only where it is set, so an
+  operator does not have it unless it is given.
+- The lines `movement.flight.warning`, `movement.flight.ended` and `movement.flight.left` in `lang/en.yml`.
+- `/glintwork diagnostics` has Flight lines in the Movement and auras section: the players flying now, the flights
+  given, the warnings, the moves stopped at the border, the landings cushioned, and why flights ended.
 
 ### Changed
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment
