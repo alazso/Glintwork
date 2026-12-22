@@ -52,4 +52,9 @@ public final class MinedFaces {
     public void forget(UUID player) {
         digs.remove(player);
     }
+
+    /** The number of players with a record kept. */
+    public int tracked() {
+        return digs.size();
+    }
 }
