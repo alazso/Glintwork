@@ -2,16 +2,22 @@ package so.alaz.glintwork.engine.bukkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Map;
+import java.util.UUID;
+import net.kyori.adventure.text.Component;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.potion.PotionEffect;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.engine.Host.Standing;
 import so.alaz.taffy.platform.Scheduler;
 
 class BukkitHostTest {
@@ -72,7 +78,7 @@ class BukkitHostTest {
 
     @Test
     void aPermissionCountsOnlyForAPlayerForWhomItIsSetToTrue() {
-        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null);
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null, id -> null);
         Player given = mock(Player.class);
         when(given.isPermissionSet("node")).thenReturn(true);
         when(given.hasPermission("node")).thenReturn(true);
@@ -90,9 +96,41 @@ class BukkitHostTest {
         assertThat(host.permitted(zombie, "node")).isFalse();
     }
 
+    /** A mock of {@code type} with an id of its own. */
+    private static <T extends LivingEntity> T living(Class<T> type) {
+        T entity = mock(type);
+        when(entity.getUniqueId()).thenReturn(UUID.randomUUID());
+        return entity;
+    }
+
+    @Test
+    void anAllyASummonCalledForTheActorIsItsOwnAndAnyOtherKeepsItsKind() {
+        Player steve = living(Player.class);
+        Player alex = living(Player.class);
+        Zombie own = living(Zombie.class);
+        when(own.customName()).thenReturn(Component.text("Kept"));
+        when(own.getTarget()).thenReturn(steve);
+        Zombie theirs = living(Zombie.class);
+        Zombie wild = living(Zombie.class);
+        Map<UUID, UUID> owners = Map.of(own.getUniqueId(), steve.getUniqueId(), theirs.getUniqueId(),
+            alex.getUniqueId());
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null, owners::get);
+
+        assertThat(host.standing(steve, own)).isEqualTo(new Standing(Standing.Kind.OWN, false));
+        verify(own, atLeastOnce()).getUniqueId();
+        verifyNoMoreInteractions(own);
+
+        assertThat(host.standing(alex, own)).isEqualTo(new Standing(Standing.Kind.HOSTILE, true));
+        assertThat(host.standing(steve, theirs).kind()).isEqualTo(Standing.Kind.HOSTILE);
+        assertThat(host.standing(alex, theirs).kind()).isEqualTo(Standing.Kind.OWN);
+        assertThat(host.standing(steve, wild).kind()).isEqualTo(Standing.Kind.HOSTILE);
+        when(wild.getTarget()).thenReturn(steve);
+        assertThat(host.standing(steve, wild).kind()).isEqualTo(Standing.Kind.ATTACKING);
+    }
+
     @Test
     void aCharacterIsAnEntityWithTheMetadataCitizensSets() {
-        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null);
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null, id -> null);
         Player npc = mock(Player.class);
         when(npc.hasMetadata("NPC")).thenReturn(true);
         Zombie guard = mock(Zombie.class);

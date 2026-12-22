@@ -28,11 +28,16 @@ import so.alaz.glintwork.mechanic.AllyStats;
  * thread owns and that are within {@value #REACH} blocks of the entity hit take the foe as their target, when the
  * guard allows it. The server fires no target event for a target set this way.
  *
- * <p>The attacker of a hit is the living entity that dealt it, or the living shooter of the projectile that dealt it
- * when the thread owns that shooter and it is still there; a hit with another shooter makes no foe. The probe of the
- * protection check is no hit. Each handler runs on the thread of its event, which owns the ally that picks a target
- * and the entity hit. The two that cancel return after one lookup for an entity that is no ally, and the one that
- * records foes returns at once while there is no ally.
+ * <p>A hit on an ally is cancelled when {@link AllyGuard#spares} has its attacker leave that ally alone, and so is
+ * the target an entity picks when it is an ally the entity leaves alone. That keeps the tamed wolves of a player off
+ * an ally an arrow of that player struck: the server makes the entity an arrow strikes the last entity its shooter
+ * hurt, also when the hit is cancelled, and tamed wolves attack that entity.
+ *
+ * <p>The attacker of a hit is the living entity that dealt it, or the living shooter of the projectile that dealt it.
+ * A shooter that another thread owns or that is gone makes no foe, and of a shooter another thread owns nothing is
+ * read but its id and who owns it. The probe of the protection check is no hit. Each handler runs on the thread of
+ * its event, which owns the entity that picks a target and the entity hit. The two that cancel return after two
+ * lookups when neither entity is an ally, and the one that records foes returns at once while there is no ally.
  */
 public final class BukkitAllyListener implements Listener {
 
@@ -47,7 +52,7 @@ public final class BukkitAllyListener implements Listener {
     /**
      * @param allies the allies and their owners
      * @param guard decides the targets, the hits and the foes
-     * @param stats counts the targets refused and the hits stopped
+     * @param stats counts the targets refused and the hits stopped, by allies and on allies
      * @param host tells which entities the calling thread owns
      */
     public BukkitAllyListener(Allies allies, AllyGuard guard, AllyStats stats, Host host) {
@@ -57,28 +62,47 @@ public final class BukkitAllyListener implements Listener {
         this.host = host;
     }
 
-    /** Cancels a target an ally picked that the guard refuses. An ally that forgets its target is left alone. */
+    /**
+     * Cancels a target an ally picked that the guard refuses, and a target that is an ally the guard has the entity
+     * that picked it leave alone, which is not counted. An ally that forgets its target is left alone.
+     */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onTarget(EntityTargetLivingEntityEvent event) {
-        Entity ally = event.getEntity();
-        UUID owner = allies.owner(ally.getUniqueId());
-        if (owner != null && refused(ally, owner, event.getTarget())) {
+        Entity hunter = event.getEntity();
+        LivingEntity target = event.getTarget();
+        UUID owner = allies.owner(hunter.getUniqueId());
+        if (owner != null) {
+            if (refused(hunter, owner, target)) {
+                event.setCancelled(true);
+                stats.refused();
+            }
+        } else if (target != null && hunter instanceof LivingEntity living && guard.spares(living, target)) {
             event.setCancelled(true);
-            stats.refused();
         }
     }
 
-    /** Cancels a hit an ally dealt that the guard refuses, and a hit of an ally on an entity that is not living. */
+    /**
+     * Cancels a hit an ally dealt that the guard refuses, a hit of an ally on an entity that is not living, and a hit
+     * on an ally by an attacker the guard has leave it alone.
+     */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onHit(EntityDamageByEntityEvent event) {
         if (event instanceof ProtectionProbe) {
             return;
         }
-        Entity ally = event.getDamager();
-        UUID owner = allies.owner(ally.getUniqueId());
-        if (owner != null && (!(event.getEntity() instanceof LivingEntity victim) || refused(ally, owner, victim))) {
-            event.setCancelled(true);
-            stats.stopped();
+        Entity damager = event.getDamager();
+        UUID owner = allies.owner(damager.getUniqueId());
+        if (owner != null) {
+            if (!(event.getEntity() instanceof LivingEntity victim) || refused(damager, owner, victim)) {
+                event.setCancelled(true);
+                stats.stopped();
+            }
+        } else if (event.getEntity() instanceof LivingEntity victim && allies.known(victim.getUniqueId())) {
+            LivingEntity attacker = source(damager);
+            if (attacker != null && guard.spares(attacker, victim)) {
+                event.setCancelled(true);
+                stats.spared();
+            }
         }
     }
 
@@ -113,6 +137,18 @@ public final class BukkitAllyListener implements Listener {
         }
         return damager instanceof Projectile projectile && projectile.getShooter() instanceof LivingEntity shooter
             && host.owned(shooter) && !TriggerListener.gone(shooter) ? shooter : null;
+    }
+
+    /**
+     * {@code damager} when it is living, or the living shooter of the projectile it is, whichever thread owns that
+     * shooter. Reads nothing of a shooter.
+     */
+    private static @Nullable LivingEntity source(Entity damager) {
+        if (damager instanceof LivingEntity living) {
+            return living;
+        }
+        return damager instanceof Projectile projectile && projectile.getShooter() instanceof LivingEntity shooter
+            ? shooter : null;
     }
 
     /**

@@ -30,7 +30,8 @@ import so.alaz.glintwork.engine.Relations;
 /**
  * A registry of allies and the guard over it, in a world a test sets: who is on the server, which entities another
  * thread owns, which stand for a non-player character, how the relations answer and what protection answers for the
- * attack of an ally. The standing of an entity is read from what it is, as a server reads it.
+ * attack of an ally. The standing of an entity is read from what it is, as a server reads it, and the guard asks the
+ * relations through {@link AllyRelations}, as the plugin has it do.
  */
 public final class AllyRig {
 
@@ -54,9 +55,13 @@ public final class AllyRig {
     public final List<String> asked = new ArrayList<>();
     /** The reason protection gives against the attack of an ally on each entity it denies, by the name of that one. */
     public final Map<String, String> denied = new HashMap<>();
-    /** How the relations answer: neutral for every pair until a test sets another. */
+    /** How the relations answer when neither entity is an ally: neutral for every pair until a test sets another. */
     public Relations relations = Relations.NONE;
     public final Host host;
+    /** Answers for the attack of an ally as {@link #denied} has it, and records the question in {@link #asked}. */
+    public final Protection protection;
+    /** {@link #relations} with the allies in them. */
+    public final AllyRelations allied;
     public final AllyGuard guard;
 
     public AllyRig() {
@@ -72,7 +77,7 @@ public final class AllyRig {
                 case "hashCode" -> 0;
                 default -> throw new UnsupportedOperationException(method.getName());
             });
-        Protection protection = (Protection) Proxy.newProxyInstance(AllyRig.class.getClassLoader(),
+        protection = (Protection) Proxy.newProxyInstance(AllyRig.class.getClassLoader(),
             new Class<?>[] {Protection.class}, (proxy, method, arguments) -> switch (method.getName()) {
                 case "allyAttack" -> {
                     String target = ((Entity) arguments[1]).getName();
@@ -84,8 +89,9 @@ public final class AllyRig {
                 case "hashCode" -> 0;
                 default -> throw new UnsupportedOperationException(method.getName());
             });
-        guard = new AllyGuard(host, allies, (actor, other) -> relations.between(actor, other), protection,
-            online::get);
+        allied = new AllyRelations((actor, other) -> relations.between(actor, other), allies, online::get,
+            host::owned);
+        guard = new AllyGuard(host, allies, allied, protection, online::get);
     }
 
     /** The id of the entity named {@code name}. */

@@ -7,6 +7,7 @@ import java.util.function.Function;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Tameable;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.engine.Host;
 import so.alaz.glintwork.engine.Host.Standing.Kind;
@@ -26,9 +27,12 @@ import so.alaz.glintwork.engine.Relations;
  * hits one of its allies, and whatever that player hits. The last two only when the one hit or hitting is a player, a
  * hostile mob or a mob whose target is that player. An ally is never a foe of its own owner.
  *
+ * <p>An ally is left alone by its owner, by a player the relations call a friend of its owner, and by the tamed
+ * animals of either.
+ *
  * <p>Callable from any thread. Of an entity the calling thread does not own, nothing but its id is read: such a
  * target, and every target of an owner the thread does not own, is refused, and such an attacker of an ally is made
- * no foe.
+ * no foe and leaves the ally alone only when it is its owner.
  */
 public final class AllyGuard {
 
@@ -94,7 +98,8 @@ public final class AllyGuard {
      * @param host tells which entities the calling thread owns, which stand for a non-player character and how an
      *     entity stands to an owner
      * @param allies the allies, their owners and the foes of each owner
-     * @param relations tells the friends of an owner
+     * @param relations tells the friends of an owner, and answers for an ally as for its owner, as
+     *     {@link AllyRelations} does
      * @param protection answers for a target that is not a hostile mob
      * @param players the player on the server with an id, or {@code null}; callable from any thread
      */
@@ -153,6 +158,38 @@ public final class AllyGuard {
             remember(striker, victim, made);
         }
         return made;
+    }
+
+    /**
+     * Whether {@code attacker} is to leave {@code ally} alone, so that a hit it deals to {@code ally} is stopped and,
+     * for a tamed animal, {@code ally} is no target: {@code ally} is an ally, and {@code attacker} is its owner, a
+     * player the relations call a friend of it, or an animal either of them tamed. A relation that could not be told
+     * spares nothing.
+     */
+    public boolean spares(LivingEntity attacker, LivingEntity ally) {
+        UUID owner = allies.owner(ally.getUniqueId());
+        if (owner == null) {
+            return false;
+        }
+        if (owner.equals(attacker.getUniqueId())) {
+            return true;
+        }
+        if (!host.owned(attacker)) {
+            return false;
+        }
+        if (!(attacker instanceof Tameable pet)) {
+            return attacker instanceof Player && friendly(attacker, ally);
+        }
+        UUID tamer = pet.getOwnerUniqueId();
+        if (owner.equals(tamer)) {
+            return true;
+        }
+        Player player = tamer == null ? null : players.apply(tamer);
+        return player != null && host.owned(player) && friendly(player, ally);
+    }
+
+    private boolean friendly(LivingEntity player, LivingEntity ally) {
+        return relations.between(player, ally) == Relations.Relation.FRIENDLY;
     }
 
     /** The first rule that keeps an ally of {@code owner} off {@code target}; {@code foes} asks for a foe. */

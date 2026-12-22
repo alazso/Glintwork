@@ -87,7 +87,7 @@ public final class AllyStats {
         stopped.increment();
     }
 
-    /** Counts a hit on an ally, by its owner or a friend of its owner, that was stopped. */
+    /** Counts a hit on an ally, by its owner, a friend of its owner or a tamed animal of either, that was stopped. */
     public void spared() {
         spared.increment();
     }

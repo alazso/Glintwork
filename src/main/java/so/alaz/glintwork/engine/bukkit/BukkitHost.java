@@ -6,7 +6,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -60,14 +62,18 @@ public final class BukkitHost implements Host {
 
     private final Scheduler scheduler;
     private final Supplier<ItemGroups> groups;
+    private final Function<UUID, @Nullable UUID> summoned;
 
     /**
      * @param scheduler runs a change of velocity on the tick after the event
      * @param groups gives the item groups in effect
+     * @param summoned the id of the player the entity with an id fights for as an ally a summon called, or
+     *     {@code null} for any other entity; callable from any thread
      */
-    public BukkitHost(Scheduler scheduler, Supplier<ItemGroups> groups) {
+    public BukkitHost(Scheduler scheduler, Supplier<ItemGroups> groups, Function<UUID, @Nullable UUID> summoned) {
         this.scheduler = scheduler;
         this.groups = groups;
+        this.summoned = summoned;
     }
 
     private static @Nullable PotionEffectType potionType(String id) {
@@ -323,9 +329,11 @@ public final class BukkitHost implements Host {
             Bukkit::isOwnedByCurrentRegion);
     }
 
+    /** An ally a summon called for {@code actor} is its own, whatever else it is; of it, only the id is read. */
     @Override
     public Standing standing(LivingEntity actor, LivingEntity found) {
-        return Nearby.standing(actor, found);
+        return actor.getUniqueId().equals(summoned.apply(found.getUniqueId())) ? new Standing(Standing.Kind.OWN, false)
+            : Nearby.standing(actor, found);
     }
 
     @Override

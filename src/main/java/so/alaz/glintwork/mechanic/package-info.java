@@ -29,9 +29,11 @@
  * <p>Allies: Allies keeps the allies a summon called, the player each one fights for and the foes of that player,
  * and reserves a slot for each ally so that neither a player nor a square of 3 by 3 chunks holds more than its cap.
  * AllyProfile names the kinds of ally, and AllyStats counts what the summons and the allies did. AllyGuard decides
- * whom an ally may take as its target or hurt, and whom a hit makes a foe of the player an ally fights for. A listener
- * in the bukkit subpackage cancels the targets and the hits the guard refuses, and turns the allies that have no
- * target on a new foe.
+ * whom an ally may take as its target or hurt, whom a hit makes a foe of the player an ally fights for, and who
+ * leaves an ally alone: that player, its friends and the tamed animals of either. AllyRelations puts the allies in
+ * the relations, where each stands as the player it fights for, so the effects of a player spare the allies of a
+ * friend. A listener in the bukkit subpackage cancels the targets and the hits the guard refuses and the hits on an
+ * ally by those who leave it alone, and turns the allies that have no target on a new foe.
  *
  * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
  * rage, and MovementLines those of the Movement and auras section, the counts of the interval tasks and their checks,

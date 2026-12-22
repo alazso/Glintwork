@@ -148,7 +148,7 @@ import so.alaz.taffy.platform.Scheduler;
 class TriggerListenerTest {
 
     /** Extra arrows that strike every player, as no relation source is on. */
-    private static final Extras NO_EXTRAS = new Extras(Relations.NONE, entity -> true);
+    private static final Extras NO_EXTRAS = new Extras(Relations.NONE, entity -> true, id -> null);
 
     /** The value of the diagnostics line {@code label} of {@code stats}. */
     private static String counted(ProjectileStats stats, String label) {

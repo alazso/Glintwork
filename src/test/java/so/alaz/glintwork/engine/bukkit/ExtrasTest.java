@@ -5,8 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
@@ -28,6 +31,7 @@ import org.bukkit.entity.LeashHitch;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Minecart;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Painting;
 import org.bukkit.entity.PigZombie;
 import org.bukkit.entity.Piglin;
@@ -40,18 +44,31 @@ import org.bukkit.entity.Zombie;
 import org.bukkit.entity.ZombieVillager;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.engine.Relations;
+import so.alaz.glintwork.mechanic.Allies;
+import so.alaz.glintwork.mechanic.AllyProfile;
+import so.alaz.glintwork.mechanic.AllyRelations;
+import so.alaz.glintwork.mechanic.AllyStats;
 
 class ExtrasTest {
+
+    private static final Allies.ChunkKey HOME = new Allies.ChunkKey(new UUID(0, 0), 0, 0);
 
     private final Player steve = living(Player.class, "Steve");
     private final Player alex = living(Player.class, "Alex");
     private final Player bob = living(Player.class, "Bob");
     private final Player carl = living(Player.class, "Carl");
+    private final Player dave = living(Player.class, "Dave");
     private final Set<Entity> foreign = new HashSet<>();
+    private final Allies allies = new Allies(() -> 0, new AllyStats());
+    /** The players on the server, by id. */
+    private final Map<UUID, Player> online = new HashMap<>();
     /** Alex is a friend of everyone, the relation to Carl failed, and Bob is a foe. */
-    private final Extras extras = new Extras((actor, other) -> other == alex ? Relations.Relation.FRIENDLY
+    private final Relations relations = (actor, other) -> other == alex ? Relations.Relation.FRIENDLY
         : other == carl ? Relations.Relation.UNKNOWN : other == bob ? Relations.Relation.HOSTILE
-        : Relations.Relation.NEUTRAL, entity -> !foreign.contains(entity));
+        : Relations.Relation.NEUTRAL;
+    /** The extra arrows as the plugin makes them: the relations have the allies of summons in them. */
+    private final Extras extras = new Extras(new AllyRelations(relations, allies, online::get,
+        entity -> !foreign.contains(entity)), entity -> !foreign.contains(entity), allies::owner);
 
     /** A living entity of {@code type} named {@code name}; a hostile one despawns when far away, as most do. */
     @SuppressWarnings("deprecation")
@@ -64,6 +81,15 @@ class ExtrasTest {
             when(entity.getRemoveWhenFarAway()).thenReturn(true);
         }
         return entity;
+    }
+
+    /** An ally of {@code profile} named {@code name} that a summon called for {@code owner}, who is on the server. */
+    private Mob ally(Player owner, AllyProfile profile, String name) {
+        Mob ally = living(profile.type(), name);
+        online.put(owner.getUniqueId(), owner);
+        assertThat(allies.reserve(owner.getUniqueId(), HOME, 1, 16, 24).granted()).isOne();
+        allies.enlist(ally.getUniqueId(), owner.getUniqueId(), HOME, "necromancer", profile, ally);
+        return ally;
     }
 
     /** An extra arrow {@code shooter} shot. */
@@ -87,7 +113,7 @@ class ExtrasTest {
         when(kept.getTarget()).thenReturn(steve);
         Arrow extra = extra(steve);
 
-        assertThat(extras.strikes(extra, living(Player.class, "Dave"))).isTrue();
+        assertThat(extras.strikes(extra, dave)).isTrue();
         assertThat(extras.strikes(extra, bob)).isTrue();
         assertThat(extras.strikes(extra, zombie)).isTrue();
         assertThat(extras.strikes(extra, wild)).isTrue();
@@ -187,6 +213,94 @@ class ExtrasTest {
 
         assertThat(extras.strikes(extra, bob)).isFalse();
         assertThat(extras.strikes(extra, living(Zombie.class, "zombie"))).isTrue();
+    }
+
+    @Test
+    void anExtraArrowPassesThroughAnOwnAlly() {
+        Mob zombie = ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Mob silverfish = ally(steve, AllyProfile.SILVERFISH, "silverfish");
+        when(silverfish.getTarget()).thenReturn(steve);
+        Arrow extra = extra(steve);
+
+        assertThat(extras.strikes(extra, zombie)).isFalse();
+        assertThat(extras.strikes(extra, silverfish)).isFalse();
+
+        Extras plain = new Extras(relations, entity -> true, allies::owner);
+        assertThat(plain.strikes(extra, zombie)).isFalse();
+        assertThat(plain.strikes(extra, silverfish)).isFalse();
+        assertThat(plain.strikes(extra, living(Zombie.class, "wild"))).isTrue();
+    }
+
+    @Test
+    void anExtraArrowPassesThroughAFriendsAlly() {
+        Mob zombie = ally(alex, AllyProfile.ZOMBIE, "zombie of a teammate");
+        Mob endermite = ally(alex, AllyProfile.ENDERMITE, "endermite of a teammate");
+        when(endermite.getTarget()).thenReturn(steve);
+        Mob failed = ally(carl, AllyProfile.ZOMBIE, "zombie of Carl");
+        Arrow extra = extra(steve);
+
+        assertThat(extras.strikes(extra, zombie)).isFalse();
+        assertThat(extras.strikes(extra, endermite)).isFalse();
+        assertThat(extras.strikes(extra, failed)).isFalse();
+        assertThat(extras.strikes(extra, living(Zombie.class, "wild"))).isTrue();
+    }
+
+    @Test
+    void anExtraArrowStrikesAStrangersHostileAlly() {
+        Mob zombie = ally(dave, AllyProfile.ZOMBIE, "zombie of Dave");
+        Mob silverfish = ally(bob, AllyProfile.SILVERFISH, "silverfish of Bob");
+        Mob golem = ally(dave, AllyProfile.IRON_GOLEM, "golem of Dave");
+        Mob angry = ally(dave, AllyProfile.WOLF, "wolf of Dave");
+        when(angry.getTarget()).thenReturn(steve);
+        Player eve = living(Player.class, "Eve");
+        Mob left = ally(eve, AllyProfile.ZOMBIE, "zombie of Eve");
+        online.remove(eve.getUniqueId());
+        Arrow extra = extra(steve);
+
+        assertThat(extras.strikes(extra, zombie)).isTrue();
+        assertThat(extras.strikes(extra, silverfish)).isTrue();
+        assertThat(extras.strikes(extra, angry)).isTrue();
+        assertThat(extras.strikes(extra, left)).isTrue();
+        assertThat(extras.strikes(extra, golem)).isFalse();
+    }
+
+    @Test
+    void aFarShooterPassesThroughAnotherPlayersAlly() {
+        Mob zombie = ally(dave, AllyProfile.ZOMBIE, "zombie of Dave");
+        Mob angry = ally(dave, AllyProfile.WOLF, "wolf of Dave");
+        when(angry.getTarget()).thenReturn(steve);
+        Mob own = ally(steve, AllyProfile.ZOMBIE, "zombie of Steve");
+        Wolf wild = living(Wolf.class, "wild");
+        when(wild.getTarget()).thenReturn(steve);
+        foreign.add(steve);
+        Arrow extra = extra(steve);
+
+        assertThat(extras.strikes(extra, zombie)).isFalse();
+        assertThat(extras.strikes(extra, angry)).isFalse();
+        assertThat(extras.strikes(extra, own)).isFalse();
+        assertThat(extras.strikes(extra, living(Zombie.class, "zombie"))).isTrue();
+        assertThat(extras.strikes(extra, wild)).isTrue();
+
+        List<String> read = new ArrayList<>();
+        Extras plain = new Extras((actor, other) -> {
+            read.add(actor.getName() + " " + other.getName());
+            return Relations.Relation.NEUTRAL;
+        }, entity -> !foreign.contains(entity), allies::owner);
+        assertThat(plain.strikes(extra, zombie)).isFalse();
+        assertThat(plain.strikes(extra, angry)).isFalse();
+        assertThat(read).isEmpty();
+    }
+
+    @Test
+    void anExtraArrowOfAMobStrikesAnAllyAsAnyOtherMob() {
+        Skeleton skeleton = living(Skeleton.class, "skeleton");
+        Mob attacking = ally(alex, AllyProfile.ZOMBIE, "zombie of Alex");
+        when(attacking.getTarget()).thenReturn(skeleton);
+        Mob idle = ally(dave, AllyProfile.ZOMBIE, "zombie of Dave");
+        Arrow extra = extra(skeleton);
+
+        assertThat(extras.strikes(extra, attacking)).isTrue();
+        assertThat(extras.strikes(extra, idle)).isFalse();
     }
 
     @Test

@@ -107,6 +107,7 @@ import so.alaz.glintwork.engine.Marks;
 import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.ProjectileStats;
+import so.alaz.glintwork.engine.Relations;
 import so.alaz.glintwork.engine.WornDenials;
 import so.alaz.glintwork.engine.bukkit.BukkitDeaths;
 import so.alaz.glintwork.engine.bukkit.BukkitHost;
@@ -203,6 +204,9 @@ import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemPresenter;
 import so.alaz.glintwork.item.LoreLines;
+import so.alaz.glintwork.mechanic.Allies;
+import so.alaz.glintwork.mechanic.AllyRelations;
+import so.alaz.glintwork.mechanic.AllyStats;
 import so.alaz.glintwork.mechanic.AuraEffects;
 import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
@@ -314,7 +318,8 @@ public final class GlintworkPlugin extends JavaPlugin {
     private AuraStats auraStats;
     private FurnaceRecipes furnaceRecipes;
     private RecipeListener recipeListener;
-    private RelationProvider relations;
+    private RelationProvider relationProvider;
+    private Relations relations;
     private ReviewList reviews;
     private Currencies currencies;
     private ExchangeCoordinator exchanges;
@@ -407,7 +412,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), ServerNames::potions, ServerNames::attributes);
-        Host host = new BukkitHost(scheduler, () -> groups.get());
+        AllyStats allyStats = new AllyStats();
+        Allies allies = new Allies(System::nanoTime, allyStats);
+        Host host = new BukkitHost(scheduler, () -> groups.get(), allies::owner);
         Names names = new Names(ServerNames::potions, ServerNames::entityTypes, ServerNames::sounds,
             ServerNames::particles, ServerNames::causes,
             () -> Vocabulary.parsing().map(Vocabulary::groups).orElseGet(() -> groups.get().ids()),
@@ -417,8 +424,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         getLogger().info(HookStatus.summary("Regions", List.of(regions.status())));
         DamageWatch damageWatch = new DamageWatch();
         getServer().getPluginManager().registerEvents(damageWatch, this);
-        relations = new RelationProvider(List.of(new TeamRelations(new BukkitTeams(),
+        relationProvider = new RelationProvider(List.of(new TeamRelations(new BukkitTeams(),
             () -> settings.get().relations())), errors::report, Clock.systemUTC());
+        relations = new AllyRelations(relationProvider, allies, getServer()::getPlayer, host::owned);
         protection = new ProtectionCheck(new BukkitProtectionServer(damageWatch), regions, relations,
             new ProbeCache(System::nanoTime), () -> settings.get().protection(), errors::report);
         projectiles = new ProjectileStats();
@@ -757,15 +765,16 @@ public final class GlintworkPlugin extends JavaPlugin {
         if (protection.allowIgnoresRegions()) {
             getLogger().warning(ALLOW_WARNING);
         }
-        getLogger().info(HookStatus.summary("Relations", relations.statuses()));
+        getLogger().info(HookStatus.summary("Relations", relationProvider.statuses()));
         EquipmentReader equipment = equipmentReader = new EquipmentReader(items, catalog::enchantments,
             () -> settings.get().engine().mobs());
         FriendTrace friends = new FriendTrace(pipeline, relations, scheduler, catalog::enchantments, projectiles);
         pipeline.onForget(friends::forget);
         triggerListener = new TriggerListener(pipeline, equipment, catalog::enchantments, scheduler,
             new MinedFaceLookup(minedFaces), new BukkitDrops(furnaceRecipes, new DropTransforms(dropStats), silkTouch,
-                getServer()::isOwnedByCurrentRegion), new Extras(relations, getServer()::isOwnedByCurrentRegion),
-            projectiles, friends, new BukkitDeaths(), deathStats);
+                getServer()::isOwnedByCurrentRegion),
+            new Extras(relations, getServer()::isOwnedByCurrentRegion, allies::owner), projectiles, friends,
+            new BukkitDeaths(), deathStats);
         getServer().getPluginManager().registerEvents(triggerListener, this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,
@@ -955,7 +964,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 new DiagnosticReport.Line("Economy", economy.status().line()),
                 new DiagnosticReport.Line("Transactions to review", Integer.toString(reviews.open().size()))))
             .section("Protection", protection::lines)
-            .section("Relations", relations::lines)
+            .section("Relations", relationProvider::lines)
             .section("Mining", mining::lines)
             .section("Drops", () -> dropStats.lines(furnaceRecipes::size))
             .section("Farming", farming::lines)

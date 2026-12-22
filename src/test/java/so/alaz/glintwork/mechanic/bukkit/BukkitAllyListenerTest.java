@@ -23,10 +23,12 @@ import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Skeleton;
 import org.bukkit.entity.Villager;
+import org.bukkit.entity.Wolf;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.EntityTargetEvent.TargetReason;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.jetbrains.annotations.Nullable;
@@ -170,6 +172,120 @@ class BukkitAllyListenerTest {
         assertThat(rig.line("Ally targets refused")).isEqualTo("0");
     }
 
+    /** Makes Alex a friend of Steve, as Alex sees it, and of no one else. */
+    private void befriend() {
+        rig.relations = (actor, other) -> actor == alex && other == steve ? Relations.Relation.FRIENDLY
+            : Relations.Relation.NEUTRAL;
+    }
+
+    /** An arrow {@code shooter} shot, or one without a shooter. */
+    private static Arrow arrow(@Nullable LivingEntity shooter) {
+        Arrow arrow = mock(Arrow.class);
+        when(arrow.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(arrow.getShooter()).thenReturn(shooter);
+        return arrow;
+    }
+
+    @Test
+    void theOwnersHitOnAnAllyIsCancelled() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        EntityDamageByEntityEvent melee = hit(steve, golem);
+        when(melee.getCause()).thenReturn(DamageCause.ENTITY_ATTACK);
+        EntityDamageByEntityEvent sweep = hit(steve, zombie);
+        when(sweep.getCause()).thenReturn(DamageCause.ENTITY_SWEEP_ATTACK);
+
+        listener.onHit(melee);
+        listener.onHit(sweep);
+
+        assertThat(melee.isCancelled()).isTrue();
+        assertThat(sweep.isCancelled()).isTrue();
+        assertThat(rig.line("Hits on allies stopped")).isEqualTo("2");
+        assertThat(rig.line("Ally hits stopped")).isEqualTo("0");
+        assertThat(foe(steve)).isFalse();
+        assertThat(rig.asked).isEmpty();
+    }
+
+    @Test
+    void theOwnersArrowOnAnAllyIsCancelled() {
+        assertThat(stopped(arrow(steve), golem)).isTrue();
+
+        rig.elsewhere.add(steve);
+        assertThat(stopped(arrow(steve), golem)).isTrue();
+        assertThat(rig.line("Hits on allies stopped")).isEqualTo("2");
+        verify(steve, never()).isOnline();
+    }
+
+    @Test
+    void aFriendsHitOnAnAllyIsCancelled() {
+        Mob bee = rig.ally(steve, AllyProfile.BEE, "bee");
+        befriend();
+
+        assertThat(stopped(alex, golem)).isTrue();
+        assertThat(stopped(arrow(alex), golem)).isTrue();
+        assertThat(stopped(alex, bee)).isTrue();
+        assertThat(stopped(steve, bee)).isTrue();
+        assertThat(rig.line("Hits on allies stopped")).isEqualTo("4");
+        assertThat(rig.line("Ally hits stopped")).isEqualTo("0");
+    }
+
+    @Test
+    void aStrangersHitOnAnAllyStands() {
+        Mob theirs = rig.ally(alex, AllyProfile.ZOMBIE, "theirs");
+
+        assertThat(stopped(alex, golem)).isFalse();
+        assertThat(stopped(arrow(alex), golem)).isFalse();
+        assertThat(stopped(wild("wild"), golem)).isFalse();
+        assertThat(stopped(arrow(null), golem)).isFalse();
+        assertThat(stopped(steve, theirs)).isFalse();
+        assertThat(stopped(alex, steve)).isFalse();
+        assertThat(rig.line("Hits on allies stopped")).isEqualTo("0");
+
+        Arrow stray = arrow(steve);
+        assertThat(stopped(stray, wild("bystander"))).isFalse();
+        verify(stray, never()).getShooter();
+    }
+
+    @Test
+    void anUnknownRelationDoesNotCancel() {
+        rig.relations = (actor, other) -> Relations.Relation.UNKNOWN;
+        assertThat(stopped(alex, golem)).isFalse();
+
+        befriend();
+        rig.elsewhere.add(steve);
+        assertThat(stopped(alex, golem)).isFalse();
+        assertThat(stopped(arrow(alex), golem)).isFalse();
+
+        rig.elsewhere.clear();
+        rig.elsewhere.add(alex);
+        assertThat(stopped(arrow(alex), golem)).isFalse();
+        assertThat(rig.line("Hits on allies stopped")).isEqualTo("0");
+    }
+
+    @Test
+    void theOwnersTamedAnimalIsKeptOffAnAlly() {
+        Wolf pet = AllyRig.mob(Wolf.class, "pet");
+        when(pet.getOwnerUniqueId()).thenReturn(owner);
+        Wolf theirs = AllyRig.mob(Wolf.class, "pet of Alex");
+        when(theirs.getOwnerUniqueId()).thenReturn(AllyRig.id("Alex"));
+
+        assertThat(refused(pet, golem)).isTrue();
+        assertThat(stopped(pet, golem)).isTrue();
+        assertThat(rig.line("Hits on allies stopped")).isEqualTo("1");
+
+        assertThat(refused(pet, wild("wild"))).isFalse();
+        assertThat(refused(pet, alex)).isFalse();
+        assertThat(refused(pet, null)).isFalse();
+        assertThat(refused(theirs, golem)).isFalse();
+        assertThat(stopped(theirs, golem)).isFalse();
+        assertThat(refused(AllyRig.mob(Wolf.class, "wild wolf"), golem)).isFalse();
+
+        befriend();
+        assertThat(refused(theirs, golem)).isTrue();
+        assertThat(stopped(theirs, golem)).isTrue();
+        assertThat(rig.line("Hits on allies stopped")).isEqualTo("2");
+        assertThat(rig.line("Ally targets refused")).isEqualTo("0");
+    }
+
     @Test
     void anAllyWhoseOwnerLeftIsRemovedWhenItPicksATargetOrHits() {
         Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
@@ -198,13 +314,19 @@ class BukkitAllyListenerTest {
         ProtectionProbe own = mock(ProtectionProbe.class);
         when(own.getDamager()).thenReturn(golem);
         when(own.getEntity()).thenReturn(steve);
+        ProtectionProbe spared = mock(ProtectionProbe.class);
+        when(spared.getDamager()).thenReturn(steve);
+        when(spared.getEntity()).thenReturn(golem);
 
         listener.onHitOutcome(probe);
         listener.onHit(own);
+        listener.onHit(spared);
 
         assertThat(foe(alex)).isFalse();
         assertThat(rig.allies.isFoe(alex.getUniqueId(), owner)).isFalse();
         verify(own, never()).setCancelled(anyBoolean());
+        verify(spared, never()).setCancelled(anyBoolean());
+        assertThat(rig.line("Hits on allies stopped")).isEqualTo("0");
         verify(golem, never()).setTarget(any());
     }
 

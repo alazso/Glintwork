@@ -1,9 +1,12 @@
 package so.alaz.glintwork.mechanic;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.entity.ArmorStand;
@@ -111,9 +114,7 @@ class AllyGuardTest {
     void anAllyOfAFriendIsNeverATarget() {
         Mob theirs = foe(rig.ally(alex, AllyProfile.ZOMBIE, "theirs"));
         Zombie wild = foe(AllyRig.mob(Zombie.class, "wild"));
-        // An ally stands to the relations as the player it fights for, and Alex is a friend of Steve.
-        rig.relations = (actor, other) -> alex.getUniqueId().equals(rig.allies.owner(other.getUniqueId()))
-            ? Relations.Relation.FRIENDLY : Relations.Relation.NEUTRAL;
+        rig.relations = (actor, other) -> other == alex ? Relations.Relation.FRIENDLY : Relations.Relation.NEUTRAL;
 
         assertThat(guard.target(owner, theirs)).isEqualTo(refused(Refusal.ALLY));
         assertThat(guard.first(steve, theirs)).isEqualTo(refused(Refusal.ALLY));
@@ -376,6 +377,132 @@ class AllyGuardTest {
         rig.online.remove(owner);
         assertThat(guard.target(owner, null)).isEqualTo(ALLOWED);
         assertThat(refused(Refusal.OWNER_GONE).allowed()).isFalse();
+    }
+
+    /** Makes Alex a friend of Steve, as Alex sees it, and of no one else. */
+    private void befriend() {
+        rig.relations = (actor, other) -> actor == alex && other == steve ? Relations.Relation.FRIENDLY
+            : Relations.Relation.NEUTRAL;
+    }
+
+    @Test
+    void theOwnerAndFriendsSpareAllies() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        befriend();
+
+        assertThat(guard.spares(steve, golem)).isTrue();
+        assertThat(guard.spares(steve, zombie)).isTrue();
+        assertThat(guard.spares(alex, golem)).isTrue();
+        assertThat(guard.spares(alex, zombie)).isTrue();
+
+        rig.elsewhere.add(steve);
+        assertThat(guard.spares(steve, golem)).isTrue();
+        assertThat(rig.standings).isEmpty();
+        assertThat(rig.asked).isEmpty();
+    }
+
+    @Test
+    void aStrangerDoesNotSpareAllies() {
+        Mob theirs = rig.ally(alex, AllyProfile.ZOMBIE, "theirs");
+        Zombie wild = AllyRig.mob(Zombie.class, "wild");
+
+        assertThat(guard.spares(alex, golem)).isFalse();
+        assertThat(guard.spares(steve, theirs)).isFalse();
+        assertThat(guard.spares(wild, golem)).isFalse();
+        assertThat(guard.spares(theirs, golem)).isFalse();
+        assertThat(guard.spares(steve, wild)).isFalse();
+        assertThat(guard.spares(steve, alex)).isFalse();
+
+        rig.relations = (actor, other) -> Relations.Relation.HOSTILE;
+        assertThat(guard.spares(alex, golem)).isFalse();
+        rig.relations = (actor, other) -> Relations.Relation.FRIENDLY;
+        assertThat(guard.spares(wild, golem)).isFalse();
+        assertThat(guard.spares(steve, wild)).isFalse();
+    }
+
+    @Test
+    void anUnknownRelationSparesNothing() {
+        rig.relations = (actor, other) -> Relations.Relation.UNKNOWN;
+        assertThat(guard.spares(alex, golem)).isFalse();
+
+        befriend();
+        rig.elsewhere.add(steve);
+        assertThat(guard.spares(alex, golem)).isFalse();
+
+        rig.elsewhere.clear();
+        rig.elsewhere.add(alex);
+        assertThat(guard.spares(alex, golem)).isFalse();
+
+        rig.elsewhere.clear();
+        assertThat(guard.spares(alex, golem)).isTrue();
+        rig.online.remove(owner);
+        assertThat(guard.spares(alex, golem)).isFalse();
+    }
+
+    @Test
+    void theRelationsAreAskedOnlyAboutPlayersTheThreadOwns() {
+        List<String> read = new ArrayList<>();
+        AllyGuard plain = new AllyGuard(rig.host, rig.allies, (actor, other) -> {
+            read.add(actor.getName() + " " + other.getName());
+            return Relations.Relation.FRIENDLY;
+        }, rig.protection, rig.online::get);
+        Wolf theirs = AllyRig.mob(Wolf.class, "pet of Alex");
+        when(theirs.getOwnerUniqueId()).thenReturn(AllyRig.id("Alex"));
+
+        rig.elsewhere.add(alex);
+        assertThat(plain.spares(alex, golem)).isFalse();
+        assertThat(plain.spares(theirs, golem)).isFalse();
+        assertThat(read).isEmpty();
+
+        rig.elsewhere.clear();
+        assertThat(plain.spares(alex, golem)).isTrue();
+        assertThat(plain.spares(theirs, golem)).isTrue();
+        assertThat(plain.spares(AllyRig.mob(Zombie.class, "wild"), golem)).isFalse();
+        assertThat(read).containsExactly("Alex golem", "Alex golem");
+    }
+
+    @Test
+    void theTamedAnimalsOfTheOwnerAndOfFriendsSpareAllies() {
+        Wolf pet = AllyRig.mob(Wolf.class, "pet");
+        when(pet.getOwnerUniqueId()).thenReturn(owner);
+        Wolf theirs = AllyRig.mob(Wolf.class, "pet of Alex");
+        when(theirs.getOwnerUniqueId()).thenReturn(AllyRig.id("Alex"));
+        Wolf wild = AllyRig.mob(Wolf.class, "wild wolf");
+        Mob zombie = rig.ally(alex, AllyProfile.ZOMBIE, "zombie of Alex");
+
+        assertThat(guard.spares(pet, golem)).isTrue();
+        assertThat(guard.spares(pet, zombie)).isFalse();
+        assertThat(guard.spares(theirs, golem)).isFalse();
+        assertThat(guard.spares(theirs, zombie)).isTrue();
+        assertThat(guard.spares(wild, golem)).isFalse();
+        assertThat(guard.spares(pet, AllyRig.mob(Zombie.class, "wild"))).isFalse();
+
+        befriend();
+        assertThat(guard.spares(theirs, golem)).isTrue();
+        assertThat(guard.spares(pet, zombie)).isFalse();
+        assertThat(guard.spares(wild, golem)).isFalse();
+    }
+
+    @Test
+    void aTamedAnimalWhoseOwnerCannotBeReadSparesOnlyTheAlliesOfThatOwner() {
+        Wolf theirs = AllyRig.mob(Wolf.class, "pet of Alex");
+        when(theirs.getOwnerUniqueId()).thenReturn(AllyRig.id("Alex"));
+        Mob zombie = rig.ally(alex, AllyProfile.ZOMBIE, "zombie of Alex");
+        befriend();
+
+        rig.elsewhere.add(alex);
+        assertThat(guard.spares(theirs, golem)).isFalse();
+        assertThat(guard.spares(theirs, zombie)).isTrue();
+        rig.elsewhere.clear();
+        rig.online.remove(alex.getUniqueId());
+        assertThat(guard.spares(theirs, golem)).isFalse();
+        assertThat(guard.spares(theirs, zombie)).isTrue();
+
+        Wolf far = AllyRig.mob(Wolf.class, "far pet");
+        when(far.getOwnerUniqueId()).thenReturn(owner);
+        rig.elsewhere.add(far);
+        assertThat(guard.spares(far, golem)).isFalse();
+        verify(far, never()).getOwnerUniqueId();
     }
 
     @Test

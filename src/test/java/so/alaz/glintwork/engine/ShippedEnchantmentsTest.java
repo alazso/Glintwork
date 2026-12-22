@@ -2399,7 +2399,8 @@ class ShippedEnchantmentsTest {
         when(equipment.held(miner))
             .thenReturn(List.of(tool(ItemState.EMPTY.with("experience", 1).with("haste", 1))));
         TriggerListener listener = new TriggerListener(pipeline, equipment, () -> registry, null,
-            (player, block) -> null, mock(BukkitDrops.class), new Extras(Relations.NONE, entity -> true), projectiles,
+            (player, block) -> null, mock(BukkitDrops.class),
+            new Extras(Relations.NONE, entity -> true, id -> null), projectiles,
             new FriendTrace(pipeline, Relations.NONE, null, () -> registry, projectiles),
             new BukkitDeaths(), new DeathStats());
 
