@@ -57,6 +57,8 @@ final class RecordingHost implements Host {
     final Map<String, Standing> standings = new HashMap<>();
     /** Whether standings are read from the entities themselves, as on a server, instead of {@link #standings}. */
     boolean classify;
+    /** The names of the entities whose standing was read, in order. */
+    final List<String> standingsRead = new ArrayList<>();
     /** The names of the entities a block hides from every place. */
     final Set<String> behind = new HashSet<>();
     /** Each line of sight asked for, as {@code from > name}. */
@@ -194,6 +196,7 @@ final class RecordingHost implements Host {
 
     @Override
     public Standing standing(LivingEntity actor, LivingEntity found) {
+        standingsRead.add(found.getName());
         if (classify) {
             return Nearby.standing(actor, found);
         }

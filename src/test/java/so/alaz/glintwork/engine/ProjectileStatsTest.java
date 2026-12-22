@@ -201,10 +201,10 @@ class ProjectileStatsTest {
         LivingEntity husk = Fakes.living("husk");
         LivingEntity sam = Fakes.player("Sam");
 
-        stats.area(new Nearby.Reach(List.of(zombie, husk, sam), 2, 1, 3), true, 1, 1);
-        stats.area(new Nearby.Reach(List.of(), 1, 0, 0), false, 0, 0);
+        stats.area(new Nearby.Reach(List.of(zombie, husk, sam), 2, 1, 3, false), true, 1, 1);
+        stats.area(new Nearby.Reach(List.of(), 1, 0, 0, false), false, 0, 0);
         stats.area(Nearby.Reach.NONE, false, 0, 0);
-        stats.area(new Nearby.Reach(List.of(zombie), 0, 4, 0), false, 0, 1);
+        stats.area(new Nearby.Reach(List.of(zombie), 0, 4, 0, false), false, 0, 1);
 
         assertThat(lineOf(stats, "Area damage")).isEqualTo(
             line("Area damage", "4 runs, 2 of 5 entities damaged, 5 spared, 3 kept, 3 behind blocks, 1 refused by"
