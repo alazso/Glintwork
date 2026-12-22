@@ -64,7 +64,8 @@ class DefinitionEditTest {
         assertThat(DefinitionEdit.chance(FILE.replace("{base: 10, per-level: 5}", "5"), "{base: 7, per-level: 1}"))
             .contains(FILE.replace("{base: 10, per-level: 5}", "{base: 7, per-level: 1}"));
         assertThat(DefinitionEdit.chance("triggers:\n  - chance: 5\n    trigger: melee_hit\n",
-            "{base: 9, per-level: 0}")).contains("triggers:\n  - chance: {base: 9, per-level: 0}\n    trigger: melee_hit\n");
+            "{base: 9, per-level: 0}"))
+            .contains("triggers:\n  - chance: {base: 9, per-level: 0}\n    trigger: melee_hit\n");
     }
 
     @Test
