@@ -72,9 +72,13 @@ import so.alaz.glintwork.hook.RegionSource;
 import so.alaz.glintwork.hook.VanillaRules;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
+import so.alaz.glintwork.mechanic.Allies;
+import so.alaz.glintwork.mechanic.AllyGuard;
+import so.alaz.glintwork.mechanic.AllyStats;
 import so.alaz.glintwork.mechanic.AuraEffects;
 import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FakeAllyServer;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeRageView;
@@ -98,6 +102,8 @@ import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.RepairEffects;
 import so.alaz.glintwork.mechanic.RepairStats;
 import so.alaz.glintwork.mechanic.StickyWeb;
+import so.alaz.glintwork.mechanic.Summon;
+import so.alaz.glintwork.mechanic.SummonEffects;
 import so.alaz.taffy.hooks.HookState;
 import so.alaz.taffy.hooks.HookStatus;
 
@@ -115,6 +121,14 @@ class ShippedEnchantmentsTest {
     private final Player bob = Fakes.player("bob");
     /** A player who is no friend of anyone, whom the auras reach. */
     private final Player foe = Fakes.player("foe");
+    /** The player who wears the ally enchantments: only players summon allies. */
+    private final Player wearer = Fakes.player("wearer");
+    private final AllyStats allyStats = new AllyStats();
+    private final Allies allies = new Allies(() -> clock[0], allyStats);
+    /** The server the ally enchantments summon through; it writes its calls down with the calls of the host. */
+    private final FakeAllyServer allyServer = new FakeAllyServer(host.calls);
+    /** How many targets one activation may reach. */
+    private int targets = 8;
     /** The names of the entities every actor counts as friends; while it is empty, no relation source is on. */
     private final Set<String> friends = new HashSet<>();
     /** The relations the built-in types read: each entity {@link #friends} names is a friend of every other. */
@@ -191,6 +205,9 @@ class ShippedEnchantmentsTest {
         RageEffects.register(types, new RageEffects.Context(host, rages, rageView, event -> true));
         RepairEffects.register(types, new RepairEffects.Context(repair, new RepairStats()));
         AuraEffects.register(types, names, new AuraEffects.Context(host, protection, relations, new AuraStats()));
+        SummonEffects.register(types, new SummonEffects.Context(host, protection,
+            new AllyGuard(host, allies, relations, protection, id -> null), allies, allyServer,
+            () -> new SummonEffects.Caps(16, 24), allyStats));
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -201,8 +218,8 @@ class ShippedEnchantmentsTest {
         }
         registry = EnchantmentRegistry.of(definitions);
         RandomGenerator alwaysPasses = () -> 0L;
-        pipeline = new Pipeline(() -> registry, types, alwaysPasses, (actor, id) -> false, () -> new Budget(8, 8),
-            (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
+        pipeline = new Pipeline(() -> registry, types, alwaysPasses, (actor, id) -> false,
+            () -> new Budget(targets, 8), (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
         pipeline.onForget(rages::forget);
     }
 
@@ -298,6 +315,7 @@ class ShippedEnchantmentsTest {
         "angel, 5, armor, CRL, 100, 100", "blizzard, 1, armor, CRL, 100, 100",
         "intimidate, 2, armor, CRL, 100, 100", "acidrain, 3, armor, CRL, 5, 15", "sandstorm, 1, armor, CRL, 5, 5",
         "radiant, 3, armor, CRL, 100, 100",
+        "tamer, 5, armor, CRL, 100, 100",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
@@ -501,8 +519,128 @@ class ShippedEnchantmentsTest {
 
         assertThat(registry.all().stream()
             .filter(definition -> definition.triggers().stream().anyMatch(b -> b.trigger().equals("damage_taken")))
-            .map(EnchantmentDefinition::id).filter(id -> !id.equals("rocket") && !id.equals("example")))
+            .map(EnchantmentDefinition::id).filter(id -> !id.equals("rocket") && !id.equals("example"))
+            .filter(id -> !allyKeys().contains(id)))
             .hasSize(16).allSatisfy(id -> assertThat(fight(id, 1, "projectile")).as(id).isEmpty());
+    }
+
+    /** The shipped enchantments that summon allies. */
+    private List<String> allyKeys() {
+        return registry.all().stream().filter(definition -> definition.triggers().stream()
+            .anyMatch(binding -> binding.effects().stream().anyMatch(effect -> effect.type().equals(Summon.ID))))
+            .map(EnchantmentDefinition::id).toList();
+    }
+
+    /**
+     * Fires the first trigger of {@code id} at {@code level} for {@link #wearer} as {@link #attacker} hits it with
+     * {@code cause}, after forgetting the cooldowns of the wearer and removing its allies when {@code fresh} says
+     * so, and gives the calls of the host and of the ally server.
+     */
+    private List<String> summon(String id, int level, String cause, boolean fresh) {
+        host.calls.clear();
+        protection.asked.clear();
+        if (fresh) {
+            pipeline.forget(wearer.getUniqueId());
+            allies.of(wearer.getUniqueId()).forEach(ally -> allies.drop(ally.id(), Allies.Removal.LIFETIME));
+        }
+        pipeline.fire(registry.find(id).orElseThrow().triggers().getFirst().trigger(), wearer,
+            List.of(worn(id, level)), activation -> activation.set(Keys.VICTIM, wearer).set(Keys.ATTACKER, attacker)
+                .set(Keys.CAUSE, cause).set(Keys.DAMAGE, new DamageBox(10)));
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    private List<String> summon(String id, int level) {
+        return summon(id, level, "entity_attack", true);
+    }
+
+    /** The calls among {@code calls} that sent an ally to fight. */
+    private static List<String> fights(List<String> calls) {
+        return calls.stream().filter(call -> call.startsWith("fight ")).toList();
+    }
+
+    private Attempt lastSummon() {
+        return pipeline.trace().of(wearer.getUniqueId()).getLast();
+    }
+
+    @Test
+    void anAllyKeyAnswersMeleeAndProjectileHits() {
+        everyConditionHolds();
+
+        assertThat(allyKeys()).containsExactlyInAnyOrder("tamer");
+        assertThat(allyKeys()).allSatisfy(id -> {
+            for (String cause : List.of("entity_attack", "entity_sweep_attack", "projectile")) {
+                assertThat(fights(summon(id, 1, cause, true))).as(id + " " + cause).isNotEmpty();
+            }
+            assertThat(summon(id, 1, "fall", true)).as(id).isEmpty();
+            assertThat(summon(id, 1, "magic", true)).as(id).isEmpty();
+        });
+    }
+
+    @Test
+    void anAllyKeyWithNoRoomGivesTheCooldownBack() {
+        everyConditionHolds();
+        List<Location> spots = List.copyOf(allyServer.free);
+
+        assertThat(allyKeys()).isNotEmpty().allSatisfy(id -> {
+            allyServer.free.clear();
+            assertThat(summon(id, 1, "entity_attack", true)).as(id).isEmpty();
+            assertThat(lastSummon().outcome()).as(id).isEqualTo(Attempt.Outcome.UNCHANGED);
+            assertThat(lastSummon().notes()).as(id).contains("No free spot near the wearer, so no ally came.",
+                Pending.GIVEN_BACK);
+
+            allyServer.free.addAll(spots);
+            assertThat(fights(summon(id, 1, "entity_attack", false))).as(id).isNotEmpty();
+            assertThat(lastSummon().outcome()).as(id).isEqualTo(Attempt.Outcome.FIRED);
+
+            assertThat(summon(id, 1, "entity_attack", false)).as(id).isEmpty();
+            assertThat(lastSummon().outcome()).as(id).isEqualTo(Attempt.Outcome.COOLDOWN);
+        });
+    }
+
+    @Test
+    void aCancelledHitSummonsNothing() {
+        everyConditionHolds();
+
+        assertThat(allyKeys()).isNotEmpty().allSatisfy(id -> {
+            for (boolean cancelled : new boolean[] {true, false}) {
+                host.calls.clear();
+                protection.asked.clear();
+                pipeline.forget(wearer.getUniqueId());
+                DamageBox damage = new DamageBox(10);
+                Pending pending = pipeline.pending("hit");
+                pipeline.fire("damage_taken", wearer, List.of(worn(id, 1)), pending,
+                    activation -> activation.set(Keys.VICTIM, wearer).set(Keys.ATTACKER, attacker)
+                        .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, damage));
+                damage.settle(10);
+                pending.settle(cancelled);
+
+                assertThat(errors).isEmpty();
+                if (cancelled) {
+                    assertThat(host.calls).as(id).isEmpty();
+                    assertThat(protection.asked).as(id).isEmpty();
+                    assertThat(lastSummon().outcome()).as(id).isEqualTo(Attempt.Outcome.CANCELLED);
+                } else {
+                    assertThat(fights(host.calls)).as(id).isNotEmpty();
+                    assertThat(lastSummon().outcome()).as(id).isEqualTo(Attempt.Outcome.FIRED);
+                }
+            }
+        });
+    }
+
+    @Test
+    void tamerSummonsOneWolfPerLevel() {
+        everyConditionHolds();
+
+        for (int level : new int[] {1, 5}) {
+            List<String> calls = summon("tamer", level);
+
+            assertThat(fights(calls)).as("level %s", level).hasSize(level).containsOnly("fight wolf attacker 30s");
+            assertThat(calls).as("level %s", level).filteredOn(call -> call.startsWith("spawn ")).hasSize(level)
+                .allMatch(call -> call.startsWith("spawn wolf at "));
+            assertThat(lastSummon().outcome()).as("level %s", level).isEqualTo(Attempt.Outcome.FIRED);
+        }
+        assertThat(allyServer.preparing).last().isEqualTo("wolf for wearer 30s");
     }
 
     @Test
@@ -532,7 +670,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(99).containsExactlyElementsOf(
+        assertThat(listed).hasSize(100).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 

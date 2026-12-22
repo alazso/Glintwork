@@ -87,6 +87,7 @@ springs.yml
 sticky_shot.yml
 stormcaller.yml
 systemreboot.yml
+tamer.yml
 telepathy.yml
 tiller.yml
 trap.yml

@@ -1065,6 +1065,9 @@ enchant:
   systemreboot:
     name: "SystemReboot"
     description: "A hit that would kill may be cancelled and the wearer healed in full."
+  tamer:
+    name: "Tamer"
+    description: "When you are hit, 1 wolf fights your attacker for 30 seconds, 1 more with each level."
   telepathy:
     name: "Telepathy"
     description: "The drops of a broken block go into the inventory. What does not fit stays at the block."

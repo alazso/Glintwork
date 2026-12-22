@@ -99,6 +99,9 @@ chance rolled once a second; the poison never kills. So is Radiant: armor that s
 seconds, 1 second more with each level; Fire Protection shortens the fire, and it never spreads to blocks. See
 [Movement and auras](#movement-and-auras).
 
+Tamer is on main for 0.3.0: armor that, when the wearer is hit, calls wolves to fight the attacker for 30 seconds.
+They fight only the wearer's foes, drop nothing and are gone when the wearer leaves.
+
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
 fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harvester, haste, hulk, icefreeze,
@@ -107,8 +110,8 @@ paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smo
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
 Added on main for 0.3.0: acidrain, angel, battlecry, blizzard, boom, charge, commander, decapitation, demonforged,
 disarmer, disorder, doctor, headless, hellforged, implants, inquisitive, intimidate, leadership, lightning,
-multiarrow, nursery, paralyze, radiant, rage, recover, revenge, sandstorm, selfdestruct, skillswipe, sticky_shot
-and stormcaller.
+multiarrow, nursery, paralyze, radiant, rage, recover, revenge, sandstorm, selfdestruct, skillswipe, sticky_shot,
+stormcaller and tamer.
 
 ## Install the alpha
 
@@ -150,7 +153,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 99 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 100 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then

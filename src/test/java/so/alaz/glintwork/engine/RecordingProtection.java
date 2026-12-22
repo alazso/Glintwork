@@ -120,7 +120,7 @@ final class RecordingProtection implements Protection {
     @Override
     public <T extends LivingEntity> Spawned<T> spawn(LivingEntity actor, Location place, Class<T> type,
                                                      Consumer<? super T> setup) {
-        String kind = type.getSimpleName().toLowerCase(Locale.ROOT);
+        String kind = type.getSimpleName().replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
         asked.add("spawn " + kind);
         Decision decision = answer(Action.SPAWN_ENTITY);
         if (!decision.allowed()) {

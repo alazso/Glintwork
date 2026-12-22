@@ -65,6 +65,7 @@ import so.alaz.glintwork.mechanic.RepairStats;
 import so.alaz.glintwork.mechanic.SeedPlant;
 import so.alaz.glintwork.mechanic.SoilTill;
 import so.alaz.glintwork.mechanic.StickyWeb;
+import so.alaz.glintwork.mechanic.Summon;
 import so.alaz.glintwork.mechanic.WebLedger;
 import so.alaz.glintwork.mechanic.XpSteal;
 import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
@@ -220,7 +221,7 @@ class ShippedDocsTest {
             "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "headless", "hellforged",
             "implants", "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery", "paralyze",
             "radiant", "rage", "recover", "revenge", "sandstorm", "selfdestruct", "skillswipe", "sticky_shot",
-            "stormcaller");
+            "stormcaller", "tamer");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -637,6 +638,40 @@ class ShippedDocsTest {
         assertThat(trigger.containsKey("chance")).isFalse();
         assertThat(firstEffect("radiant")).isEqualTo(Map.of("type", AuraFire.ID, "duration", "2s",
             "duration-per-level", "1s", "radius", 3));
+    }
+
+    /** What the file of every ally enchantment says of its {@code kind} of allies. */
+    private static String allyTail(String kind) {
+        return "The " + kind + " fight only the wearer's foes: the attacker, whoever else hurts the wearer or the "
+            + kind + ", and players and hostile mobs the wearer hits. They never attack the wearer, friends, the"
+            + " wearer's pets, armor stands, NPCs or the allies of the wearer and of friends, and protection plugins"
+            + " decide for every player, pet or other mob that is not hostile. The wearer and friends cannot hurt"
+            + " them. They drop nothing, change no block, ride nothing, and go when the wearer leaves, dies, changes"
+            + " world or goes into creative or spectator mode, and at a restart.";
+    }
+
+    /** Checks the trigger every ally enchantment shares, and gives its effects. */
+    @SuppressWarnings("unchecked")
+    private static List<Object> allyEffects(String id) throws IOException {
+        Map<?, ?> trigger = firstTrigger(id);
+        assertThat(trigger.get("trigger")).isEqualTo(BuiltInTriggers.DAMAGE_TAKEN);
+        assertThat(trigger.get("cooldown")).isEqualTo("30s");
+        assertThat(trigger.containsKey("chance")).isFalse();
+        assertThat((List<Object>) trigger.get("conditions")).containsExactly(Map.of("type", "damage_cause", "causes",
+            List.of("entity_attack", "entity_sweep_attack", "projectile")));
+        return (List<Object>) trigger.get("effects");
+    }
+
+    @Test
+    void theReadmeSaysTamerWolvesAreWildAndOnlyFightFoes() throws IOException {
+        assertThat(prose("README.md")).contains("calls wolves")
+            .contains("They fight only the wearer's foes, drop nothing and are gone when the wearer leaves.");
+        assertThat(comments(ENCHANTMENTS.resolve("tamer.yml").toString())).contains("1 wolf, 1 more with each level,"
+            + " comes to fight the attacker for 30 seconds, at most once every 30 seconds. When no wolf comes, the"
+            + " wait is not used. The wolves are wild and angry, never tamed, so no one can sit, feed, breed or keep"
+            + " them.").contains(allyTail("wolves"));
+        assertThat(allyEffects("tamer")).containsExactly(Map.of("type", Summon.ID, "mob", "wolf", "count",
+            Map.of("base", 1, "per-level", 1)));
     }
 
     @Test
