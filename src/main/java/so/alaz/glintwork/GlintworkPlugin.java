@@ -206,6 +206,7 @@ import so.alaz.glintwork.item.ItemPresenter;
 import so.alaz.glintwork.item.LoreLines;
 import so.alaz.glintwork.mechanic.Allies;
 import so.alaz.glintwork.mechanic.AllyGuard;
+import so.alaz.glintwork.mechanic.AllyLines;
 import so.alaz.glintwork.mechanic.AllyRelations;
 import so.alaz.glintwork.mechanic.AllyStats;
 import so.alaz.glintwork.mechanic.AuraEffects;
@@ -321,6 +322,8 @@ public final class GlintworkPlugin extends JavaPlugin {
     private RepairStats repairStats;
     private AuraStats auraStats;
     private @Nullable BukkitAllies allyServer;
+    private AllyStats allyStats;
+    private Allies allies;
     private FurnaceRecipes furnaceRecipes;
     private RecipeListener recipeListener;
     private RelationProvider relationProvider;
@@ -422,8 +425,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), ServerNames::potions, ServerNames::attributes);
-        AllyStats allyStats = new AllyStats();
-        Allies allies = new Allies(System::nanoTime, allyStats);
+        allyStats = new AllyStats();
+        allies = new Allies(System::nanoTime, allyStats);
         Host host = new BukkitHost(scheduler, () -> groups.get(), allies::owner);
         BukkitAllies summons = allyServer = new BukkitAllies(host, allies, allyStats, scheduler, getServer(),
             getServer().getMobGoals());
@@ -992,6 +995,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             .section("Projectiles", projectiles::lines)
             .section("Combat", this::combatLines)
             .section("Movement and auras", this::movementLines)
+            .section("Ally summons", () -> AllyLines.of(allies, allyStats))
             .section("Metrics", () -> metrics == null
                 ? List.of(DiagnosticReport.Line.of("Not started")) : metrics.diagnostics())
             .section("Engine", () -> {

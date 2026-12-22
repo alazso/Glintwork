@@ -41,7 +41,8 @@
  * which BukkitAllies implements, and gives back the cooldown when none came.
  *
  * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
- * rage, and MovementLines those of the Movement and auras section, the counts of the interval tasks and their checks,
- * of repairs and of auras.
+ * rage, MovementLines those of the Movement and auras section, the counts of the interval tasks and their checks, of
+ * repairs and of auras, and AllyLines those of the Ally summons section, the allies out now and the counts of
+ * AllyStats.
  */
 package so.alaz.glintwork.mechanic;

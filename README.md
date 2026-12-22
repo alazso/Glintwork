@@ -2217,6 +2217,26 @@ The movement and aura enchantments have these limits:
 - While CrazyEnchantments is on the server, Glintwork stands by and no check runs; the checks start again once
   CrazyEnchantments is removed and the server restarted.
 
+## Ally summons
+
+### Ally summons diagnostics
+
+`/glintwork diagnostics` has an Ally summons section after the Movement and auras section, with these lines in
+order:
+
+- **Allies alive:** the allies out now and the number of players they fight for.
+- **Allies summoned** and **Allies not summoned:** the allies that came, by kind, and those that did not, by
+  reason: the cap per player, the cap per chunk, Peaceful difficulty, no free spot near the wearer, protection, or
+  a plugin that cancelled the spawn.
+- **Allies removed:** why allies went: their lifetime ended, the wearer quit, died, changed world or went into
+  creative or spectator mode, a bee stung, standby, a reload that turned their enchantment off, the plugin was
+  disabled, the wearer was gone when the ally chose a target or hit, the ally was killed, or it left the world
+  another way, as when its chunk unloaded.
+- **Ally targets refused**, **Ally hits stopped** and **Hits on allies stopped:** the targets allies were kept
+  from, the hits by allies that were stopped, and the hits on allies by their wearer or friends that were stopped.
+- **Stray allies removed:** mobs that still carried the mark of an ally with no ally behind it, such as after a
+  crash, removed when their chunk loaded or at the next start.
+
 ## Protection
 
 Effects that reach an entity other than the one an enchantment hit ask first.

@@ -45,6 +45,9 @@ import so.alaz.glintwork.engine.TraceLog;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.hook.ProbeCache;
+import so.alaz.glintwork.mechanic.Allies;
+import so.alaz.glintwork.mechanic.AllyLines;
+import so.alaz.glintwork.mechanic.AllyStats;
 import so.alaz.glintwork.mechanic.ArmorWear;
 import so.alaz.glintwork.mechanic.Aura;
 import so.alaz.glintwork.mechanic.AuraFire;
@@ -906,6 +909,26 @@ class ShippedDocsTest {
         assertThat(combat).isNotNegative();
         assertThat(movement).isGreaterThan(combat).isLessThan(plugin.indexOf(".section(\"Metrics\""));
         assertThat(plugin.substring(combat + 1, movement)).doesNotContain(".section(");
+    }
+
+    @Test
+    void theReadmeNamesEveryLabelOfTheAllyDiagnostics() throws IOException {
+        String diagnostics = section(prose("README.md"), "### Ally summons diagnostics");
+        assertThat(diagnostics).contains("`/glintwork diagnostics` has an Ally summons section after the Movement and"
+            + " auras section, with these lines in order:");
+        int from = 0;
+        AllyStats stats = new AllyStats();
+        for (DiagnosticReport.Line line : AllyLines.of(new Allies(() -> 0L, stats), stats)) {
+            int at = diagnostics.indexOf(line.label(), from);
+            assertThat(at).as(line.label()).isNotNegative();
+            from = at + line.label().length();
+        }
+        String plugin = read("src/main/java/so/alaz/glintwork/GlintworkPlugin.java");
+        int movement = plugin.indexOf(".section(\"Movement and auras\", this::movementLines)");
+        int allies = plugin.indexOf(".section(\"Ally summons\", () -> AllyLines.of(allies, allyStats))");
+        assertThat(movement).isNotNegative();
+        assertThat(allies).isGreaterThan(movement).isLessThan(plugin.indexOf(".section(\"Metrics\""));
+        assertThat(plugin.substring(movement + 1, allies)).doesNotContain(".section(");
     }
 
     @Test
