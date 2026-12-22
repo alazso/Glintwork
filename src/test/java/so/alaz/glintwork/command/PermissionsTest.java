@@ -9,6 +9,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.mechanic.Aura;
+import so.alaz.glintwork.mechanic.Flight;
 
 class PermissionsTest {
 
@@ -74,6 +75,23 @@ class PermissionsTest {
             "Operators do not have it");
         assertThat(yaml.getConfigurationSection("permissions").getKeys(false)).allSatisfy(permission ->
             assertThat(yaml.contains("permissions/" + permission + "/children/" + Aura.BYPASS)).as(permission)
+                .isFalse());
+    }
+
+    @Test
+    void bypassWingsDefaultsToFalseAndIsNotUnderAdmin() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(Flight.BYPASS).isEqualTo("glintwork.bypass.wings");
+        assertThat(yaml.getString("permissions/" + Flight.BYPASS + "/default")).isEqualTo("false");
+        assertThat(yaml.getString("permissions/" + Flight.BYPASS + "/description")).contains("flight",
+            "Operators do not have it");
+        assertThat(yaml.getConfigurationSection("permissions").getKeys(false)).allSatisfy(permission ->
+            assertThat(yaml.contains("permissions/" + permission + "/children/" + Flight.BYPASS)).as(permission)
                 .isFalse());
     }
 }

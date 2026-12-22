@@ -243,6 +243,7 @@ permissions default to everyone, and `glintwork.player.*` grants all twelve.
 | `glintwork.deny.<id>` | A player for whom it is set to true gets nothing from that enchantment: no trigger runs, and nothing it gives while worn applies. Triggers and `/glintwork inspect` read it at once; worn effects follow within two seconds, without a change of equipment |
 | `glintwork.bypass.policy` | Lets an admin command go past the enchanting rules. Each use is written to the log |
 | `glintwork.bypass.aura` | A player for whom it is set to true is never reached by an aura, the effects `aura_potion` and `aura_fire`. Operators do not have it unless it is given |
+| `glintwork.bypass.wings` | A player for whom it is set to true keeps the flight the effect `flight` gives when another player who is not a friend comes near. Operators do not have it unless it is given |
 | `glintwork.base-limit.<n>` | Raises the places every item has for this player above `enchanting.base-limit`. See [Slot limits and slot crystals](#slot-limits-and-slot-crystals) |
 | `glintwork.limit.<n>` | Raises the most enchantments an item holds for this player above `enchanting.limit` |
 | `glintwork.player.shop.<button>` | Shows that button of the shop and lets a player buy from it. The buttons are `lost-books`, `dust`, `scrolls`, `crystals` and `scrambler`. See [The shop](#the-shop) |
@@ -256,9 +257,9 @@ wildcard, also give that group `glintwork.deny.*` set to false, for example
 wildcards the same way: `/glintwork inspect <player>` shows each enchantment a deny permission stops as denied by
 permission.
 
-`glintwork.bypass.aura` also counts only where it is set, so an operator is reached by an aura, while a LuckPerms
-group with `*` or `glintwork.*` is never reached. To keep the wildcard and still be reached, also give that group
-`glintwork.bypass.aura` set to false.
+`glintwork.bypass.aura` and `glintwork.bypass.wings` also count only where they are set, so an operator is reached
+by an aura and loses Wings' flight to an enemy, while a LuckPerms group with `*` or `glintwork.*` has both. To keep
+the wildcard without them, also give that group `glintwork.bypass.aura` and `glintwork.bypass.wings` set to false.
 
 ## Enchantment books
 
@@ -1009,7 +1010,7 @@ load.
 | --- | --- |
 | Triggers | `melee_hit`, `damage_taken`, `projectile_launch`, `projectile_hit`, `projectile_friend`, `block_break`, `block_mined`, `block_drop`, `interact`, `block_use`, `kill`, `death`, `equip_change`, `sneak`, `move_block`, `fish`, `interval` |
 | Conditions | `damage_cause`, `health_below`, `health_at_most`, `lethal`, `sneaking`, `target_type`, `world`, `item_group`, `block_group`, `marked`, `friendly`, `moving`, `food_below`, `repairable` |
-| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `disarm`, `hotbar_shuffle`, `armor_wear`, `xp_steal`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb`, `repair`, `aura_potion`, `aura_fire`, `summon` |
+| Effects | `potion`, `cleanse`, `heal`, `feed`, `damage`, `damage_multiply`, `damage_add`, `damage_reduce`, `damage_cancel`, `ignite`, `extinguish`, `launch`, `push`, `pull`, `lightning`, `area_damage`, `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `rage`, `disarm`, `hotbar_shuffle`, `armor_wear`, `xp_steal`, `message`, `sound`, `particle`, `mark`, `area_break`, `vein_break`, `tree_break`, `smelt_drops`, `pickup_drops`, `block_xp`, `crop_break`, `crop_grow`, `soil_till`, `seed_plant`, `multi_arrow`, `cobweb`, `repair`, `aura_potion`, `aura_fire`, `summon`, `flight` |
 | Targets | `self`, `victim`, `attacker` |
 
 `lightning` strikes its target and may reach the entities around it; `area_damage` deals damage around a landing

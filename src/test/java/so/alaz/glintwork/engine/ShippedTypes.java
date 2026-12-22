@@ -19,6 +19,7 @@ import so.alaz.glintwork.mechanic.AuraEffects;
 import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeAllyServer;
+import so.alaz.glintwork.mechanic.FakeFlight;
 import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeRageView;
 import so.alaz.glintwork.mechanic.FakeRepair;
@@ -29,6 +30,10 @@ import so.alaz.glintwork.mechanic.FakeWorld;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
 import so.alaz.glintwork.mechanic.FarmStats;
+import so.alaz.glintwork.mechanic.FlightEffects;
+import so.alaz.glintwork.mechanic.FlightKeeper;
+import so.alaz.glintwork.mechanic.FlightStats;
+import so.alaz.glintwork.mechanic.FlightView;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
@@ -112,6 +117,9 @@ public final class ShippedTypes {
         RepairEffects.register(types, new RepairEffects.Context(new FakeRepair(host.calls), new RepairStats()));
         AuraEffects.register(types, names, new AuraEffects.Context(host, new RecordingProtection(host.calls),
             Relations.NONE, new AuraStats()));
+        FlightEffects.register(types, new FlightKeeper(new FlightKeeper.Context(new FakeFlight(host.calls), host,
+            Relations.NONE, new RecordingProtection(host.calls), FlightView.NONE, new FlightStats(), id -> true,
+            () -> 0L)));
         AllyStats allyStats = new AllyStats();
         Allies allies = new Allies(() -> 0L, allyStats);
         RecordingProtection allyProtection = new RecordingProtection(host.calls);

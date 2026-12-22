@@ -3,6 +3,7 @@ package so.alaz.glintwork.definition;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -219,6 +220,7 @@ public final class DefinitionParser {
             if (entries.isEmpty() && reader.value("triggers") instanceof List<?> list && list.isEmpty()) {
                 reader.error("triggers", "has no entry", "add an entry with trigger and effects");
             }
+            Set<String> held = new HashSet<>();
             for (ConfigReader entry : entries) {
                 List<String> keys = new ArrayList<>(TRIGGER_KEYS);
                 keys.addAll(TRIGGER.names());
@@ -237,9 +239,19 @@ public final class DefinitionParser {
                 });
                 boolean generated = common.get(ON_GENERATED);
                 boolean[] refused = {false};
+                String[] everyTime = {null};
                 List<TypeUse> effects = uses(entry, "effects", types.effects(), (use, type) -> {
                     if (!(type instanceof Effect effect)) {
                         return;
+                    }
+                    if (effect.everyTime()) {
+                        if (everyTime[0] == null) {
+                            everyTime[0] = type.id();
+                        }
+                        if (!held.add(type.id())) {
+                            use.error("type", "is " + type.id() + ", which the enchantment already holds",
+                                "keep one " + type.id() + " effect in the file");
+                        }
                     }
                     only(use, type, "acts", effect.triggers(), trigger);
                     if (generated && !effect.onGenerated() && !refused[0]) {
@@ -248,6 +260,14 @@ public final class DefinitionParser {
                             + " never runs on an event an enchantment caused", "remove on-generated");
                     }
                 });
+                if (everyTime[0] != null) {
+                    for (String gate : List.of("conditions", "chance", "cooldown")) {
+                        if (entry.value(gate) != null) {
+                            entry.error(gate, "is set, but " + everyTime[0] + " must run at each activation of its"
+                                + " trigger", "remove " + gate);
+                        }
+                    }
+                }
                 if (effects.isEmpty() && !(entry.value("effects") instanceof List<?> list && !list.isEmpty())) {
                     entry.error("effects", entry.value("effects") == null ? "is missing" : "has no entry",
                         "add at least one effect with its type");

@@ -172,6 +172,9 @@ permissions:
   glintwork.bypass.aura:
     description: Keeps the player out of reach of every aura, the effects aura_potion and aura_fire. Operators do not have it unless it is given.
     default: false
+  glintwork.bypass.wings:
+    description: Keeps the flight the effect flight gives when another player who is not a friend comes near. Operators do not have it unless it is given.
+    default: false
   glintwork.enchant.*:
     description: Allows every enchantment where config.yml asks for a permission to add one. A glintwork.enchant.<id> that is set for a player decides for that enchantment.
     default: true

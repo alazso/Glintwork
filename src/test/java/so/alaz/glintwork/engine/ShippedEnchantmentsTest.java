@@ -80,6 +80,7 @@ import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeAllyServer;
 import so.alaz.glintwork.mechanic.FakeFarm;
+import so.alaz.glintwork.mechanic.FakeFlight;
 import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeRageView;
 import so.alaz.glintwork.mechanic.FakeRepair;
@@ -89,6 +90,10 @@ import so.alaz.glintwork.mechanic.FakeWorld;
 import so.alaz.glintwork.mechanic.FarmEffect;
 import so.alaz.glintwork.mechanic.FarmEffects;
 import so.alaz.glintwork.mechanic.FarmStats;
+import so.alaz.glintwork.mechanic.FlightEffects;
+import so.alaz.glintwork.mechanic.FlightKeeper;
+import so.alaz.glintwork.mechanic.FlightStats;
+import so.alaz.glintwork.mechanic.FlightView;
 import so.alaz.glintwork.mechanic.MiningEffects;
 import so.alaz.glintwork.mechanic.MiningLimit;
 import so.alaz.glintwork.mechanic.MiningStats;
@@ -158,6 +163,8 @@ class ShippedEnchantmentsTest {
     private final FakeRageView rageView = new FakeRageView();
     /** The items each entity wears and holds for the repair types; repairs are written to the calls of the host. */
     private final FakeRepair repair = new FakeRepair(host.calls);
+    /** The flight of each player for the flight types; lifts and grounds are written to the calls of the host. */
+    private final FakeFlight flight = new FakeFlight(host.calls);
 
     ShippedEnchantmentsTest() throws Exception {
         host.beneficial.addAll(ShippedTypes.BENEFICIAL);
@@ -205,6 +212,8 @@ class ShippedEnchantmentsTest {
         RageEffects.register(types, new RageEffects.Context(host, rages, rageView, event -> true));
         RepairEffects.register(types, new RepairEffects.Context(repair, new RepairStats()));
         AuraEffects.register(types, names, new AuraEffects.Context(host, protection, relations, new AuraStats()));
+        FlightEffects.register(types, new FlightKeeper(new FlightKeeper.Context(flight, host, relations, protection,
+            FlightView.NONE, new FlightStats(), id -> true, () -> 0L)));
         SummonEffects.register(types, new SummonEffects.Context(host, protection,
             new AllyGuard(host, allies, relations, protection, id -> null), allies, allyServer,
             () -> new SummonEffects.Caps(16, 24), allyStats));

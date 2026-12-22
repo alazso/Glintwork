@@ -24,6 +24,17 @@ public final class TestActivations {
         return activation;
     }
 
+    /**
+     * Runs {@code effect} as the one effect of {@code activation}, as the pipeline runs it, and tells whether it
+     * reported that it changed nothing.
+     */
+    public static boolean unchanged(Activation activation, Runnable effect) {
+        activation.effectStarted();
+        effect.run();
+        activation.effectEnded(false);
+        return activation.changedNothing();
+    }
+
     /** The notes of {@code activation}, in order. */
     public static List<String> notes(Activation activation) {
         return List.copyOf(activation.notes());
