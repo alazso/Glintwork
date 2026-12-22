@@ -264,6 +264,7 @@ class ShippedEnchantmentsTest {
         "systemreboot, 3, armor, M, 10, 20", "enlightened, 5, armor, CRL, 10, 30", "cactus, 3, armor, CRL, 25, 75",
         "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "stormcaller, 5, armor, CRL, 10, 30",
         "leadership, 5, armor, CRL, 10, 30", "recover, 1, armor, CRL, 100, 100",
+        "nursery, 5, armor, CRL, 5, 25", "implants, 5, helmet, CRL, 5, 25",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
@@ -498,7 +499,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(89).containsExactlyElementsOf(
+        assertThat(listed).hasSize(91).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1193,6 +1194,82 @@ class ShippedEnchantmentsTest {
 
         assertThat(errors).isEmpty();
         assertThat(host.calls).containsExactly("heal self 4.0");
+    }
+
+    /** How a wearer who walks and looks around moved between two checks. */
+    private static final MotionCheck WALKING = new MotionCheck(false, false, 2, null, true, Duration.ZERO);
+    /** How a wearer who stands still moved between two checks. */
+    private static final MotionCheck STILL = new MotionCheck(false, false, 0, null, false, Duration.ZERO);
+
+    /** Fires {@code interval} for {@code pieces} worn by {@link #self}, who moved as {@code motion} says. */
+    private List<String> check(List<Held> pieces, MotionCheck motion) {
+        host.calls.clear();
+        pipeline.forget(self.getUniqueId());
+        pipeline.fire(BuiltInTriggers.INTERVAL, self, pieces, activation -> activation.set(Keys.MOTION, motion));
+        assertThat(errors).isEmpty();
+        return List.copyOf(host.calls);
+    }
+
+    /** The latest check of each binding of {@link #self}, as explain shows them. */
+    private List<Attempt> checks() {
+        return pipeline.trace().checks(self.getUniqueId()).stream().map(TraceLog.Check::latest).toList();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "nursery | 5 | heal self 1.0",
+        "implants | 5 | feed self 5 0.0",
+    })
+    void anIntervalEnchantmentDoesWhatItsFileSaysWhileTheWearerMoves(String id, int level, String expected) {
+        host.health.put("self", 50.0);
+        host.points.put("self", 10.0);
+        host.food.put("self", 10);
+
+        assertThat(String.join("; ", check(List.of(worn(id, level)), WALKING))).isEqualTo(expected);
+        assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(pipeline.trace().of(self.getUniqueId())).isEmpty();
+    }
+
+    @Test
+    void nurseryDoesNothingAtFullHealth() {
+        assertThat(check(List.of(worn("nursery", 5)), WALKING)).isEmpty();
+        assertThat(checks()).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(tuple(Attempt.Outcome.CONDITION, "health_below"));
+    }
+
+    @Test
+    void nurseryDoesNothingWhileStill() {
+        host.health.put("self", 50.0);
+
+        assertThat(check(List.of(worn("nursery", 5)), STILL)).isEmpty();
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.CONDITION);
+            assertThat(attempt.detail()).isEqualTo("moving");
+            assertThat(attempt.notes()).containsExactly("The wearer moved 0 blocks since the last check, less than 1.");
+        });
+    }
+
+    @Test
+    void implantsDoesNothingOnAFullBar() {
+        host.food.put("self", 20);
+
+        assertThat(check(List.of(worn("implants", 5)), WALKING)).isEmpty();
+        assertThat(checks()).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(tuple(Attempt.Outcome.CONDITION, "food_below"));
+    }
+
+    @Test
+    void nurseryOnFourPiecesHealsOnce() {
+        host.health.put("self", 50.0);
+        List<Held> pieces = List.of(held("nursery", 1, Slot.HEAD), held("nursery", 3, Slot.CHEST),
+            held("nursery", 5, Slot.LEGS), held("nursery", 2, Slot.FEET));
+
+        assertThat(check(pieces, WALKING)).containsExactly("heal self 1.0");
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(attempt.level()).isEqualTo(5);
+            assertThat(attempt.notes()).contains("On 4 items; it counts once, at its highest level, 5.");
+        });
     }
 
     /** Makes the entity named {@code name} stand to every actor as {@code kind}, kept by no one. */

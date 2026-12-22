@@ -191,8 +191,9 @@ class ShippedDocsTest {
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "demonforged",
-            "disarmer", "disorder", "doctor", "headless", "inquisitive", "leadership", "lightning", "multiarrow",
-            "paralyze", "rage", "recover", "revenge", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
+            "disarmer", "disorder", "doctor", "headless", "implants", "inquisitive", "leadership", "lightning",
+            "multiarrow", "nursery", "paralyze", "rage", "recover", "revenge", "selfdestruct", "skillswipe",
+            "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -491,6 +492,23 @@ class ShippedDocsTest {
                 + " so at most 1.5, 1.75 or 2 times the damage.");
         assertThat(firstEffect("rage")).isEqualTo(Map.of("type", Rage.ID, "step", Map.of("base", 0.1, "per-level",
             0.05), "hits", 5, "idle", "5s", "foes", "hostile", "reset", Rage.ATTACKED, "display", Rage.ACTION_BAR));
+    }
+
+    @Test
+    void theReadmeSaysNurseryAndImplantsActOnlyWhileTheWearerMoves() throws IOException {
+        assertThat(prose("README.md")).contains("Nursery and Implants are on main for 0.3.0: while the wearer walks,"
+            + " runs, swims or glides, armor may heal half a heart and a helmet may restore food points, on a chance"
+            + " rolled once a second. Neither acts at full health or on a full food bar, riding or being carried by"
+            + " water does not count as moving, and the check runs only for players who wear one.");
+        assertThat(comments(ENCHANTMENTS.resolve("nursery.yml").toString())).contains("It does nothing at full"
+            + " health.")
+            .contains("Riding a horse, a boat or a minecart and being carried by water do not count.");
+        assertThat(comments(ENCHANTMENTS.resolve("implants.yml").toString())).contains("It does nothing on a full"
+            + " food bar and gives no saturation.");
+        assertThat(entries("nursery", "conditions")).containsExactly(Map.of("type", "moving"),
+            Map.of("type", "health_below", "percent", 100));
+        assertThat(entries("implants", "conditions")).containsExactly(Map.of("type", "moving"),
+            Map.of("type", "food_below", "food", 20));
     }
 
     @Test

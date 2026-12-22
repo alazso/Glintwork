@@ -924,6 +924,9 @@ enchant:
   icefreeze:
     name: "IceFreeze"
     description: "An arrow or trident may give who it hits Slowness II for 5 seconds."
+  implants:
+    name: "Implants"
+    description: "While moving, a chance each second to restore food points, one per level."
   inquisitive:
     name: "Inquisitive"
     description: "A kill may make a mob drop more XP: twice as much at level I, six times as much at level V."
@@ -957,6 +960,9 @@ enchant:
   ninja:
     name: "Ninja"
     description: "Health Boost and Speed while worn."
+  nursery:
+    name: "Nursery"
+    description: "While moving, a chance each second to heal half a heart, higher with each level."
   nutrition:
     name: "Nutrition"
     description: "A hit may restore saturation."
