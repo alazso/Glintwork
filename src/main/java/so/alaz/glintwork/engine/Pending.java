@@ -38,7 +38,8 @@ public final class Pending {
      * @param manager the cooldowns of the actor the cooldown was set on
      * @param key the binding
      * @param length the cooldown
-     * @param started the clock of the pending just before the cooldown was set, in nanoseconds
+     * @param started the clock of the pending, or {@link System#nanoTime()} for an activation without one, just
+     *     before the cooldown was set, in nanoseconds
      */
     record Cooldown(CooldownManager manager, String key, Duration length, long started) {
     }
@@ -54,7 +55,8 @@ public final class Pending {
      * @param ended the attempt when it ended before firing, or {@code null} when it fired
      * @param frame the frame of the fired activation, or {@code null} when it ended before firing
      * @param held the OUTCOME effects the fired activation keeps, in file order
-     * @param cooldown the cooldown the fired activation started, or {@code null}
+     * @param cooldown the cooldown the fired activation started, or {@code null}; given back when the event ends
+     *     cancelled or every effect of the activation reported that it changed nothing
      * @param claim the turn the activation took under the {@code per} option of its trigger, or {@code null}
      * @param nanos the time spent on it when the trigger fired
      */

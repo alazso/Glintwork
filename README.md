@@ -1042,6 +1042,10 @@ whose own `damage_cancel` cancelled the hit counts as fired: it still runs its o
 and `/glintwork explain` shows the attempt as `fired`. SystemReboot heals the wearer whose hit it stops, while a hit
 Maneuver dodges runs none of the attacker's effects.
 
+An effect may report that it changed nothing. When every effect an enchantment ran reports that, its cooldown is
+not used and `/glintwork explain` shows the attempt as `unchanged`, with the reason. Any other effect counts as a
+change, and so does an effect that fails with an error.
+
 `hit-percent` reads the damage the hit lands with after every plugin and enchantment changed it, before shields and
 armor. A second hit within the moment a mob or player cannot be hurt again counts only the part above the earlier
 hit. Vampire heals half of it and Insomnia deals it back with its level added.
@@ -2057,9 +2061,10 @@ shows whether teams are read, failed reads, and how often each relation was answ
 ## Metrics
 
 Glintwork sends pseudonymous usage statistics and error reports to FastStats, under a random server id:
-the server and Java version, the player count, the number of enchantments, how often enchantments ran and
-books were applied, whether messages follow each player's language, and errors Glintwork handled. It never sends player names, addresses, items or the content
-of your files. Set `metrics.enabled: false` in `config.yml` to turn it off.
+the server and Java version, the player count, the number of enchantments, how often enchantments did something
+and books were applied, whether messages follow each player's language, and errors Glintwork handled. It never
+sends player names, addresses, items or the content of your files. Set `metrics.enabled: false` in `config.yml` to
+turn it off.
 
 ## Build
 

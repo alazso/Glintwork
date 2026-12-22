@@ -961,8 +961,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                     Integer.toString(wornDenials.withheld())));
                 lines.add(new DiagnosticReport.Line("Deny changes found", Long.toString(wornDenials.found())));
                 pipeline.stats().totals().forEach((trigger, totals) -> lines.add(new DiagnosticReport.Line(trigger,
-                    totals.attempts() + " attempts, " + totals.fired() + " fired, " + totals.cancelled()
-                        + " cancelled, " + totals.nanos() / 1_000_000 + " ms")));
+                    totals.attempts() + " attempts, " + totals.fired() + " fired, " + totals.unchanged()
+                        + " unchanged, " + totals.cancelled() + " cancelled, " + totals.nanos() / 1_000_000
+                        + " ms")));
                 return lines;
             })
             .build();

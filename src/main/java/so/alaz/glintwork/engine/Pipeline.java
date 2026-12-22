@@ -45,6 +45,10 @@ import so.alaz.taffy.platform.CooldownManager;
  * the attempts of that event are traced and counted then. An event that ends cancelled gives back the turns its
  * attempts took.
  *
+ * <p>An activation that ran at least one effect, and whose every effect reported {@link Activation#unchanged}, ends
+ * {@link Attempt.Outcome#UNCHANGED} and gives back the cooldown it started; a turn it took stays taken. An effect
+ * that throws counts as a change.
+ *
  * <p>{@link #fire} is called on the thread of the event. The other methods may be called from any thread.
  */
 public final class Pipeline {
@@ -250,9 +254,8 @@ public final class Pipeline {
         }
         Pending.Cooldown refund = null;
         if (cooldowns != null) {
-            if (pending != null) {
-                refund = new Pending.Cooldown(cooldowns, key, cooldown, pending.now());
-            }
+            refund = new Pending.Cooldown(cooldowns, key, cooldown, pending == null ? System.nanoTime()
+                : pending.now());
             cooldowns.set(key, cooldown);
         }
         Budget budget = budgets.get();
@@ -345,8 +348,9 @@ public final class Pipeline {
     }
 
     /**
-     * Runs the effects {@code entry} keeps inside its frame, then traces and counts it as fired. The budget note is
-     * added once every effect of the activation ran.
+     * Runs the effects {@code entry} keeps inside its frame, then traces and counts it as fired, or as unchanged with
+     * its cooldown given back when every effect it ran reported that it changed nothing. The budget note is added once
+     * every effect of the activation ran.
      */
     void release(Pending.Entry entry) {
         long started = System.nanoTime();
@@ -358,7 +362,16 @@ public final class Pipeline {
         if (frame.budget().exhausted()) {
             activation.note(BUDGET_NOTE);
         }
-        record(entry, end(activation, Attempt.Outcome.FIRED, ""), entry.nanos() + System.nanoTime() - started);
+        Attempt.Outcome outcome = Attempt.Outcome.FIRED;
+        if (activation.changedNothing()) {
+            outcome = Attempt.Outcome.UNCHANGED;
+            Pending.Cooldown cooldown = entry.cooldown();
+            if (cooldown != null) {
+                cooldown.manager().set(cooldown.key(), Duration.ZERO);
+                activation.note(Pending.GIVEN_BACK);
+            }
+        }
+        record(entry, end(activation, outcome, ""), entry.nanos() + System.nanoTime() - started);
     }
 
     /**
@@ -403,16 +416,20 @@ public final class Pipeline {
             activation.note("The effect " + use.type() + " is no longer registered.");
             return;
         }
+        activation.effectStarted();
+        boolean threw = false;
         try {
             effect.apply(activation, use.options());
         } catch (RuntimeException | LinkageError error) {
+            threw = true;
             report(activation, use, error);
         }
+        activation.effectEnded(threw);
     }
 
     /**
      * Runs the step of the held effect {@code use} names that changes the event when the trigger fires; skips an
-     * effect that is no longer registered.
+     * effect that is no longer registered. A step that throws counts as a change.
      */
     private void prepare(Activation activation, TypeUse use) {
         Effect effect = types.effects().find(use.type()).orElse(null);
@@ -423,6 +440,7 @@ public final class Pipeline {
             effect.prepare(activation, use.options());
         } catch (RuntimeException | LinkageError error) {
             report(activation, use, error);
+            activation.effectEnded(true);
         }
     }
 

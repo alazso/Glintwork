@@ -23,8 +23,13 @@ public record Attempt(long millis, String trigger, String enchantment, int level
 
     /** How an attempt ended. */
     public enum Outcome {
-        /** The effects ran. */
+        /** The effects ran, and at least one of them changed something. */
         FIRED,
+        /**
+         * The effects ran and every one of them reported that it changed nothing: a cooldown the attempt started was
+         * given back.
+         */
+        UNCHANGED,
         /** The enchantment has no definition or is disabled. */
         INACTIVE,
         /** The event was caused by Glintwork and the trigger does not accept such events at this depth. */
