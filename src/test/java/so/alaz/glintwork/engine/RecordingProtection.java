@@ -137,6 +137,7 @@ final class RecordingProtection implements Protection {
 
     @Override
     public Decision allowsFlight(LivingEntity actor, Location place, FlightArea area) {
-        throw new UnsupportedOperationException("allowsFlight");
+        asked.add("allow_flight " + actor.getName() + " at " + places.apply(place));
+        return answer(Action.ALLOW_FLIGHT);
     }
 }

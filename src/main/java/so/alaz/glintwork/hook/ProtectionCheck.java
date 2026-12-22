@@ -258,7 +258,7 @@ public final class ProtectionCheck implements Protection {
                 return count(Decision.deny(action, failed()));
             }
             for (String id : here) {
-                if (area.regions().stream().anyMatch(id::equalsIgnoreCase)) {
+                if (area.regions().stream().anyMatch(entry -> names(entry, world, id))) {
                     return count(Decision.allow(action));
                 }
             }
@@ -471,6 +471,19 @@ public final class ProtectionCheck implements Protection {
             return failed();
         }
         return here.isEmpty() ? null : "only a player is asked about building inside a region";
+    }
+
+    /**
+     * Whether the flight area entry {@code entry} names the region {@code id} of the world {@code world}: an entry
+     * {@code <world>:<id>} names the region of that world only, any other entry the region of that id in any world.
+     * Both parts are compared without regard to case. Region plugins allow no colon in an id.
+     */
+    static boolean names(String entry, String world, String id) {
+        int colon = entry.indexOf(':');
+        if (colon < 0) {
+            return entry.equalsIgnoreCase(id);
+        }
+        return entry.substring(0, colon).equalsIgnoreCase(world) && entry.substring(colon + 1).equalsIgnoreCase(id);
     }
 
     private String failed() {

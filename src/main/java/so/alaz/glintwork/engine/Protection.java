@@ -143,7 +143,8 @@ public interface Protection {
      * Where flight is allowed.
      *
      * @param worlds the worlds, or {@code null} for none
-     * @param regions the ids of the regions, compared without regard to case
+     * @param regions the regions, each the id of a region in any world or {@code <world>:<id>} for the region of
+     *     that world, compared without regard to case
      */
     record FlightArea(@Nullable WorldMatcher worlds, List<String> regions) {
 
@@ -288,6 +289,9 @@ public interface Protection {
     <T extends LivingEntity> Spawned<T> spawn(LivingEntity actor, Location place, Class<T> type,
                                               Consumer<? super T> setup);
 
-    /** Whether {@code actor} may fly at {@code place}. Only a player flies. */
+    /**
+     * Whether {@code actor} may fly at {@code place}: the world is one of the area, or a region at the place is one of
+     * the area. Only a player flies.
+     */
     Decision allowsFlight(LivingEntity actor, Location place, FlightArea area);
 }
