@@ -68,6 +68,7 @@ paralyze.yml
 piercing.yml
 planter.yml
 pull.yml
+radiant.yml
 rage.yml
 recover.yml
 rekt.yml

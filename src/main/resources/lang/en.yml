@@ -1008,6 +1008,9 @@ enchant:
   pull:
     name: "Pull"
     description: "An arrow or trident may pull who it hits toward the shooter."
+  radiant:
+    name: "Radiant"
+    description: "Sets players within 3 blocks who are not friends on fire for 2 seconds, longer with each level."
   rage:
     name: "Rage"
     description: "Each hit builds rage for more damage, up to double at level III. Being hit or 5 idle seconds end it."

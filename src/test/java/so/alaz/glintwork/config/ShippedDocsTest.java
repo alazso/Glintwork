@@ -38,6 +38,7 @@ import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.mechanic.ArmorWear;
+import so.alaz.glintwork.mechanic.AuraFire;
 import so.alaz.glintwork.mechanic.AuraPotion;
 import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.CropBreak;
@@ -195,7 +196,8 @@ class ShippedDocsTest {
         assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "blizzard", "boom", "charge",
             "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "headless", "hellforged",
             "implants", "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery", "paralyze",
-            "rage", "recover", "revenge", "sandstorm", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
+            "radiant", "rage", "recover", "revenge", "sandstorm", "selfdestruct", "skillswipe", "sticky_shot",
+            "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -593,6 +595,25 @@ class ShippedDocsTest {
             "level", 1, "duration", "4s", "radius", 3));
         assertThat(firstEffect("sandstorm")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("blindness"),
             "level", 1, "duration", "3s", "radius", 3));
+    }
+
+    @Test
+    void theReadmeSaysRadiantFireIsShortenedByFireProtectionAndNeverSpreadsToBlocks() throws IOException {
+        assertThat(prose("README.md")).contains("So is Radiant: armor that sets the same players on fire for 2"
+            + " seconds, 1 second more with each level; Fire Protection shortens the fire, and it never spreads to"
+            + " blocks.");
+        assertThat(comments(ENCHANTMENTS.resolve("radiant.yml").toString())).contains("at most once every 5 seconds."
+            + " Fire Protection shortens the fire as it shortens any fire, and a player with Fire Resistance or in"
+            + " water, rain or powder snow, which put fire out, is left alone. When no one is set on fire, the wait is"
+            + " not used. The fire never spreads to blocks.")
+            .contains("protection plugins decide for every other player, so no one in a region that denies PvP is"
+                + " reached.");
+        Map<?, ?> trigger = firstTrigger("radiant");
+        assertThat(trigger.get("trigger")).isEqualTo(BuiltInTriggers.INTERVAL);
+        assertThat(trigger.get("cooldown")).isEqualTo("5s");
+        assertThat(trigger.containsKey("chance")).isFalse();
+        assertThat(firstEffect("radiant")).isEqualTo(Map.of("type", AuraFire.ID, "duration", "2s",
+            "duration-per-level", "1s", "radius", 3));
     }
 
     @Test

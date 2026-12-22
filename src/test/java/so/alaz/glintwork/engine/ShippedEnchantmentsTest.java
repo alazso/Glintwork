@@ -297,6 +297,7 @@ class ShippedEnchantmentsTest {
         "hellforged, 4, damaged_items, CRL, 5, 20", "commander, 5, helmet, CRL, 100, 100",
         "angel, 5, armor, CRL, 100, 100", "blizzard, 1, armor, CRL, 100, 100",
         "intimidate, 2, armor, CRL, 100, 100", "acidrain, 3, armor, CRL, 5, 15", "sandstorm, 1, armor, CRL, 5, 5",
+        "radiant, 3, armor, CRL, 100, 100",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
@@ -531,7 +532,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(98).containsExactlyElementsOf(
+        assertThat(listed).hasSize(99).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1274,6 +1275,7 @@ class ShippedEnchantmentsTest {
         "intimidate | 2 | near self 3.0; potion foe weakness 0 80",
         "acidrain | 3 | near self 3.0; potion foe poison 0 80",
         "sandstorm | 1 | near self 3.0; potion foe blindness 0 60",
+        "radiant | 3 | near self 3.0; ignite foe 80",
     })
     void anIntervalEnchantmentDoesWhatItsFileSaysWhileTheWearerMoves(String id, int level, String expected) {
         host.health.put("self", 50.0);
@@ -1580,6 +1582,54 @@ class ShippedEnchantmentsTest {
         assertThat(check(List.of(worn("acidrain", 1)), STILL)).containsExactly("near self 3.0",
             "potion foe poison 0 80");
         assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void radiantSkipsAFireResistantPlayer() {
+        String covered = "1 player near the wearer had Fire Resistance, enough Fire Protection to burn for no time,"
+            + " stood in water, rain or powder snow, or already burned as long.";
+        host.nearby.addAll(List.of(foe, Fakes.player("fresh")));
+        host.resisting.add("foe");
+
+        assertThat(check(List.of(worn("radiant", 1)), STILL)).containsExactly("near self 3.0", "ignite fresh 40");
+        assertThat(protection.asked).containsExactly("burn fresh");
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(attempt.notes()).containsExactly(covered);
+        });
+
+        host.nearby.removeLast();
+        assertThat(check(List.of(worn("radiant", 1)), STILL)).containsExactly("near self 3.0");
+        assertThat(protection.asked).isEmpty();
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+            assertThat(attempt.notes()).containsExactly(covered,
+                "No player within 3 blocks of the wearer was reached.", Pending.GIVEN_BACK);
+        });
+    }
+
+    @Test
+    void radiantFireIsShortenedByFireProtection() {
+        host.nearby.add(foe);
+        host.burning.put("foe", 0.25);
+
+        assertThat(check(List.of(worn("radiant", 3)), STILL)).containsExactly("near self 3.0", "ignite foe 20");
+
+        host.fire.put("foe", 20);
+        assertThat(check(List.of(worn("radiant", 3)), STILL)).containsExactly("near self 3.0");
+        assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.UNCHANGED);
+    }
+
+    @Test
+    void radiantSetsNoBlockOnFire() {
+        host.nearby.add(foe);
+
+        for (int level = 1; level <= 3; level++) {
+            assertThat(check(List.of(worn("radiant", level)), STILL)).as("level %s", level)
+                .containsExactly("near self 3.0", "ignite foe " + (20 + 20 * level));
+            assertThat(protection.asked).as("level %s", level).containsExactly("burn foe");
+            assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+        }
     }
 
     /** A region plugin with a region that denies PvP to whoever stands in it, as the wearer or as the target. */
