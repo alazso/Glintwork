@@ -75,6 +75,7 @@ import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeRageView;
+import so.alaz.glintwork.mechanic.FakeRepair;
 import so.alaz.glintwork.mechanic.FakeVolleys;
 import so.alaz.glintwork.mechanic.FakeWebs;
 import so.alaz.glintwork.mechanic.FakeWorld;
@@ -91,6 +92,8 @@ import so.alaz.glintwork.mechanic.PvpEffects;
 import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.RageEffects;
 import so.alaz.glintwork.mechanic.RageStore;
+import so.alaz.glintwork.mechanic.RepairEffects;
+import so.alaz.glintwork.mechanic.RepairStats;
 import so.alaz.glintwork.mechanic.StickyWeb;
 
 /** The enchantment files inside the plugin jar, read with the built-in types. */
@@ -117,6 +120,8 @@ class ShippedEnchantmentsTest {
     private final RageStore rages = new RageStore(() -> 0L);
     /** What rage showed, kept apart from the calls of {@link #host}. */
     private final FakeRageView rageView = new FakeRageView();
+    /** The items each entity wears and holds for the repair types; repairs are written to the calls of the host. */
+    private final FakeRepair repair = new FakeRepair(host.calls);
 
     ShippedEnchantmentsTest() throws Exception {
         host.beneficial.addAll(ShippedTypes.BENEFICIAL);
@@ -162,6 +167,7 @@ class ShippedEnchantmentsTest {
         PvpEffects.register(types, names, new PvpEffects.Context(new FakePvp(host.calls), () -> jarGroups, scripted,
             new PvpStats()));
         RageEffects.register(types, new RageEffects.Context(host, rages, rageView, event -> true));
+        RepairEffects.register(types, new RepairEffects.Context(repair, new RepairStats()));
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -265,6 +271,7 @@ class ShippedEnchantmentsTest {
         "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "stormcaller, 5, armor, CRL, 10, 30",
         "leadership, 5, armor, CRL, 10, 30", "recover, 1, armor, CRL, 100, 100",
         "nursery, 5, armor, CRL, 5, 25", "implants, 5, helmet, CRL, 5, 25",
+        "hellforged, 4, damaged_items, CRL, 5, 20",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
@@ -499,7 +506,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(91).containsExactlyElementsOf(
+        assertThat(listed).hasSize(92).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1219,11 +1226,13 @@ class ShippedEnchantmentsTest {
     @CsvSource(delimiter = '|', value = {
         "nursery | 5 | heal self 1.0",
         "implants | 5 | feed self 5 0.0",
+        "hellforged | 4 | repair self chest 4",
     })
     void anIntervalEnchantmentDoesWhatItsFileSaysWhileTheWearerMoves(String id, int level, String expected) {
         host.health.put("self", 50.0);
         host.points.put("self", 10.0);
         host.food.put("self", 10);
+        repair.put("self", Slot.CHEST, FakeRepair.Item.of(10, id));
 
         assertThat(String.join("; ", check(List.of(worn(id, level)), WALKING))).isEqualTo(expected);
         assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
@@ -1270,6 +1279,51 @@ class ShippedEnchantmentsTest {
             assertThat(attempt.level()).isEqualTo(5);
             assertThat(attempt.notes()).contains("On 4 items; it counts once, at its highest level, 5.");
         });
+    }
+
+    @Test
+    void hellForgedRepairsMixedArmorWithoutAngel() {
+        repair.put("self", Slot.HEAD, FakeRepair.Item.of(30, "glowing"))
+            .put("self", Slot.CHEST, FakeRepair.Item.of(100, "hellforged"))
+            .put("self", Slot.FEET, FakeRepair.Item.of(50))
+            .put("self", Slot.MAIN_HAND, FakeRepair.Item.of(10, "hellforged"));
+        List<Held> pieces = List.of(held("glowing", 1, Slot.HEAD), held("hellforged", 4, Slot.CHEST),
+            new Held(Slot.FEET, List.of()), held("hellforged", 1, Slot.MAIN_HAND));
+
+        assertThat(check(pieces, WALKING)).containsExactly("repair self chest 4", "repair self main_hand 1");
+        assertThat(repair.lost("self", Slot.CHEST)).isEqualTo(96);
+        assertThat(repair.lost("self", Slot.MAIN_HAND)).isEqualTo(9);
+        assertThat(repair.lost("self", Slot.HEAD)).isEqualTo(30);
+        assertThat(repair.lost("self", Slot.FEET)).isEqualTo(50);
+        assertThat(checks()).extracting(Attempt::enchantment, Attempt::level, Attempt::outcome)
+            .containsExactly(tuple("hellforged", 4, Attempt.Outcome.FIRED));
+    }
+
+    @Test
+    void hellForgedRepairsNothingWhileStill() {
+        repair.put("self", Slot.CHEST, FakeRepair.Item.of(100, "hellforged"));
+
+        assertThat(check(List.of(worn("hellforged", 4)), STILL)).isEmpty();
+        assertThat(repair.lost("self", Slot.CHEST)).isEqualTo(100);
+        assertThat(checks()).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(tuple(Attempt.Outcome.CONDITION, "moving"));
+    }
+
+    @Test
+    void hellForgedRollsNothingWithoutAnItemItCanRepair() {
+        repair.put("self", Slot.CHEST, FakeRepair.Item.of(0, "hellforged"));
+
+        assertThat(check(List.of(worn("hellforged", 4)), WALKING)).isEmpty();
+        assertThat(checks()).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(tuple(Attempt.Outcome.CONDITION, "repairable"));
+
+        repair.put("self", Slot.CHEST, FakeRepair.Item.of(100, "hellforged"));
+        repair.idle.add("self");
+
+        assertThat(check(List.of(worn("hellforged", 4)), WALKING)).isEmpty();
+        assertThat(repair.lost("self", Slot.CHEST)).isEqualTo(100);
+        assertThat(checks()).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(tuple(Attempt.Outcome.CONDITION, "repairable"));
     }
 
     /** Makes the entity named {@code name} stand to every actor as {@code kind}, kept by no one. */

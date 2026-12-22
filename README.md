@@ -87,7 +87,8 @@ each sword hit that lands builds a multiplier for the later hits, shown above th
 Nursery and Implants are on main for 0.3.0: while the wearer walks, runs, swims or glides, armor may heal half a
 heart and a helmet may restore food points, on a chance rolled once a second. Neither acts at full health or on a
 full food bar, riding or being carried by water does not count as moving, and the check runs only for players who
-wear one.
+wear one. So is HellForged: while the wearer moves, each worn or held item that carries it may regain durability by
+the level that item holds; it needs no other enchantment, and no other item is repaired.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -96,8 +97,8 @@ insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, o
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
 Added on main for 0.3.0: battlecry, boom, charge, decapitation, demonforged, disarmer, disorder, doctor, headless,
-implants, inquisitive, leadership, lightning, multiarrow, nursery, paralyze, rage, recover, revenge, selfdestruct,
-skillswipe, sticky_shot and stormcaller.
+hellforged, implants, inquisitive, leadership, lightning, multiarrow, nursery, paralyze, rage, recover, revenge,
+selfdestruct, skillswipe, sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -139,7 +140,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 91 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 92 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then

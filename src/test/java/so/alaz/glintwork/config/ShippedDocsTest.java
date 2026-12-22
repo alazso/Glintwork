@@ -47,6 +47,7 @@ import so.alaz.glintwork.mechanic.MultiArrow;
 import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.Rage;
 import so.alaz.glintwork.mechanic.RageStore;
+import so.alaz.glintwork.mechanic.Repair;
 import so.alaz.glintwork.mechanic.SeedPlant;
 import so.alaz.glintwork.mechanic.SoilTill;
 import so.alaz.glintwork.mechanic.StickyWeb;
@@ -191,9 +192,9 @@ class ShippedDocsTest {
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "demonforged",
-            "disarmer", "disorder", "doctor", "headless", "implants", "inquisitive", "leadership", "lightning",
-            "multiarrow", "nursery", "paralyze", "rage", "recover", "revenge", "selfdestruct", "skillswipe",
-            "sticky_shot", "stormcaller");
+            "disarmer", "disorder", "doctor", "headless", "hellforged", "implants", "inquisitive", "leadership",
+            "lightning", "multiarrow", "nursery", "paralyze", "rage", "recover", "revenge", "selfdestruct",
+            "skillswipe", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -509,6 +510,20 @@ class ShippedDocsTest {
             Map.of("type", "health_below", "percent", 100));
         assertThat(entries("implants", "conditions")).containsExactly(Map.of("type", "moving"),
             Map.of("type", "food_below", "food", 20));
+    }
+
+    @Test
+    void theReadmeSaysHellForgedNeedsNoOtherEnchantmentAndRepairsNoOtherItem() throws IOException {
+        assertThat(prose("README.md")).contains("So is HellForged: while the wearer moves, each worn or held item that"
+            + " carries it may regain durability by the level that item holds; it needs no other enchantment, and no"
+            + " other item is repaired.");
+        assertThat(comments(ENCHANTMENTS.resolve("hellforged.yml").toString())).contains("Items without HellForged"
+            + " are not repaired, nor are unbreakable items, and nothing is repaired in creative or spectator mode. It"
+            + " needs no other enchantment.");
+        assertThat(entries("hellforged", "conditions")).containsExactly(Map.of("type", "moving"),
+            Map.of("type", "repairable"));
+        assertThat(firstEffect("hellforged")).isEqualTo(Map.of("type", Repair.ID, "amount", Map.of("base", 1,
+            "per-level", 1)));
     }
 
     @Test

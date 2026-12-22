@@ -38,6 +38,7 @@ greenthumb.yml
 harvester.yml
 haste.yml
 headless.yml
+hellforged.yml
 hulk.yml
 icefreeze.yml
 implants.yml

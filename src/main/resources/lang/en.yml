@@ -918,6 +918,9 @@ enchant:
   headless:
     name: "Headless"
     description: "A kill may drop the head of the mob or player killed."
+  hellforged:
+    name: "HellForged"
+    description: "While moving, a chance each second for the item to regain durability, one point per level."
   hulk:
     name: "Hulk"
     description: "Strength, Resistance and Slowness while worn."

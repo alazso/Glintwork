@@ -1,0 +1,18 @@
+# While the wearer moves, each second a chance of 5%, 5% more with each level, that every worn or held item
+# carrying HellForged regains durability: 1 point at level I, 1 more with each level, each item at its own
+# level. Items without HellForged are not repaired, nor are unbreakable items, and nothing is repaired in
+# creative or spectator mode. It needs no other enchantment. Moving means walking, running, swimming or gliding
+# a block or more since the last second while steering, having looked around in the last minute. Riding and
+# being carried by water do not count.
+config-version: 1
+max-level: 4
+groups: [damaged_items]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: interval
+    chance: {base: 5, per-level: 5}
+    conditions:
+      - {type: moving}
+      - {type: repairable}
+    effects:
+      - {type: repair, amount: {base: 1, per-level: 1}}
