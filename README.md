@@ -1032,8 +1032,9 @@ so it fires `block_break`, and `block_mined` too when it is for the block the pl
 ### When effects run
 
 On `melee_hit`, `projectile_launch`, `projectile_hit`, `damage_taken`, `block_break`, `block_drop`, `block_use`,
-`kill` and `death`, other plugins can still cancel the hit, the shot, the landing, the break, the drop, the use or the
-death after Glintwork has seen it, so the effects of these triggers run in two parts:
+`interact`, `sneak`, `move_block`, `fish`, `kill` and `death`, other plugins can still cancel the hit, the shot,
+the landing, the break, the drop, the use, the click, the sneak, the move, the reel or the death after Glintwork
+has seen it, so the effects of these triggers run in two parts:
 
 - The effects that change the event itself run when the trigger fires: `damage_multiply`, `damage_add`,
   `damage_per_friend`, `damage_reduce` and `damage_cancel` on a hit, `block_xp` on a break, `smelt_drops` and
@@ -1050,6 +1051,13 @@ A use on a block counts as cancelled when a plugin denied the use of the block o
 every right click on a block with the item in the hand, also when the click opens or uses the clicked block itself,
 such as a chest, a door or a crafting table, so an enchantment with no `block_group` condition acts there too. Its
 effects run before the server uses the clicked block or the item.
+
+A click counts as cancelled when a plugin denied the use of the item, so `interact` acts on a click in the air,
+which the server sends with the use of a block denied, as there is no block. A move counts as cancelled when a
+plugin cancelled it, sent it to another block or world, or teleported the player after Glintwork saw the move, as
+an anti-cheat plugin does when it sets a player back. A sneak or a reel counts as cancelled when a plugin cancelled
+it. `fish` fires when the line is reeled in, with a catch, a hooked entity, the bobber in the ground, a missed bite
+or nothing, and not when a fish swims toward the bobber.
 
 A shot counts as cancelled when a plugin cancelled the bow or crossbow event, put another projectile in place of the
 arrow, removed it or cancelled the launch, and a landing on a block when a plugin cancelled the hit. The waiting
@@ -1070,11 +1078,11 @@ An enchantment on several items, such as Savior on four armor pieces, counts onc
 one chance roll, one cooldown and one run. Its conditions are tested on the item that holds that level, the first of
 head, chest, legs, feet, main hand and off hand when several do. `/glintwork explain` shows how many items hold it.
 
-When the hit, the shot, the landing, the break, the drop, the use or the death ends cancelled, the enchantment does
-nothing else and its cooldown is not used, and `/glintwork explain` shows the attempt as `cancelled`. An enchantment
-whose own `damage_cancel` cancelled the hit counts as fired: it still runs its other effects, its cooldown is used
-and `/glintwork explain` shows the attempt as `fired`. SystemReboot heals the wearer whose hit it stops, while a hit
-Maneuver dodges runs none of the attacker's effects.
+When the hit, the shot, the landing, the break, the drop, the use, the click, the sneak, the move, the reel or the
+death ends cancelled, the enchantment does nothing else and its cooldown is not used, and `/glintwork explain`
+shows the attempt as `cancelled`. An enchantment whose own `damage_cancel` cancelled the hit counts as fired: it
+still runs its other effects, its cooldown is used and `/glintwork explain` shows the attempt as `fired`.
+SystemReboot heals the wearer whose hit it stops, while a hit Maneuver dodges runs none of the attacker's effects.
 
 An effect may report that it changed nothing. When every effect an enchantment ran reports that, its cooldown is
 not used and `/glintwork explain` shows the attempt as `unchanged`, with the reason. Any other effect counts as a
