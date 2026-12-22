@@ -33,7 +33,10 @@
  * leaves an ally alone: that player, its friends and the tamed animals of either. AllyRelations puts the allies in
  * the relations, where each stands as the player it fights for, so the effects of a player spare the allies of a
  * friend. A listener in the bukkit subpackage cancels the targets and the hits the guard refuses and the hits on an
- * ally by those who leave it alone, and turns the allies that have no target on a new foe.
+ * ally by those who leave it alone, and turns the allies that have no target on a new foe. BukkitAllies in that
+ * subpackage takes the allies out of the world: with the player they fight for, when their lifetime ends, at standby,
+ * at a reload that drops their enchantment and when the plugin is disabled. It also removes a mob that carries the
+ * mark of an ally without being one.
  *
  * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
  * rage, and MovementLines those of the Movement and auras section, the counts of the interval tasks and their checks,

@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Bee;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
@@ -27,7 +29,12 @@ import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.EntityTeleportEvent;
 import org.bukkit.event.entity.EntityTransformEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.event.world.GenericGameEvent;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.engine.Host;
@@ -69,6 +76,12 @@ import so.alaz.glintwork.mechanic.AllyStats;
  * plugin added to its death after it was emptied is cancelled, and so are its game events, the one of its death
  * among them, which a sculk catalyst would answer by spreading sculk for the XP of the mob whatever its death
  * dropped.
+ *
+ * <p>The allies of a player go with that player: when the player leaves the server, dies, changes world or goes into
+ * creative or spectator mode, {@link BukkitAllies} removes each of them at its next tick. An ally bee goes at the
+ * tick after its sting stood. The registry forgets an ally the server takes out of the world another way, as when
+ * its chunk unloads, and a mob that carries the mark of an ally among the entities the server reads from disk is
+ * removed.
  */
 public final class BukkitAllyListener implements Listener {
 
@@ -79,6 +92,7 @@ public final class BukkitAllyListener implements Listener {
     private final AllyGuard guard;
     private final AllyStats stats;
     private final Host host;
+    private final BukkitAllies server;
     /** The allies whose death stood and that the server has not taken out of the world yet. */
     private final Set<UUID> fallen = ConcurrentHashMap.newKeySet();
 
@@ -87,12 +101,14 @@ public final class BukkitAllyListener implements Listener {
      * @param guard decides the targets, the hits and the foes
      * @param stats counts the targets refused and the hits stopped, by allies and on allies
      * @param host tells which entities the calling thread owns
+     * @param server removes the allies and the mobs that carry their mark without being one
      */
-    public BukkitAllyListener(Allies allies, AllyGuard guard, AllyStats stats, Host host) {
+    public BukkitAllyListener(Allies allies, AllyGuard guard, AllyStats stats, Host host, BukkitAllies server) {
         this.allies = allies;
         this.guard = guard;
         this.stats = stats;
         this.host = host;
+        this.server = server;
     }
 
     /**
@@ -140,14 +156,17 @@ public final class BukkitAllyListener implements Listener {
     }
 
     /**
-     * Records the foes a hit that stands makes and turns the allies without a target on them. MONITOR runs after
-     * every plugin that may cancel the hit.
+     * Records the foes a hit that stands makes and turns the allies without a target on them, and has an ally bee
+     * whose sting stood removed. MONITOR runs after every plugin that may cancel the hit.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHitOutcome(EntityDamageByEntityEvent event) {
         if (event instanceof ProtectionProbe || allies.size() == 0
             || !(event.getEntity() instanceof LivingEntity victim)) {
             return;
+        }
+        if (event.getDamager() instanceof Bee bee && allies.known(bee.getUniqueId())) {
+            server.stung(bee);
         }
         LivingEntity attacker = attacker(event.getDamager());
         if (attacker == null) {
@@ -310,12 +329,63 @@ public final class BukkitAllyListener implements Listener {
         }
     }
 
-    /** Lets go of an ally that died once the server takes it out of the world. */
+    /**
+     * Forgets an ally the server takes out of the world, counted as gone another way unless the removal that did it
+     * counted it before, and lets go of an ally that died. The server fires this event for every entity that leaves
+     * a world: the handler returns at once while there is no ally and none lies dead, and reads nothing of the
+     * entity but its id.
+     */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRemove(EntityRemoveFromWorldEvent event) {
-        if (!fallen.isEmpty()) {
-            fallen.remove(event.getEntity().getUniqueId());
+        if (allies.size() == 0 && fallen.isEmpty()) {
+            return;
         }
+        UUID id = event.getEntity().getUniqueId();
+        allies.drop(id, Allies.Removal.OTHER);
+        fallen.remove(id);
+    }
+
+    /** Removes the allies of a player who left the server. Runs on the thread that owns the player. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent event) {
+        server.dismiss(event.getPlayer().getUniqueId(), Allies.Removal.QUIT);
+    }
+
+    /**
+     * Removes the allies of a player who died. MONITOR runs after every plugin that may cancel the death, and a
+     * death that was cancelled removes none.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onOwnerDeath(PlayerDeathEvent event) {
+        server.dismiss(event.getEntity().getUniqueId(), Allies.Removal.DEATH);
+    }
+
+    /** Removes the allies of a player who went to another world: an ally never leaves the world it was called in. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        server.dismiss(event.getPlayer().getUniqueId(), Allies.Removal.WORLD);
+    }
+
+    /**
+     * Removes the allies of a player who goes into creative or spectator mode, once the change stands. A change to
+     * survival or adventure mode removes none.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGameMode(PlayerGameModeChangeEvent event) {
+        GameMode mode = event.getNewGameMode();
+        if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
+            server.dismiss(event.getPlayer().getUniqueId(), Allies.Removal.GAME_MODE);
+        }
+    }
+
+    /**
+     * Has the mobs that carry the mark of an ally without being one removed from the entities the server read from
+     * disk. An ally is never saved, so such a mob comes from a save of another plugin or of a server that crashed.
+     * A mob that was just spawned does not come here.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onLoad(EntitiesLoadEvent event) {
+        server.loaded(event.getEntities());
     }
 
     /**

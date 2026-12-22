@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
@@ -24,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
@@ -82,11 +84,13 @@ import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.mechanic.Allies;
 import so.alaz.glintwork.mechanic.AllyProfile;
 import so.alaz.glintwork.mechanic.AllyRig;
+import so.alaz.taffy.platform.Scheduler;
 
 class BukkitAllyListenerTest {
 
     private final AllyRig rig = new AllyRig();
-    private final BukkitAllyListener listener = new BukkitAllyListener(rig.allies, rig.guard, rig.stats, rig.host);
+    private final BukkitAllyListener listener = new BukkitAllyListener(rig.allies, rig.guard, rig.stats, rig.host,
+        new BukkitAllies(rig.host, rig.allies, rig.stats, mock(Scheduler.class), mock(Server.class)));
     private final Player steve = rig.at(rig.player("Steve"), 50, 0);
     private final Player alex = rig.at(rig.player("Alex"), 0, 3);
     private final UUID owner = steve.getUniqueId();
@@ -964,11 +968,66 @@ class BukkitAllyListenerTest {
     }
 
     @Test
-    void anEntityThatLeavesTheWorldWhileNoAllyLiesDeadIsNotRead() {
+    void anAllyTheServerTakesOutOfTheWorldIsForgotten() throws NoSuchMethodException {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        EventHandler removed = BukkitAllyListener.class.getMethod("onRemove", EntityRemoveFromWorldEvent.class)
+            .getAnnotation(EventHandler.class);
+
+        leaves(wild("wild"));
+        leaves(steve);
+        assertThat(rig.allies.size()).isEqualTo(2);
+        assertThat(rig.line("Allies removed")).endsWith("other 0");
+
+        leaves(zombie);
+
+        assertThat(rig.allies.known(zombie.getUniqueId())).isFalse();
+        assertThat(rig.allies.known(golem.getUniqueId())).isTrue();
+        assertThat(rig.line("Allies removed")).endsWith("other 1");
+        assertThat(removed.priority()).isEqualTo(EventPriority.MONITOR);
+        verify(zombie, never()).remove();
+    }
+
+    @Test
+    void anAllyThatLeavesTheWorldAfterItsEndWasCountedIsNotCountedAgain() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Mob wolf = rig.ally(steve, AllyProfile.WOLF, "wolf");
+        fire(death(zombie, 5));
+        rig.allies.drop(wolf.getUniqueId(), Allies.Removal.QUIT);
+
+        leaves(zombie);
+        leaves(wolf);
+        leaves(wolf);
+
+        assertThat(rig.line("Allies removed")).contains("quit 1,").contains("killed 1,").endsWith("other 0");
+        assertThat(silenced(zombie)).isFalse();
+    }
+
+    @Test
+    void theLastAllyThatDiedIsLetGoOfWhenTheServerTakesItOutOfTheWorld() {
+        fire(death(golem, 0));
+        assertThat(rig.allies.size()).isZero();
+        assertThat(silenced(golem)).isTrue();
+
+        leaves(golem);
+
+        assertThat(silenced(golem)).isFalse();
+    }
+
+    @Test
+    void anEntityThatLeavesTheWorldWhileThereIsNoAllyIsNotRead() {
         Zombie wild = mock(Zombie.class);
+        Zombie later = mock(Zombie.class);
+        rig.allies.drop(golem.getUniqueId(), Allies.Removal.LIFETIME);
 
         leaves(wild);
 
         verifyNoInteractions(wild);
+
+        rig.ally(steve, AllyProfile.WOLF, "wolf");
+        when(later.getUniqueId()).thenReturn(UUID.randomUUID());
+        leaves(later);
+
+        verify(later).getUniqueId();
+        verifyNoMoreInteractions(later);
     }
 }
