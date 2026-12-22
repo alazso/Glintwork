@@ -18,8 +18,8 @@ import so.alaz.taffy.platform.WorldMatcher;
  * denied. A decision that is not allowed carries a reason for the explain command.
  *
  * <p>Breaking, placing, changing, damaging, setting on fire and spawning are performed by the check, through the
- * real event of the server, which is the check itself. Applying an effect, moving an entity and flight are only
- * answered, and the caller acts on an allowed answer.
+ * real event of the server, which is the check itself. Applying an effect, moving an entity, the attack of an ally
+ * and flight are only answered, and the caller acts on an allowed answer.
  */
 public interface Protection {
 
@@ -209,6 +209,12 @@ public interface Protection {
     default Decision burn(LivingEntity actor, LivingEntity target, int ticks) {
         return ignite(actor, target, ticks);
     }
+
+    /**
+     * Whether an ally that {@code owner} summoned may attack {@code target}, a player or a mob that is not hostile.
+     * The action is {@link Action#DAMAGE_ENTITY}, and a denial is held as long as an aura's.
+     */
+    Decision allyAttack(LivingEntity owner, LivingEntity target);
 
     /**
      * Breaks {@code block} through the break path of the player. Only a player breaks blocks. A block in a chunk

@@ -111,6 +111,11 @@ final class FakePlacer implements Protection {
     }
 
     @Override
+    public Decision allyAttack(LivingEntity owner, LivingEntity target) {
+        throw new UnsupportedOperationException("allyAttack");
+    }
+
+    @Override
     public <T extends LivingEntity> Spawned<T> spawn(LivingEntity actor, Location place, Class<T> type,
                                                      Consumer<? super T> setup) {
         throw new UnsupportedOperationException("spawn");

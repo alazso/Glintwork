@@ -95,6 +95,12 @@ final class RecordingProtection implements Protection {
     }
 
     @Override
+    public Decision allyAttack(LivingEntity owner, LivingEntity target) {
+        asked.add("ally_attack " + target.getName());
+        return through == null ? answer(Action.DAMAGE_ENTITY) : through.allyAttack(owner, target);
+    }
+
+    @Override
     public Decision breakBlock(LivingEntity actor, Block block) {
         throw new UnsupportedOperationException("breakBlock");
     }

@@ -1,0 +1,386 @@
+package so.alaz.glintwork.mechanic.bukkit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Boat;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.IronGolem;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Skeleton;
+import org.bukkit.entity.Villager;
+import org.bukkit.entity.Zombie;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityTargetEvent.TargetReason;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.engine.Relations;
+import so.alaz.glintwork.engine.bukkit.ProtectionProbe;
+import so.alaz.glintwork.mechanic.Allies;
+import so.alaz.glintwork.mechanic.AllyProfile;
+import so.alaz.glintwork.mechanic.AllyRig;
+
+class BukkitAllyListenerTest {
+
+    private final AllyRig rig = new AllyRig();
+    private final BukkitAllyListener listener = new BukkitAllyListener(rig.allies, rig.guard, rig.stats, rig.host);
+    private final Player steve = rig.at(rig.player("Steve"), 50, 0);
+    private final Player alex = rig.at(rig.player("Alex"), 0, 3);
+    private final UUID owner = steve.getUniqueId();
+    private final Mob golem = rig.at(rig.ally(steve, AllyProfile.IRON_GOLEM, "golem"), 0, 0);
+
+    /** A wild zombie, standing at the origin of the world. */
+    private Zombie wild(String name) {
+        return rig.at(AllyRig.mob(Zombie.class, name), 0, 0);
+    }
+
+    /** Whether the target event of {@code mob} picking {@code target} ends cancelled. */
+    private boolean refused(Mob mob, @Nullable LivingEntity target) {
+        EntityTargetLivingEntityEvent event = new EntityTargetLivingEntityEvent(mob, target,
+            target == null ? TargetReason.FORGOT_TARGET : TargetReason.CLOSEST_ENTITY);
+        listener.onTarget(event);
+        return event.isCancelled();
+    }
+
+    /** A hit {@code damager} dealt to {@code victim}, which keeps whether it was cancelled. */
+    private static EntityDamageByEntityEvent hit(Entity damager, Entity victim) {
+        EntityDamageByEntityEvent event = mock(EntityDamageByEntityEvent.class);
+        AtomicBoolean cancelled = new AtomicBoolean();
+        when(event.getDamager()).thenReturn(damager);
+        when(event.getEntity()).thenReturn(victim);
+        when(event.isCancelled()).thenAnswer(read -> cancelled.get());
+        doAnswer(set -> {
+            cancelled.set(set.getArgument(0));
+            return null;
+        }).when(event).setCancelled(anyBoolean());
+        return event;
+    }
+
+    /** Whether the guard of hits by allies cancels a hit {@code damager} dealt to {@code victim}. */
+    private boolean stopped(Entity damager, Entity victim) {
+        EntityDamageByEntityEvent event = hit(damager, victim);
+        listener.onHit(event);
+        return event.isCancelled();
+    }
+
+    /** A hit {@code damager} dealt to {@code victim} that stands. */
+    private void stands(Entity damager, Entity victim) {
+        listener.onHitOutcome(hit(damager, victim));
+    }
+
+    private boolean foe(LivingEntity entity) {
+        return rig.allies.isFoe(owner, entity.getUniqueId());
+    }
+
+    @Test
+    void theGuardsRunBeforeOtherPluginsAndTheFoesAreRecordedAfterThem() throws NoSuchMethodException {
+        EventHandler target = BukkitAllyListener.class.getMethod("onTarget", EntityTargetLivingEntityEvent.class)
+            .getAnnotation(EventHandler.class);
+        EventHandler hit = BukkitAllyListener.class.getMethod("onHit", EntityDamageByEntityEvent.class)
+            .getAnnotation(EventHandler.class);
+        EventHandler outcome = BukkitAllyListener.class.getMethod("onHitOutcome", EntityDamageByEntityEvent.class)
+            .getAnnotation(EventHandler.class);
+
+        assertThat(target.priority()).isEqualTo(EventPriority.LOWEST);
+        assertThat(target.ignoreCancelled()).isTrue();
+        assertThat(hit.priority()).isEqualTo(EventPriority.LOW);
+        assertThat(hit.ignoreCancelled()).isTrue();
+        assertThat(outcome.priority()).isEqualTo(EventPriority.MONITOR);
+        assertThat(outcome.ignoreCancelled()).isTrue();
+    }
+
+    @Test
+    void aTargetTheGuardRefusesIsCancelled() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Zombie foe = wild("foe");
+        rig.allies.foe(owner, foe.getUniqueId());
+        rig.allies.foe(owner, alex.getUniqueId());
+
+        assertThat(refused(zombie, steve)).isTrue();
+        assertThat(refused(golem, zombie)).isTrue();
+        assertThat(refused(zombie, golem)).isTrue();
+        assertThat(refused(golem, AllyRig.mob(Villager.class, "villager"))).isTrue();
+        assertThat(refused(golem, wild("bystander"))).isTrue();
+        assertThat(rig.line("Ally targets refused")).isEqualTo("5");
+
+        assertThat(refused(golem, foe)).isFalse();
+        assertThat(refused(golem, alex)).isFalse();
+        assertThat(refused(golem, null)).isFalse();
+        assertThat(rig.line("Ally targets refused")).isEqualTo("5");
+
+        rig.denied.put("Alex", "WorldGuard denies it here");
+        assertThat(refused(golem, alex)).isTrue();
+        rig.denied.clear();
+        rig.relations = (actor, other) -> Relations.Relation.FRIENDLY;
+        assertThat(refused(golem, alex)).isTrue();
+        rig.relations = Relations.NONE;
+        rig.elsewhere.add(steve);
+        assertThat(refused(golem, foe)).isTrue();
+        assertThat(rig.line("Ally targets refused")).isEqualTo("8");
+        assertThat(rig.allies.known(golem.getUniqueId())).isTrue();
+        verify(golem, never()).remove();
+    }
+
+    @Test
+    void aTargetOfAMobThatIsNoAllyIsLeftAlone() {
+        IronGolem village = AllyRig.mob(IronGolem.class, "village golem");
+
+        assertThat(refused(village, steve)).isFalse();
+        assertThat(refused(village, golem)).isFalse();
+        assertThat(refused(wild("wild"), AllyRig.mob(Villager.class, "villager"))).isFalse();
+        assertThat(rig.line("Ally targets refused")).isEqualTo("0");
+        assertThat(rig.standings).isEmpty();
+        assertThat(rig.asked).isEmpty();
+    }
+
+    @Test
+    void aHitByAnAllyOnItsOwnerIsCancelled() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Zombie foe = wild("foe");
+        rig.allies.foe(owner, foe.getUniqueId());
+
+        assertThat(stopped(zombie, steve)).isTrue();
+        assertThat(stopped(golem, zombie)).isTrue();
+        assertThat(stopped(golem, AllyRig.mob(Villager.class, "villager"))).isTrue();
+        assertThat(stopped(golem, mock(Boat.class))).isTrue();
+        assertThat(rig.line("Ally hits stopped")).isEqualTo("4");
+
+        assertThat(stopped(golem, foe)).isFalse();
+        assertThat(stopped(foe, golem)).isFalse();
+        assertThat(stopped(foe, steve)).isFalse();
+        assertThat(stopped(steve, foe)).isFalse();
+        assertThat(rig.line("Ally hits stopped")).isEqualTo("4");
+        assertThat(rig.line("Ally targets refused")).isEqualTo("0");
+    }
+
+    @Test
+    void anAllyWhoseOwnerLeftIsRemovedWhenItPicksATargetOrHits() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Zombie foe = wild("foe");
+        rig.allies.foe(owner, foe.getUniqueId());
+        rig.online.remove(owner);
+
+        assertThat(refused(golem, null)).isFalse();
+        verify(golem, never()).remove();
+        assertThat(refused(golem, foe)).isTrue();
+        verify(golem).remove();
+        assertThat(rig.allies.known(golem.getUniqueId())).isFalse();
+
+        assertThat(stopped(zombie, foe)).isTrue();
+        verify(zombie).remove();
+        assertThat(rig.allies.size()).isZero();
+        assertThat(rig.line("Allies removed")).contains("owner gone 2,");
+    }
+
+    @Test
+    void theProbeOfTheProtectionCheckIsNoHit() {
+        rig.ally(alex, AllyProfile.WOLF, "wolf");
+        ProtectionProbe probe = mock(ProtectionProbe.class);
+        when(probe.getDamager()).thenReturn(steve);
+        when(probe.getEntity()).thenReturn(alex);
+        ProtectionProbe own = mock(ProtectionProbe.class);
+        when(own.getDamager()).thenReturn(golem);
+        when(own.getEntity()).thenReturn(steve);
+
+        listener.onHitOutcome(probe);
+        listener.onHit(own);
+
+        assertThat(foe(alex)).isFalse();
+        assertThat(rig.allies.isFoe(alex.getUniqueId(), owner)).isFalse();
+        verify(own, never()).setCancelled(anyBoolean());
+        verify(golem, never()).setTarget(any());
+    }
+
+    @Test
+    void aHitMakesNoFoeWhileThereIsNoAlly() {
+        rig.allies.drop(golem.getUniqueId(), Allies.Removal.KILLED);
+        Zombie wild = wild("wild");
+        EntityDamageByEntityEvent event = hit(wild, steve);
+
+        listener.onHitOutcome(event);
+
+        verify(event, never()).getDamager();
+        verifyNoInteractions(wild);
+    }
+
+    @Test
+    void aHitOnTheOwnerTurnsTheIdleAlliesOnTheAttacker() {
+        Zombie wild = wild("wild");
+        rig.at(steve, 0, 2);
+
+        stands(wild, steve);
+
+        assertThat(foe(wild)).isTrue();
+        verify(golem).setTarget(wild);
+    }
+
+    @Test
+    void anArrowMakesItsShooterTheFoe() {
+        Skeleton skeleton = rig.at(AllyRig.mob(Skeleton.class, "skeleton"), 0, 12);
+        Arrow arrow = mock(Arrow.class);
+        when(arrow.getShooter()).thenReturn(skeleton);
+        rig.at(steve, 0, 2);
+
+        stands(arrow, steve);
+
+        assertThat(foe(skeleton)).isTrue();
+        verify(golem).setTarget(skeleton);
+    }
+
+    @Test
+    void aShooterOnAnotherThreadRecordsNothing() {
+        Skeleton skeleton = AllyRig.mob(Skeleton.class, "skeleton");
+        rig.elsewhere.add(skeleton);
+        Arrow arrow = mock(Arrow.class);
+        when(arrow.getShooter()).thenReturn(skeleton);
+
+        stands(arrow, steve);
+        stands(arrow, golem);
+
+        verifyNoInteractions(skeleton);
+        assertThat(rig.allies.isFoe(owner, AllyRig.id("skeleton"))).isFalse();
+        verify(golem, never()).setTarget(any());
+    }
+
+    @Test
+    void aShooterThatIsGoneOrAProjectileWithoutOneRecordsNothing() {
+        Skeleton dead = AllyRig.mob(Skeleton.class, "dead");
+        when(dead.isValid()).thenReturn(false);
+        Arrow arrow = mock(Arrow.class);
+        when(arrow.getShooter()).thenReturn(dead);
+
+        stands(arrow, steve);
+        stands(mock(Arrow.class), steve);
+
+        assertThat(foe(dead)).isFalse();
+        verify(golem, never()).setTarget(any());
+    }
+
+    @Test
+    void theOwnerIsNotRecordedAsAFoe() {
+        Mob zombie = rig.at(rig.ally(steve, AllyProfile.ZOMBIE, "zombie"), 0, 1);
+        Arrow arrow = mock(Arrow.class);
+        when(arrow.getShooter()).thenReturn(steve);
+
+        stands(steve, zombie);
+        stands(steve, golem);
+        stands(arrow, zombie);
+
+        assertThat(foe(steve)).isFalse();
+        assertThat(foe(zombie)).isFalse();
+        assertThat(foe(golem)).isFalse();
+        verify(golem, never()).setTarget(any());
+        verify(zombie, never()).setTarget(any());
+    }
+
+    @Test
+    void theRetargetIsMeasuredFromTheVictim() {
+        Mob near = rig.at(rig.ally(steve, AllyProfile.WOLF, "near"), 10, 0);
+        Mob far = rig.at(rig.ally(steve, AllyProfile.WOLF, "far"), 0, 20);
+        Mob edge = rig.at(rig.ally(steve, AllyProfile.WOLF, "edge"), 0, -16);
+        Mob otherWorld = rig.ally(steve, AllyProfile.WOLF, "other world");
+        World nether = mock(World.class);
+        when(otherWorld.getLocation()).thenAnswer(read -> new Location(nether, 0, 64, 0));
+        Zombie wild = wild("wild");
+
+        stands(wild, golem);
+
+        assertThat(foe(wild)).isTrue();
+        verify(golem).setTarget(wild);
+        verify(near).setTarget(wild);
+        verify(edge).setTarget(wild);
+        verify(far, never()).setTarget(any());
+        verify(otherWorld, never()).setTarget(any());
+        verify(steve, never()).getLocation();
+    }
+
+    @Test
+    void aHurtIdleAllyTakesItsAttacker() {
+        Zombie wild = wild("wild");
+
+        stands(wild, golem);
+
+        verify(golem).setTarget(wild);
+    }
+
+    @Test
+    void anAllyWithATargetOrOnAnotherThreadKeepsWhatItHas() {
+        Zombie first = wild("first");
+        Mob busy = rig.at(rig.ally(steve, AllyProfile.WOLF, "busy"), 1, 0);
+        when(busy.getTarget()).thenReturn(first);
+        Mob away = rig.at(rig.ally(steve, AllyProfile.WOLF, "away"), 2, 0);
+        rig.elsewhere.add(away);
+        Zombie wild = wild("wild");
+
+        stands(wild, golem);
+
+        verify(golem).setTarget(wild);
+        verify(busy, never()).setTarget(any());
+        verify(away, never()).setTarget(any());
+        verify(away, never()).getTarget();
+        verify(away, never()).getLocation();
+    }
+
+    @Test
+    void aFoeTheGuardRefusesIsGivenToNoAllyAndProtectionIsAskedOnce() {
+        Mob wolf = rig.at(rig.ally(steve, AllyProfile.WOLF, "wolf"), 1, 0);
+        rig.at(steve, 0, 2);
+
+        stands(alex, steve);
+
+        assertThat(foe(alex)).isTrue();
+        verify(golem).setTarget(alex);
+        verify(wolf).setTarget(alex);
+        assertThat(rig.asked).containsExactly("Steve Alex");
+
+        Player friend = rig.at(rig.player("Friend"), 0, 4);
+        rig.denied.put("Friend", "WorldGuard denies it here");
+        rig.asked.clear();
+        stands(friend, steve);
+
+        assertThat(foe(friend)).isTrue();
+        verify(golem, never()).setTarget(friend);
+        verify(wolf, never()).setTarget(friend);
+        assertThat(rig.asked).containsExactly("Steve Friend");
+    }
+
+    @Test
+    void protectionIsNotAskedWhenNoAllyIsIdleAndNear() {
+        Zombie first = wild("first");
+        when(golem.getTarget()).thenReturn(first);
+        rig.at(steve, 0, 2);
+
+        stands(alex, steve);
+
+        assertThat(foe(alex)).isTrue();
+        assertThat(rig.asked).isEmpty();
+    }
+
+    @Test
+    void anAnimalTheOwnerHitDrawsNoAlly() {
+        Villager villager = rig.at(AllyRig.mob(Villager.class, "villager"), 0, 1);
+
+        stands(steve, villager);
+        stands(steve, mock(Boat.class));
+
+        assertThat(foe(villager)).isFalse();
+        verify(golem, never()).setTarget(any());
+    }
+}
