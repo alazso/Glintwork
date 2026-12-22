@@ -207,7 +207,7 @@ class CeEnchantmentImportTest {
     }
 
     @Test
-    void staleColoursAnotherSoundAndAnEditedNameAreNotes() {
+    void staleColoursAndAnotherSoundAreNotesAndAnEditedNameIsNone() {
         YamlConfiguration yaml = standard();
         yaml.set("Enchantments.Viper.Color", "&7");
         yaml.set("Enchantments.Wither.BookColor", "&b&l");
@@ -220,7 +220,6 @@ class CeEnchantmentImportTest {
         assertThat(report.skipped()).isEmpty();
         assertThat(report.warnings()).containsExactlyInAnyOrder(
             "Viper: Sound BLOCK_ANVIL_USE is not imported. Glintwork plays one sound for every book.",
-            "Blindness: the name is edited. Names and descriptions are not imported.",
             "Color and BookColor are not imported. CrazyEnchantments 2.9.0 does not read them. Found on: Viper,"
                 + " Wither.");
     }

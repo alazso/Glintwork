@@ -5,9 +5,13 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -15,11 +19,15 @@ import org.jspecify.annotations.Nullable;
 import so.alaz.taffy.config.AtomicWriter;
 import so.alaz.taffy.platform.ImportReport;
 import so.alaz.taffy.platform.Importer;
+import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * The import from the folder of CrazyEnchantments, which it only reads. It changes definition files in the
- * {@code enchantments} folder of Glintwork, and keeps a copy of each file it changes in {@code backups/import}.
+ * The import from the folder of CrazyEnchantments, which it only reads. It changes three targets in the data folder
+ * of Glintwork: the definition files in the {@code enchantments} folder, the language file of the default locale in
+ * the {@code lang} folder, and {@code groups.yml}. It keeps a copy of each file it changes in {@code backups/import}.
+ * {@code Enchantments.yml} and {@code Enchantment-Types.yml} are imported apart, so that one of them missing or
+ * broken does not keep the other from being imported.
  */
 public final class CeImporter implements Importer {
 
@@ -29,23 +37,36 @@ public final class CeImporter implements Importer {
     public static final String BACKUPS = "backups/import";
 
     private static final String FILE = "Enchantments.yml";
+    private static final String TYPES = "Enchantment-Types.yml";
+    private static final String GROUPS = "groups.yml";
+    private static final String LANG = "lang";
     private static final int KEPT = 20;
 
     private final Path source;
     private final Path dataFolder;
     private final CeEnchantmentImport enchantments;
+    private final CeTextImport text;
+    private final CeGroupImport groups;
+    private final Supplier<String> locale;
     private final Scheduler scheduler;
 
     /**
      * @param source the folder of CrazyEnchantments
      * @param dataFolder the data folder of Glintwork
-     * @param enchantments imports {@code Enchantments.yml}
+     * @param enchantments imports the values of {@code Enchantments.yml}
+     * @param text imports the names and descriptions of {@code Enchantments.yml}
+     * @param groups imports {@code Enchantment-Types.yml}
+     * @param locale gives the default locale as the settings write it
      * @param scheduler runs the file work off the server threads
      */
-    public CeImporter(Path source, Path dataFolder, CeEnchantmentImport enchantments, Scheduler scheduler) {
+    public CeImporter(Path source, Path dataFolder, CeEnchantmentImport enchantments, CeTextImport text,
+                      CeGroupImport groups, Supplier<String> locale, Scheduler scheduler) {
         this.source = Objects.requireNonNull(source, "source");
         this.dataFolder = Objects.requireNonNull(dataFolder, "dataFolder");
         this.enchantments = Objects.requireNonNull(enchantments, "enchantments");
+        this.text = Objects.requireNonNull(text, "text");
+        this.groups = Objects.requireNonNull(groups, "groups");
+        this.locale = Objects.requireNonNull(locale, "locale");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
     }
 
@@ -80,26 +101,46 @@ public final class CeImporter implements Importer {
         return result;
     }
 
+    /** The text of a file of CrazyEnchantments, and whether it was read as Latin-1 because it is not UTF-8. */
+    private record Source(String text, boolean latin1) {
+    }
+
     /** Runs the import on the calling thread, which may block on files. */
-    ImportReport work(boolean dryRun) throws IOException {
+    ImportReport work(boolean dryRun) {
         ImportReport.Builder report = ImportReport.builder();
+        Path backups = dataFolder.resolve(BACKUPS);
+        enchantments(dryRun, backups, report);
+        types(dryRun, backups, report);
+        return report.build();
+    }
+
+    private void enchantments(boolean dryRun, Path backups, ImportReport.Builder report) {
         Path file = source.resolve(FILE);
         if (!Files.isRegularFile(file)) {
-            return report.warning(file + " does not exist, so no enchantment is imported.").build();
+            report.warning(file + " does not exist, so no enchantment is imported.");
+            return;
         }
-        YamlConfiguration yaml = new YamlConfiguration();
+        ConfigurationSection section;
+        boolean latin1;
         try {
-            yaml.loadFromString(text(file, report));
+            Source read = text(file, FILE, report);
+            latin1 = read.latin1();
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.loadFromString(read.text());
+            section = yaml.getConfigurationSection("Enchantments");
         } catch (InvalidConfigurationException failure) {
-            return report.warning(FILE + " of CrazyEnchantments has errors, so no enchantment is imported: "
-                + failure.getMessage()).build();
+            report.warning(FILE + " of CrazyEnchantments has errors, so no enchantment is imported: "
+                + failure.getMessage());
+            return;
+        } catch (IOException failure) {
+            report.skipped(FILE + " could not be read or written: " + failure.getMessage());
+            return;
         }
-        ConfigurationSection section = yaml.getConfigurationSection("Enchantments");
         if (section == null) {
-            return report.warning(FILE + " of CrazyEnchantments has no Enchantments section.").build();
+            report.warning(FILE + " of CrazyEnchantments has no Enchantments section.");
+            return;
         }
         Path folder = dataFolder.resolve("enchantments");
-        Path backups = dataFolder.resolve(BACKUPS);
         enchantments.run(section, new CeEnchantmentImport.Store() {
             @Override
             public @Nullable String read(String id) throws IOException {
@@ -109,22 +150,133 @@ public final class CeImporter implements Importer {
 
             @Override
             public boolean write(String id, String before, String after) throws IOException {
-                return AtomicWriter.replace(folder.resolve(id + ".yml"), after,
-                    AtomicWriter.revision(before.getBytes(StandardCharsets.UTF_8)), backups, KEPT)
-                    instanceof AtomicWriter.Written;
+                return replace(folder.resolve(id + ".yml"), before, after, backups);
             }
         }, dryRun, report);
-        return report.build();
+        String code = Messages.normalizeLocale(locale.get());
+        String name = LANG + "/" + code + ".yml";
+        try {
+            List<Path> files = languages();
+            List<Path> matches = files.stream().filter(path -> code(path).equals(code)).toList();
+            if (matches.size() == 1) {
+                name = LANG + "/" + matches.getFirst().getFileName();
+            }
+            ImportFile lang = matches.size() == 1 ? file(matches.getFirst(), name, backups)
+                : absent(name, matches.isEmpty() ? null : code);
+            text.run(section, latin1, lang, files.size() > matches.size(), dryRun, report);
+        } catch (IOException failure) {
+            report.skipped(name + " could not be read or written: " + failure.getMessage());
+        }
+    }
+
+    /**
+     * A language file that is not there.
+     *
+     * @param twice the code of the language when two files stand for it, or {@code null} when none does
+     */
+    private static ImportFile absent(String name, @Nullable String twice) {
+        return new ImportFile() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public @Nullable String read() throws IOException {
+                if (twice != null) {
+                    throw new CeTextImport.TwoFiles(twice);
+                }
+                return null;
+            }
+
+            @Override
+            public boolean write(String before, String after) {
+                return false;
+            }
+        };
+    }
+
+    private void types(boolean dryRun, Path backups, ImportReport.Builder report) {
+        Path file = source.resolve(TYPES);
+        if (!Files.isRegularFile(file)) {
+            report.warning(file + " does not exist, so no item type is imported.");
+            return;
+        }
+        ConfigurationSection section;
+        try {
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.loadFromString(text(file, TYPES, report).text());
+            section = yaml.getConfigurationSection("Types");
+        } catch (InvalidConfigurationException failure) {
+            report.warning(TYPES + " of CrazyEnchantments has errors, so no item type is imported: "
+                + failure.getMessage());
+            return;
+        } catch (IOException failure) {
+            report.skipped(TYPES + " could not be read or written: " + failure.getMessage());
+            return;
+        }
+        if (section == null) {
+            report.warning(TYPES + " of CrazyEnchantments has no Types section.");
+            return;
+        }
+        try {
+            groups.run(section, file(dataFolder.resolve(GROUPS), GROUPS, backups), dryRun, report);
+        } catch (IOException failure) {
+            report.skipped(GROUPS + " could not be read or written: " + failure.getMessage());
+        }
+    }
+
+    /** The language files of the data folder, sorted by name. */
+    private List<Path> languages() throws IOException {
+        Path folder = dataFolder.resolve(LANG);
+        if (!Files.isDirectory(folder)) {
+            return List.of();
+        }
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.filter(path -> Files.isRegularFile(path)
+                && path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".yml")).sorted().toList();
+        }
+    }
+
+    /** The code of the language the language file {@code file} stands for. */
+    private static String code(Path file) {
+        String name = file.getFileName().toString();
+        return name.substring(0, name.length() - ".yml".length()).toLowerCase(Locale.ROOT).replace('-', '_');
+    }
+
+    /** The file {@code path} of Glintwork, read as UTF-8 and written with a copy in {@code backups}. */
+    private static ImportFile file(Path path, String name, Path backups) {
+        return new ImportFile() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public @Nullable String read() throws IOException {
+                return Files.isRegularFile(path) ? Files.readString(path) : null;
+            }
+
+            @Override
+            public boolean write(String before, String after) throws IOException {
+                return replace(path, before, after, backups);
+            }
+        };
+    }
+
+    private static boolean replace(Path path, String before, String after, Path backups) throws IOException {
+        return AtomicWriter.replace(path, after, AtomicWriter.revision(before.getBytes(StandardCharsets.UTF_8)),
+            backups, KEPT) instanceof AtomicWriter.Written;
     }
 
     /** The text of {@code file}, read as Latin-1 with a warning when it is not UTF-8. */
-    private static String text(Path file, ImportReport.Builder report) throws IOException {
+    private static Source text(Path file, String name, ImportReport.Builder report) throws IOException {
         try {
-            return Files.readString(file);
+            return new Source(Files.readString(file), false);
         } catch (CharacterCodingException failure) {
-            report.warning(FILE + " of CrazyEnchantments is not UTF-8 text. It is read as Latin-1, so check the"
+            report.warning(name + " of CrazyEnchantments is not UTF-8 text. It is read as Latin-1, so check the"
                 + " letters outside English.");
-            return Files.readString(file, StandardCharsets.ISO_8859_1);
+            return new Source(Files.readString(file, StandardCharsets.ISO_8859_1), true);
         }
     }
 }

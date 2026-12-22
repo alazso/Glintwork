@@ -89,10 +89,6 @@ public final class CeEnchantmentImport {
                 report.warning(key + ": Sound " + sound + " is not imported. Glintwork plays one sound for every"
                     + " book.");
             }
-            String name = entry.getString("Name");
-            if (name != null && !name.equals("&7" + key.replace("-", ""))) {
-                report.warning(key + ": the name is edited. Names and descriptions are not imported.");
-            }
             try {
                 one(key, id.get(), entry, store, dryRun, report);
             } catch (IOException failure) {

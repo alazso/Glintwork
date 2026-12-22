@@ -50,6 +50,7 @@ import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
 import so.alaz.glintwork.ce.CeDefaults;
 import so.alaz.glintwork.ce.CeEnchantmentImport;
+import so.alaz.glintwork.ce.CeGroupImport;
 import so.alaz.glintwork.ce.CeImporter;
 import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.EconomySettings;
@@ -171,6 +172,7 @@ import so.alaz.glintwork.item.BookInfoListener;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.ce.CeStandby;
+import so.alaz.glintwork.ce.CeTextImport;
 import so.alaz.glintwork.item.BookListener;
 import so.alaz.glintwork.item.LostBookData;
 import so.alaz.glintwork.item.LostBookEffects;
@@ -526,9 +528,10 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> getResource(HeadsFile.NAME), HeadsFile.VERSION_KEY, HeadsFile.VERSION, getLogger());
         // The menu has one action for each category of the first load. A category of a later reload has none.
         Set<String> shopCategories = new LinkedHashSet<>();
+        ServerMaterials materials = new ServerMaterials();
         try {
-            catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, new ServerMaterials(),
-                getLogger(), loaded -> groups = loaded);
+            catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, materials, getLogger(),
+                loaded -> groups = loaded);
             shopCategories.addAll(catalog.categories().ids());
             ConfigLoader config = configFile = new ConfigLoader(getDataFolder().toPath(), () -> getResource("config.yml"),
                 getLogger());
@@ -566,9 +569,11 @@ public final class GlintworkPlugin extends JavaPlugin {
         mirror = CeMirror.detect(folder, folder.resolveSibling(CeStandby.PLUGIN),
             error -> errors.report("ce:mirror", error));
         CeAliases aliases = CeAliases.load();
+        CeDefaults defaults = CeDefaults.load();
         Importers importers = Importers.create(getLogger(), errors).register(new CeImporter(
-            folder.resolveSibling(CeStandby.PLUGIN), folder, new CeEnchantmentImport(aliases, CeDefaults.load(),
-                () -> catalog.groups().ids(), () -> catalog.categories().ids()), scheduler));
+            folder.resolveSibling(CeStandby.PLUGIN), folder, new CeEnchantmentImport(aliases, defaults,
+                () -> catalog.groups().ids(), () -> catalog.categories().ids()), new CeTextImport(aliases, defaults),
+            new CeGroupImport(defaults, materials), () -> settings.get().locale().fallback(), scheduler));
         CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
             CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), error -> errors.report("ce:lore", error)));
         items = new ItemAccess(new ItemData(ceFormat),

@@ -44,11 +44,18 @@ public final class CeAliases {
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
+        Map<String, String> pairs = new TreeMap<>();
+        table.forEach((key, id) -> pairs.put(key.toString(), id.toString()));
+        return of(pairs);
+    }
+
+    /** A table of {@code pairs}, each a key of CrazyEnchantments with the Glintwork id it stands for. */
+    static CeAliases of(Map<String, String> pairs) {
         Map<String, String> ids = new TreeMap<>();
         Map<String, String> keys = new TreeMap<>();
-        new TreeMap<>(table).forEach((key, id) -> {
-            ids.put(key.toString().toLowerCase(Locale.ROOT), id.toString());
-            keys.putIfAbsent(id.toString(), key.toString());
+        new TreeMap<>(pairs).forEach((key, id) -> {
+            ids.put(key.toLowerCase(Locale.ROOT), id);
+            keys.putIfAbsent(id, key);
         });
         return new CeAliases(ids, keys);
     }
