@@ -69,6 +69,11 @@ public final class Keys {
      * or the middle of the entity a melee hit struck. Each activation gets its own copy.
      */
     public static final ContextKey<Location> PLACE = ContextKey.of("place");
+    /**
+     * The items that take part in the trigger, each with its slot, in the order {@link Pipeline#fire} was given them.
+     * Set on every activation of {@link Pipeline#fire}, before its conditions are tested.
+     */
+    public static final ContextKey<List<Held>> HELD = ContextKey.of("held");
 
     private Keys() {
     }

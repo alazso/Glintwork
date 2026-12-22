@@ -102,6 +102,7 @@ import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineStats;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Host;
+import so.alaz.glintwork.engine.IntervalStats;
 import so.alaz.glintwork.engine.Marks;
 import so.alaz.glintwork.engine.Names;
 import so.alaz.glintwork.engine.Pipeline;
@@ -112,6 +113,7 @@ import so.alaz.glintwork.engine.bukkit.BukkitHost;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
 import so.alaz.glintwork.engine.bukkit.FriendTrace;
+import so.alaz.glintwork.engine.bukkit.IntervalTasks;
 import so.alaz.glintwork.engine.bukkit.ServerNames;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
@@ -281,6 +283,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private WornSweep wornSweep;
     private WornDenials wornDenials;
     private @Nullable ScheduledTask wornRecheck;
+    private @Nullable IntervalTasks intervalTasks;
     private Eligibility eligibility;
     private ItemEnchanter enchanter;
     private BookItems books;
@@ -841,7 +844,9 @@ public final class GlintworkPlugin extends JavaPlugin {
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
                 blacksmith::open));
         command.register(this);
-        worn = new WornState(equipment, types.passives(), deny, wornDenials);
+        IntervalTasks tasks = intervalTasks = new IntervalTasks(scheduler, equipment, pipeline, standby::active,
+            new IntervalStats(), errors::report);
+        worn = new WornState(equipment, types.passives(), deny, wornDenials, tasks);
         wornSweep = new WornSweep(worn, scheduler, getServer());
         worn.standDown(standby::active);
         pipeline.standDown(standby::active);
@@ -861,6 +866,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new WornListener(worn, pipeline, equipment, scheduler,
             () -> settings.get().engine().mobs(), standby::active), this);
         wornRecheck = scheduler.repeatingGlobal(wornSweep::recheck, WornSweep.RECHECK, WornSweep.RECHECK);
+        wornSweep.atEnable();
 
         Set<String> shipped = Catalog.shippedIds(this::getResource);
         MetricsBuilder builder = new MetricsBuilder(this, errors, settings.get().metrics())
@@ -999,6 +1005,10 @@ public final class GlintworkPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        IntervalTasks tasks = intervalTasks;
+        if (tasks != null) {
+            tasks.close();
+        }
         if (webs != null) {
             Shutdown.closeQuietly("remove the webs", webs::close, getLogger(), errors);
         }

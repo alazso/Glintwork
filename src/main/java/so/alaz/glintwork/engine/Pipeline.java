@@ -160,6 +160,7 @@ public final class Pipeline {
      * Runs every enchantment of {@code held} that answers {@code trigger}, once for each id. With {@code pending},
      * each activation that fires runs its EVENT effects and the {@link Effect#prepare} step of the others now and
      * keeps the others in {@code pending}, and every attempt is traced and counted when {@code pending} is settled.
+     * Every activation carries {@code held} under {@link Keys#HELD}.
      *
      * @param actor the entity that wears, holds or shot the items
      * @param held the items that take part, in the order that decides between items of the same level
@@ -174,6 +175,7 @@ public final class Pipeline {
         }
         boolean allowed = false;
         Execution.Frame outer = Execution.current();
+        List<Held> taking = List.copyOf(held);
         Map<String, StoredEnchant> highest = new HashMap<>();
         Map<String, Integer> items = new HashMap<>();
         for (Held item : held) {
@@ -194,7 +196,8 @@ public final class Pipeline {
                 List<TriggerBinding> bindings = definition == null ? List.of() : definition.bindings(trigger);
                 for (int index = 0; index < bindings.size(); index++) {
                     long started = System.nanoTime();
-                    Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), item.slot());
+                    Activation activation = new Activation(trigger, actor, stored.id(), stored.level(), item.slot())
+                        .set(Keys.HELD, taking);
                     if (on > 1) {
                         activation.note("On " + on + " items; it counts once, at its highest level, " + stored.level()
                             + ".");

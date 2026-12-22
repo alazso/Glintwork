@@ -14,8 +14,9 @@ import so.alaz.taffy.platform.Scheduler;
 
 /**
  * Refreshes what worn enchantments give on the entities that are loaded: every online player and every other
- * living entity. Each entity is refreshed on the thread that owns it. {@link #recheck} refreshes only the online
- * players whose deny permissions answer otherwise than at their last refresh.
+ * living entity. Each entity is refreshed on the thread that owns it. {@link #atEnable} refreshes only the online
+ * players, and {@link #recheck} only the online players whose deny permissions answer otherwise than at their last
+ * refresh.
  */
 public final class WornSweep {
 
@@ -40,9 +41,7 @@ public final class WornSweep {
 
     /** Schedules the refreshes. Callable from any thread. */
     public void run() {
-        for (Player player : server.getOnlinePlayers()) {
-            scheduler.entity(player, () -> worn.refresh(player));
-        }
+        players();
         scheduler.global(() -> {
             for (World world : server.getWorlds()) {
                 if (scheduler.mode() == Scheduler.Mode.FOLIA) {
@@ -56,6 +55,14 @@ public final class WornSweep {
                 }
             }
         });
+    }
+
+    /**
+     * Schedules a refresh of each online player, each on the player's own thread, for an enable while players are
+     * online. Callable from any thread.
+     */
+    public void atEnable() {
+        players();
     }
 
     /**
@@ -74,6 +81,12 @@ public final class WornSweep {
     /** How often {@link #recheck} ran. */
     public long rechecks() {
         return rechecks.sum();
+    }
+
+    private void players() {
+        for (Player player : server.getOnlinePlayers()) {
+            scheduler.entity(player, () -> worn.refresh(player));
+        }
     }
 
     private void chunk(World world, int x, int z) {

@@ -556,6 +556,27 @@ class PipelineTest {
     }
 
     @Test
+    void heldIsSeededOnEveryActivation() {
+        List<List<Held>> seen = new ArrayList<>();
+        types.conditions().register(Types.condition("sees_held", "Records the items of the trigger.",
+            OptionSchema.NONE, (activation, options) -> seen.add(activation.get(Keys.HELD).orElseThrow())));
+        TriggerBinding seeing = binding("damage_taken", Scaled.constant(100), Duration.ZERO, false,
+            List.of("sees_held"), "mark");
+        define("guard", true, seeing);
+        define("thorns", true, seeing, seeing);
+        List<Held> held = heldOn(Map.of(Slot.HEAD, ItemState.EMPTY.with("guard", 1),
+            Slot.CHEST, ItemState.EMPTY.with("guard", 2).with("thorns", 1)));
+
+        hitWearing(held);
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire("damage_taken", alex, held, pending, activation -> activation.set(Keys.ATTACKER, steve));
+        pending.settle(false);
+
+        assertThat(seen).hasSize(6).allSatisfy(items -> assertThat(items).isEqualTo(held));
+        assertThat(ran).hasSize(6);
+    }
+
+    @Test
     void anEnchantmentOnSeveralItemsMakesOneAttemptAtItsHighestLevel() {
         simple("guard", "where");
 
