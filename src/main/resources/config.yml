@@ -34,6 +34,12 @@ engine:
     blocks: 64
   # Whether mobs use the enchantments on what they wear and hold.
   mobs: true
+  # The most allies that Tamer, Guards, Infestation, Necromancer and BeeKeeper may have out. per-player counts
+  # one player's allies from every enchantment together. per-chunk counts every player's allies by the chunk
+  # where each was called: no square of 3 by 3 chunks holds more allies called from it.
+  allies:
+    per-player: 16
+    per-chunk: 24
 
 # How effects that reach an entity other than the one hit respect other plugins. Damage spares a friend and is
 # otherwise real damage from the player, which plugins can cancel, and fire goes through the server's own fire

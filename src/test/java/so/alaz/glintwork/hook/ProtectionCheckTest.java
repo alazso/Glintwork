@@ -457,6 +457,101 @@ class ProtectionCheckTest {
     }
 
     @Test
+    void allyAttackSharesTheAuraHold() {
+        server.probeAnswer = false;
+        assertThat(check.allyAttack(player, other))
+            .isEqualTo(denied(Action.DAMAGE_ENTITY, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(check.allows(Action.MOVE_ENTITY, player, other).outcome()).isEqualTo(Outcome.DENIED);
+        assertThat(server.probes).isEqualTo(2);
+        server.probeAnswer = true;
+
+        clock[0] = 5 * SECOND;
+        assertThat(check.allows(Action.MOVE_ENTITY, player, other)).isEqualTo(Decision.allow(Action.MOVE_ENTITY));
+        assertThat(check.damage(player, other, 3)).isEqualTo(Decision.allow(Action.DAMAGE_ENTITY));
+        assertThat(server.probes).isEqualTo(3);
+        clock[0] = 30 * SECOND - 1;
+        assertThat(check.allyAttack(player, other))
+            .isEqualTo(denied(Action.DAMAGE_ENTITY, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(check.aura(player, other))
+            .isEqualTo(denied(Action.APPLY_EFFECT, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(server.probes).isEqualTo(3);
+
+        clock[0] = 30 * SECOND;
+        assertThat(check.allyAttack(player, other)).isEqualTo(Decision.allow(Action.DAMAGE_ENTITY));
+        assertThat(server.probes).isEqualTo(4);
+        clock[0] = 31 * SECOND - 1;
+        assertThat(check.aura(player, other)).isEqualTo(Decision.allow(Action.APPLY_EFFECT));
+        assertThat(server.probes).isEqualTo(4);
+        assertThat(server.calls).filteredOn(call -> call.startsWith("damage")).containsExactly("damage other 3.0");
+    }
+
+    @Test
+    void allyAttackFollowsTheRegionPvp() {
+        regions.pvp = RegionSource.Answer.DENY;
+        assertThat(check.allyAttack(player, other))
+            .isEqualTo(denied(Action.DAMAGE_ENTITY, "WorldGuard denies it here"));
+        regions.pvp = RegionSource.Answer.FAILED;
+        assertThat(check.allyAttack(player, other))
+            .isEqualTo(denied(Action.DAMAGE_ENTITY, "WorldGuard failed, so it is denied"));
+        assertThat(regions.asked).containsExactly("pvp other", "pvp other");
+        assertThat(server.probes).isZero();
+
+        regions.pvp = RegionSource.Answer.ABSTAIN;
+        server.inNoPvpRegion.add(other);
+        assertThat(check.allyAttack(player, other))
+            .isEqualTo(denied(Action.DAMAGE_ENTITY, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(check.allyAttack(other, player))
+            .isEqualTo(denied(Action.DAMAGE_ENTITY, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(server.probed).containsExactly("player hits other", "other hits player");
+
+        Player third = Fakes.player("third");
+        server.facts = new VanillaRules.Facts(false, false, null, true, false, "spawn", null);
+        assertThat(check.allyAttack(player, third))
+            .isEqualTo(denied(Action.DAMAGE_ENTITY, "PvP is off in the world spawn"));
+        relations = (actor, target) -> Relations.Relation.FRIENDLY;
+        server.facts = VanillaRules.Facts.clear("world");
+        assertThat(check.allyAttack(player, third)).isEqualTo(denied(Action.DAMAGE_ENTITY, ProtectionCheck.FRIEND));
+        relations = Relations.NONE;
+        server.foreign.add(player);
+        assertThat(check.allyAttack(player, third)).isEqualTo(denied(Action.DAMAGE_ENTITY, ProtectionCheck.THREAD));
+        assertThat(server.probes).isEqualTo(2);
+    }
+
+    @Test
+    void allyAttackCountsAsDamage() {
+        assertThat(check.allyAttack(player, other)).isEqualTo(Decision.allow(Action.DAMAGE_ENTITY));
+        server.probeAnswer = false;
+        assertThat(check.allyAttack(player, mob))
+            .isEqualTo(denied(Action.DAMAGE_ENTITY, ProtectionCheck.CANCELLED_PROBE));
+
+        assertThat(line("damage_entity")).isEqualTo("allowed 1, denied 1, dealt nothing 0");
+        assertThat(line("apply_effect")).isEqualTo("allowed 0, denied 0, dealt nothing 0");
+        assertThat(server.calls).noneMatch(call -> call.startsWith("damage"));
+    }
+
+    @Test
+    void allyAttackProbesAPet() {
+        LivingEntity pet = Fakes.living("pet");
+
+        assertThat(check.allyAttack(player, pet)).isEqualTo(Decision.allow(Action.DAMAGE_ENTITY));
+        assertThat(server.probed).containsExactly("player hits pet");
+        assertThat(regions.asked).containsExactly("pvp pet");
+
+        LivingEntity claimed = Fakes.living("claimed pet");
+        server.inNoPvpRegion.add(claimed);
+        assertThat(check.allyAttack(player, claimed))
+            .isEqualTo(denied(Action.DAMAGE_ENTITY, ProtectionCheck.CANCELLED_PROBE));
+        assertThat(server.probed).containsExactly("player hits pet", "player hits claimed pet");
+
+        settings = new ProtectionSettings(Fallback.DENY);
+        assertThat(check.allyAttack(player, Fakes.living("other pet"))).isEqualTo(denied(Action.DAMAGE_ENTITY,
+            "no protection plugin answered and protection.unhooked-pvp-check is deny"));
+        settings = new ProtectionSettings(Fallback.ALLOW);
+        assertThat(check.allyAttack(player, claimed)).isEqualTo(Decision.allow(Action.DAMAGE_ENTITY));
+        assertThat(server.probes).isEqualTo(2);
+    }
+
+    @Test
     void damageIsAllowedWhenDealtDeniedWhenCancelledAndNothingWhenRefused() {
         Action action = Action.DAMAGE_ENTITY;
         assertThat(check.damage(player, other, 3)).isEqualTo(Decision.allow(action));

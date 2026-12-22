@@ -23,7 +23,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockFertilizeEvent;
 import org.bukkit.event.block.BlockGrowEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityCombustByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -274,7 +273,7 @@ public final class BukkitProtectionServer implements ProtectionServer {
         if (world == null) {
             return null;
         }
-        T entity = world.spawn(place, type, CreatureSpawnEvent.SpawnReason.CUSTOM, setup);
+        T entity = world.spawn(place, type, false, setup);
         return entity.isValid() ? entity : null;
     }
 

@@ -816,6 +816,9 @@ enchant:
   battlecry:
     name: "BattleCry"
     description: "A hit may push the hostile mobs and players within 3 blocks away from the attacker."
+  beekeeper:
+    name: "BeeKeeper"
+    description: "When you are hit, 1 bee stings your attacker, 1 more with each level."
   berserk:
     name: "Berserk"
     description: "A hit may give the attacker Strength and Mining Fatigue II, longer with each level."
@@ -921,6 +924,9 @@ enchant:
   greenthumb:
     name: "GreenThumb"
     description: "Using the hoe on a crop may grow it 3 stages, more often with each level, for 1 durability."
+  guards:
+    name: "Guards"
+    description: "When you are hit, 1 iron golem fights your attacker for 30 seconds, 1 more with each level."
   harvester:
     name: "Harvester"
     description: "Breaking a grown crop also breaks the grown crops around it, 3 by 3."
@@ -942,6 +948,9 @@ enchant:
   implants:
     name: "Implants"
     description: "While moving, a chance each second to restore food points, one per level."
+  infestation:
+    name: "Infestation"
+    description: "When you are hit, 3 endermites and 3 silverfish fight your attacker for 30 seconds, 6 each at level II."
   inquisitive:
     name: "Inquisitive"
     description: "A kill may make a mob drop more XP: twice as much at level I, six times as much at level V."
@@ -975,6 +984,9 @@ enchant:
   multiarrow:
     name: "MultiArrow"
     description: "A shot may bring one extra arrow with each level, fanned out beside it."
+  necromancer:
+    name: "Necromancer"
+    description: "When you are hit, 2 zombies fight your attacker for 30 seconds, 2 more with each level."
   ninja:
     name: "Ninja"
     description: "Health Boost and Speed while worn."
@@ -1065,6 +1077,9 @@ enchant:
   systemreboot:
     name: "SystemReboot"
     description: "A hit that would kill may be cancelled and the wearer healed in full."
+  tamer:
+    name: "Tamer"
+    description: "When you are hit, 1 wolf fights your attacker for 30 seconds, 1 more with each level."
   telepathy:
     name: "Telepathy"
     description: "The drops of a broken block go into the inventory. What does not fit stays at the block."

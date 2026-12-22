@@ -30,6 +30,7 @@ import so.alaz.glintwork.engine.AreaPush;
 import so.alaz.glintwork.engine.BuiltInEffects;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.Condition;
+import so.alaz.glintwork.engine.Effect;
 import so.alaz.glintwork.engine.EngineType;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.IntervalStats;
@@ -45,6 +46,10 @@ import so.alaz.glintwork.engine.TraceLog;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.hook.ProbeCache;
+import so.alaz.glintwork.mechanic.Allies;
+import so.alaz.glintwork.mechanic.AllyLines;
+import so.alaz.glintwork.mechanic.AllyServer;
+import so.alaz.glintwork.mechanic.AllyStats;
 import so.alaz.glintwork.mechanic.ArmorWear;
 import so.alaz.glintwork.mechanic.Aura;
 import so.alaz.glintwork.mechanic.AuraFire;
@@ -65,6 +70,7 @@ import so.alaz.glintwork.mechanic.RepairStats;
 import so.alaz.glintwork.mechanic.SeedPlant;
 import so.alaz.glintwork.mechanic.SoilTill;
 import so.alaz.glintwork.mechanic.StickyWeb;
+import so.alaz.glintwork.mechanic.Summon;
 import so.alaz.glintwork.mechanic.WebLedger;
 import so.alaz.glintwork.mechanic.XpSteal;
 import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
@@ -108,6 +114,17 @@ class ShippedDocsTest {
         assertThat(read("README.md")).doesNotContain("only uses up the book")
             .contains("a book for a new enchantment that fails without destroying also takes one place of the item");
         assertThat(read("CHANGELOG.md")).doesNotContain("only uses up the book");
+    }
+
+    @Test
+    void theConfigSaysHowTheAllyCapsCount() throws IOException {
+        assertThat(comments("src/main/resources/config.yml"))
+            .contains("per-player counts one player's allies from every enchantment together.")
+            .contains("per-chunk counts every player's allies by the chunk where each was called: no square of 3 by 3"
+                + " chunks holds more allies called from it.");
+        assertThat(read("src/main/resources/config.yml")).contains("  allies:",
+            "    per-player: " + EngineSettings.DEFAULTS.alliesPerPlayer(),
+            "    per-chunk: " + EngineSettings.DEFAULTS.alliesPerChunk());
     }
 
     @Test
@@ -205,11 +222,11 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "blizzard", "boom", "charge",
-            "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "headless", "hellforged",
-            "implants", "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery", "paralyze",
-            "radiant", "rage", "recover", "revenge", "sandstorm", "selfdestruct", "skillswipe", "sticky_shot",
-            "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "beekeeper", "blizzard", "boom",
+            "charge", "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "guards",
+            "headless", "hellforged", "implants", "infestation", "inquisitive", "intimidate", "leadership", "lightning",
+            "multiarrow", "necromancer", "nursery", "paralyze", "radiant", "rage", "recover", "revenge", "sandstorm",
+            "selfdestruct", "skillswipe", "sticky_shot", "stormcaller", "tamer");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -628,6 +645,90 @@ class ShippedDocsTest {
             "duration-per-level", "1s", "radius", 3));
     }
 
+    /** What the file of every ally enchantment says of its {@code kind} of allies. */
+    private static String allyTail(String kind) {
+        return "The " + kind + " fight only the wearer's foes: the attacker, whoever else hurts the wearer or the "
+            + kind + ", and players and hostile mobs the wearer hits. They never attack the wearer, friends, the"
+            + " wearer's pets, armor stands, NPCs or the allies of the wearer and of friends, and protection plugins"
+            + " decide for every player, pet or other mob that is not hostile. The wearer and friends cannot hurt"
+            + " them. They drop nothing, change no block, ride nothing, and go when the wearer leaves, dies, changes"
+            + " world or goes into creative or spectator mode, and at a restart.";
+    }
+
+    /** Checks the trigger every ally enchantment shares, and gives its effects. */
+    @SuppressWarnings("unchecked")
+    private static List<Object> allyEffects(String id) throws IOException {
+        Map<?, ?> trigger = firstTrigger(id);
+        assertThat(trigger.get("trigger")).isEqualTo(BuiltInTriggers.DAMAGE_TAKEN);
+        assertThat(trigger.get("cooldown")).isEqualTo("30s");
+        assertThat(trigger.containsKey("chance")).isFalse();
+        assertThat((List<Object>) trigger.get("conditions")).containsExactly(Map.of("type", "damage_cause", "causes",
+            List.of("entity_attack", "entity_sweep_attack", "projectile")));
+        return (List<Object>) trigger.get("effects");
+    }
+
+    @Test
+    void theReadmeSaysTamerWolvesAreWildAndOnlyFightFoes() throws IOException {
+        assertThat(prose("README.md")).contains("calls wolves")
+            .contains("They fight only the wearer's foes, drop nothing and are gone when the wearer leaves.");
+        assertThat(comments(ENCHANTMENTS.resolve("tamer.yml").toString())).contains("1 wolf, 1 more with each level,"
+            + " comes to fight the attacker for 30 seconds, at most once every 30 seconds. When no wolf comes, the"
+            + " wait is not used. The wolves are wild and angry, never tamed, so no one can sit, feed, breed or keep"
+            + " them.").contains(allyTail("wolves"));
+        assertThat(allyEffects("tamer")).containsExactly(Map.of("type", Summon.ID, "mob", "wolf", "count",
+            Map.of("base", 1, "per-level", 1)));
+    }
+
+    @Test
+    void theReadmeSaysGuardsGolemsAreNotPlayerMade() throws IOException {
+        assertThat(prose("README.md")).contains("iron golems");
+        assertThat(comments(ENCHANTMENTS.resolve("guards.yml").toString())).contains("1 iron golem, 1 more with each"
+            + " level, comes to fight the attacker for 30 seconds, at most once every 30 seconds. When no golem comes,"
+            + " the wait is not used. The golems are not the kind players build, so they fight players who are foes;"
+            + " like every iron golem, they never attack creepers. They need room 3 blocks high next to the wearer.")
+            .contains(allyTail("golems"));
+        assertThat(allyEffects("guards")).containsExactly(Map.of("type", Summon.ID, "mob", "iron_golem", "count",
+            Map.of("base", 1, "per-level", 1)));
+    }
+
+    @Test
+    void theReadmeSaysInfestationSilverfishEnterNoBlocks() throws IOException {
+        assertThat(prose("README.md")).contains("endermites and silverfish");
+        assertThat(comments(ENCHANTMENTS.resolve("infestation.yml").toString())).contains("3 endermites and 3"
+            + " silverfish, 3 more of each with each level, come to fight the attacker for 30 seconds, at most once"
+            + " every 30 seconds. When none comes, the wait is not used; on Peaceful difficulty none comes. The"
+            + " silverfish never enter or break blocks.").contains(allyTail("endermites and silverfish"));
+        assertThat(allyEffects("infestation")).containsExactly(
+            Map.of("type", Summon.ID, "mob", "endermite", "count", Map.of("base", 3, "per-level", 3)),
+            Map.of("type", Summon.ID, "mob", "silverfish", "count", Map.of("base", 3, "per-level", 3)));
+        assertThat(Files.readString(Path.of("src/main/resources/lang/en.yml"))).contains("description: \"When you are"
+            + " hit, 3 endermites and 3 silverfish fight your attacker for 30 seconds, 6 each at level II.\"");
+    }
+
+    @Test
+    void theReadmeSaysNecromancerZombiesBreakNoDoors() throws IOException {
+        assertThat(prose("README.md")).contains("zombies");
+        assertThat(comments(ENCHANTMENTS.resolve("necromancer.yml").toString())).contains("2 zombies, 2 more with each"
+            + " level, come to fight the attacker for 30 seconds, at most once every 30 seconds. When no zombie comes,"
+            + " the wait is not used; on Peaceful difficulty none comes. The zombies are adults that do not burn in"
+            + " daylight, break no doors, pick up nothing and never drown into drowned.")
+            .contains(allyTail("zombies"));
+        assertThat(allyEffects("necromancer")).containsExactly(Map.of("type", Summon.ID, "mob", "zombie", "count",
+            Map.of("base", 2, "per-level", 2)));
+    }
+
+    @Test
+    void theReadmeSaysBeeKeeperBeesStingOnce() throws IOException {
+        assertThat(prose("README.md")).contains("or bees to fight the attacker");
+        assertThat(comments(ENCHANTMENTS.resolve("beekeeper.yml").toString())).contains("1 bee, 1 more with each"
+            + " level, comes to sting the attacker, at most once every 30 seconds. When no bee comes, the wait is not"
+            + " used. Each bee stings once, poisoning on Normal and Hard difficulty as bees do, and is gone right"
+            + " after; one that has not stung goes after 30 seconds. The bees enter no hive, grow no crops and call no"
+            + " other bee.").contains(allyTail("bees"));
+        assertThat(allyEffects("beekeeper")).containsExactly(Map.of("type", Summon.ID, "mob", "bee", "count",
+            Map.of("base", 1, "per-level", 1)));
+    }
+
     @Test
     void theMultiArrowFileSaysItsExtraArrowsStrikeOnlyFoes() throws IOException {
         assertThat(comments("src/main/resources/enchantments/multiarrow.yml")).contains("They strike only players who"
@@ -810,6 +911,121 @@ class ShippedDocsTest {
         assertThat(combat).isNotNegative();
         assertThat(movement).isGreaterThan(combat).isLessThan(plugin.indexOf(".section(\"Metrics\""));
         assertThat(plugin.substring(combat + 1, movement)).doesNotContain(".section(");
+    }
+
+    @Test
+    void theAllySectionDescribesEachAllyEnchantment() throws IOException {
+        String allies = section(prose("README.md"), "## Ally summons");
+        assertThat(allies).contains("- **Tamer.** 1 wolf, 1 more with each level, so 5 at level V, fights the attacker"
+            + " for 30 seconds. The wolves are wild and angry, not tamed")
+            .contains("- **Guards.** 1 iron golem, 1 more with each level, so 3 at level III, fights the attacker"
+                + " for 30 seconds. They are not player-made golems, so they also fight players who are foes.")
+            .contains("- **Infestation.** 3 endermites and 3 silverfish, 3 more of each with each level, so 6 and 6 at"
+                + " level II, fight the attacker for 30 seconds. The silverfish never enter or break blocks. On"
+                + " Peaceful difficulty none comes.")
+            .contains("- **Necromancer.** 2 zombies, 2 more with each level, so 6 at level III, fight the attacker for"
+                + " 30 seconds. They are adults that do not burn in daylight, break no doors, pick up nothing and never"
+                + " turn into drowned.")
+            .contains("- **BeeKeeper.** 1 bee, 1 more with each level, so 2 at level II, stings the attacker once.")
+            .contains("their known limits are listed under [Ally known limits](#ally-known-limits).")
+            .contains("Only a player in survival or adventure mode calls allies: a mob, an armor stand or a mannequin"
+                + " wearing these calls none, also with `engine.mobs` on.");
+        assertThat(prose("README.md")).contains("are gone when the wearer leaves. See [Ally summons](#ally-summons).");
+    }
+
+    @Test
+    void theAllySectionSaysWhomAlliesFightAndWhenTheyGo() throws IOException {
+        String allies = section(prose("README.md"), "## Ally summons");
+        assertThat(Allies.FOE_TIME).isEqualTo(Duration.ofSeconds(30));
+        assertThat(section(allies, "### Who allies fight")).contains("Allies fight only the wearer's foes. The"
+            + " attacker whose hit called them is one. So, for 30 seconds, is each player, hostile mob or mob that has"
+            + " the wearer as its target that hurts the wearer or one of the wearer's allies, or that the wearer hits.")
+            .contains("the wearer, the wearer's own pets, the mount the wearer rides and the others on it;")
+            .contains("friends (see [Friends](#friends)), and the allies of the wearer and of friends;")
+            .contains("armor stands, mannequins and non-player characters")
+            .contains("The wearer, friends and the animals either of them tamed cannot hurt allies");
+        assertThat(section(allies, "### When allies go")).contains("It goes sooner, on the next tick, when the wearer"
+            + " leaves the server, dies, goes to another world or goes into creative or spectator mode")
+            .contains("its death starts no `kill` or `death` trigger")
+            .contains("`engine.allies.per-player` (" + EngineSettings.DEFAULTS.alliesPerPlayer() + ") caps the allies"
+                + " one player has out")
+            .contains("`engine.allies.per-chunk` (" + EngineSettings.DEFAULTS.alliesPerChunk() + ") the allies of every"
+                + " player called from any square of 3 by 3 chunks")
+            .contains("`per-player` takes 1 to 64 and `per-chunk` 1 to 256; another value is a mistake in"
+                + " `config.yml`, which keeps what it had in effect.");
+        assertThat(section(allies, "### Allies and player builds")).contains("A silverfish enters no stone and wakes"
+            + " no infested block, a bee grows no crop, and a zombie breaks no door.")
+            .contains("An ally appears on one of " + AllyServer.SPOTS + " spots 2 blocks around the wearer")
+            .contains("A refused spot is skipped for the next, and when no spot is left, no ally comes and the wait is"
+                + " not used.");
+    }
+
+    @Test
+    void theAllySectionNamesEveryOptionOfSummonWithItsDefault() throws IOException {
+        String allies = section(read("README.md"), "## Ally summons");
+        Effect type = ShippedTypes.of(Set.of()).effects().find(Summon.ID).orElseThrow();
+        assertThat(type.options().options()).extracting(Option::name)
+            .containsExactlyInAnyOrder("mob", "count", "lifetime", "target");
+        for (Option<?> option : type.options().options()) {
+            assertThat(line(allies, "| `" + option.name() + "` | `" + type.id() + "` |"))
+                .as(option.name())
+                .contains(option.required() ? "| required |" : "| `" + shown(option.fallback()) + "` |");
+        }
+        assertThat(type.triggers()).containsExactlyInAnyOrder("damage_taken", "melee_hit", "projectile_hit");
+        assertThat(type.onGenerated()).isFalse();
+        assertThat(allies.replaceAll("\\s+", " ")).contains("It loads under `damage_taken`, `melee_hit` and"
+            + " `projectile_hit` only, never runs with `on-generated: true`");
+    }
+
+    @Test
+    void theAllySectionListsItsKnownLimits() throws IOException {
+        assertThat(section(section(prose("README.md"), "## Ally summons"), "### Ally known limits"))
+            .contains("The ally enchantments have these limits:")
+            .contains("Allies do not follow the wearer")
+            .contains("Guards golems never attack creepers, as no iron golem does.")
+            .contains("On Peaceful, Necromancer and Infestation call nothing")
+            .contains("Kills by allies are not the wearer's")
+            .contains("Under the default `protection.unhooked-pvp-check: probe`, each player, pet or other mob that is"
+                + " not hostile an ally goes for is checked with a zero-damage probe from the wearer")
+            .contains("While CrazyEnchantments is on the server, Glintwork stands by and no ally is called.");
+    }
+
+    @Test
+    void theProtectionAndFriendsSectionsNameTheAllies() throws IOException {
+        String readme = prose("README.md");
+        String protection = section(read("README.md"), "\n## Protection\n").replaceAll("\\s+", " ");
+        assertThat(protection).contains("| Calls allies that attack it | Each ally appears where the player may build,"
+            + " through the server's spawn event, and attacks only when the rules below let an aura of the player"
+            + " reach the target |")
+            .contains("Tamer, Guards, Infestation, Necromancer and BeeKeeper spawn their allies only where the player"
+                + " may build, and through the server's spawn event, which WorldGuard's `mob-spawning` and"
+                + " `deny-spawn` flags can stop; a refused spot is skipped for the next. An ally attacks a player,"
+                + " another player's pet or a mob that is not hostile only when the rules above and"
+                + " `protection.unhooked-pvp-check` let an aura of its owner reach it, since region plugins see an"
+                + " untamed mob and not its owner.");
+        assertThat(section(readme, "## Friends")).contains("Allies that Tamer, Guards, Infestation, Necromancer and"
+            + " BeeKeeper call never attack friends or their allies, and friends cannot hurt them (see"
+            + " [Who allies fight](#who-allies-fight)).");
+    }
+
+    @Test
+    void theReadmeNamesEveryLabelOfTheAllyDiagnostics() throws IOException {
+        String diagnostics = section(prose("README.md"), "### Ally summons diagnostics");
+        assertThat(diagnostics).contains("`/glintwork diagnostics` has an Ally summons section after the Movement and"
+            + " auras section, with these lines in order:");
+        int from = 0;
+        AllyStats stats = new AllyStats();
+        for (DiagnosticReport.Line line : AllyLines.of(new Allies(() -> 0L, stats), stats)) {
+            int at = diagnostics.indexOf(line.label(), from);
+            assertThat(at).as(line.label()).isNotNegative();
+            from = at + line.label().length();
+        }
+        String plugin = read("src/main/java/so/alaz/glintwork/GlintworkPlugin.java");
+        int movement = plugin.indexOf(".section(\"Movement and auras\", this::movementLines)");
+        int allies = plugin.indexOf(".section(\"Ally summons\", () -> AllyLines.of(allies, allyStats))");
+        assertThat(movement).isNotNegative();
+        assertThat(allies).isGreaterThan(movement).isLessThan(plugin.indexOf(".section(\"Metrics\""));
+        assertThat(plugin.substring(movement + 1, allies)).doesNotContain(".section(");
     }
 
     @Test

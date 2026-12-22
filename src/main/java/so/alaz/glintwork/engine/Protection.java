@@ -18,8 +18,8 @@ import so.alaz.taffy.platform.WorldMatcher;
  * denied. A decision that is not allowed carries a reason for the explain command.
  *
  * <p>Breaking, placing, changing, damaging, setting on fire and spawning are performed by the check, through the
- * real event of the server, which is the check itself. Applying an effect, moving an entity and flight are only
- * answered, and the caller acts on an allowed answer.
+ * real event of the server, which is the check itself. Applying an effect, moving an entity, the attack of an ally
+ * and flight are only answered, and the caller acts on an allowed answer.
  */
 public interface Protection {
 
@@ -211,6 +211,12 @@ public interface Protection {
     }
 
     /**
+     * Whether an ally that {@code owner} summoned may attack {@code target}, a player or a mob that is not hostile.
+     * The action is {@link Action#DAMAGE_ENTITY}, and a denial is held as long as an aura's.
+     */
+    Decision allyAttack(LivingEntity owner, LivingEntity target);
+
+    /**
      * Breaks {@code block} through the break path of the player. Only a player breaks blocks. A block in a chunk
      * that is not loaded, a block on the edge of its chunk next to a chunk that is not loaded or that another thread
      * owns, air, a block that cannot be broken, a block that holds a block entity, a player in
@@ -273,9 +279,10 @@ public interface Protection {
     Decision modifyBlock(LivingEntity actor, Block block, BlockData data, Change change, @Nullable Use use);
 
     /**
-     * Spawns an entity of {@code type} at {@code place}.
+     * Spawns an entity of {@code type} at {@code place}, without the random traits the server gives a mob it spawns:
+     * it is no baby, wears and holds nothing, rides nothing and has the plain attributes of its kind.
      *
-     * @param setup runs on the entity before the spawn event
+     * @param setup runs on the entity before it is in the world and before the spawn event
      * @return the decision, and the entity when it was allowed
      */
     <T extends LivingEntity> Spawned<T> spawn(LivingEntity actor, Location place, Class<T> type,

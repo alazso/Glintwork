@@ -422,9 +422,10 @@ class ProjectileCatalogTest {
     private TriggerListener listener(Scheduler scheduler) {
         Pipeline pipeline = mock(Pipeline.class);
         return new TriggerListener(pipeline, mock(EquipmentReader.class), catalog::enchantments,
-            scheduler, (player, block) -> null, mock(BukkitDrops.class), new Extras(relations, entity -> true), stats,
+            scheduler, (player, block) -> null, mock(BukkitDrops.class),
+            new Extras(relations, entity -> true, id -> null), stats,
             new FriendTrace(pipeline, relations, scheduler, catalog::enchantments, stats),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), id -> false);
     }
 
     @Test

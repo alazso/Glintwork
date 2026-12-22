@@ -1,0 +1,22 @@
+# When a mob or a player hits the wearer in melee or with a projectile, 2 zombies, 2 more with each level, come to
+# fight the attacker for 30 seconds, at most once every 30 seconds. When no zombie comes, the wait is not used; on
+# Peaceful difficulty none comes. The zombies are adults that do not burn in daylight, break no doors, pick up
+# nothing and never drown into drowned. The zombies fight only the wearer's foes: the attacker, whoever else hurts
+# the wearer or the zombies, and players and hostile mobs the wearer hits. They never attack the wearer, friends,
+# the wearer's pets, armor stands, NPCs or the allies of the wearer and of friends, and protection plugins decide
+# for every player, pet or other mob that is not hostile. The wearer and friends cannot hurt them. They drop
+# nothing, change no block, ride nothing, and go when the wearer leaves, dies, changes world or goes into creative
+# or spectator mode, and at a restart. Friends are the players the relations in config.yml make friends, such as
+# the members of a scoreboard team with friendly fire off. Worn on several pieces, it tries once, at its highest
+# level. See engine.allies.
+config-version: 1
+max-level: 3
+groups: [armor]
+categories: [common, rare, legendary]
+triggers:
+  - trigger: damage_taken
+    cooldown: 30s
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack, projectile]}
+    effects:
+      - {type: summon, mob: zombie, count: {base: 2, per-level: 2}}

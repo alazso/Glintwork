@@ -65,6 +65,11 @@ final class FakeBreaker implements Protection {
     }
 
     @Override
+    public Decision allyAttack(LivingEntity owner, LivingEntity target) {
+        throw new UnsupportedOperationException("allyAttack");
+    }
+
+    @Override
     public Decision placeBlock(LivingEntity actor, Block block, BlockData data, @Nullable Use use) {
         throw new UnsupportedOperationException("placeBlock");
     }

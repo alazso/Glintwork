@@ -32,8 +32,9 @@ import so.alaz.taffy.platform.DiagnosticReport;
  * spares a friend and then goes through the real event of the server; fire, blocks and spawns go through the real
  * event after the rules that apply to them. An aura passes what an effect passes, and the fire of an aura passes it
  * before its event; the probe for an aura is held apart from the probe for the other actions of the pair, a
- * cancelled one for {@link ProbeCache#AURA_DENIED_HELD}. Every decision is counted. Each method runs on the thread
- * that owns the actor; {@link #lines()} runs on any thread.
+ * cancelled one for {@link ProbeCache#AURA_DENIED_HELD}. The attack of an ally is answered as an aura of its owner
+ * is, shares the probe of that aura and is counted as damage. Every decision is counted. Each method runs on the
+ * thread that owns the actor; {@link #lines()} runs on any thread.
  */
 public final class ProtectionCheck implements Protection {
 
@@ -149,6 +150,11 @@ public final class ProtectionCheck implements Protection {
         }
         Decision decision = answer(action, actor, target, true);
         return count(decision.allowed() ? fire(actor, target, ticks) : decision);
+    }
+
+    @Override
+    public Decision allyAttack(LivingEntity owner, LivingEntity target) {
+        return count(answer(Action.DAMAGE_ENTITY, owner, target, true));
     }
 
     /** Sets {@code target} on fire through the combust event: allowed only when the event was not cancelled. */

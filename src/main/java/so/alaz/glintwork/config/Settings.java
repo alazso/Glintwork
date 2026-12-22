@@ -120,6 +120,10 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Integer targets = or(reader, "engine.budget.targets", OptionTypes.integer(1, 1024), limits.targets());
         Integer blocks = or(reader, "engine.budget.blocks", OptionTypes.integer(1, 4096), limits.blocks());
         Boolean mobs = or(reader, "engine.mobs", OptionTypes.bool(), limits.mobs());
+        Integer alliesPerPlayer = or(reader, "engine.allies.per-player", OptionTypes.integer(1, 64),
+            limits.alliesPerPlayer());
+        Integer alliesPerChunk = or(reader, "engine.allies.per-chunk", OptionTypes.integer(1, 256),
+            limits.alliesPerChunk());
         EnchantSettings rules = EnchantSettings.DEFAULTS;
         Integer limit = or(reader, "enchanting.limit", OptionTypes.integer(0, 1000), rules.limit());
         Integer baseLimit;
@@ -245,7 +249,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         reader.problems().stream().filter(problem -> problem.severity() == ConfigProblem.Severity.WARNING)
             .map(ConfigProblem::message).forEach(warnings);
         return new Settings(new LoreSettings("top".equals(position), hide, color,
-            LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint), new EngineSettings(targets, blocks, mobs),
+            LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint),
+            new EngineSettings(targets, blocks, mobs, alliesPerPlayer, alliesPerChunk),
             new EnchantSettings(baseLimit, limit, vanilla, permission, grindstone),
             new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
             new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency),

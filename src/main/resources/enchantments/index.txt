@@ -4,6 +4,7 @@ angel.yml
 antigravity.yml
 autosmelt.yml
 battlecry.yml
+beekeeper.yml
 berserk.yml
 blast.yml
 blessed.yml
@@ -39,6 +40,7 @@ furnace.yml
 gears.yml
 glowing.yml
 greenthumb.yml
+guards.yml
 harvester.yml
 haste.yml
 headless.yml
@@ -46,6 +48,7 @@ hellforged.yml
 hulk.yml
 icefreeze.yml
 implants.yml
+infestation.yml
 inquisitive.yml
 insomnia.yml
 intimidate.yml
@@ -57,6 +60,7 @@ maneuver.yml
 mermaid.yml
 molten.yml
 multiarrow.yml
+necromancer.yml
 ninja.yml
 nursery.yml
 nutrition.yml
@@ -87,6 +91,7 @@ springs.yml
 sticky_shot.yml
 stormcaller.yml
 systemreboot.yml
+tamer.yml
 telepathy.yml
 tiller.yml
 trap.yml

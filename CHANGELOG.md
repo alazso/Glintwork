@@ -88,6 +88,22 @@ All notable changes to Glintwork are documented here. The format follows
 - `/glintwork explain <player> <enchantment>` shows, under Checked each second, the latest check of each `interval`
   trigger of that enchantment and the last check that fired, kept apart from the attempts of other triggers, so a
   key checked every second never pushes the hits of a fight out of it.
+- Five ally enchantments. Tamer, Guards, Infestation, Necromancer and BeeKeeper (armor) call wolves, iron golems,
+  endermites and silverfish, zombies or bees when a mob or a player hits the wearer in melee or with a projectile,
+  at most once every 30 seconds per enchantment, and give the wait back when none came. Allies last 30 seconds,
+  fight only the wearer's foes and never the wearer, friends, the wearer's pets or each other, and the wearer and
+  friends cannot hurt them. They appear only where the wearer may build, through the server's spawn event. They drop
+  nothing, change no block, call no other mob, ride nothing, and are gone when the wearer leaves, dies, changes
+  world or goes into creative or spectator mode, and after a restart.
+- The `summon` effect, with `mob`, `count`, `lifetime` and `target`, under `damage_taken`, `melee_hit` and
+  `projectile_hit`.
+- `engine.allies.per-player` (16) and `engine.allies.per-chunk` (24) cap the allies out at once, per player and by
+  the chunks they were called from.
+- Area damage, auras and MultiArrow's extra arrows spare the player's own allies, and an ally of a friend counts as
+  a friend.
+- `/glintwork diagnostics` has an Ally summons section: the allies out now, those summoned and not summoned and why,
+  why allies went, and the targets and hits that were stopped.
+- `/glintwork explain` names why a summon called fewer allies than its count, or none.
 
 ### Changed
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment

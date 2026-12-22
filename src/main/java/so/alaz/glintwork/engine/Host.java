@@ -28,8 +28,8 @@ public interface Host {
             /** An armor stand or a mannequin. */
             STATUE,
             /**
-             * A tamed animal the actor owns, an entity that carries the actor at any depth, or an entity that rides a
-             * mount carrying the actor.
+             * A tamed animal the actor owns, an ally a summon called for the actor, an entity that carries the actor
+             * at any depth, or an entity that rides a mount carrying the actor.
              */
             OWN,
             /** A player. */
