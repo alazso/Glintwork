@@ -26,6 +26,10 @@
  * it reads their standing or takes the budget for them. The effect aura_potion gives harmful potion effects and
  * aura_fire sets on fire, each after asking protection for every entity it reaches.
  *
+ * <p>Allies: Allies keeps the allies a summon called, the player each one fights for and the foes of that player,
+ * and reserves a slot for each ally so that neither a player nor a square of 3 by 3 chunks holds more than its cap.
+ * AllyProfile names the kinds of ally, and AllyStats counts what the summons and the allies did.
+ *
  * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
  * rage, and MovementLines those of the Movement and auras section, the counts of the interval tasks and their checks,
  * of repairs and of auras.
