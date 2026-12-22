@@ -1968,6 +1968,28 @@ The combat enchantments have these limits:
 - Whether an ender dragon kill drops its head, where the head lands and whether Inquisitive multiplies its XP is
   untested.
 
+## Movement and auras
+
+Nursery, Implants and HellForged act while the wearer moves, Commander and Angel give potion effects to the friends
+near the wearer, and Blizzard, AcidRain, SandStorm, Radiant and Intimidate are auras on the players near the wearer
+who are not friends. All ten answer the `interval` trigger, a check once a second that runs only for a player who
+wears or holds one of them.
+
+### Movement and aura diagnostics
+
+`/glintwork diagnostics` has a Movement and auras section after the Combat section, with these lines in order:
+
+- **The check each second:** Interval tasks, Interval tasks ended and Interval checks. Interval tasks counts the
+  players whose check runs now and the checks started, Interval tasks ended why a check stopped (nothing left to
+  run, the player left or died, standby, found stopped or an error), and Interval checks the checks run and those
+  skipped because the player was dead or in spectator mode.
+- **Repairs:** the items `repair` gave durability back to, the points it gave, and the items that carry its
+  enchantment it left as they were: undamaged, unbreakable, changed before the repair, or held by a player in
+  creative or spectator mode.
+- **Auras:** Aura runs, with the runs that reached nobody, and Aura targets: the entities an aura changed, those
+  that already had as much of it or could not take it, those protection stopped it on, those the server or a plugin
+  refused it for, and the non-player characters and players with `glintwork.bypass.aura` it spared.
+
 ## Protection
 
 Effects that reach an entity other than the one an enchantment hit ask first.

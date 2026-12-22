@@ -30,6 +30,7 @@ import so.alaz.glintwork.engine.AreaPush;
 import so.alaz.glintwork.engine.BuiltInEffects;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
+import so.alaz.glintwork.engine.IntervalStats;
 import so.alaz.glintwork.engine.Nearby;
 import so.alaz.glintwork.engine.Option;
 import so.alaz.glintwork.engine.OptionTypes;
@@ -40,16 +41,19 @@ import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.mechanic.ArmorWear;
 import so.alaz.glintwork.mechanic.AuraFire;
 import so.alaz.glintwork.mechanic.AuraPotion;
+import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
 import so.alaz.glintwork.mechanic.Disarm;
 import so.alaz.glintwork.mechanic.HotbarShuffle;
+import so.alaz.glintwork.mechanic.MovementLines;
 import so.alaz.glintwork.mechanic.MultiArrow;
 import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.Rage;
 import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.Repair;
+import so.alaz.glintwork.mechanic.RepairStats;
 import so.alaz.glintwork.mechanic.SeedPlant;
 import so.alaz.glintwork.mechanic.SoilTill;
 import so.alaz.glintwork.mechanic.StickyWeb;
@@ -778,6 +782,26 @@ class ShippedDocsTest {
         }
         assertThat(section(prose("README.md"), "### Protection and Folia")).contains("Its area damage counts every run"
             + " of `area_damage`, Paralyze, StormCaller and SelfDestruct included.");
+    }
+
+    @Test
+    void theReadmeNamesEveryLabelOfTheMovementDiagnostics() throws IOException {
+        String diagnostics = section(prose("README.md"), "### Movement and aura diagnostics");
+        assertThat(diagnostics).contains("`/glintwork diagnostics` has a Movement and auras section after the Combat"
+            + " section, with these lines in order:");
+        int from = 0;
+        for (DiagnosticReport.Line line : MovementLines.of(new IntervalStats(), () -> 0, new RepairStats(),
+            new AuraStats())) {
+            int at = diagnostics.indexOf(line.label(), from);
+            assertThat(at).as(line.label()).isNotNegative();
+            from = at + line.label().length();
+        }
+        String plugin = read("src/main/java/so/alaz/glintwork/GlintworkPlugin.java");
+        int combat = plugin.indexOf(".section(\"Combat\", this::combatLines)");
+        int movement = plugin.indexOf(".section(\"Movement and auras\", this::movementLines)");
+        assertThat(combat).isNotNegative();
+        assertThat(movement).isGreaterThan(combat).isLessThan(plugin.indexOf(".section(\"Metrics\""));
+        assertThat(plugin.substring(combat + 1, movement)).doesNotContain(".section(");
     }
 
     @Test

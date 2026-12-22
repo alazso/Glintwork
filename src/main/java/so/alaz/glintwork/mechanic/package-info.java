@@ -27,6 +27,7 @@
  * aura_fire sets on fire, each after asking protection for every entity it reaches.
  *
  * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
- * rage.
+ * rage, and MovementLines those of the Movement and auras section, the counts of the interval tasks and their checks,
+ * of repairs and of auras.
  */
 package so.alaz.glintwork.mechanic;
