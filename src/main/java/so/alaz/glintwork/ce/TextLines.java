@@ -89,6 +89,25 @@ final class TextLines {
         return rest.isEmpty() || rest.startsWith("#");
     }
 
+    /**
+     * The index of the colon of the key {@code key} that {@code line} holds at {@code indent}, or -1 when the line
+     * does not hold the key there. Spaces and tabs may stand before the colon, and the line ends or goes on with
+     * whitespace after it.
+     */
+    static int colon(String line, String key, int indent) {
+        if (!line.startsWith(key, indent)) {
+            return -1;
+        }
+        int colon = indent + key.length();
+        while (colon < line.length() && (line.charAt(colon) == ' ' || line.charAt(colon) == '\t')) {
+            colon++;
+        }
+        if (colon >= line.length() || line.charAt(colon) != ':') {
+            return -1;
+        }
+        return colon + 1 == line.length() || Character.isWhitespace(line.charAt(colon + 1)) ? colon : -1;
+    }
+
     /** The index after the last line beneath the line at {@code start}, which is indented by {@code indent}. */
     static int end(TextLines lines, int start, int indent) {
         for (int index = start + 1; index < lines.size(); index++) {

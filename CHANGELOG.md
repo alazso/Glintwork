@@ -135,7 +135,27 @@ All notable changes to Glintwork are documented here. The format follows
   CrazyEnchantments never listed, such as copper tools, and a group that includes a changed group gets a line that
   keeps its own items as its type lists them. A type CrazyEnchantments does not ship only adds items, and only to
   an item group that already exists. An entry that is no item of the server is reported and never read as stone.
-  The menu items of `Enchantment-Types.yml` and the other files of CrazyEnchantments are not imported.
+  The menu items of `Enchantment-Types.yml` are not imported.
+- The import carries over the category values a server edited in the `config.yml` of CrazyEnchantments to
+  `categories.yml`: `Cost` with `Currency`, `Rarity`, the `SuccessPercent`, `DestroyPercent` and `LvlRange` ranges
+  with `MaxLvlToggle`, and the lost book (`LostBook.InGUI`, `Cost` and `Currency`, written as `lost-book`). `Vault`
+  becomes `money`, `XP_Level` becomes `xp_levels` and `XP_Total` becomes `xp_points`. A category is matched by its
+  name in lower case, and a category `categories.yml` lacks is reported, not added.
+- The import carries over these edited settings of that file to the `config.yml` of Glintwork: `Default-Limit` and
+  `Default-Base-Limit` (`enchanting.limit`, `enchanting.base-limit`), `Change-On-Fail`
+  (`books.fail-takes-slot`), `IncludeVanillaEnchantments` (`enchanting.count-vanilla`), `Armor-Upgrade.Toggle` and
+  `Enchantment-Break` (`books.upgrade`, `books.upgrade-destroy`), `Right-Click-Book-Description`
+  (`info.book-right-click`), `Right-Click-Enchantment-Table` (`shop.enchanting-table`), `Scrambler.GUI.Toggle`
+  (`scrambler.animation`), `Lose-Protection-On-Death`, `BlackSmith.Transaction.Currency` (`blacksmith.currency`)
+  and a `Toggle-Metrics` of `false` (`metrics.enabled`). The base limit is never written above the limit, and with
+  `MaxAmountOfEnchantmentsToggle` off no limit is imported.
+- A value is written on the line of its key, so comments and the order of both files stay, and only when it differs
+  from what the file of Glintwork holds: a second import changes nothing. A value Glintwork does not take, such as
+  a negative cost or an unknown currency, is reported and left out, and the other values are still written.
+- Every other setting of that `config.yml` that a server edited gets one line that names the key of Glintwork to
+  set by hand, or says that Glintwork has no such setting. A file at its defaults gives no such line. The import
+  also says where the defaults of the two plugins differ: the lost books in the shop, the limits, and the firework
+  and sound of a lost book. `Tinker.yml`, `BlockList.yml`, `HeadMap.yml` and `Messages.yml` are not imported.
 - The permission `glintwork.admin.import`, for operators.
 
 ### Changed
