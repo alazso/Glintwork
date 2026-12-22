@@ -5,6 +5,8 @@ import java.util.function.BooleanSupplier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Collections;
+import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -29,6 +31,7 @@ import so.alaz.glintwork.engine.TypeRegistry;
 import so.alaz.glintwork.engine.WornDenials;
 import so.alaz.glintwork.engine.WornEffects;
 import so.alaz.glintwork.engine.WornPlan;
+import so.alaz.glintwork.engine.WornWatcher;
 import so.alaz.glintwork.item.ItemData;
 
 /**
@@ -41,12 +44,15 @@ import so.alaz.glintwork.item.ItemData;
  * change is a transient modifier whose key is {@code glintwork:worn_<attribute>_<operation>}.
  *
  * <p>A player gets nothing from a worn enchantment whose deny permission is set. Each refresh of a player also starts
- * or ends its interval task, and {@link #clear} and standby end it. {@link #watches} may be called from any thread;
- * every other method runs on the thread that owns the entity.
+ * or ends its interval task, and {@link #clear} and standby end it. After each refresh of a player the watcher is told
+ * which enchantments the interval trigger runs for it, and {@link #clear} tells the watcher the player left.
+ * {@link #watches} and {@link #watch} may be called from any thread; every other method runs on the thread that owns
+ * the entity.
  */
 public final class WornState {
 
     private volatile BooleanSupplier standby = () -> false;
+    private volatile WornWatcher watcher = WornWatcher.NONE;
 
     private static final NamespacedKey WORN = new NamespacedKey(ItemData.NAMESPACE, "worn");
     private static final String MODIFIER_PREFIX = "worn_";
@@ -105,7 +111,12 @@ public final class WornState {
 
     /** Sets the check that stops every worn effect while it answers {@code true}. */
     public void standDown(BooleanSupplier standby) {
-        this.standby = java.util.Objects.requireNonNull(standby, "standby");
+        this.standby = Objects.requireNonNull(standby, "standby");
+    }
+
+    /** Sets the watcher told what the items of each player run. */
+    public void watch(WornWatcher watcher) {
+        this.watcher = Objects.requireNonNull(watcher, "watcher");
     }
 
     /**
@@ -119,6 +130,9 @@ public final class WornState {
             tasks.stop(entity, IntervalStats.Ended.STANDBY);
             denials.forget(entity.getUniqueId());
             apply(entity, new WornEffects());
+            if (entity instanceof Player player) {
+                watcher.worn(player, Collections.emptySortedSet());
+            }
             return;
         }
         List<Held> held = equipment.held(entity);
@@ -141,7 +155,9 @@ public final class WornState {
         } else {
             denials.forget(player.getUniqueId());
         }
-        tasks.refresh(player, IntervalPlan.of(held, withheld::contains));
+        IntervalPlan plan = IntervalPlan.of(held, withheld::contains);
+        tasks.refresh(player, plan);
+        watcher.worn(player, plan.ids());
     }
 
     /**
@@ -154,11 +170,17 @@ public final class WornState {
         }
     }
 
-    /** Ends the interval task of {@code entity}, removes everything Glintwork gave it and drops its record. */
+    /**
+     * Ends the interval task of {@code entity}, removes everything Glintwork gave it, drops its record and tells the
+     * watcher a player left.
+     */
     public void clear(LivingEntity entity) {
         tasks.stop(entity, IntervalStats.Ended.LEFT_OR_DIED);
         denials.forget(entity.getUniqueId());
         apply(entity, new WornEffects());
+        if (entity instanceof Player player) {
+            watcher.left(player);
+        }
     }
 
     /** Whether the worn enchantments of {@code entity} are recorded for {@link #recheck}. */
