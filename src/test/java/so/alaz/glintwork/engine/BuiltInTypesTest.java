@@ -242,6 +242,23 @@ class BuiltInTypesTest {
     }
 
     @Test
+    void anEffectWhoseTargetTheTriggerLacksChangesNothing() throws Exception {
+        assertThat(run(1, "", "{type: heal, target: attacker, amount: 2}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(host.calls).isEmpty();
+        assertThat(last.notes()).containsExactly("The trigger melee_hit has no attacker, so nothing happened to it.");
+
+        assertThat(run(1, "", "{type: push, from: attacker, power: 1}",
+            activation -> activation.set(Keys.VICTIM, victim))).isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(host.calls).isEmpty();
+        assertThat(last.notes()).containsExactly("The trigger melee_hit has no attacker, so nothing happened to it.");
+
+        assertThat(run(1, "", "{type: heal, target: attacker, amount: 2}, {type: heal, amount: 1}",
+            activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).containsExactly("heal self 1.0");
+    }
+
+    @Test
     void feedOnAFullBarIsUnchanged() throws Exception {
         host.fed.add("self");
 

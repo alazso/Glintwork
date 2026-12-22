@@ -136,6 +136,7 @@ public final class AreaDamage implements Effect {
         Centre centre = centre(activation, options);
         if (centre == null) {
             stats.area(Nearby.Reach.NONE, false, 0, 0);
+            activation.unchanged();
             return;
         }
         int level = activation.level();

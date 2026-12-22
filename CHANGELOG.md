@@ -99,9 +99,10 @@ All notable changes to Glintwork are documented here. The format follows
 - `kill` and `death` run their effects once the death stands, so a death a plugin cancels runs nothing.
   Destroying an armor stand or a mannequin starts neither, and a player who kills themselves starts no `kill`.
 - An enchantment whose effects all changed nothing does not use its cooldown, and `/glintwork explain` shows the
-  attempt as `unchanged`, with the reason. Doctor, Enlightened, Lifesteal and Vampire show it when the one they
-  heal is at full health, FeedMe when the food bar is full, Nutrition when the saturation is as high as the food
-  level and Revenge when no friend is near. SystemReboot still counts as fired, because it stops the hit. Each
+  attempt as `unchanged`, with the reason. An effect whose target the trigger does not have, such as an attacker
+  when a fall hurts the holder, counts as unchanged too. Doctor, Enlightened, Lifesteal and Vampire show it when the
+  one they heal is at full health, FeedMe when the food bar is full, Nutrition when the saturation is as high as the
+  food level and Revenge when no friend is near. SystemReboot still counts as fired, because it stops the hit. Each
   trigger line in the Engine section of `/glintwork diagnostics` counts these attempts as unchanged, apart from
   fired, and the usage statistics count only the attempts that did something.
 - `heal` on a target at full health heals nothing and fires no event other plugins see.

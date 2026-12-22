@@ -352,7 +352,9 @@ public final class BuiltInEffects {
     private static void move(Host host, Protection protection, TypeRegistry<Target> targets, Option<String> from,
                              Option<String> option, LivingEntity target, Use use, String effect, double away) {
         LivingEntity origin = BuiltInTargets.resolve(host, targets, from, use.activation(), use.options());
-        if (origin != null && reaches(protection, Protection.Action.MOVE_ENTITY, target, use, effect, option)) {
+        if (origin == null) {
+            use.activation().unchanged();
+        } else if (reaches(protection, Protection.Action.MOVE_ENTITY, target, use, effect, option)) {
             host.knock(target, origin, away, use.scaled(LIFT));
         }
     }
@@ -509,9 +511,11 @@ public final class BuiltInEffects {
                                                       Option<String> option, BiConsumer<LivingEntity, Use> act) {
         return (activation, options) -> {
             LivingEntity target = BuiltInTargets.resolve(host, targets, option, activation, options);
-            if (target != null) {
-                act.accept(target, new Use(activation, options));
+            if (target == null) {
+                activation.unchanged();
+                return;
             }
+            act.accept(target, new Use(activation, options));
         };
     }
 

@@ -1068,14 +1068,15 @@ Maneuver dodges runs none of the attacker's effects.
 
 An effect may report that it changed nothing. When every effect an enchantment ran reports that, its cooldown is
 not used and `/glintwork explain` shows the attempt as `unchanged`, with the reason. Any other effect counts as a
-change, and so does an effect that fails with an error. `heal` reports it for a target that is dead or at full
-health, and then fires no event other plugins see; `feed` reports it when the food and saturation it restores are
-already as high as they go. So Doctor, Enlightened, Lifesteal and Vampire show `unchanged` when the one they heal
-is at full health, FeedMe when the food bar is full and Nutrition when the saturation is as high as the food level.
-`friends_potion` reports it when it gives no one a potion effect, so Revenge, Commander and Angel show `unchanged`
-when no friend is near. `repair` reports it when it repairs nothing, and `aura_potion` and `aura_fire` when they
-reach no one (see [Movement and auras](#movement-and-auras)). SystemReboot still counts as fired, because it stops
-the hit.
+change, and so does an effect that fails with an error. An effect whose target the trigger does not have, such as
+`heal` with `target: attacker` when a fall hurts the holder, reports it too. `heal` reports it for a target that is
+dead or at full health, and then fires no event other plugins see; `feed` reports it when the food and saturation
+it restores are already as high as they go. So Doctor, Enlightened, Lifesteal and Vampire show `unchanged` when the
+one they heal is at full health, FeedMe when the food bar is full and Nutrition when the saturation is as high as
+the food level. `friends_potion` reports it when it gives no one a potion effect, so Revenge, Commander and Angel
+show `unchanged` when no friend is near. `repair` reports it when it repairs nothing, and `aura_potion` and
+`aura_fire` when they reach no one (see [Movement and auras](#movement-and-auras)). SystemReboot still counts as
+fired, because it stops the hit.
 
 `hit-percent` reads the damage the hit lands with after every plugin and enchantment changed it, before shields and
 armor. A second hit within the moment a mob or player cannot be hurt again counts only the part above the earlier
