@@ -39,6 +39,7 @@ furnace.yml
 gears.yml
 glowing.yml
 greenthumb.yml
+guards.yml
 harvester.yml
 haste.yml
 headless.yml

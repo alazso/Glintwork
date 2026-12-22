@@ -218,10 +218,10 @@ class ShippedDocsTest {
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "blizzard", "boom", "charge",
-            "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "headless", "hellforged",
-            "implants", "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery", "paralyze",
-            "radiant", "rage", "recover", "revenge", "sandstorm", "selfdestruct", "skillswipe", "sticky_shot",
-            "stormcaller", "tamer");
+            "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "guards", "headless",
+            "hellforged", "implants", "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery",
+            "paralyze", "radiant", "rage", "recover", "revenge", "sandstorm", "selfdestruct", "skillswipe",
+            "sticky_shot", "stormcaller", "tamer");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -671,6 +671,18 @@ class ShippedDocsTest {
             + " wait is not used. The wolves are wild and angry, never tamed, so no one can sit, feed, breed or keep"
             + " them.").contains(allyTail("wolves"));
         assertThat(allyEffects("tamer")).containsExactly(Map.of("type", Summon.ID, "mob", "wolf", "count",
+            Map.of("base", 1, "per-level", 1)));
+    }
+
+    @Test
+    void theReadmeSaysGuardsGolemsAreNotPlayerMade() throws IOException {
+        assertThat(prose("README.md")).contains("iron golems");
+        assertThat(comments(ENCHANTMENTS.resolve("guards.yml").toString())).contains("1 iron golem, 1 more with each"
+            + " level, comes to fight the attacker for 30 seconds, at most once every 30 seconds. When no golem comes,"
+            + " the wait is not used. The golems are not the kind players build, so they fight players who are foes;"
+            + " like every iron golem, they never attack creepers. They need room 3 blocks high next to the wearer.")
+            .contains(allyTail("golems"));
+        assertThat(allyEffects("guards")).containsExactly(Map.of("type", Summon.ID, "mob", "iron_golem", "count",
             Map.of("base", 1, "per-level", 1)));
     }
 

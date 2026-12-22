@@ -921,6 +921,9 @@ enchant:
   greenthumb:
     name: "GreenThumb"
     description: "Using the hoe on a crop may grow it 3 stages, more often with each level, for 1 durability."
+  guards:
+    name: "Guards"
+    description: "When you are hit, 1 iron golem fights your attacker for 30 seconds, 1 more with each level."
   harvester:
     name: "Harvester"
     description: "Breaking a grown crop also breaks the grown crops around it, 3 by 3."
