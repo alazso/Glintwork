@@ -72,6 +72,8 @@ import so.alaz.glintwork.hook.RegionSource;
 import so.alaz.glintwork.hook.VanillaRules;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.StoredEnchant;
+import so.alaz.glintwork.mechanic.AuraEffects;
+import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakePvp;
@@ -96,6 +98,8 @@ import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.RepairEffects;
 import so.alaz.glintwork.mechanic.RepairStats;
 import so.alaz.glintwork.mechanic.StickyWeb;
+import so.alaz.taffy.hooks.HookState;
+import so.alaz.taffy.hooks.HookStatus;
 
 /** The enchantment files inside the plugin jar, read with the built-in types. */
 class ShippedEnchantmentsTest {
@@ -109,6 +113,8 @@ class ShippedEnchantmentsTest {
     private final LivingEntity victim = Fakes.living("victim");
     private final LivingEntity attacker = Fakes.living("attacker");
     private final Player bob = Fakes.player("bob");
+    /** A player who is no friend of anyone, whom the auras reach. */
+    private final Player foe = Fakes.player("foe");
     /** The names of the entities every actor counts as friends; while it is empty, no relation source is on. */
     private final Set<String> friends = new HashSet<>();
     /** The relations the built-in types read: each entity {@link #friends} names is a friend of every other. */
@@ -184,6 +190,7 @@ class ShippedEnchantmentsTest {
             new PvpStats()));
         RageEffects.register(types, new RageEffects.Context(host, rages, rageView, event -> true));
         RepairEffects.register(types, new RepairEffects.Context(repair, new RepairStats()));
+        AuraEffects.register(types, names, new AuraEffects.Context(host, protection, relations, new AuraStats()));
         DefinitionParser parser = new DefinitionParser(types,
             () -> new Vocabulary(groups(), Set.of(), Set.of("common", "rare", "legendary", "mythical")));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
@@ -288,7 +295,8 @@ class ShippedEnchantmentsTest {
         "leadership, 5, armor, CRL, 10, 30", "recover, 1, armor, CRL, 100, 100",
         "nursery, 5, armor, CRL, 5, 25", "implants, 5, helmet, CRL, 5, 25",
         "hellforged, 4, damaged_items, CRL, 5, 20", "commander, 5, helmet, CRL, 100, 100",
-        "angel, 5, armor, CRL, 100, 100",
+        "angel, 5, armor, CRL, 100, 100", "blizzard, 1, armor, CRL, 100, 100",
+        "intimidate, 2, armor, CRL, 100, 100",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
@@ -523,7 +531,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(94).containsExactlyElementsOf(
+        assertThat(listed).hasSize(96).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1232,8 +1240,14 @@ class ShippedEnchantmentsTest {
 
     /** Fires {@code interval} for {@code pieces} worn by {@code wearer}, who moved as {@code motion} says. */
     private List<String> check(LivingEntity wearer, List<Held> pieces, MotionCheck motion) {
-        host.calls.clear();
         pipeline.forget(wearer.getUniqueId());
+        return checkAgain(wearer, pieces, motion);
+    }
+
+    /** Fires {@code interval} as {@link #check} does, keeping the cooldowns and the checks of the fires before. */
+    private List<String> checkAgain(LivingEntity wearer, List<Held> pieces, MotionCheck motion) {
+        host.calls.clear();
+        protection.asked.clear();
         pipeline.fire(BuiltInTriggers.INTERVAL, wearer, pieces, activation -> activation.set(Keys.MOTION, motion));
         assertThat(errors).isEmpty();
         return List.copyOf(host.calls);
@@ -1256,6 +1270,8 @@ class ShippedEnchantmentsTest {
         "hellforged | 4 | repair self chest 4",
         "commander | 5 | near self 9.0; potion bob haste 0 320",
         "angel | 5 | near self 9.0; potion bob regeneration 0 320",
+        "blizzard | 1 | near self 3.0; potion foe slowness 0 60",
+        "intimidate | 2 | near self 3.0; potion foe weakness 0 80",
     })
     void anIntervalEnchantmentDoesWhatItsFileSaysWhileTheWearerMoves(String id, int level, String expected) {
         host.health.put("self", 50.0);
@@ -1263,7 +1279,7 @@ class ShippedEnchantmentsTest {
         host.food.put("self", 10);
         repair.put("self", Slot.CHEST, FakeRepair.Item.of(10, id));
         friends.add("bob");
-        host.nearby.add(bob);
+        host.nearby.addAll(List.of(bob, foe));
 
         assertThat(String.join("; ", check(List.of(worn(id, level)), WALKING))).isEqualTo(expected);
         assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
@@ -1460,6 +1476,120 @@ class ShippedEnchantmentsTest {
         assertThat(checks()).extracting(Attempt::enchantment, Attempt::outcome).containsExactlyInAnyOrder(
             tuple("commander", Attempt.Outcome.FIRED), tuple("implants", Attempt.Outcome.FIRED),
             tuple("nursery", Attempt.Outcome.FIRED), tuple("hellforged", Attempt.Outcome.FIRED));
+    }
+
+    @Test
+    void blizzardReachesNoTeammate() {
+        Player mate = Fakes.player("mate");
+        friends.add("mate");
+        host.nearby.addAll(List.of(mate, foe));
+
+        assertThat(check(List.of(worn("blizzard", 1)), STILL)).containsExactly("near self 3.0",
+            "potion foe slowness 0 60");
+        assertThat(protection.asked).containsExactly("aura foe");
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(attempt.notes()).containsExactly("1 friend near the wearer was spared.");
+        });
+
+        host.nearby.remove(foe);
+        assertThat(check(List.of(worn("blizzard", 1)), STILL)).containsExactly("near self 3.0");
+        assertThat(protection.asked).isEmpty();
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+            assertThat(attempt.notes()).containsExactly("1 friend near the wearer was spared.",
+                "No player within 3 blocks of the wearer was reached.", Pending.GIVEN_BACK);
+        });
+    }
+
+    @Test
+    void blizzardReachesNoPlayerProtectionDenies() {
+        NoPvpRegion region = new NoPvpRegion();
+        ServerWithoutPlugins server = new ServerWithoutPlugins(host);
+        protection.through = new ProtectionCheck(server, region, relations, new ProbeCache(() -> clock[0]),
+            () -> ProtectionSettings.DEFAULTS, (source, error) -> errors.add(source + ": " + error));
+        region.inside.add("guarded");
+        host.nearby.addAll(List.of(Fakes.player("guarded"), foe));
+
+        assertThat(check(List.of(worn("blizzard", 1)), STILL)).containsExactly("near self 3.0",
+            "potion foe slowness 0 60");
+        assertThat(protection.asked).containsExactly("aura guarded", "aura foe");
+        assertThat(server.probes).isEqualTo(1);
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(attempt.notes()).containsExactly("Protection stopped aura_potion on 1 of 2 players near the"
+                + " wearer; the first: WorldGuard denies it here.");
+        });
+
+        region.inside.add("self");
+        assertThat(check(List.of(worn("blizzard", 1)), STILL)).containsExactly("near self 3.0");
+        assertThat(protection.asked).containsExactly("aura guarded", "aura foe");
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+            assertThat(attempt.notes()).containsExactly("Protection stopped aura_potion on 2 of 2 players near the"
+                + " wearer; the first: WorldGuard denies it here.", Pending.GIVEN_BACK);
+        });
+    }
+
+    @Test
+    void blizzardAloneGivesTheCooldownBack() {
+        List<Held> pieces = List.of(worn("blizzard", 1));
+
+        assertThat(check(pieces, STILL)).containsExactly("near self 3.0");
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+            assertThat(attempt.notes()).containsExactly("No player within 3 blocks of the wearer was reached.",
+                Pending.GIVEN_BACK);
+        });
+
+        host.nearby.add(foe);
+        assertThat(checkAgain(self, pieces, STILL)).containsExactly("near self 3.0", "potion foe slowness 0 60");
+        assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+
+        assertThat(checkAgain(self, pieces, STILL)).isEmpty();
+        assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.COOLDOWN);
+    }
+
+    /** A region plugin with a region that denies PvP to whoever stands in it, as the wearer or as the target. */
+    private static final class NoPvpRegion implements RegionSource {
+
+        /** The names of the entities that stand in the region. */
+        final Set<String> inside = new HashSet<>();
+
+        @Override
+        public String name() {
+            return "WorldGuard";
+        }
+
+        @Override
+        public HookStatus status() {
+            return new HookStatus(name(), HookState.ON, "7.0.13", null);
+        }
+
+        @Override
+        public long failures() {
+            return 0;
+        }
+
+        @Override
+        public @Nullable String lastFailure() {
+            return null;
+        }
+
+        @Override
+        public Answer build(Player player, Location place) {
+            return Answer.ABSTAIN;
+        }
+
+        @Override
+        public Answer pvp(LivingEntity actor, LivingEntity target) {
+            return inside.contains(actor.getName()) || inside.contains(target.getName()) ? Answer.DENY : Answer.ABSTAIN;
+        }
+
+        @Override
+        public List<String> regionsAt(Location place) {
+            return List.of();
+        }
     }
 
     /** Makes the entity named {@code name} stand to every actor as {@code kind}, kept by no one. */

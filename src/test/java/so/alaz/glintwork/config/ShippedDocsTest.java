@@ -38,6 +38,7 @@ import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.mechanic.ArmorWear;
+import so.alaz.glintwork.mechanic.AuraPotion;
 import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.CropBreak;
 import so.alaz.glintwork.mechanic.CropGrow;
@@ -191,10 +192,10 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("angel", "battlecry", "boom", "charge", "commander",
+        assertThat(added).containsExactlyInAnyOrder("angel", "battlecry", "blizzard", "boom", "charge", "commander",
             "decapitation", "demonforged", "disarmer", "disorder", "doctor", "headless", "hellforged", "implants",
-            "inquisitive", "leadership", "lightning", "multiarrow", "nursery", "paralyze", "rage", "recover",
-            "revenge", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
+            "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery", "paralyze", "rage",
+            "recover", "revenge", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -540,6 +541,30 @@ class ShippedDocsTest {
                 List.of(key.getValue()), "level", 1, "duration", "16s", "renew", "11s", "radius", Map.of("base", 5,
                 "per-level", 1)));
         }
+    }
+
+    @Test
+    void theReadmeSaysBlizzardAndIntimidateReachOnlyPlayersInSightWhoAreNotFriends() throws IOException {
+        assertThat(prose("README.md")).contains("So are Blizzard and Intimidate: armor that gives the players within 3"
+            + " blocks of the wearer who are not friends Slowness and Weakness for a few seconds, at most once every 5"
+            + " seconds; only players in clear sight of the wearer are reached, protection plugins decide for each of"
+            + " them, and mobs, villagers, animals and armor stands are never reached.");
+        for (Map.Entry<String, String> key : Map.of("blizzard", "slowness", "intimidate", "weakness").entrySet()) {
+            String id = key.getKey();
+            assertThat(comments(ENCHANTMENTS.resolve(id + ".yml").toString())).as(id).contains("at most once every 5"
+                + " seconds. When no one is reached, the wait is not used. Only players in clear sight of the wearer"
+                + " are reached").contains("protection plugins decide for every other player, so no one in a region"
+                + " that denies PvP is reached. Mobs, villagers, animals, pets, armor stands and mannequins are never"
+                + " reached.");
+            Map<?, ?> trigger = firstTrigger(id);
+            assertThat(trigger.get("trigger")).as(id).isEqualTo(BuiltInTriggers.INTERVAL);
+            assertThat(trigger.get("cooldown")).as(id).isEqualTo("5s");
+            assertThat(trigger.containsKey("chance")).as(id).isFalse();
+        }
+        assertThat(firstEffect("blizzard")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("slowness"),
+            "level", 1, "duration", "3s", "radius", 3));
+        assertThat(firstEffect("intimidate")).isEqualTo(Map.of("type", AuraPotion.ID, "potions", List.of("weakness"),
+            "level", 1, "duration", "3s", "duration-per-level", "1s", "radius", 3));
     }
 
     @Test
@@ -1179,11 +1204,16 @@ class ShippedDocsTest {
 
     /** The first effect of the first trigger of the shipped enchantment {@code id}. */
     private static Map<?, ?> firstEffect(String id) throws IOException {
+        return (Map<?, ?>) ((List<?>) firstTrigger(id).get("effects")).getFirst();
+    }
+
+    /** The first trigger of the shipped enchantment {@code id}. */
+    private static Map<?, ?> firstTrigger(String id) throws IOException {
         YamlConfiguration file;
         try (Reader reader = Files.newBufferedReader(ENCHANTMENTS.resolve(id + ".yml"))) {
             file = YamlConfiguration.loadConfiguration(reader);
         }
-        return (Map<?, ?>) ((List<?>) file.getMapList("triggers").getFirst().get("effects")).getFirst();
+        return file.getMapList("triggers").getFirst();
     }
 
     /** The maps under {@code key}, such as the effects, in every trigger of the shipped enchantment {@code id}. */

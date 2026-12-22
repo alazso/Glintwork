@@ -825,6 +825,9 @@ enchant:
   blindness:
     name: "Blindness"
     description: "A hit may blind the victim for 3 seconds."
+  blizzard:
+    name: "Blizzard"
+    description: "Players within 3 blocks who are not friends get Slowness for 3 seconds, at most every 5 seconds."
   boom:
     name: "Boom"
     description: "An arrow or trident that lands may hurt the hostile mobs and players within 3 blocks for 2.5 hearts."
@@ -942,6 +945,9 @@ enchant:
   insomnia:
     name: "Insomnia"
     description: "Nausea, Mining Fatigue and Slowness while worn. Being hit may deal the hit back to the attacker."
+  intimidate:
+    name: "Intimidate"
+    description: "Players within 3 blocks who are not friends get Weakness for 3 seconds, longer at level II."
   leadership:
     name: "Leadership"
     description: "A hit by the wearer may deal a quarter heart more for each friend within 8 blocks, up to 2 hearts more."
