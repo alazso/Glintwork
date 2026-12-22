@@ -13,6 +13,7 @@ import so.alaz.glintwork.engine.Effect;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.OptionSchema;
 import so.alaz.glintwork.engine.Options;
+import so.alaz.glintwork.engine.Types;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
 
@@ -59,6 +60,10 @@ class EffectRulesTest {
         EngineTypes types = Fixtures.types();
         types.effects().register(narrow("dig", Set.of("block_mined")));
         types.effects().register(narrow("chop", Set.of("block_mined", "block_break")));
+        types.conditions().register(Types.condition("lit", "Holds under some triggers only.", OptionSchema.NONE,
+            Set.of("block_mined"), (activation, options) -> true));
+        types.conditions().register(Types.condition("dug", "Holds under some triggers only.", OptionSchema.NONE,
+            Set.of("block_mined", "block_break"), (activation, options) -> true));
         parser = new DefinitionParser(types, () -> {
             seen.add(Vocabulary.parsing().map(Vocabulary::categories).orElse(Set.of()).toString());
             return new Vocabulary(Set.of("pickaxe"), Set.of("ores"), Set.of("common"));
@@ -96,6 +101,28 @@ class EffectRulesTest {
         assertThat(errors(file("melee_hit", "", "      - {type: chop}\n")))
             .containsExactly("triggers[0].effects[0].type is chop, which acts only under"
                 + " the triggers block_break, block_mined; move it under one of the triggers block_break,"
+                + " block_mined.");
+    }
+
+    @Test
+    void aConditionLoadsUnderATriggerItHoldsUnder() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(file("block_mined", "    conditions:\n      - {type: lit}\n      - {type: dug}\n",
+            "      - {type: heal, amount: 1}\n"));
+
+        assertThat(parser.parse("test", "test.yml", yaml).entry().triggers()).singleElement()
+            .satisfies(binding -> assertThat(binding.conditions()).hasSize(2));
+        assertThat(Types.condition("any", "Holds anywhere.", OptionSchema.NONE, (activation, options) -> true)
+            .triggers()).isEmpty();
+    }
+
+    @Test
+    void aConditionUnderAnotherTriggerIsAnErrorThatNamesItsTrigger() throws Exception {
+        assertThat(errors(file("melee_hit", "    conditions:\n      - {type: lit}\n      - {type: dug}\n",
+            "      - {type: heal, amount: 1}\n")))
+            .containsExactly("triggers[0].conditions[0].type is lit, which holds only under the trigger block_mined;"
+                + " move it under trigger: block_mined.", "triggers[0].conditions[1].type is dug, which holds only"
+                + " under the triggers block_break, block_mined; move it under one of the triggers block_break,"
                 + " block_mined.");
     }
 

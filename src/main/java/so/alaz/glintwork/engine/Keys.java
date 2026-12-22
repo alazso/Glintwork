@@ -74,6 +74,8 @@ public final class Keys {
      * Set on every activation of {@link Pipeline#fire}, before its conditions are tested.
      */
     public static final ContextKey<List<Held>> HELD = ContextKey.of("held");
+    /** How the wearer moved since the check before, set by the {@code interval} trigger. */
+    public static final ContextKey<MotionCheck> MOTION = ContextKey.of("motion");
 
     private Keys() {
     }

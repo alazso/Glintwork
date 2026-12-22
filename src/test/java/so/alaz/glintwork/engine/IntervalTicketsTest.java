@@ -278,6 +278,24 @@ class IntervalTicketsTest {
     }
 
     @Test
+    void aNewTicketHasAFreshTracker() {
+        MotionTracker.Sample here = new MotionTracker.Sample(new UUID(0, 9), 0, 64, 0, 0, 0, null, true, 0);
+        tickets.refresh(steve, body, true);
+        MotionTracker first = started.getFirst().ticket.motion();
+        first.check(here);
+        assertThat(first.check(here).first()).isFalse();
+
+        tickets.refresh(steve, body, true);
+        assertThat(started.getLast().ticket.motion()).isSameAs(first);
+        tickets.stop(steve, IntervalStats.Ended.NOTHING_TO_RUN);
+        tickets.refresh(steve, body, true);
+
+        assertThat(started).hasSize(2);
+        assertThat(started.getLast().ticket.motion()).isNotSameAs(first);
+        assertThat(started.getLast().ticket.motion().check(here).first()).isTrue();
+    }
+
+    @Test
     void delaysSpreadOverTwentyTicks() {
         IntStream.range(0, 40).forEach(player -> tickets.refresh(new UUID(1, player), new Body("p" + player), true));
 

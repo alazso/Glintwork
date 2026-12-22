@@ -63,6 +63,7 @@ public final class IntervalTickets<P> {
     public static final class Ticket<P> {
 
         private final P owner;
+        private final MotionTracker motion = new MotionTracker();
         private volatile @Nullable Handle handle;
 
         private Ticket(P owner) {
@@ -72,6 +73,11 @@ public final class IntervalTickets<P> {
         /** The entity object the task runs on. */
         public P owner() {
             return owner;
+        }
+
+        /** Compares the checks of this task, one after the other; each ticket starts with a tracker of its own. */
+        public MotionTracker motion() {
+            return motion;
         }
 
         /** Whether the task runs on {@code owner}, the same object, and the server still runs it. */

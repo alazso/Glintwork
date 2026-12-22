@@ -19,6 +19,8 @@ import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.IntervalPlan;
 import so.alaz.glintwork.engine.IntervalStats;
 import so.alaz.glintwork.engine.IntervalTickets;
+import so.alaz.glintwork.engine.Keys;
+import so.alaz.glintwork.engine.MotionCheck;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.taffy.platform.Scheduler;
@@ -29,8 +31,10 @@ import so.alaz.taffy.platform.Scheduler;
  * {@link IntervalTickets}. A mob, an armor stand or a mannequin never gets one.
  *
  * <p>Each check skips a dead player and a player in spectator mode, reads the six slots again, each on its own, and
- * ends the task when nothing it reads answers the trigger or Glintwork stands by. An exception in a check is reported
- * once and the task goes on; any other error ends the task and is thrown on.
+ * ends the task when nothing it reads answers the trigger or Glintwork stands by. Otherwise it compares how the player
+ * stands and steers with the check before, through the tracker of its ticket, and puts that on each activation under
+ * {@link Keys#MOTION}. An exception in a check is reported once and the task goes on; any other error ends the task
+ * and is thrown on.
  *
  * <p>{@link #close} and {@link #live} may be called from any thread; every other method runs on the thread that owns
  * the entity.
@@ -129,8 +133,9 @@ public final class IntervalTasks {
                 tickets.stop(id, ticket, IntervalStats.Ended.NOTHING_TO_RUN);
                 return;
             }
+            MotionCheck motion = ticket.motion().check(BukkitMotion.read(player));
             stats.checked();
-            pipeline.fire(BuiltInTriggers.INTERVAL, player, held, activation -> { });
+            pipeline.fire(BuiltInTriggers.INTERVAL, player, held, activation -> activation.set(Keys.MOTION, motion));
         } catch (RuntimeException failure) {
             report(SOURCE, failure);
         } catch (Error error) {

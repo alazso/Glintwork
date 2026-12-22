@@ -1,6 +1,8 @@
 package so.alaz.glintwork.engine;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiPredicate;
 import org.bukkit.entity.LivingEntity;
 
@@ -13,6 +15,12 @@ public final class BuiltInConditions {
         OptionTypes.decimal(0, BuiltInEffects.MOST_HEALTH), "The health, in half hearts.");
     private static final Option<List<String>> WORLDS = Option.required("worlds", OptionTypes.texts(),
         "The names of the worlds.");
+    private static final Option<Double> BLOCKS = Option.optional("blocks", OptionTypes.decimal(0.1, 16), 1.0,
+        "The least distance the wearer must have moved since the check a second before, in blocks.");
+    private static final Option<Duration> TURNED_WITHIN = Option.optional("turned-within",
+        OptionTypes.duration(Duration.ofSeconds(1), Duration.ofMinutes(10)), Duration.ofMinutes(1),
+        "How recently the wearer must have turned the view: a player at the keyboard turns it often, a key held down"
+            + " by a weight does not.");
 
     private BuiltInConditions() {
     }
@@ -102,6 +110,25 @@ public final class BuiltInConditions {
                         + " did not count as a friend.");
                 }
                 return relation == Relations.Relation.FRIENDLY;
+            }));
+
+        conditions.register(Types.condition("moving",
+            "Holds when the wearer moved on their own since the check a second before: at least blocks, while"
+                + " pressing a movement key or jump, sprinting, gliding, swimming or turning the view, riding nothing,"
+                + " and with a turn of the view within turned-within. A move of more than 64 blocks counts as a"
+                + " teleport, and the first check in a world does not count.",
+            OptionSchema.of(BLOCKS, TURNED_WITHIN), Set.of(BuiltInTriggers.INTERVAL), (activation, options) -> {
+                MotionCheck motion = activation.get(Keys.MOTION).orElse(null);
+                if (motion == null) {
+                    activation.note("The trigger " + activation.trigger()
+                        + " carries no check of how the wearer moved.");
+                    return false;
+                }
+                String why = motion.why(options.get(BLOCKS), options.get(TURNED_WITHIN));
+                if (why != null) {
+                    activation.note(why);
+                }
+                return why == null;
             }));
     }
 

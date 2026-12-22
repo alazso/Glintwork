@@ -21,11 +21,16 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.bukkit.GameMode;
+import org.bukkit.Input;
+import org.bukkit.World;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.EntityEquipment;
@@ -41,6 +46,8 @@ import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Held;
 import so.alaz.glintwork.engine.IntervalPlan;
 import so.alaz.glintwork.engine.IntervalStats;
+import so.alaz.glintwork.engine.Keys;
+import so.alaz.glintwork.engine.MotionCheck;
 import so.alaz.glintwork.engine.OptionSchema;
 import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Pipeline;
@@ -95,6 +102,8 @@ class IntervalTasksTest {
         (source, error) -> errors.add(source + ": " + error.getMessage()));
 
     private final Player steve = mock(Player.class);
+    private final Input input = mock(Input.class);
+    private final List<MotionCheck> motions = new ArrayList<>();
 
     IntervalTasksTest() {
         types.effects().register(Types.effect("mark", "Records that it ran.", OptionSchema.NONE,
@@ -103,7 +112,10 @@ class IntervalTasksTest {
         types.effects().register(Types.effect("crash", "Throws an error.", OptionSchema.NONE, (activation, options) -> {
             throw new Broken();
         }));
+        types.effects().register(Types.effect("motion", "Records how the wearer moved.", OptionSchema.NONE,
+            (activation, options) -> motions.add(activation.get(Keys.MOTION).orElseThrow())));
         define("nursery", true, "mark");
+        define("walker", true, "motion");
         define("crasher", true, "crash");
         define("asleep", false, "mark");
         when(scheduler.repeatingEntity(any(Entity.class), any(Runnable.class), any(Runnable.class),
@@ -136,6 +148,10 @@ class IntervalTasksTest {
         when(steve.isOnline()).thenReturn(true);
         when(steve.getGameMode()).thenReturn(GameMode.SURVIVAL);
         when(steve.getEquipment()).thenReturn(mock(EntityEquipment.class));
+        World world = mock(World.class);
+        when(world.getUID()).thenReturn(new UUID(0, 9));
+        when(steve.getWorld()).thenReturn(world);
+        when(steve.getCurrentInput()).thenReturn(input);
     }
 
     private void define(String id, boolean enabled, String effect) {
@@ -188,6 +204,95 @@ class IntervalTasksTest {
             .satisfies(kept -> assertThat(kept.key()).isEqualTo("nursery#0#interval"));
         assertThat(value("Interval checks")).isEqualTo("2 run, 0 skipped dead or spectating");
         assertThat(tasks.getFirst().isCancelled()).isFalse();
+    }
+
+    @Test
+    void aRunPutsHowThePlayerMovedSinceTheCheckBeforeOnTheActivation() {
+        wear(Slot.CHEST, "walker", 1);
+        intervals.refresh(steve, new IntervalPlan(new TreeSet<>(Set.of("walker"))));
+
+        check();
+        when(steve.getX()).thenReturn(3.0);
+        when(steve.getZ()).thenReturn(-4.0);
+        when(input.isForward()).thenReturn(true);
+        check();
+
+        assertThat(motions).hasSize(2);
+        assertThat(motions.getFirst().first()).isTrue();
+        assertThat(motions.getLast().first()).isFalse();
+        assertThat(motions.getLast().distance()).isEqualTo(5);
+        assertThat(motions.getLast().steered()).isTrue();
+        assertThat(motions.getLast().moving(1, Duration.ofMinutes(1))).isTrue();
+    }
+
+    @Test
+    void sprintingCountsAsSteering() {
+        wear(Slot.CHEST, "walker", 1);
+        intervals.refresh(steve, new IntervalPlan(new TreeSet<>(Set.of("walker"))));
+        check();
+
+        when(steve.getX()).thenReturn(5.0);
+        check();
+        when(steve.getX()).thenReturn(10.0);
+        when(steve.isSprinting()).thenReturn(true);
+        check();
+        when(steve.isSprinting()).thenReturn(false);
+        when(steve.isGliding()).thenReturn(true);
+        when(steve.getX()).thenReturn(30.0);
+        check();
+        when(steve.isGliding()).thenReturn(false);
+        when(steve.isSwimming()).thenReturn(true);
+        when(steve.getX()).thenReturn(32.0);
+        check();
+
+        assertThat(motions).extracting(MotionCheck::steered).containsExactly(false, false, true, true, true);
+    }
+
+    @Test
+    void eachKeyOfTheInputCountsAsSteering() {
+        wear(Slot.CHEST, "walker", 1);
+        intervals.refresh(steve, new IntervalPlan(new TreeSet<>(Set.of("walker"))));
+        check();
+
+        List<Supplier<Boolean>> keys = List.of(input::isBackward, input::isLeft, input::isRight,
+            input::isJump);
+        for (Supplier<Boolean> key : keys) {
+            when(key.get()).thenReturn(true);
+            check();
+            when(key.get()).thenReturn(false);
+        }
+        check();
+
+        assertThat(motions).extracting(MotionCheck::steered).containsExactly(false, true, true, true, true, false);
+    }
+
+    @Test
+    void aPlayerInAMinecartRidesIt() {
+        wear(Slot.CHEST, "walker", 1);
+        intervals.refresh(steve, new IntervalPlan(new TreeSet<>(Set.of("walker"))));
+        Minecart cart = mock(Minecart.class);
+        when(cart.getType()).thenReturn(EntityType.MINECART);
+        when(steve.getVehicle()).thenReturn(cart);
+
+        check();
+
+        assertThat(motions).singleElement().satisfies(motion -> assertThat(motion.vehicle()).isEqualTo("minecart"));
+    }
+
+    @Test
+    void aNewTaskStartsItsMotionOver() {
+        wear(Slot.CHEST, "walker", 1);
+        IntervalPlan walker = new IntervalPlan(new TreeSet<>(Set.of("walker")));
+        intervals.refresh(steve, walker);
+        check();
+        check();
+
+        intervals.stop(steve, IntervalStats.Ended.LEFT_OR_DIED);
+        intervals.refresh(steve, walker);
+        check();
+
+        assertThat(runs).hasSize(2);
+        assertThat(motions).extracting(MotionCheck::first).containsExactly(true, false, true);
     }
 
     @Test
