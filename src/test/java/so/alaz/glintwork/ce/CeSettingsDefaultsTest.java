@@ -1,0 +1,123 @@
+package so.alaz.glintwork.ce;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+class CeSettingsDefaultsTest {
+
+    /** The environment variable that names a folder with a default {@code config.yml} of CrazyEnchantments. */
+    static final String SOURCE = "GLINTWORK_CE_CONFIG_DEFAULTS";
+
+    private static final String FILE = CeConfigFixture.FILE;
+    private static final String COST = "Categories.Common.Cost";
+
+    private final CeSettingsDefaults defaults = CeConfigFixture.DEFAULTS;
+
+    private boolean edited(String path, Object value) {
+        return defaults.edited(CeKeys.rule(FILE, path).orElseThrow(), FILE, path, value);
+    }
+
+    @Test
+    void theTableHoldsEveryValueOfTheDefaultFile() {
+        assertThat(defaults.paths(FILE)).hasSize(364).startsWith("Settings.Prefix", "Settings.Toggle-Metrics");
+        assertThat(defaults.paths(FILE)).filteredOn(path -> path.startsWith("Categories.")).hasSize(128);
+        assertThat(defaults.of(FILE, COST)).contains("20");
+        assertThat(defaults.of(FILE, "Settings.LostBook.Model.Key")).contains("");
+        assertThat(defaults.of(FILE, "Categories.Common.LostBook.FireworkColors")).contains("Red, White, Blue");
+        assertThat(defaults.of(FILE, "Settings.InvName").orElseThrow()).matches("#[0-9a-f]{16}");
+        assertThat(defaults.of(FILE, "Settings.Nothing")).isEmpty();
+        assertThat(defaults.of("Tinker.yml", COST)).isEmpty();
+        assertThat(defaults.paths("Tinker.yml")).isEmpty();
+    }
+
+    @Test
+    void aCategoryIsFoundWithoutRegardToTheCaseOfItsName() {
+        assertThat(defaults.of(FILE, "Categories.common.Cost")).contains("20");
+        assertThat(defaults.of(FILE, "Categories.MYTHICAL.Rarity")).contains("10");
+        assertThat(defaults.of(FILE, "Categories.common.cost")).isEmpty();
+        assertThat(defaults.of(FILE, "Categories.Heroic.Cost")).isEmpty();
+        assertThat(defaults.of(FILE, "Categories.Common")).isEmpty();
+    }
+
+    @Test
+    void aScalarIsComparedAsTextWithoutRegardToCase() {
+        assertThat(edited(COST, 20)).isFalse();
+        assertThat(edited(COST, "20")).isFalse();
+        assertThat(edited(COST, " 20 ")).isFalse();
+        assertThat(edited(COST, 21)).isTrue();
+        assertThat(edited("Categories.Common.Currency", "xp_level")).isFalse();
+        assertThat(edited("Categories.Common.Currency", "XP_LEVEL")).isFalse();
+        assertThat(edited("Categories.Common.Currency", "Vault")).isTrue();
+        assertThat(edited("Settings.Toggle-Metrics", "TRUE")).isFalse();
+        assertThat(edited("Settings.Toggle-Metrics", false)).isTrue();
+        assertThat(edited("Settings.EnchantmentOptions.Rage-Increase", 0.1)).isFalse();
+    }
+
+    @Test
+    void aMissingKeyHasTheValueCrazyEnchantmentsUsesForIt() {
+        assertThat(edited("Categories.Common.EnchOptions.MaxLvlToggle", null)).isTrue();
+        assertThat(edited("Settings.Toggle-Metrics", null)).isTrue();
+        assertThat(edited("Categories.Common.InGUI", null)).isFalse();
+        assertThat(edited("Settings.GUISize", null)).isFalse();
+        assertThat(edited("Settings.Costs.Scrambler.Cost", null)).isTrue();
+    }
+
+    @Test
+    void aKeyTheDefaultFileLacksIsEditedWhenItHoldsSomething() {
+        assertThat(edited("Settings.Scrambler.Player", null)).isFalse();
+        assertThat(edited("Settings.Scrambler.Player", "")).isFalse();
+        assertThat(edited("Settings.Scrambler.Player", "Notch")).isTrue();
+        assertThat(edited("Categories.Heroic.Cost", null)).isFalse();
+        assertThat(edited("Categories.Heroic.Cost", 5)).isTrue();
+        assertThat(edited("Categories.Heroic.Lore", List.of())).isFalse();
+    }
+
+    @Test
+    void aTextIsComparedByTheHashOfItsLinesWithoutColourCodes() {
+        CeSettingsDefaults changed = defaults.with(FILE, "Settings.InvName",
+            CeSettingsDefaults.stored(CeKeys.Shape.TEXT, "&4&lThe Shop"));
+        CeKeys.Rule rule = CeKeys.rule(FILE, "Settings.InvName").orElseThrow();
+
+        assertThat(changed.edited(rule, FILE, "Settings.InvName", "&4&lThe Shop")).isFalse();
+        assertThat(changed.edited(rule, FILE, "Settings.InvName", "&a The  Shop ")).isFalse();
+        assertThat(changed.edited(rule, FILE, "Settings.InvName", "The Store")).isTrue();
+        assertThat(defaults.edited(rule, FILE, "Settings.InvName", "&4&lThe Shop")).isTrue();
+        assertThat(CeSettingsDefaults.hash(List.of("&7one", "two"))).isEqualTo(CeSettingsDefaults.hash("one\ntwo"))
+            .isNotEqualTo(CeSettingsDefaults.hash(List.of("two", "one"))).matches("[0-9a-f]{16}");
+    }
+
+    @Test
+    void aListOfNamesIsComparedAsASet() {
+        String regions = "Settings.EnchantmentOptions.Wings.Regions";
+
+        assertThat(defaults.of(FILE, regions)).contains("Free_Fly,SafeZone");
+        assertThat(edited(regions, List.of("safezone", "FREE_FLY"))).isFalse();
+        assertThat(edited(regions, List.of("Free_Fly"))).isTrue();
+        assertThat(edited(regions, List.of("Free_Fly", "SafeZone", "Spawn"))).isTrue();
+        assertThat(edited("Settings.EnchantmentOptions.Wings.Worlds.Whitelisted", "hub_example")).isFalse();
+    }
+
+    @Test
+    void theTableMatchesTheDefaultFile() throws Exception {
+        String source = System.getenv(SOURCE);
+        assumeTrue(source != null && !source.isBlank(), SOURCE + " names no folder");
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(Files.readString(Path.of(source, FILE)));
+        List<String> header = CeConfigFixture.shipped("/ce-settings-defaults.properties").lines()
+            .filter(line -> line.startsWith("#")).toList();
+
+        List<String> corrected = new ArrayList<>(header);
+        corrected.addAll(CeConfigFixture.table(yaml));
+
+        assertThat(CeConfigFixture.shipped("/ce-settings-defaults.properties").lines().toList())
+            .as("ce-settings-defaults.properties as it has to be:\n" + String.join("\n", corrected))
+            .isEqualTo(corrected);
+    }
+}

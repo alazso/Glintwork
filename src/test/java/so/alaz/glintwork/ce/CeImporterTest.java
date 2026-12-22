@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,6 +39,7 @@ class CeImporterTest {
         """;
     private static final String NO_TYPES = "Enchantment-Types.yml does not exist, so no item type is imported.";
     private static final String NO_ENCHANTMENTS = "Enchantments.yml does not exist, so no enchantment is imported.";
+    private static final String NO_CONFIG = "config.yml does not exist, so no setting or category is imported.";
 
     @TempDir
     Path plugins;
@@ -57,16 +59,24 @@ class CeImporterTest {
         }
         Files.writeString(data.resolve("lang/en.yml"), CeTextImportTest.shipped());
         Files.writeString(data.resolve("groups.yml"), GroupsEditTest.shipped());
+        Files.writeString(data.resolve("categories.yml"), CeConfigFixture.shipped("/categories.yml"));
+        Files.writeString(data.resolve("config.yml"), CeConfigFixture.shipped("/config.yml"));
         CeAliases aliases = CeAliases.load();
         CeDefaults defaults = CeDefaults.load();
         importer = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, () -> Set.of("sword"),
             () -> Set.of("common", "rare", "legendary")), new CeTextImport(aliases, defaults),
-            new CeGroupImport(defaults, new TestMaterials()), () -> locale, mock(Scheduler.class));
+            new CeGroupImport(defaults, new TestMaterials()), new CeConfigImport(CeConfigFixture.DEFAULTS),
+            () -> locale, mock(Scheduler.class));
     }
 
     private void write(String text) throws IOException {
         Files.createDirectories(source);
         Files.writeString(source.resolve("Enchantments.yml"), text);
+    }
+
+    private void config(YamlConfiguration yaml) throws IOException {
+        Files.createDirectories(source);
+        Files.writeString(source.resolve("config.yml"), yaml.saveToString());
     }
 
     private void types(String... helmet) throws IOException {
@@ -123,7 +133,8 @@ class CeImporterTest {
         ImportReport again = importer.work(false);
 
         assertThat(report.imported()).containsExactly("viper: max-level 3 to 7");
-        assertThat(report.warnings()).singleElement().asString().endsWith(NO_TYPES);
+        assertThat(report.warnings()).hasSize(2).first().asString().endsWith(NO_CONFIG);
+        assertThat(report.warnings()).last().asString().endsWith(NO_TYPES);
         assertThat(again.imported()).isEmpty();
         TreeMap<String, String> after = tree();
         assertThat(after.get("CrazyEnchantments/Enchantments.yml")).isEqualTo(SOURCE);
@@ -169,14 +180,15 @@ class CeImporterTest {
     @Test
     void aMissingABrokenAndAnEmptySourceFileAreWarnings() throws IOException {
         Files.createDirectories(source);
-        assertThat(importer.work(false).warnings()).hasSize(2).first().asString().endsWith(NO_ENCHANTMENTS);
+        assertThat(importer.work(false).warnings()).hasSize(3).first().asString().endsWith(NO_CONFIG);
+        assertThat(importer.work(false).warnings()).element(1).asString().endsWith(NO_ENCHANTMENTS);
         assertThat(importer.work(false).warnings()).last().asString().endsWith(NO_TYPES);
         write("Enchantments: [");
-        assertThat(importer.work(false).warnings()).hasSize(2).first().asString()
+        assertThat(importer.work(false).warnings()).hasSize(3).element(1).asString()
             .startsWith("Enchantments.yml of CrazyEnchantments has errors, so no enchantment is imported: ");
         write("Other: 1\n");
-        assertThat(importer.work(false).warnings()).hasSize(2)
-            .startsWith("Enchantments.yml of CrazyEnchantments has no Enchantments section.");
+        assertThat(importer.work(false).warnings()).hasSize(3)
+            .contains("Enchantments.yml of CrazyEnchantments has no Enchantments section.");
     }
 
     @Test
@@ -184,12 +196,12 @@ class CeImporterTest {
         write(SOURCE);
         Files.writeString(source.resolve("Enchantment-Types.yml"), "Types: [");
         ImportReport broken = importer.work(true);
-        assertThat(broken.warnings()).singleElement().asString()
+        assertThat(broken.warnings()).hasSize(2).last().asString()
             .startsWith("Enchantment-Types.yml of CrazyEnchantments has errors, so no item type is imported: ");
         assertThat(broken.imported()).containsExactly("viper: max-level 3 to 7");
         Files.writeString(source.resolve("Enchantment-Types.yml"), "Other: 1\n");
-        assertThat(importer.work(true).warnings())
-            .containsExactly("Enchantment-Types.yml of CrazyEnchantments has no Types section.");
+        assertThat(importer.work(true).warnings()).hasSize(2)
+            .endsWith("Enchantment-Types.yml of CrazyEnchantments has no Types section.");
     }
 
     @Test
@@ -198,7 +210,7 @@ class CeImporterTest {
 
         ImportReport report = importer.work(false);
 
-        assertThat(report.warnings()).singleElement().asString().endsWith(NO_ENCHANTMENTS);
+        assertThat(report.warnings()).hasSize(2).last().asString().endsWith(NO_ENCHANTMENTS);
         assertThat(report.imported()).hasSize(2);
         assertThat(Files.readString(data.resolve("groups.yml"))).contains("turtle_helmet, carved_pumpkin]");
     }
@@ -274,5 +286,86 @@ class CeImporterTest {
             + " Latin-1, so check the letters outside English.");
         assertThat(report.skipped()).containsExactly("Viper: the name holds letters outside English and"
             + " Enchantments.yml is not UTF-8. Save it as UTF-8, then import again.");
+    }
+
+    @Test
+    void theSettingsAndCategoriesAreImportedFirstAndWithoutTheOtherFiles() throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Categories.Common.Cost", 35);
+        yaml.set("Settings.EnchantmentOptions.Limit.Default-Limit", 5);
+        config(yaml);
+        write(SOURCE);
+        TreeMap<String, String> before = tree();
+
+        ImportReport preview = importer.work(true);
+        assertThat(tree()).isEqualTo(before);
+        ImportReport report = importer.work(false);
+
+        assertThat(report.imported()).containsExactly("categories.yml: common cost 20 xp_levels to 35 xp_levels",
+            "config.yml: enchanting.limit 10 to 5",
+            "config.yml: enchanting.base-limit 8 to 5, so that enchanting.limit 5 holds", "viper: max-level 3 to 7");
+        assertThat(preview).isEqualTo(report);
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.warnings()).noneMatch(line -> line.endsWith(NO_CONFIG)).last().asString().endsWith(NO_TYPES);
+        TreeMap<String, String> after = tree();
+        assertThat(copies()).hasSize(3);
+        for (String file : List.of("categories.yml", "config.yml", "enchantments/viper.yml")) {
+            String name = file.substring(file.lastIndexOf('/') + 1);
+            assertThat(copies()).filteredOn(copy -> copy.contains(name)).singleElement()
+                .satisfies(copy -> assertThat(after.get(copy)).isEqualTo(before.get("Glintwork/" + file)));
+        }
+        assertThat(after.get("Glintwork/categories.yml")).isEqualTo(
+            before.get("Glintwork/categories.yml").replace("    cost: 20\n", "    cost: 35\n"));
+        assertThat(after.get("CrazyEnchantments/config.yml")).isEqualTo(before.get("CrazyEnchantments/config.yml"));
+        assertThat(importer.work(false).imported()).isEmpty();
+        assertThat(tree()).isEqualTo(after);
+    }
+
+    @Test
+    void aBrokenSettingsFileIsAWarningAndTheOtherFilesAreImported() throws IOException {
+        write(SOURCE);
+        Files.writeString(source.resolve("config.yml"), "Settings: [");
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.warnings()).first().asString()
+            .startsWith("config.yml of CrazyEnchantments has errors, so no setting or category is imported: ");
+        assertThat(report.imported()).containsExactly("viper: max-level 3 to 7");
+        assertThat(report.skipped()).isEmpty();
+    }
+
+    @Test
+    void aSettingsFileThatIsNotUtf8IsReadWithAWarning() throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Categories.Common.Cost", 35);
+        yaml.set("Settings.Scrambler.Player", "Ren\u00e9");
+        Files.createDirectories(source);
+        Files.write(source.resolve("config.yml"), yaml.saveToString().getBytes(StandardCharsets.ISO_8859_1));
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.warnings()).first().isEqualTo("config.yml of CrazyEnchantments is not UTF-8 text. It is read"
+            + " as Latin-1, so check the letters outside English.");
+        assertThat(report.imported()).containsExactly("categories.yml: common cost 20 xp_levels to 35 xp_levels");
+        assertThat(report.skipped()).containsExactly("config.yml of CrazyEnchantments: Settings.Scrambler.Player"
+            + " Ren\u00e9 is not imported. Glintwork has no skull owner setting.");
+    }
+
+    @Test
+    void aMissingFileOfGlintworkKeepsOnlyItsValuesFromBeingImported() throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Categories.Common.Cost", 35);
+        yaml.set("Settings.EnchantmentOptions.Limit.Default-Limit", 5);
+        config(yaml);
+        Files.delete(data.resolve("categories.yml"));
+        Files.write(data.resolve("config.yml"), "locale:\n  default: fran\u00e7ais\n"
+            .getBytes(StandardCharsets.ISO_8859_1));
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.skipped()).containsExactly("categories.yml does not exist, so no category is imported.",
+            "config.yml has errors or is not UTF-8, so no setting is imported. Fix it, then import again.");
+        assertThat(report.imported()).isEmpty();
+        assertThat(copies()).isEmpty();
     }
 }

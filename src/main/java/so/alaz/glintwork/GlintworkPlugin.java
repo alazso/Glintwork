@@ -46,6 +46,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.api.Glintwork;
 import so.alaz.glintwork.ce.CeAliases;
+import so.alaz.glintwork.ce.CeConfigImport;
+import so.alaz.glintwork.ce.CeSettingsDefaults;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
 import so.alaz.glintwork.ce.CeDefaults;
@@ -573,7 +575,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         Importers importers = Importers.create(getLogger(), errors).register(new CeImporter(
             folder.resolveSibling(CeStandby.PLUGIN), folder, new CeEnchantmentImport(aliases, defaults,
                 () -> catalog.groups().ids(), () -> catalog.categories().ids()), new CeTextImport(aliases, defaults),
-            new CeGroupImport(defaults, materials), () -> settings.get().locale().fallback(), scheduler));
+            new CeGroupImport(defaults, materials), new CeConfigImport(CeSettingsDefaults.load()),
+            () -> settings.get().locale().fallback(), scheduler));
         CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
             CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), error -> errors.report("ce:lore", error)));
         items = new ItemAccess(new ItemData(ceFormat),

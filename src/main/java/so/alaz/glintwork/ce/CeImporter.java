@@ -23,11 +23,12 @@ import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * The import from the folder of CrazyEnchantments, which it only reads. It changes three targets in the data folder
- * of Glintwork: the definition files in the {@code enchantments} folder, the language file of the default locale in
- * the {@code lang} folder, and {@code groups.yml}. It keeps a copy of each file it changes in {@code backups/import}.
- * {@code Enchantments.yml} and {@code Enchantment-Types.yml} are imported apart, so that one of them missing or
- * broken does not keep the other from being imported.
+ * The import from the folder of CrazyEnchantments, which it only reads. It changes five targets in the data folder
+ * of Glintwork: {@code categories.yml}, {@code config.yml}, the definition files in the {@code enchantments} folder,
+ * the language file of the default locale in the {@code lang} folder, and {@code groups.yml}. It keeps a copy of
+ * each file it changes in {@code backups/import}. {@code config.yml}, {@code Enchantments.yml} and
+ * {@code Enchantment-Types.yml} are imported apart and in that order, so that one of them missing or broken does
+ * not keep the others from being imported.
  */
 public final class CeImporter implements Importer {
 
@@ -38,6 +39,8 @@ public final class CeImporter implements Importer {
 
     private static final String FILE = "Enchantments.yml";
     private static final String TYPES = "Enchantment-Types.yml";
+    private static final String CONFIG = "config.yml";
+    private static final String CATEGORIES = "categories.yml";
     private static final String GROUPS = "groups.yml";
     private static final String LANG = "lang";
     private static final int KEPT = 20;
@@ -47,6 +50,7 @@ public final class CeImporter implements Importer {
     private final CeEnchantmentImport enchantments;
     private final CeTextImport text;
     private final CeGroupImport groups;
+    private final CeConfigImport config;
     private final Supplier<String> locale;
     private final Scheduler scheduler;
 
@@ -56,16 +60,18 @@ public final class CeImporter implements Importer {
      * @param enchantments imports the values of {@code Enchantments.yml}
      * @param text imports the names and descriptions of {@code Enchantments.yml}
      * @param groups imports {@code Enchantment-Types.yml}
+     * @param config imports {@code config.yml}
      * @param locale gives the default locale as the settings write it
      * @param scheduler runs the file work off the server threads
      */
     public CeImporter(Path source, Path dataFolder, CeEnchantmentImport enchantments, CeTextImport text,
-                      CeGroupImport groups, Supplier<String> locale, Scheduler scheduler) {
+                      CeGroupImport groups, CeConfigImport config, Supplier<String> locale, Scheduler scheduler) {
         this.source = Objects.requireNonNull(source, "source");
         this.dataFolder = Objects.requireNonNull(dataFolder, "dataFolder");
         this.enchantments = Objects.requireNonNull(enchantments, "enchantments");
         this.text = Objects.requireNonNull(text, "text");
         this.groups = Objects.requireNonNull(groups, "groups");
+        this.config = Objects.requireNonNull(config, "config");
         this.locale = Objects.requireNonNull(locale, "locale");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
     }
@@ -109,9 +115,35 @@ public final class CeImporter implements Importer {
     ImportReport work(boolean dryRun) {
         ImportReport.Builder report = ImportReport.builder();
         Path backups = dataFolder.resolve(BACKUPS);
+        config(dryRun, backups, report);
         enchantments(dryRun, backups, report);
         types(dryRun, backups, report);
         return report.build();
+    }
+
+    private void config(boolean dryRun, Path backups, ImportReport.Builder report) {
+        Path file = source.resolve(CONFIG);
+        if (!Files.isRegularFile(file)) {
+            report.warning(file + " does not exist, so no setting or category is imported.");
+            return;
+        }
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.loadFromString(text(file, CONFIG, report).text());
+        } catch (InvalidConfigurationException failure) {
+            report.warning(CONFIG + " of CrazyEnchantments has errors, so no setting or category is imported: "
+                + failure.getMessage());
+            return;
+        } catch (IOException failure) {
+            report.skipped(CONFIG + " of CrazyEnchantments could not be read: " + failure.getMessage());
+            return;
+        }
+        try {
+            config.run(yaml, file(dataFolder.resolve(CATEGORIES), CATEGORIES, backups),
+                file(dataFolder.resolve(CONFIG), CONFIG, backups), dryRun, report);
+        } catch (IOException failure) {
+            report.skipped(CATEGORIES + " or " + CONFIG + " could not be read or written: " + failure.getMessage());
+        }
     }
 
     private void enchantments(boolean dryRun, Path backups, ImportReport.Builder report) {

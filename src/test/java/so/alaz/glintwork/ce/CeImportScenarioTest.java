@@ -22,15 +22,19 @@ import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.config.LoreSettings;
+import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.IntRange;
 import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.info.InfoDetail;
 import so.alaz.glintwork.info.InfoText;
@@ -91,6 +95,8 @@ class CeImportScenarioTest {
         }
         Files.writeString(data.resolve("lang/en.yml"), CeTextImportTest.shipped());
         Files.writeString(data.resolve("groups.yml"), GroupsEditTest.shipped());
+        Files.writeString(data.resolve("categories.yml"), CeConfigFixture.shipped("/categories.yml"));
+        Files.writeString(data.resolve("config.yml"), CeConfigFixture.shipped("/config.yml"));
         try (InputStream stream = getClass().getResourceAsStream("/categories.yml")) {
             categories = Categories.read(
                 StrictYaml.parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8), "categories.yml"),
@@ -100,8 +106,8 @@ class CeImportScenarioTest {
 
     private ImportReport apply(String locale) {
         return new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, Set::of, Set::of),
-            new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()), () -> locale,
-            mock(Scheduler.class)).work(false);
+            new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()),
+            new CeConfigImport(CeConfigFixture.DEFAULTS), () -> locale, mock(Scheduler.class)).work(false);
     }
 
     private void types(Consumer<Map<String, List<String>>> edit) throws IOException {
@@ -289,5 +295,183 @@ class CeImportScenarioTest {
         assertThat(book(eligibility, "glowing", "leather_helmet")).isEqualTo(Verdict.Reason.ITEM);
         assertThat(book(eligibility, "hulk", "leather_helmet")).isEqualTo(Verdict.Reason.NONE);
         assertThat(book(eligibility, "glowing", "iron_helmet")).isEqualTo(Verdict.Reason.NONE);
+    }
+
+    private void settings(Consumer<YamlConfiguration> edit) throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source();
+        edit.accept(yaml);
+        Files.writeString(source.resolve("config.yml"), yaml.saveToString());
+    }
+
+    private Categories categoriesOnDisk() throws Exception {
+        return Categories.read(StrictYaml.parse(Files.readString(data.resolve("categories.yml")), "categories.yml"),
+            "categories.yml");
+    }
+
+    private Settings settingsOnDisk() throws Exception {
+        return Settings.read(StrictYaml.parse(Files.readString(data.resolve("config.yml")), "config.yml"),
+            "config.yml");
+    }
+
+    private static List<String> comments(String text) {
+        return text.lines().filter(line -> line.strip().startsWith("#")).toList();
+    }
+
+    @Test
+    void aServerThatSellsCommonBooksFor35LevelsWithALimitOf5KeepsBoth() throws Exception {
+        settings(yaml -> {
+            yaml.set("Categories.Common.Cost", 35);
+            yaml.set("Settings.EnchantmentOptions.Limit.Default-Limit", 5);
+        });
+        String categoriesBefore = Files.readString(data.resolve("categories.yml"));
+        String configBefore = Files.readString(data.resolve("config.yml"));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).containsExactly("categories.yml: common cost 20 xp_levels to 35 xp_levels",
+            "config.yml: enchanting.limit 10 to 5",
+            "config.yml: enchanting.base-limit 8 to 5, so that enchanting.limit 5 holds");
+        assertThat(categoriesOnDisk().find("common").orElseThrow().cost()).isEqualTo(35);
+        assertThat(categoriesOnDisk().find("rare").orElseThrow().cost()).isEqualTo(40);
+        Settings settings = settingsOnDisk();
+        assertThat(settings.enchant().limit()).isEqualTo(5);
+        assertThat(settings.enchant().baseLimit()).isEqualTo(5);
+        assertThat(comments(Files.readString(data.resolve("categories.yml")))).isEqualTo(comments(categoriesBefore));
+        assertThat(comments(Files.readString(data.resolve("config.yml")))).isEqualTo(comments(configBefore));
+        List<String> ids = List.of("one", "two", "three", "four", "five", "six");
+        EnchantmentRegistry six = EnchantmentRegistry.of(ids.stream()
+            .map(id -> definition(id, "sword", "common")).toList());
+        ItemGroups groups = GroupsEditTest.groups(Files.readString(data.resolve("groups.yml")));
+        Eligibility eligibility = new Eligibility(() -> six, () -> groups, settings::enchant, line -> { });
+        ItemState sword = ItemState.EMPTY;
+        for (String id : ids.subList(0, 4)) {
+            sword = sword.with(id, 1);
+        }
+        Applicant alex = Applicant.of("Alex", permission -> false);
+        assertThat(eligibility.check(new Eligibility.Request("five", 1, sword, "diamond_sword", 0, alex)).reason())
+            .isEqualTo(Verdict.Reason.NONE);
+        assertThat(eligibility.check(new Eligibility.Request("six", 1, sword.with("five", 1), "diamond_sword", 0,
+            alex)).reason()).isEqualTo(Verdict.Reason.LIMIT);
+    }
+
+    @Test
+    void aServerThatSoldLostBooksForLegendaryOnlyStillSellsThatOne() throws Exception {
+        settings(yaml -> yaml.set("Categories.Legendary.LostBook.InGUI", true));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported()).containsExactly(
+            "categories.yml: legendary lost-book none to {enabled: true, cost: 3000, currency: money}");
+        assertThat(report.warnings()).contains(
+            "A price in money needs an economy plugin. See economy.provider in config.yml.",
+            "CrazyEnchantments did not sell the lost books of common, rare, mythical. Glintwork does. To match, add"
+                + " lost-book: {enabled: false} to them in categories.yml.");
+        Categories read = categoriesOnDisk();
+        assertThat(read.lostBook("legendary")).contains(new Price(true, 3000, "money"));
+        assertThat(read.lostBook("common")).contains(new Price(true, 20, "xp_levels"));
+        assertThat(read.find("legendary").orElseThrow().cost()).isEqualTo(60);
+    }
+
+    @Test
+    void aCategoriesFileTheOwnerTunedKeepsItsFormAndStillLoads() throws Exception {
+        String tuned = """
+            # Our tiers. Do not touch without asking.
+            config-version: 1
+
+            categories:
+              common:
+                rarity: 1
+                cost: 20 # cheap on purpose
+                currency: xp_levels
+                success:
+                  # never below this
+                  min: 40
+                  max: 90
+                destroy: {min: 0, max: 10}
+                levels: {min: 1, max: 2}
+                color: gray
+                lost-book:
+                  cost: 10
+              rare:
+                rarity: 2
+                cost: 40
+                currency: xp_levels
+                success: {min: 35, max: 70}
+                destroy: {min: 10, max: 25}
+                levels: {min: 2, max: 3}
+                color: aqua
+              legendary: {rarity: 3, cost: 60, currency: xp_levels, success: 50, destroy: 15, levels: 3}
+              mythical:
+                rarity: 10
+                cost: 120
+                currency: xp_levels
+                success: {min: 1, max: 15}
+                destroy: {min: 20, max: 95}
+                levels: {min: 1, max: 10}
+                color: light_purple
+            """;
+        Files.writeString(data.resolve("categories.yml"), tuned);
+        settings(yaml -> {
+            yaml.set("Categories.Common.Cost", 25);
+            yaml.set("Categories.Common.EnchOptions.SuccessPercent.Min", 30);
+            yaml.set("Categories.Common.LostBook.InGUI", true);
+            yaml.set("Categories.Rare.Rarity", 4);
+            yaml.set("Categories.Legendary.Cost", 75);
+        });
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported()).containsExactly("categories.yml: common cost 20 xp_levels to 25 xp_levels",
+            "categories.yml: common success {min: 40, max: 90} to {min: 30, max: 90}",
+            "categories.yml: common lost-book {enabled: true, cost: 10, currency: xp_levels} to {enabled: true, cost:"
+                + " 1000, currency: money}", "categories.yml: rare rarity 2 to 4");
+        assertThat(report.skipped()).containsExactly("categories.yml: categories.legendary.cost could not be set to"
+            + " 75. The file writes it in a form the import does not change. Set it by hand.");
+        String after = Files.readString(data.resolve("categories.yml"));
+        assertThat(comments(after)).isEqualTo(comments(tuned));
+        assertThat(after).contains("    cost: 25 # cheap on purpose\n", "      # never below this\n      min: 30\n",
+            "  legendary: {rarity: 3, cost: 60, currency: xp_levels, success: 50, destroy: 15, levels: 3}\n");
+        Categories read = categoriesOnDisk();
+        assertThat(read.find("common").orElseThrow().success()).isEqualTo(new IntRange(30, 90));
+        assertThat(read.lostBook("common")).contains(new Price(true, 1000, "money"));
+        assertThat(read.find("rare").orElseThrow().rarity()).isEqualTo(4);
+        assertThat(read.find("legendary").orElseThrow().cost()).isEqualTo(60);
+    }
+
+    @Test
+    void valuesGlintworkDoesNotTakeGetALineAndTheOtherEditsAreWritten() throws Exception {
+        settings(yaml -> {
+            yaml.set("Categories.Common.Cost", -5);
+            yaml.set("Categories.Common.Rarity", -1);
+            yaml.set("Categories.Rare.Currency", "Gems");
+            yaml.set("Categories.Legendary.EnchOptions.SuccessPercent.Min", 80);
+            yaml.set("Categories.Legendary.EnchOptions.SuccessPercent.Max", 40);
+            yaml.set("Categories.Mythical.EnchOptions.LvlRange.Max", 0);
+            yaml.set("Settings.EnchantmentOptions.Limit.Default-Limit", 5000);
+            yaml.set("Categories.Legendary.Cost", 75);
+            yaml.set("Settings.EnchantmentOptions.Limit.Change-On-Fail", false);
+        });
+
+        ImportReport report = apply("en");
+
+        String start = "config.yml of CrazyEnchantments: ";
+        assertThat(report.skipped()).hasSize(6).allMatch(line -> line.startsWith(start)).satisfiesExactly(
+            line -> assertThat(line).contains("Categories.Common.Cost -5 is not a whole number"),
+            line -> assertThat(line).contains("Categories.Common.Rarity -1 is not a whole number"),
+            line -> assertThat(line).contains("Categories.Rare.Currency Gems is no currency"),
+            line -> assertThat(line).contains("Categories.Legendary.EnchOptions.SuccessPercent Min 80, Max 40 is not"),
+            line -> assertThat(line).contains("Categories.Mythical.EnchOptions.LvlRange Min 1, Max 0 is not a range"),
+            line -> assertThat(line).contains("Limit.Default-Limit 5000 is not a whole number from 0 to 1000"));
+        assertThat(report.imported()).containsExactly("categories.yml: legendary cost 60 xp_levels to 75 xp_levels",
+            "config.yml: books.fail-takes-slot true to false");
+        Categories read = categoriesOnDisk();
+        assertThat(read.find("legendary").orElseThrow().cost()).isEqualTo(75);
+        assertThat(read.find("common").orElseThrow().cost()).isEqualTo(20);
+        assertThat(read.find("rare").orElseThrow().currency()).isEqualTo("xp_levels");
+        assertThat(read.find("mythical").orElseThrow().levels()).isEqualTo(new IntRange(1, 10));
+        Settings settings = settingsOnDisk();
+        assertThat(settings.books().failTakesSlot()).isFalse();
+        assertThat(settings.enchant().limit()).isEqualTo(10);
     }
 }
