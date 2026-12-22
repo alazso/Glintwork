@@ -12,6 +12,8 @@ import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.drop.HeadTable;
 import so.alaz.glintwork.drop.PendingXp;
+import so.alaz.glintwork.mechanic.AuraEffects;
+import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeRageView;
@@ -103,6 +105,8 @@ public final class ShippedTypes {
         RageEffects.register(types, new RageEffects.Context(host, new RageStore(() -> 0L), new FakeRageView(),
             event -> true));
         RepairEffects.register(types, new RepairEffects.Context(new FakeRepair(host.calls), new RepairStats()));
+        AuraEffects.register(types, names, new AuraEffects.Context(host, new RecordingProtection(host.calls),
+            Relations.NONE, new AuraStats()));
         return types;
     }
 }

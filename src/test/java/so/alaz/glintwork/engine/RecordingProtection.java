@@ -76,6 +76,25 @@ final class RecordingProtection implements Protection {
     }
 
     @Override
+    public Decision aura(LivingEntity actor, LivingEntity target) {
+        asked.add("aura " + target.getName());
+        return through == null ? answer(Action.APPLY_EFFECT) : through.aura(actor, target);
+    }
+
+    @Override
+    public Decision burn(LivingEntity actor, LivingEntity target, int ticks) {
+        asked.add("burn " + target.getName());
+        if (through != null) {
+            return through.burn(actor, target, ticks);
+        }
+        Decision decision = answer(Action.APPLY_EFFECT);
+        if (decision.allowed()) {
+            calls.add("ignite " + target.getName() + " " + ticks);
+        }
+        return decision;
+    }
+
+    @Override
     public Decision breakBlock(LivingEntity actor, Block block) {
         throw new UnsupportedOperationException("breakBlock");
     }

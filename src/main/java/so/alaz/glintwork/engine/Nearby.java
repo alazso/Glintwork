@@ -378,7 +378,7 @@ public final class Nearby {
     }
 
     /** {@code radius} without decimals when it is whole, and with one otherwise. */
-    static String blocks(double radius) {
+    public static String blocks(double radius) {
         return radius == Math.rint(radius) ? OptionTypes.plain(radius) : String.format(Locale.ROOT, "%.1f", radius);
     }
 

@@ -20,12 +20,14 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Registry;
 import org.bukkit.SoundCategory;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -53,6 +55,8 @@ public final class BukkitHost implements Host {
     private static final double SEARCH_MARGIN = 2;
     /** The volume of the sound of an explosion, as the server plays it for one. */
     private static final float EXPLOSION_VOLUME = 4;
+    /** The metadata key plugins such as Citizens set on an entity that stands for a non-player character. */
+    private static final String NPC = "NPC";
 
     private final Scheduler scheduler;
     private final Supplier<ItemGroups> groups;
@@ -111,6 +115,18 @@ public final class BukkitHost implements Host {
             }
         }
         return most;
+    }
+
+    /** The undead and the other types a tag of the server lists never take the effects that tag names. */
+    @Override
+    public boolean ignores(LivingEntity target, String type) {
+        EntityType entity = target.getType();
+        return switch (type) {
+            case "poison", "regeneration" -> Tag.ENTITY_TYPES_IGNORES_POISON_AND_REGEN.isTagged(entity);
+            case "infested" -> Tag.ENTITY_TYPES_IMMUNE_TO_INFESTED.isTagged(entity);
+            case "oozing" -> Tag.ENTITY_TYPES_IMMUNE_TO_OOZING.isTagged(entity);
+            default -> false;
+        };
     }
 
     @Override
@@ -183,6 +199,32 @@ public final class BukkitHost implements Host {
     @Override
     public void ignite(LivingEntity target, int ticks) {
         target.setFireTicks(Math.max(target.getFireTicks(), ticks));
+    }
+
+    @Override
+    public int burnTicks(LivingEntity target, int ticks) {
+        AttributeInstance burning = target.getAttribute(Attribute.BURNING_TIME);
+        return burned(ticks, burning == null ? 1 : burning.getValue());
+    }
+
+    /** {@code ticks} times {@code burning}, the burning time of an entity, rounded up. */
+    static int burned(int ticks, double burning) {
+        return (int) Math.ceil(ticks * burning);
+    }
+
+    @Override
+    public int fireTicks(LivingEntity target) {
+        return target.getFireTicks();
+    }
+
+    @Override
+    public boolean fireResistant(LivingEntity target) {
+        return target.hasPotionEffect(PotionEffectType.FIRE_RESISTANCE);
+    }
+
+    @Override
+    public boolean wet(LivingEntity target) {
+        return target.isInWaterOrRainOrBubbleColumn() || target.isInPowderedSnow();
     }
 
     @Override
@@ -336,6 +378,16 @@ public final class BukkitHost implements Host {
     public boolean vanished(LivingEntity entity) {
         return entity instanceof Player
             && entity.getMetadata("vanished").stream().anyMatch(MetadataValue::asBoolean);
+    }
+
+    @Override
+    public boolean character(LivingEntity entity) {
+        return entity.hasMetadata(NPC);
+    }
+
+    @Override
+    public boolean permitted(LivingEntity entity, String node) {
+        return entity instanceof Player player && player.isPermissionSet(node) && player.hasPermission(node);
     }
 
     @Override

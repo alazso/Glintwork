@@ -53,6 +53,19 @@ final class RecordingHost implements Host {
     final Set<String> refused = new HashSet<>();
     /** The potion effect each entity has, by {@code name type}; one not listed has none. */
     final Map<String, Active> active = new HashMap<>();
+    /** The potion effects entities never take, by {@code name type}. */
+    final Set<String> ignoring = new HashSet<>();
+    /** The burning time of each entity by name, which the ticks of a fire are multiplied by; 1 when not listed. */
+    final Map<String, Double> burning = new HashMap<>();
+    /** The ticks each entity is still on fire for, by name; one not listed is not burning. */
+    final Map<String, Integer> fire = new HashMap<>();
+    /** The names of the entities with Fire Resistance. */
+    final Set<String> resisting = new HashSet<>();
+    final Set<String> wet = new HashSet<>();
+    /** The names of the entities that stand for non-player characters. */
+    final Set<String> characters = new HashSet<>();
+    /** The permissions set to true, by {@code name node}. */
+    final Set<String> permissions = new HashSet<>();
     /** The standing of each entity by name; one not listed stands as a player or as another living entity. */
     final Map<String, Standing> standings = new HashMap<>();
     /** Whether standings are read from the entities themselves, as on a server, instead of {@link #standings}. */
@@ -113,6 +126,11 @@ final class RecordingHost implements Host {
     }
 
     @Override
+    public boolean ignores(LivingEntity target, String type) {
+        return ignoring.contains(target.getName() + " " + type);
+    }
+
+    @Override
     public boolean beneficial(String type) {
         return beneficial.contains(type);
     }
@@ -149,6 +167,26 @@ final class RecordingHost implements Host {
     @Override
     public void ignite(LivingEntity target, int ticks) {
         calls.add("ignite " + target.getName() + " " + ticks);
+    }
+
+    @Override
+    public int burnTicks(LivingEntity target, int ticks) {
+        return (int) Math.ceil(ticks * burning.getOrDefault(target.getName(), 1.0));
+    }
+
+    @Override
+    public int fireTicks(LivingEntity target) {
+        return fire.getOrDefault(target.getName(), 0);
+    }
+
+    @Override
+    public boolean fireResistant(LivingEntity target) {
+        return resisting.contains(target.getName());
+    }
+
+    @Override
+    public boolean wet(LivingEntity target) {
+        return wet.contains(target.getName());
     }
 
     @Override
@@ -226,6 +264,16 @@ final class RecordingHost implements Host {
     public boolean vanished(LivingEntity entity) {
         reads.add("vanished " + entity.getName());
         return vanishedOnes.contains(entity.getName());
+    }
+
+    @Override
+    public boolean character(LivingEntity entity) {
+        return characters.contains(entity.getName());
+    }
+
+    @Override
+    public boolean permitted(LivingEntity entity, String node) {
+        return permissions.contains(entity.getName() + " " + node);
     }
 
     @Override

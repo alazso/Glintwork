@@ -7,9 +7,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
 import org.bukkit.potion.PotionEffect;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import so.alaz.taffy.platform.Scheduler;
 
 class BukkitHostTest {
 
@@ -57,5 +60,46 @@ class BukkitHostTest {
         assertThat(give(given, stronger, hiding)).isTrue();
         assertThat(give(given, had, had)).isFalse();
         assertThat(give(given, null, null)).isFalse();
+    }
+
+    @Test
+    void aFireBurnsForItsTicksTimesTheBurningTimeRoundedUp() {
+        assertThat(BukkitHost.burned(80, 1)).isEqualTo(80);
+        assertThat(BukkitHost.burned(80, 0.85)).isEqualTo(68);
+        assertThat(BukkitHost.burned(81, 0.5)).isEqualTo(41);
+        assertThat(BukkitHost.burned(80, 0)).isZero();
+    }
+
+    @Test
+    void aPermissionCountsOnlyForAPlayerForWhomItIsSetToTrue() {
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null);
+        Player given = mock(Player.class);
+        when(given.isPermissionSet("node")).thenReturn(true);
+        when(given.hasPermission("node")).thenReturn(true);
+        Player negated = mock(Player.class);
+        when(negated.isPermissionSet("node")).thenReturn(true);
+        Player operator = mock(Player.class);
+        when(operator.hasPermission("node")).thenReturn(true);
+        Zombie zombie = mock(Zombie.class);
+        when(zombie.isPermissionSet("node")).thenReturn(true);
+        when(zombie.hasPermission("node")).thenReturn(true);
+
+        assertThat(host.permitted(given, "node")).isTrue();
+        assertThat(host.permitted(negated, "node")).isFalse();
+        assertThat(host.permitted(operator, "node")).isFalse();
+        assertThat(host.permitted(zombie, "node")).isFalse();
+    }
+
+    @Test
+    void aCharacterIsAnEntityWithTheMetadataCitizensSets() {
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null);
+        Player npc = mock(Player.class);
+        when(npc.hasMetadata("NPC")).thenReturn(true);
+        Zombie guard = mock(Zombie.class);
+        when(guard.hasMetadata("NPC")).thenReturn(true);
+
+        assertThat(host.character(npc)).isTrue();
+        assertThat(host.character(guard)).isTrue();
+        assertThat(host.character(mock(Player.class))).isFalse();
     }
 }

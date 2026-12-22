@@ -203,6 +203,8 @@ import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemPresenter;
 import so.alaz.glintwork.item.LoreLines;
+import so.alaz.glintwork.mechanic.AuraEffects;
+import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.CombatLines;
 import so.alaz.glintwork.mechanic.FarmEffect;
@@ -452,6 +454,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new RageListener(rageStore, rageDisplay), this);
         RepairEffects.register(types, new RepairEffects.Context(
             new BukkitRepairServer(getServer()::isOwnedByCurrentRegion, () -> equipmentReader), new RepairStats()));
+        AuraEffects.register(types, names, new AuraEffects.Context(host, protection, relations, new AuraStats()));
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);

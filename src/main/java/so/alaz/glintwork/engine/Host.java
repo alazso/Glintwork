@@ -70,6 +70,14 @@ public interface Host {
      */
     int potionLeft(LivingEntity target, String type, int amplifier);
 
+    /**
+     * Whether {@code target} never takes the potion effect {@code type}, as the undead never take poison or
+     * regeneration.
+     *
+     * @param type the id of the effect type, such as {@code poison}
+     */
+    boolean ignores(LivingEntity target, String type);
+
     /** Whether the potion effect {@code type}, such as {@code speed}, is one the server counts as beneficial. */
     boolean beneficial(String type);
 
@@ -106,6 +114,21 @@ public interface Host {
 
     /** Sets {@code target} on fire for at least {@code ticks}. */
     void ignite(LivingEntity target, int ticks);
+
+    /**
+     * The ticks {@code target} burns for when a fire of {@code ticks} reaches it: {@code ticks} times its burning
+     * time, which Fire Protection lowers, rounded up, as the server counts a fire it sets. 0 when it would not burn.
+     */
+    int burnTicks(LivingEntity target, int ticks);
+
+    /** The ticks {@code target} is still on fire for; 0 or less when it is not burning. */
+    int fireTicks(LivingEntity target);
+
+    /** Whether {@code target} has Fire Resistance, so fire does not hurt it. */
+    boolean fireResistant(LivingEntity target);
+
+    /** Whether {@code target} is in water, rain, a bubble column or powder snow, which put out a fire at once. */
+    boolean wet(LivingEntity target);
 
     /** Puts out {@code target}. */
     void extinguish(LivingEntity target);
@@ -177,6 +200,18 @@ public interface Host {
      * metadata EssentialsX, SuperVanish and PremiumVanish set. Runs on the thread that owns it.
      */
     boolean vanished(LivingEntity entity);
+
+    /**
+     * Whether {@code entity} stands for a non-player character, through the {@code NPC} metadata Citizens sets. Runs
+     * on the thread that owns it.
+     */
+    boolean character(LivingEntity entity);
+
+    /**
+     * Whether {@code entity} is a player for whom the permission {@code node} is set to true, given or inherited.
+     * Runs on the thread that owns it.
+     */
+    boolean permitted(LivingEntity entity, String node);
 
     /**
      * Shows {@code text} to {@code target}.

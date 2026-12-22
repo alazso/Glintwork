@@ -96,7 +96,7 @@ public final class BuiltInEffects {
     }
 
     /** The ticks of {@code base} plus {@code step} for each level above the first, {@code longest} at most. */
-    static int ticks(Duration base, Duration step, int level, Duration longest) {
+    public static int ticks(Duration base, Duration step, int level, Duration longest) {
         Duration total = base.plus(step.multipliedBy(Math.max(0, level - 1)));
         return ticks(total.compareTo(longest) > 0 ? longest : total);
     }
