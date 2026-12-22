@@ -156,6 +156,18 @@ All notable changes to Glintwork are documented here. The format follows
   set by hand, or says that Glintwork has no such setting. A file at its defaults gives no such line. The import
   also says where the defaults of the two plugins differ: the lost books in the shop, the limits, and the firework
   and sound of a lost book. `Tinker.yml`, `BlockList.yml`, `HeadMap.yml` and `Messages.yml` are not imported.
+- The import carries over the shop items a server edited in the `config.yml` of CrazyEnchantments to `shop.items`
+  of the `config.yml` of Glintwork: `InGUI`, `Costs.<item>.Cost` and `Costs.<item>.Currency` of the scrambler, the
+  two crystals, the three scrolls, success dust and destroy dust, written as `enabled`, `cost` and `currency`. The
+  three are read as one: when one of them is edited, the item gets all three as CrazyEnchantments had them.
+- The import carries over an edited `SuccessChance` and `DestroyChance` of the black scroll
+  (`scrolls.black.success`, `scrolls.black.destroy`) and an edited `Dust-Toggle` of the mystery dust: under
+  `dust.mystery`, a dust that is switched off gets the share 0 and the others get equal shares. An edited
+  `PercentRange` of success or destroy dust becomes `shop.items.<dust>.percent` when it holds one percent. A wider
+  range is reported, since Glintwork sells a dust of one percent.
+- `CESuccessOverride`, `CEFailureOverride`, the chance of a protection crystal and the costs of the blacksmith are
+  not imported, since they work another way in Glintwork: each gets a line that names what to set by hand. The
+  import also names the items CrazyEnchantments did not sell in its shop and the prices that differ.
 - The permission `glintwork.admin.import`, for operators.
 
 ### Changed
