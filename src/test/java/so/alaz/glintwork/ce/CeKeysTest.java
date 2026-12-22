@@ -70,8 +70,9 @@ class CeKeysTest {
                 assertThat(rule.absent()).as(rule.pattern()).isNull();
             }
         }
-        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(28)
-            .allSatisfy(rule -> assertThat(rule.absent()).isNotNull());
+        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(63)
+            .allSatisfy(rule -> assertThat(rule.absent() == null).as(rule.pattern())
+                .isEqualTo(rule.pattern().endsWith("Dust.PercentRange.Min")));
     }
 
     @Test
@@ -87,8 +88,7 @@ class CeKeysTest {
             }
         }
 
-        assertThat(named).contains("shop.items.scrambler.cost", "blacksmith.cost", "dust.mystery.failed",
-            "scrolls.black.destroy", "protection-crystals.success").hasSizeGreaterThan(30);
+        assertThat(named).containsExactlyInAnyOrder("blacksmith.cost", "protection-crystals.success");
     }
 
     @Test

@@ -385,6 +385,7 @@ class CeCategoryImportTest {
         assertThat(report.imported()).isEmpty();
         assertThat(report.skipped()).isEmpty();
         assertThat(report.warnings()).containsExactly(CeConfigFixture.UNSOLD, CeConfigFixture.LIMITS,
+            CeConfigFixture.UNSOLD_ITEMS, CeConfigFixture.PRICES,
             "Opening a lost book played no sound in CrazyEnchantments (rare). Glintwork has lost-books.sound true in"
                 + " config.yml.");
     }
@@ -436,6 +437,7 @@ class CeCategoryImportTest {
 
         assertThat(report.imported()).isEmpty();
         assertThat(report.skipped()).containsExactly("categories.yml does not exist, so no category is imported.");
-        assertThat(report.warnings()).containsExactly(CeConfigFixture.LIMITS);
+        assertThat(report.warnings()).containsExactly(CeConfigFixture.LIMITS, CeConfigFixture.UNSOLD_ITEMS,
+            CeConfigFixture.PRICES);
     }
 }

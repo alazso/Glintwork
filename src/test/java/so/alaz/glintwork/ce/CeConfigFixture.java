@@ -20,6 +20,12 @@ final class CeConfigFixture {
     static final String LIMITS = "CrazyEnchantments allowed 3 enchantments on an item and gave it 0 places before"
         + " permissions and slot crystals. Glintwork keeps enchanting.limit 10 and enchanting.base-limit 8 of"
         + " config.yml.";
+    static final String UNSOLD_ITEMS = "CrazyEnchantments did not sell mystery-dust, transmog-scroll, slot-crystal,"
+        + " protection-crystal, scrambler in its shop. Glintwork does. To match, set enabled: false for them under"
+        + " shop.items in config.yml.";
+    static final String PRICES = "CrazyEnchantments sold success-dust for 500 money, destroy-dust for 500 money,"
+        + " white-scroll for 2000 money, black-scroll for 1000 money. Glintwork keeps its own prices for them under"
+        + " shop.items in config.yml.";
     static final String FIREWORK = "Opening a lost book set off a firework in CrazyEnchantments (common, rare,"
         + " legendary, mythical). Glintwork has lost-books.firework false in config.yml.";
     static final String SOUND = "Opening a lost book played no sound in CrazyEnchantments (common, rare, legendary,"

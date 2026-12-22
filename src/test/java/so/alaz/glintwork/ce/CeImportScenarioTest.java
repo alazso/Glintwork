@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -26,9 +27,11 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import so.alaz.glintwork.config.DustSettings;
 import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.config.LoreSettings;
 import so.alaz.glintwork.config.Settings;
+import so.alaz.glintwork.config.ShopItem;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
@@ -36,9 +39,14 @@ import so.alaz.glintwork.definition.IntRange;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.definition.TestMaterials;
+import so.alaz.glintwork.enchanter.MysteryDustOpen;
+import so.alaz.glintwork.enchanter.ShopFixtures;
+import so.alaz.glintwork.enchanter.ShopOffer;
+import so.alaz.glintwork.enchanter.ShopOffers;
 import so.alaz.glintwork.info.InfoDetail;
 import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.item.Applicant;
+import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.LoreLines;
@@ -473,5 +481,117 @@ class CeImportScenarioTest {
         Settings settings = settingsOnDisk();
         assertThat(settings.books().failTakesSlot()).isFalse();
         assertThat(settings.enchant().limit()).isEqualTo(10);
+    }
+
+    @Test
+    void aServerThatSoldScramblersForMoneyStillDoes() throws Exception {
+        settings(yaml -> {
+            yaml.set("Settings.Scrambler.InGUI", true);
+            yaml.set("Settings.Costs.Scrambler.Cost", 1200);
+        });
+        String before = Files.readString(data.resolve("config.yml"));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).containsExactly("config.yml: shop.items.scrambler {enabled: true, cost: 25,"
+            + " currency: xp_levels} to {enabled: true, cost: 1200, currency: money}");
+        assertThat(report.warnings()).contains(
+            "A price in money needs an economy plugin. See economy.provider in config.yml.",
+            "CrazyEnchantments did not sell mystery-dust, transmog-scroll, slot-crystal, protection-crystal in its"
+                + " shop. Glintwork does. To match, set enabled: false for them under shop.items in config.yml.");
+        ShopOffers offers = ShopOffers.of(categoriesOnDisk(), registry, settingsOnDisk().shop());
+        assertThat(offers.group("scrambler")).extracting(ShopOffers.Entry::offer)
+            .containsExactly(new ShopOffer(ShopItem.SCRAMBLER, "", 0, new Price(true, 1200, "money")));
+        assertThat(offers.group("scrolls")).extracting(ShopOffers.Entry::offer)
+            .contains(new ShopOffer(ShopItem.TRANSMOG_SCROLL, "", 0, new Price(true, 5, "xp_levels")));
+        String after = Files.readString(data.resolve("config.yml"));
+        assertThat(comments(after)).isEqualTo(comments(before));
+        assertThat(after).isEqualTo(before.replace("    scrambler: {enabled: true, cost: 25, currency: xp_levels}\n",
+            "    scrambler: {enabled: true, cost: 1200, currency: money}\n"));
+        try (Stream<Path> copies = Files.list(data.resolve("backups/import"))) {
+            assertThat(copies.toList()).singleElement().satisfies(copy -> {
+                assertThat(copy.getFileName().toString()).contains("config.yml");
+                assertThat(Files.readString(copy)).isEqualTo(before);
+            });
+        }
+    }
+
+    @Test
+    void aServerThatTookFailedDustOutOfMysteryDustNeverGivesIt() throws Exception {
+        settings(yaml -> yaml.set("Settings.Dust.MysteryDust.Dust-Toggle.Failed", false));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported()).containsExactly("config.yml: dust.mystery.failed 20 to 0");
+        DustSettings dust = settingsOnDisk().dust();
+        List<Dust.Kind> drawn = new ArrayList<>();
+        for (int draw = 0; draw < dust.success() + dust.destroy() + dust.failed(); draw++) {
+            drawn.add(MysteryDustOpen.draw(25, dust, ShopFixtures.scripted(draw, 0)).kind());
+        }
+        assertThat(drawn).doesNotContain(Dust.Kind.FAILED).contains(Dust.Kind.SUCCESS, Dust.Kind.DESTROY);
+        assertThat(drawn.stream().filter(kind -> kind == Dust.Kind.SUCCESS).count() * 2).isEqualTo(drawn.size());
+    }
+
+    @Test
+    void anOwnerWhoRewroteTheShopSectionKeepsItsForm() throws Exception {
+        String tuned = "# Our server. Ask before you edit.\n" + CeConfigFixture.shipped("/config.yml")
+            .replace("    white-scroll: {enabled: true, cost: 30, currency: xp_levels}\n", "    white-scroll:\n"
+                + "      # the scroll everyone wants\n      enabled: true\n      cost: 30 # per scroll\n"
+                + "      currency: xp_levels\n")
+            .replace("    success: {min: 30, max: 70}\n", "    success: 50\n");
+        Files.writeString(data.resolve("config.yml"), tuned);
+        settings(yaml -> {
+            yaml.set("Settings.Costs.WhiteScroll.Cost", 50);
+            yaml.set("Settings.BlackScroll.SuccessChance.Max", 60);
+        });
+
+        ImportReport report = apply("en");
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).containsExactly("config.yml: shop.items.white-scroll {enabled: true, cost: 30,"
+            + " currency: xp_levels} to {enabled: true, cost: 50, currency: money}",
+            "config.yml: scrolls.black.success {min: 50, max: 50} to {min: 35, max: 60}");
+        String after = Files.readString(data.resolve("config.yml"));
+        assertThat(comments(after)).isEqualTo(comments(tuned));
+        assertThat(after).startsWith("# Our server. Ask before you edit.\n").contains("    white-scroll:\n"
+            + "      # the scroll everyone wants\n      enabled: true\n      cost: 50 # per scroll\n"
+            + "      currency: money\n", "    success: {min: 35, max: 60}\n");
+        Settings settings = settingsOnDisk();
+        assertThat(settings.shop().items().get(ShopItem.WHITE_SCROLL).price()).isEqualTo(new Price(true, 50, "money"));
+        assertThat(settings.scrolls().blackSuccess()).isEqualTo(new IntRange(35, 60));
+        ImportReport again = apply("en");
+        assertThat(again.imported()).isEmpty();
+        assertThat(again.skipped()).isEmpty();
+        assertThat(Files.readString(data.resolve("config.yml"))).isEqualTo(after);
+    }
+
+    @Test
+    void valuesGlintworkDoesNotTakeLeaveTheShopAsItWas() throws Exception {
+        settings(yaml -> {
+            yaml.set("Settings.Costs.Scrambler.Cost", -5);
+            yaml.set("Settings.Costs.WhiteScroll.Currency", "Gems");
+            yaml.set("Settings.Dust.SuccessDust.PercentRange.Max", 20);
+            yaml.set("Settings.Costs.BlackScroll.Cost", 700);
+            yaml.set("Settings.Dust.MysteryDust.Dust-Toggle.Failed", false);
+        });
+
+        ImportReport report = apply("en");
+
+        assertThat(report.skipped()).hasSize(3).allMatch(line -> line.endsWith(" in config.yml by hand."))
+            .satisfiesExactly(
+                line -> assertThat(line).contains("Settings.Dust.SuccessDust.PercentRange Min 2, Max 20 is not"),
+                line -> assertThat(line).contains("Settings.Costs.WhiteScroll.Currency Gems is no currency"),
+                line -> assertThat(line).contains("Settings.Costs.Scrambler.Cost -5 is not a whole number"));
+        assertThat(report.imported()).containsExactly("config.yml: shop.items.black-scroll {enabled: true, cost: 30,"
+            + " currency: xp_levels} to {enabled: true, cost: 700, currency: money}",
+            "config.yml: dust.mystery.failed 20 to 0");
+        Settings settings = settingsOnDisk();
+        Map<ShopItem, Price> prices = Map.of(ShopItem.SCRAMBLER, new Price(true, 25, "xp_levels"),
+            ShopItem.WHITE_SCROLL, new Price(true, 30, "xp_levels"), ShopItem.BLACK_SCROLL,
+            new Price(true, 700, "money"));
+        prices.forEach((item, price) -> assertThat(settings.shop().items().get(item).price()).isEqualTo(price));
+        assertThat(settings.shop().items().get(ShopItem.SUCCESS_DUST).percent()).isEqualTo(10);
+        assertThat(settings.dust().failed()).isZero();
     }
 }

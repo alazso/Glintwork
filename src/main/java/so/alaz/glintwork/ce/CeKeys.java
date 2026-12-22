@@ -97,7 +97,7 @@ final class CeKeys {
             }
         }
 
-        void imported(String absent, String... patterns) {
+        void imported(@Nullable String absent, String... patterns) {
             add(Kind.IMPORTED, Shape.VALUE, absent, null, patterns);
         }
 
@@ -188,8 +188,8 @@ final class CeKeys {
     }
 
     private static String override(String key) {
-        return "Glintwork has no override. For new books, set " + key + " of each category in categories.yml to this"
-            + " number.";
+        return "Glintwork has no override: a book rolls the percent it shows. For new books, set " + key
+            + " of each category in categories.yml and scrolls.black." + key + " in config.yml to this number.";
     }
 
     private static void items(Table table) {
@@ -239,25 +239,15 @@ final class CeKeys {
     }
 
     private static void sold(Table table) {
-        Map<String, String> ids = Map.of("Scrambler", "scrambler", "Slot_Crystal", "slot-crystal",
-            "ProtectionCrystal", "protection-crystal", "Dust.SuccessDust", "success-dust", "Dust.DestroyDust",
-            "destroy-dust", "BlackScroll", "black-scroll", "WhiteScroll", "white-scroll", "TransmogScroll",
-            "transmog-scroll");
         for (String item : List.of("Scrambler", "Slot_Crystal", "ProtectionCrystal", "Dust.SuccessDust",
             "Dust.DestroyDust", "BlackScroll", "WhiteScroll", "TransmogScroll")) {
-            String id = ids.get(item);
             String costs = SETTINGS + "Costs." + item.substring(item.indexOf('.') + 1);
-            table.absent("true", hand(sold(id, "enabled"), CONFIG), SETTINGS + item + ".InGUI");
-            table.absent("100", hand(sold(id, "cost"), CONFIG), costs + ".Cost");
-            table.absent("XP_LEVEL", hand(sold(id, "currency"), CONFIG), costs + ".Currency");
+            table.imported("true", SETTINGS + item + ".InGUI");
+            table.imported("100", costs + ".Cost");
+            table.imported("XP_LEVEL", costs + ".Currency");
             table.text(SHOP_TEXT, SETTINGS + item + ".GUIName",
                 SETTINGS + item + (item.endsWith("Scroll") ? ".Lore" : ".GUILore"));
         }
-    }
-
-    /** The key {@code key} of the shop item {@code id} in the {@code config.yml} of Glintwork. */
-    private static String sold(String id, String key) {
-        return String.join(".", "shop", "items", id, key);
     }
 
     private static void texts(Table table) {
@@ -313,21 +303,21 @@ final class CeKeys {
         }
         String mystery = SETTINGS + "Dust.MysteryDust.";
         table.noted("Glintwork has no firework for dust.", mystery + "Firework.Toggle", mystery + "Firework.Colors");
-        for (String kind : List.of("Success", "Destroy", "Failed")) {
-            table.noted(hand("dust.mystery." + kind.toLowerCase(Locale.ROOT), CONFIG)
-                + " 0 switches the dust off.", mystery + "Dust-Toggle." + kind);
-        }
+        table.imported("true", mystery + "Dust-Toggle.Success", mystery + "Dust-Toggle.Destroy",
+            mystery + "Dust-Toggle.Failed");
         table.noted(hand("mystery-dust-percent", TinkererFile.NAME), mystery + "PercentRange.Max",
             mystery + "PercentRange.Min");
         for (String kind : List.of("Success", "Destroy")) {
             String range = SETTINGS + "Dust." + kind + "Dust.PercentRange.";
-            table.noted(hand(sold(kind.toLowerCase(Locale.ROOT) + "-dust", "percent"), CONFIG),
-                range + "Max", range + "Min");
+            table.imported("100", range + "Max");
+            table.imported(null, range + "Min");
         }
         String black = SETTINGS + "BlackScroll.";
         table.noted("A black scroll of Glintwork always works.", black + "Chance-Toggle", black + "Chance");
-        table.noted(hand("scrolls.black.success", CONFIG), black + "SuccessChance.Max", black + "SuccessChance.Min");
-        table.noted(hand("scrolls.black.destroy", CONFIG), black + "DestroyChance.Max", black + "DestroyChance.Min");
+        for (String chance : List.of("SuccessChance", "DestroyChance")) {
+            table.imported("100", black + chance + ".Max");
+            table.imported("15", black + chance + ".Min");
+        }
         String transmog = SETTINGS + "TransmogScroll.";
         table.noted(NONE, transmog + "Amount-Toggle", transmog + "Count-Vanilla-Enchantments",
             transmog + "Add-Blank-Lines");

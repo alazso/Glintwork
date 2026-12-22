@@ -190,8 +190,8 @@ class CeSettingsImportTest {
         config.text = SHIPPED.replace("  base-limit: 8\n", "  base-limit: 0\n")
             .replace("  limit: 10\n", "  limit: 3\n");
 
-        assertThat(run().warnings()).containsExactly(CeConfigFixture.UNSOLD, CeConfigFixture.FIREWORK,
-            CeConfigFixture.SOUND);
+        assertThat(run().warnings()).containsExactly(CeConfigFixture.UNSOLD, CeConfigFixture.UNSOLD_ITEMS,
+            CeConfigFixture.PRICES, CeConfigFixture.FIREWORK, CeConfigFixture.SOUND);
     }
 
     @Test
