@@ -89,6 +89,10 @@ public final class TriggerListener implements Listener {
     private static final String DROP = "drop";
     private static final String USE = "use";
     private static final String DEATH = "death";
+    private static final String CLICK = "click";
+    private static final String SNEAK = "sneak";
+    private static final String MOVE = "move";
+    private static final String REEL = "reel";
     /** The entity type of a player, as {@link BukkitHost#typeOf} gives it. */
     private static final String PLAYER = "player";
     /** How long a MultiArrow extra arrow stays after it lands on a block: one tick. */
@@ -127,6 +131,31 @@ public final class TriggerListener implements Listener {
     }
 
     /**
+     * What move_block keeps for one move until its MONITOR handler.
+     *
+     * @param pending the activations of the move
+     * @param into where the move went when the trigger fired
+     * @param at where the player was when the trigger fired
+     */
+    private record Move(Pending pending, Location into, Location at) {
+
+        private void abandon() {
+            pending.abandon();
+        }
+
+        /**
+         * Whether the move stood as the trigger fired for it: {@code to} is in the same world and block as
+         * {@link #into}, and the player, now at {@code now}, was not moved by a plugin since.
+         */
+        private boolean stands(Location to, Location now) {
+            return to.getWorld() == into.getWorld() && to.getBlockX() == into.getBlockX()
+                && to.getBlockY() == into.getBlockY() && to.getBlockZ() == into.getBlockZ()
+                && now.getWorld() == at.getWorld() && now.getX() == at.getX() && now.getY() == at.getY()
+                && now.getZ() == at.getZ();
+        }
+    }
+
+    /**
      * What kill and death keep for one death until its MONITOR handler.
      *
      * @param pending the activations of the death
@@ -154,6 +183,8 @@ public final class TriggerListener implements Listener {
     private final DeathStats deaths;
     private final Predicate<UUID> summoned;
     private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
+    private final OpenEvents<Open> clicks = new OpenEvents<>(Open::abandon, System::nanoTime);
+    private final OpenEvents<Move> moves = new OpenEvents<>(Move::abandon, System::nanoTime);
     private final OpenEvents<Launch> launches = new OpenEvents<>(Launch::abandon, System::nanoTime);
     private final OpenEvents<Death> dying = new OpenEvents<>(Death::abandon, System::nanoTime);
     private final ThreadLocal<Volleys> volleys = ThreadLocal.withInitial(Volleys::new);
@@ -206,9 +237,12 @@ public final class TriggerListener implements Listener {
         }
     }
 
-    /** The events whose held effects wait for their MONITOR handler, on every thread, launches and deaths included. */
+    /**
+     * The events whose held effects wait for their MONITOR handler, on every thread, launches, deaths, clicks and
+     * moves included.
+     */
     public long held() {
-        return open.held() + launches.held() + dying.held();
+        return open.held() + launches.held() + dying.held() + clicks.held() + moves.held();
     }
 
     /**
@@ -719,7 +753,11 @@ public final class TriggerListener implements Listener {
         }
     }
 
-    /** interact, for the item in the hand that was used. */
+    /**
+     * interact, for the item in the hand that was used. Its effects that act on the world wait for
+     * {@link #onInteractOutcome}. A click whose use of the item is already denied fires nothing; a click in the air
+     * arrives with the use of a block denied, as there is no block, and still fires.
+     */
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
         Slot slot = event.getHand() == null ? null : EquipmentReader.slot(event.getHand());
@@ -728,13 +766,33 @@ public final class TriggerListener implements Listener {
             return;
         }
         Held held = equipment.held(event.getItem(), slot);
-        if (held != null) {
-            pipeline.fire("interact", event.getPlayer(), List.of(held), activation -> {
+        if (held == null) {
+            return;
+        }
+        Pending pending = pipeline.pending(CLICK);
+        try {
+            pipeline.fire("interact", event.getPlayer(), List.of(held), pending, activation -> {
                 activation.set(Keys.EVENT, (Event) event);
                 if (event.getClickedBlock() != null) {
                     activation.set(Keys.BLOCK, event.getClickedBlock());
                 }
             });
+        } finally {
+            if (!pending.isEmpty()) {
+                clicks.keep(event, new Open(pending, null, null));
+            }
+        }
+    }
+
+    /**
+     * Runs or drops what interact held for this click. The click counts as cancelled when a plugin denied the use of
+     * the item. MONITOR runs after every plugin that may deny it, and receives a denied click too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInteractOutcome(PlayerInteractEvent event) {
+        Open kept = clicks.take(event);
+        if (kept != null) {
+            kept.pending().settle(event.useItemInHand() == Event.Result.DENY);
         }
     }
 
@@ -886,37 +944,101 @@ public final class TriggerListener implements Listener {
         }
     }
 
-    /** sneak. */
+    /** sneak. The effects that act on the world wait for {@link #onSneakOutcome}. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSneak(PlayerToggleSneakEvent event) {
-        fire("sneak", event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
-            .set(Keys.ENTERED, event.isSneaking()));
+        if (!pipeline.wants("sneak")) {
+            return;
+        }
+        Pending pending = pipeline.pending(SNEAK);
+        try {
+            fire("sneak", event.getPlayer(), pending, activation -> activation.set(Keys.EVENT, (Event) event)
+                .set(Keys.ENTERED, event.isSneaking()));
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, null, null));
+            }
+        }
     }
 
-    /** move_block. */
+    /**
+     * Runs or drops what sneak held for this toggle. MONITOR runs after every plugin that may cancel it, and receives
+     * a cancelled toggle too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onSneakOutcome(PlayerToggleSneakEvent event) {
+        Open kept = open.take(event);
+        if (kept != null) {
+            kept.pending().settle(event.isCancelled());
+        }
+    }
+
+    /** move_block. The effects that act on the world wait for {@link #onMoveOutcome}. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
-        if (event.getFrom().getBlockX() == event.getTo().getBlockX()
-            && event.getFrom().getBlockY() == event.getTo().getBlockY()
-            && event.getFrom().getBlockZ() == event.getTo().getBlockZ()) {
+        Location from = event.getFrom();
+        Location to = event.getTo();
+        if ((from.getBlockX() == to.getBlockX() && from.getBlockY() == to.getBlockY()
+            && from.getBlockZ() == to.getBlockZ()) || !pipeline.wants("move_block")) {
             return;
         }
-        fire("move_block", event.getPlayer(), activation -> activation.set(Keys.EVENT, (Event) event)
-            .set(Keys.BLOCK, event.getTo().getBlock()));
+        Pending pending = pipeline.pending(MOVE);
+        try {
+            fire("move_block", event.getPlayer(), pending, activation -> activation.set(Keys.EVENT, (Event) event)
+                .set(Keys.BLOCK, to.getBlock()));
+        } finally {
+            if (!pending.isEmpty()) {
+                moves.keep(event, new Move(pending, to.clone(), event.getPlayer().getLocation()));
+            }
+        }
     }
 
-    /** fish, when the line is reeled in. */
+    /**
+     * Runs or drops what move_block held for this move. The move counts as cancelled when a plugin cancelled it, sent
+     * it to another block or world, or teleported the player after the trigger fired, as a plugin that sets a player
+     * back does. MONITOR runs after every plugin that may cancel the move, and receives a cancelled move too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onMoveOutcome(PlayerMoveEvent event) {
+        Move kept = moves.take(event);
+        if (kept != null) {
+            kept.pending().settle(event.isCancelled()
+                || !kept.stands(event.getTo(), event.getPlayer().getLocation()));
+        }
+    }
+
+    /** fish, when the line is reeled in. The effects that act on the world wait for {@link #onFishOutcome}. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onFish(PlayerFishEvent event) {
-        if (event.getState() == PlayerFishEvent.State.FISHING || event.getState() == PlayerFishEvent.State.BITE) {
+        if (event.getState() == PlayerFishEvent.State.FISHING || event.getState() == PlayerFishEvent.State.BITE
+            || !pipeline.wants("fish")) {
             return;
         }
-        fire("fish", event.getPlayer(), activation -> {
-            activation.set(Keys.EVENT, (Event) event);
-            if (event.getCaught() instanceof LivingEntity caught) {
-                activation.set(Keys.VICTIM, caught);
+        Pending pending = pipeline.pending(REEL);
+        try {
+            fire("fish", event.getPlayer(), pending, activation -> {
+                activation.set(Keys.EVENT, (Event) event);
+                if (event.getCaught() instanceof LivingEntity caught) {
+                    activation.set(Keys.VICTIM, caught);
+                }
+            });
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, null, null));
             }
-        });
+        }
+    }
+
+    /**
+     * Runs or drops what fish held for this reel. MONITOR runs after every plugin that may cancel it, and receives a
+     * cancelled reel too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onFishOutcome(PlayerFishEvent event) {
+        Open kept = open.take(event);
+        if (kept != null) {
+            kept.pending().settle(event.isCancelled());
+        }
     }
 
     /** Drops the cooldowns and the trace of a player who left. */

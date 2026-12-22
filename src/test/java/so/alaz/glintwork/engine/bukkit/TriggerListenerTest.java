@@ -58,6 +58,7 @@ import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Firework;
+import org.bukkit.entity.FishHook;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
@@ -89,8 +90,11 @@ import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
@@ -949,6 +953,313 @@ class TriggerListenerTest {
         assertThat(engine.trace().of(steve.getUniqueId())).extracting(Attempt::outcome)
             .containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED);
         assertThat(uses.held()).isZero();
+    }
+
+    private final List<Held> worn = List.of(new Held(Slot.CHEST, List.of()));
+
+    /** {@code trigger} answers, holding its activations in {@link #pending} under the trace name {@code name}. */
+    private void answering(String trigger, String name) {
+        when(pipeline.wants(trigger)).thenReturn(true);
+        when(pipeline.pending(name)).thenReturn(pending);
+        when(equipment.held(player)).thenReturn(worn);
+        when(player.getLocation()).thenAnswer(invocation -> at(0, 64, 0));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aSneakRollsAtHighAndRunsItsEffectsAtMonitorOnlyWhenTheToggleStands() {
+        answering("sneak", "sneak");
+        PlayerToggleSneakEvent sneak = new PlayerToggleSneakEvent(player, true);
+
+        listener.onSneak(sneak);
+
+        ArgumentCaptor<Consumer<Activation>> seed = ArgumentCaptor.forClass(Consumer.class);
+        verify(pipeline).fire(eq("sneak"), eq(player), eq(worn), eq(pending), seed.capture());
+        verify(pending, never()).settle(anyBoolean());
+        assertThat(listener.held()).isEqualTo(1);
+        Activation activation = mock(Activation.class, RETURNS_SELF);
+        seed.getValue().accept(activation);
+        verify(activation).set(Keys.EVENT, sneak);
+        verify(activation).set(Keys.ENTERED, true);
+        listener.onSneakOutcome(sneak);
+        verify(pending).settle(false);
+
+        Pending cancelled = mock(Pending.class);
+        when(pipeline.pending("sneak")).thenReturn(cancelled);
+        PlayerToggleSneakEvent stopped = new PlayerToggleSneakEvent(player, false);
+        listener.onSneak(stopped);
+        stopped.setCancelled(true);
+        listener.onSneakOutcome(stopped);
+
+        verify(cancelled).settle(true);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aSneakNoEnchantmentAnswersReadsNoEquipmentAndOneNoneAnsweredKeepsNothing() {
+        PlayerToggleSneakEvent sneak = new PlayerToggleSneakEvent(player, true);
+        listener.onSneak(sneak);
+        verifyNoInteractions(equipment);
+        verify(pipeline, never()).pending(anyString());
+
+        answering("sneak", "sneak");
+        when(pending.isEmpty()).thenReturn(true);
+        listener.onSneak(sneak);
+        listener.onSneakOutcome(sneak);
+
+        assertThat(listener.held()).isZero();
+        verify(pending, never()).settle(anyBoolean());
+    }
+
+    private final World overworld = mock(World.class);
+
+    /** The middle of the floor of the block at {@code x}, {@code y}, {@code z}. */
+    private Location at(int x, int y, int z) {
+        return new Location(overworld, x + 0.5, y, z + 0.5);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aMoveIntoAnotherBlockRollsAtHighAndRunsItsEffectsAtMonitorWhenItStands() {
+        answering("move_block", "move");
+        World world = mock(World.class);
+        when(world.getBlockAt(any(Location.class))).thenReturn(field);
+        Location to = new Location(world, 1.5, 64, 0.5);
+        PlayerMoveEvent move = new PlayerMoveEvent(player, at(0, 64, 0), to);
+
+        listener.onMove(move);
+
+        ArgumentCaptor<Consumer<Activation>> seed = ArgumentCaptor.forClass(Consumer.class);
+        verify(pipeline).fire(eq("move_block"), eq(player), eq(worn), eq(pending), seed.capture());
+        Activation activation = mock(Activation.class, RETURNS_SELF);
+        seed.getValue().accept(activation);
+        verify(activation).set(Keys.EVENT, move);
+        verify(activation).set(Keys.BLOCK, field);
+        assertThat(listener.held()).isEqualTo(1);
+        move.setTo(new Location(world, 1.9, 64.4, 0.1));
+        listener.onMoveOutcome(move);
+
+        verify(pending).settle(false);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aMoveAPluginCancelsOrSendsElsewhereAfterHighSettlesCancelled() {
+        answering("move_block", "move");
+        Pending cancelled = mock(Pending.class);
+        Pending back = mock(Pending.class);
+        Pending elsewhere = mock(Pending.class);
+        Pending otherWorld = mock(Pending.class);
+        Pending teleported = mock(Pending.class);
+        when(pipeline.pending("move")).thenReturn(cancelled, back, elsewhere, otherWorld, teleported);
+
+        PlayerMoveEvent first = new PlayerMoveEvent(player, at(0, 64, 0), at(1, 64, 0));
+        listener.onMove(first);
+        first.setCancelled(true);
+        listener.onMoveOutcome(first);
+        PlayerMoveEvent second = new PlayerMoveEvent(player, at(0, 64, 0), at(1, 64, 0));
+        listener.onMove(second);
+        second.setTo(at(0, 64, 0));
+        listener.onMoveOutcome(second);
+        PlayerMoveEvent third = new PlayerMoveEvent(player, at(0, 64, 0), at(1, 64, 0));
+        listener.onMove(third);
+        third.setTo(at(1, 65, 0));
+        listener.onMoveOutcome(third);
+
+        PlayerMoveEvent fourth = new PlayerMoveEvent(player, at(0, 64, 0), at(1, 64, 0));
+        listener.onMove(fourth);
+        fourth.setTo(new Location(mock(World.class), 1.5, 64, 0.5));
+        listener.onMoveOutcome(fourth);
+        PlayerMoveEvent fifth = new PlayerMoveEvent(player, at(0, 64, 0), at(1, 64, 0));
+        listener.onMove(fifth);
+        when(player.getLocation()).thenAnswer(invocation -> at(0, 80, 0));
+        listener.onMoveOutcome(fifth);
+
+        verify(cancelled).settle(true);
+        verify(back).settle(true);
+        verify(elsewhere).settle(true);
+        verify(otherWorld).settle(true);
+        verify(teleported).settle(true);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aMoveInsideOneBlockFiresNothing() {
+        answering("move_block", "move");
+        PlayerMoveEvent move = new PlayerMoveEvent(player, at(0, 64, 0), new Location(overworld, 0.9, 64.9, 0.1));
+
+        listener.onMove(move);
+        listener.onMoveOutcome(move);
+
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aReelRollsAtHighAndRunsItsEffectsAtMonitorOnlyWhenItStands() {
+        answering("fish", "reel");
+        FishHook hook = mock(FishHook.class);
+        LivingEntity caught = mock(LivingEntity.class);
+        PlayerFishEvent reel = new PlayerFishEvent(player, caught, hook, PlayerFishEvent.State.CAUGHT_ENTITY);
+
+        listener.onFish(reel);
+
+        ArgumentCaptor<Consumer<Activation>> seed = ArgumentCaptor.forClass(Consumer.class);
+        verify(pipeline).fire(eq("fish"), eq(player), eq(worn), eq(pending), seed.capture());
+        Activation activation = mock(Activation.class, RETURNS_SELF);
+        seed.getValue().accept(activation);
+        verify(activation).set(Keys.EVENT, reel);
+        verify(activation).set(Keys.VICTIM, caught);
+        listener.onFishOutcome(reel);
+        verify(pending).settle(false);
+
+        Pending cancelled = mock(Pending.class);
+        when(pipeline.pending("reel")).thenReturn(cancelled);
+        PlayerFishEvent again = new PlayerFishEvent(player, null, hook, PlayerFishEvent.State.REEL_IN);
+        listener.onFish(again);
+        again.setCancelled(true);
+        listener.onFishOutcome(again);
+
+        verify(cancelled).settle(true);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aCastOrABiteFiresNothing() {
+        answering("fish", "reel");
+        FishHook hook = mock(FishHook.class);
+
+        for (PlayerFishEvent.State state : List.of(PlayerFishEvent.State.FISHING, PlayerFishEvent.State.BITE)) {
+            PlayerFishEvent cast = new PlayerFishEvent(player, null, hook, state);
+            listener.onFish(cast);
+            listener.onFishOutcome(cast);
+        }
+
+        verify(pipeline, never()).pending(anyString());
+        assertThat(listener.held()).isZero();
+    }
+
+    /** A click of {@link #player} with {@link #hoe} in the main hand that interact answers. */
+    private void interactAnswers() {
+        when(pipeline.listens("interact")).thenReturn(true);
+        when(pipeline.pending("click")).thenReturn(pending);
+        when(equipment.held(hoe, Slot.MAIN_HAND)).thenReturn(hoeHeld);
+    }
+
+    @Test
+    void aClickInTheAirIsNotCancelledThoughItArrivesWithTheUseOfABlockDenied() {
+        interactAnswers();
+        PlayerInteractEvent air = click(Action.RIGHT_CLICK_AIR, hoe, null, EquipmentSlot.HAND);
+        assertThat(air.isCancelled()).isTrue();
+
+        listener.onInteract(air);
+
+        verify(pipeline).fire(eq("interact"), eq(player), eq(List.of(hoeHeld)), eq(pending), any());
+        verify(pending, never()).settle(anyBoolean());
+        assertThat(listener.held()).isEqualTo(1);
+        listener.onInteractOutcome(air);
+        verify(pending).settle(false);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aClickWhoseUseOfTheItemAPluginDeniesAfterHighSettlesCancelled() {
+        interactAnswers();
+        Pending denied = mock(Pending.class);
+        Pending blockOnly = mock(Pending.class);
+        when(pipeline.pending("click")).thenReturn(denied, blockOnly);
+
+        PlayerInteractEvent first = click(Action.RIGHT_CLICK_BLOCK, hoe, field, EquipmentSlot.HAND);
+        listener.onInteract(first);
+        first.setUseItemInHand(Event.Result.DENY);
+        listener.onInteractOutcome(first);
+        PlayerInteractEvent second = click(Action.RIGHT_CLICK_BLOCK, hoe, field, EquipmentSlot.HAND);
+        listener.onInteract(second);
+        second.setUseInteractedBlock(Event.Result.DENY);
+        listener.onInteractOutcome(second);
+
+        verify(denied).settle(true);
+        verify(blockOnly).settle(false);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void interactAndBlockUseOnOneClickSettleApartEachByItsOwnRule() {
+        Pending click = mock(Pending.class);
+        Pending use = mock(Pending.class);
+        aUse();
+        interactAnswers();
+        when(pipeline.pending("click")).thenReturn(click);
+        when(pipeline.pending("use")).thenReturn(use);
+        PlayerInteractEvent event = click(Action.RIGHT_CLICK_BLOCK, hoe, field, EquipmentSlot.HAND);
+
+        listener.onBlockUse(event);
+        listener.onInteract(event);
+        event.setUseInteractedBlock(Event.Result.DENY);
+        listener.onBlockUseOutcome(event);
+        listener.onInteractOutcome(event);
+
+        verify(use).settle(true);
+        verify(click).settle(false);
+        verify(use, never()).abandon();
+        verify(click, never()).abandon();
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void theFourHeldTriggersAreSeenAtHighAndSettledAtMonitorOnEveryState() throws NoSuchMethodException {
+        Map<String, Class<?>> events = Map.of("Sneak", PlayerToggleSneakEvent.class, "Move", PlayerMoveEvent.class,
+            "Fish", PlayerFishEvent.class, "Interact", PlayerInteractEvent.class);
+        for (Map.Entry<String, Class<?>> entry : events.entrySet()) {
+            EventHandler rolled = TriggerListener.class.getMethod("on" + entry.getKey(), entry.getValue())
+                .getAnnotation(EventHandler.class);
+            assertThat(rolled.priority()).as(entry.getKey()).isEqualTo(EventPriority.HIGH);
+            assertThat(rolled.ignoreCancelled()).as(entry.getKey()).isEqualTo(!"Interact".equals(entry.getKey()));
+            EventHandler settled = TriggerListener.class.getMethod("on" + entry.getKey() + "Outcome",
+                entry.getValue()).getAnnotation(EventHandler.class);
+            assertThat(settled.priority()).as(entry.getKey()).isEqualTo(EventPriority.MONITOR);
+            assertThat(settled.ignoreCancelled()).as(entry.getKey()).isFalse();
+        }
+    }
+
+    @Test
+    void aSneakRunsItsEffectOnlyAtMonitorAndACancelledToggleGivesTheCooldownBack() {
+        List<String> ran = new ArrayList<>();
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        types.effects().register(Types.effect("mark", "Records the sneak it ran for.", OptionSchema.NONE,
+            (activation, options) -> ran.add(String.valueOf(activation.get(Keys.ENTERED).orElseThrow()))));
+        TriggerBinding binding = new TriggerBinding("sneak", Scaled.constant(100), Duration.ofMinutes(1), false,
+            false, Options.NONE, List.of(), List.of(new TypeUse("mark", Options.NONE)));
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("ninja", true, 1,
+            Set.of("chestplate"), Set.of(), Set.of(), Set.of(), List.of(binding), List.of(), null)));
+        Pipeline engine = new Pipeline(() -> registry, types, new Random(7), (actor, id) -> false,
+            () -> new Budget(8, 4), (source, error) -> ran.add("error " + error), new ProjectileStats());
+        Player steve = Fakes.player("steve");
+        when(equipment.held(steve)).thenReturn(List.of(new Held(Slot.CHEST,
+            StoredEnchant.of(ItemState.EMPTY.with("ninja", 1), registry))));
+        TriggerListener sneaks = new TriggerListener(engine, equipment, () -> registry, null,
+            (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine), new BukkitDeaths(),
+            new DeathStats(), NO_ALLIES);
+
+        PlayerToggleSneakEvent denied = new PlayerToggleSneakEvent(steve, true);
+        sneaks.onSneak(denied);
+        assertThat(ran).isEmpty();
+        denied.setCancelled(true);
+        sneaks.onSneakOutcome(denied);
+        assertThat(ran).isEmpty();
+
+        PlayerToggleSneakEvent sneak = new PlayerToggleSneakEvent(steve, true);
+        sneaks.onSneak(sneak);
+        assertThat(ran).isEmpty();
+        sneaks.onSneakOutcome(sneak);
+        assertThat(ran).containsExactly("true");
+
+        assertThat(engine.trace().of(steve.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED);
+        assertThat(sneaks.held()).isZero();
     }
 
     @Test
