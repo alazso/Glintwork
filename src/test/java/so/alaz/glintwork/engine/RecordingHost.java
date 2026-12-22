@@ -24,6 +24,8 @@ final class RecordingHost implements Host {
     final Map<String, Double> health = new HashMap<>();
     final Map<String, Double> points = new HashMap<>();
     final Set<String> sneaking = new HashSet<>();
+    /** The food level of each entity by name; one not listed has 20 as a player and none, -1, otherwise. */
+    final Map<String, Integer> food = new HashMap<>();
     final Map<String, String> types = new HashMap<>();
     final Set<String> blockGroups = new HashSet<>();
     /** The block groups each block type id is in, for {@link #typeIn}. */
@@ -232,6 +234,11 @@ final class RecordingHost implements Host {
     @Override
     public boolean sneaking(LivingEntity entity) {
         return sneaking.contains(entity.getName());
+    }
+
+    @Override
+    public int food(LivingEntity entity) {
+        return food.getOrDefault(entity.getName(), entity instanceof Player ? 20 : -1);
     }
 
     @Override

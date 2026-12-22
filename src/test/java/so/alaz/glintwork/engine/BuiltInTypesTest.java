@@ -451,6 +451,32 @@ class BuiltInTypesTest {
     }
 
     @Test
+    void foodBelowHoldsUnderTheNumber() throws Exception {
+        host.food.put("self", 12);
+
+        assertThat(condition("{type: food_below, food: 13}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: food_below, food: 12}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("food_below");
+
+        host.food.put("self", 20);
+        assertThat(condition("{type: food_below, food: 20}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        host.food.put("self", 0);
+        assertThat(condition("{type: food_below, food: 1}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void foodBelowNeverHoldsForAMob() throws Exception {
+        assertThat(host.food(self)).isEqualTo(-1);
+        assertThat(condition("{type: food_below, food: 20}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition("{type: food_below, food: 1}", activation -> { }))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(host.food(Fakes.player("alex"))).isEqualTo(20);
+    }
+
+    @Test
     void sneakingTargetTypeWorldAndItemGroupReadTheHost() throws Exception {
         Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker);
 
@@ -656,6 +682,10 @@ class BuiltInTypesTest {
         "{type: sneaking, target: bystander} | triggers[0].conditions[0].target",
         "{type: world} | triggers[0].conditions[0].worlds",
         "{type: health_at_most, health: 2000} | triggers[0].conditions[0].health",
+        "{type: food_below} | triggers[0].conditions[0].food",
+        "{type: food_below, food: 0} | triggers[0].conditions[0].food",
+        "{type: food_below, food: 21} | triggers[0].conditions[0].food",
+        "{type: food_below, food: 2.5} | triggers[0].conditions[0].food",
     })
     void aMistakeInAConditionIsALoadError(String condition, String path) throws Exception {
         assertThat(problems(condition, "{type: extinguish}")).extracting(ConfigProblem::path).containsExactly(path);
@@ -668,8 +698,9 @@ class BuiltInTypesTest {
             "damage_add", "damage_cancel", "damage_multiply", "damage_per_friend", "damage_reduce", "extinguish",
             "feed", "friends_potion", "heal", "ignite", "launch", "lightning", "message", "particle", "potion", "pull",
             "push", "sound");
-        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "friendly",
-            "health_at_most", "health_below", "item_group", "lethal", "moving", "sneaking", "target_type", "world");
+        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "food_below",
+            "friendly", "health_at_most", "health_below", "item_group", "lethal", "moving", "sneaking", "target_type",
+            "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.conditions().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.targets().find("victim").orElseThrow().resolve(

@@ -15,6 +15,8 @@ public final class BuiltInConditions {
         OptionTypes.decimal(0, BuiltInEffects.MOST_HEALTH), "The health, in half hearts.");
     private static final Option<List<String>> WORLDS = Option.required("worlds", OptionTypes.texts(),
         "The names of the worlds.");
+    private static final Option<Integer> FOOD = Option.required("food", OptionTypes.integer(1, 20),
+        "The food level it must be under, from 1 to 20; a full food bar is 20.");
     private static final Option<Double> BLOCKS = Option.optional("blocks", OptionTypes.decimal(0.1, 16), 1.0,
         "The least distance the wearer must have moved since the check a second before, in blocks.");
     private static final Option<Duration> TURNED_WITHIN = Option.optional("turned-within",
@@ -61,6 +63,13 @@ public final class BuiltInConditions {
 
         conditions.register(Types.condition("sneaking", "Holds while sneaking.", OptionSchema.of(self),
             on(host, targets, self, (target, options) -> host.sneaking(target))));
+
+        conditions.register(Types.condition("food_below",
+            "Holds when the wearer is a player whose food level is under a number. It never holds for a mob.",
+            OptionSchema.of(FOOD), (activation, options) -> {
+                int food = host.food(activation.actor());
+                return food >= 0 && food < options.get(FOOD);
+            }));
 
         Option<List<String>> entityTypes = Option.required("types",
             OptionTypes.choices("an entity type", names.entityTypes()), "The entity types, such as zombie or player.");

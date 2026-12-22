@@ -190,6 +190,9 @@ public interface Host {
     /** Whether {@code entity} sneaks. */
     boolean sneaking(LivingEntity entity);
 
+    /** The food level of {@code entity}, 20 for a full food bar, or -1 for an entity that has no hunger. */
+    int food(LivingEntity entity);
+
     /** The id of the type of {@code entity}, such as {@code zombie} or {@code player}. */
     String type(LivingEntity entity);
 
