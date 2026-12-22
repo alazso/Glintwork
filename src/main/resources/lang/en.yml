@@ -981,6 +981,9 @@ enchant:
   multiarrow:
     name: "MultiArrow"
     description: "A shot may bring one extra arrow with each level, fanned out beside it."
+  necromancer:
+    name: "Necromancer"
+    description: "When you are hit, 2 zombies fight your attacker for 30 seconds, 2 more with each level."
   ninja:
     name: "Ninja"
     description: "Health Boost and Speed while worn."

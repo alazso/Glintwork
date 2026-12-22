@@ -317,6 +317,7 @@ class ShippedEnchantmentsTest {
         "radiant, 3, armor, CRL, 100, 100",
         "guards, 3, armor, CRL, 100, 100",
         "tamer, 5, armor, CRL, 100, 100",
+        "necromancer, 3, armor, CRL, 100, 100",
         "infestation, 2, armor, CRL, 100, 100",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
@@ -569,7 +570,7 @@ class ShippedEnchantmentsTest {
     void anAllyKeyAnswersMeleeAndProjectileHits() {
         everyConditionHolds();
 
-        assertThat(allyKeys()).containsExactlyInAnyOrder("tamer", "guards", "infestation");
+        assertThat(allyKeys()).containsExactlyInAnyOrder("tamer", "guards", "infestation", "necromancer");
         assertThat(allyKeys()).allSatisfy(id -> {
             for (String cause : List.of("entity_attack", "entity_sweep_attack", "projectile")) {
                 assertThat(fights(summon(id, 1, cause, true))).as(id + " " + cause).isNotEmpty();
@@ -684,6 +685,22 @@ class ShippedEnchantmentsTest {
     }
 
     @Test
+    void necromancerSummonsTwoZombiesPerLevel() {
+        everyConditionHolds();
+
+        for (int level : new int[] {1, 3}) {
+            assertThat(fights(summon("necromancer", level))).as("level %s", level).hasSize(2 * level)
+                .containsOnly("fight zombie attacker 30s");
+            assertThat(lastSummon().outcome()).as("level %s", level).isEqualTo(Attempt.Outcome.FIRED);
+        }
+
+        allyServer.peaceful = true;
+        assertThat(summon("necromancer", 1)).isEmpty();
+        assertThat(lastSummon().outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(lastSummon().notes()).contains("Peaceful difficulty removes zombies at once, so none came.");
+    }
+
+    @Test
     void aConditionOfAFileHoldsItBack() {
         everyConditionHolds();
         host.sneaking.clear();
@@ -710,7 +727,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(102).containsExactlyElementsOf(
+        assertThat(listed).hasSize(103).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 

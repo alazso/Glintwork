@@ -59,6 +59,7 @@ maneuver.yml
 mermaid.yml
 molten.yml
 multiarrow.yml
+necromancer.yml
 ninja.yml
 nursery.yml
 nutrition.yml

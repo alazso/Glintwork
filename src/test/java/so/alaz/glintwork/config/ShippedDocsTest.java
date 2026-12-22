@@ -220,8 +220,8 @@ class ShippedDocsTest {
         assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "blizzard", "boom", "charge",
             "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "guards", "headless",
             "hellforged", "implants", "infestation", "inquisitive", "intimidate", "leadership", "lightning",
-            "multiarrow", "nursery", "paralyze", "radiant", "rage", "recover", "revenge", "sandstorm", "selfdestruct",
-            "skillswipe", "sticky_shot", "stormcaller", "tamer");
+            "multiarrow", "necromancer", "nursery", "paralyze", "radiant", "rage", "recover", "revenge", "sandstorm",
+            "selfdestruct", "skillswipe", "sticky_shot", "stormcaller", "tamer");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -698,6 +698,18 @@ class ShippedDocsTest {
             Map.of("type", Summon.ID, "mob", "silverfish", "count", Map.of("base", 3, "per-level", 3)));
         assertThat(Files.readString(Path.of("src/main/resources/lang/en.yml"))).contains("description: \"When you are"
             + " hit, 3 endermites and 3 silverfish fight your attacker for 30 seconds, 6 each at level II.\"");
+    }
+
+    @Test
+    void theReadmeSaysNecromancerZombiesBreakNoDoors() throws IOException {
+        assertThat(prose("README.md")).contains("zombies");
+        assertThat(comments(ENCHANTMENTS.resolve("necromancer.yml").toString())).contains("2 zombies, 2 more with each"
+            + " level, come to fight the attacker for 30 seconds, at most once every 30 seconds. When no zombie comes,"
+            + " the wait is not used; on Peaceful difficulty none comes. The zombies are adults that do not burn in"
+            + " daylight, break no doors, pick up nothing and never drown into drowned.")
+            .contains(allyTail("zombies"));
+        assertThat(allyEffects("necromancer")).containsExactly(Map.of("type", Summon.ID, "mob", "zombie", "count",
+            Map.of("base", 2, "per-level", 2)));
     }
 
     @Test
