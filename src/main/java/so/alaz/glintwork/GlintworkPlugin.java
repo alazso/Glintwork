@@ -227,6 +227,7 @@ import so.alaz.glintwork.mechanic.RageEffects;
 import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.RepairEffects;
 import so.alaz.glintwork.mechanic.RepairStats;
+import so.alaz.glintwork.mechanic.SummonEffects;
 import so.alaz.glintwork.mechanic.bukkit.BukkitAllies;
 import so.alaz.glintwork.mechanic.bukkit.BukkitAllyListener;
 import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
@@ -424,7 +425,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         AllyStats allyStats = new AllyStats();
         Allies allies = new Allies(System::nanoTime, allyStats);
         Host host = new BukkitHost(scheduler, () -> groups.get(), allies::owner);
-        BukkitAllies summons = allyServer = new BukkitAllies(host, allies, allyStats, scheduler, getServer());
+        BukkitAllies summons = allyServer = new BukkitAllies(host, allies, allyStats, scheduler, getServer(),
+            getServer().getMobGoals());
         Names names = new Names(ServerNames::potions, ServerNames::entityTypes, ServerNames::sounds,
             ServerNames::particles, ServerNames::causes,
             () -> Vocabulary.parsing().map(Vocabulary::groups).orElseGet(() -> groups.get().ids()),
@@ -479,9 +481,12 @@ public final class GlintworkPlugin extends JavaPlugin {
             new BukkitRepairServer(getServer()::isOwnedByCurrentRegion, () -> equipmentReader), repairStats));
         auraStats = new AuraStats();
         AuraEffects.register(types, names, new AuraEffects.Context(host, protection, relations, auraStats));
-        getServer().getPluginManager().registerEvents(new BukkitAllyListener(allies,
-            new AllyGuard(host, allies, relations, protection, getServer()::getPlayer), allyStats, host, summons),
-            this);
+        AllyGuard allyGuard = new AllyGuard(host, allies, relations, protection, getServer()::getPlayer);
+        SummonEffects.register(types, new SummonEffects.Context(host, protection, allyGuard, allies, summons,
+            () -> new SummonEffects.Caps(settings.get().engine().alliesPerPlayer(),
+                settings.get().engine().alliesPerChunk()), allyStats));
+        getServer().getPluginManager().registerEvents(
+            new BukkitAllyListener(allies, allyGuard, allyStats, host, summons), this);
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);

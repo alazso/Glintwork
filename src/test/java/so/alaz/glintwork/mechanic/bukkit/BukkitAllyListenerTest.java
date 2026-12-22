@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.destroystokyo.paper.entity.ai.MobGoals;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent;
 import java.lang.reflect.InvocationTargetException;
@@ -90,7 +91,8 @@ class BukkitAllyListenerTest {
 
     private final AllyRig rig = new AllyRig();
     private final BukkitAllyListener listener = new BukkitAllyListener(rig.allies, rig.guard, rig.stats, rig.host,
-        new BukkitAllies(rig.host, rig.allies, rig.stats, mock(Scheduler.class), mock(Server.class)));
+        new BukkitAllies(rig.host, rig.allies, rig.stats, mock(Scheduler.class), mock(Server.class),
+            mock(MobGoals.class)));
     private final Player steve = rig.at(rig.player("Steve"), 50, 0);
     private final Player alex = rig.at(rig.player("Alex"), 0, 3);
     private final UUID owner = steve.getUniqueId();

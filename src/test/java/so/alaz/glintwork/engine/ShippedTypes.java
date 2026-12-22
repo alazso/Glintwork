@@ -12,9 +12,13 @@ import so.alaz.glintwork.drop.DropStats;
 import so.alaz.glintwork.drop.FakeBreakXp;
 import so.alaz.glintwork.drop.HeadTable;
 import so.alaz.glintwork.drop.PendingXp;
+import so.alaz.glintwork.mechanic.Allies;
+import so.alaz.glintwork.mechanic.AllyGuard;
+import so.alaz.glintwork.mechanic.AllyStats;
 import so.alaz.glintwork.mechanic.AuraEffects;
 import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
+import so.alaz.glintwork.mechanic.FakeAllyServer;
 import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeRageView;
 import so.alaz.glintwork.mechanic.FakeRepair;
@@ -35,6 +39,7 @@ import so.alaz.glintwork.mechanic.RageEffects;
 import so.alaz.glintwork.mechanic.RageStore;
 import so.alaz.glintwork.mechanic.RepairEffects;
 import so.alaz.glintwork.mechanic.RepairStats;
+import so.alaz.glintwork.mechanic.SummonEffects;
 
 /** The built-in engine types, with the server names the enchantment files inside the plugin jar use. */
 public final class ShippedTypes {
@@ -107,6 +112,12 @@ public final class ShippedTypes {
         RepairEffects.register(types, new RepairEffects.Context(new FakeRepair(host.calls), new RepairStats()));
         AuraEffects.register(types, names, new AuraEffects.Context(host, new RecordingProtection(host.calls),
             Relations.NONE, new AuraStats()));
+        AllyStats allyStats = new AllyStats();
+        Allies allies = new Allies(() -> 0L, allyStats);
+        RecordingProtection allyProtection = new RecordingProtection(host.calls);
+        SummonEffects.register(types, new SummonEffects.Context(host, allyProtection,
+            new AllyGuard(host, allies, Relations.NONE, allyProtection, id -> null), allies, new FakeAllyServer(),
+            () -> new SummonEffects.Caps(16, 24), allyStats));
         return types;
     }
 }

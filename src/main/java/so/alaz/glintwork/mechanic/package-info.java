@@ -36,7 +36,9 @@
  * ally by those who leave it alone, and turns the allies that have no target on a new foe. BukkitAllies in that
  * subpackage takes the allies out of the world: with the player they fight for, when their lifetime ends, at standby,
  * at a reload that drops their enchantment and when the plugin is disabled. It also removes a mob that carries the
- * mark of an ally without being one.
+ * mark of an ally without being one. The effect summon calls the allies: it reserves their slots, spawns each through
+ * the protection check at a free spot near the player and sends it against the target, through the port AllyServer,
+ * which BukkitAllies implements, and gives back the cooldown when none came.
  *
  * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
  * rage, and MovementLines those of the Movement and auras section, the counts of the interval tasks and their checks,

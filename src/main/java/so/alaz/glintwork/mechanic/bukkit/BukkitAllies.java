@@ -1,29 +1,57 @@
 package so.alaz.glintwork.mechanic.bukkit;
 
+import com.destroystokyo.paper.entity.ai.MobGoals;
+import com.destroystokyo.paper.entity.ai.VanillaGoal;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 import org.bukkit.Chunk;
+import org.bukkit.Difficulty;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.entity.Bee;
+import org.bukkit.entity.Creature;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.IronGolem;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Wolf;
+import org.bukkit.entity.Zombie;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.BoundingBox;
 import so.alaz.glintwork.engine.Host;
 import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.mechanic.Allies;
+import so.alaz.glintwork.mechanic.AllyProfile;
+import so.alaz.glintwork.mechanic.AllyServer;
 import so.alaz.glintwork.mechanic.AllyStats;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * The allies of summons on the server: the mark each one carries, the tasks that take them out of the world and the
- * sweeps that remove a mob that carries the mark without being an ally.
+ * The allies of summons on the server: the spots where one may appear, what makes a mob an ally and sends it to
+ * fight, the mark each one carries, the tasks that take them out of the world and the sweeps that remove a mob that
+ * carries the mark without being an ally.
+ *
+ * <p>An ally appears on one of 8 spots around the block its owner stands in: the middle of each block that lies 2
+ * blocks from it to the east, south, west or north, or 2 blocks along two of those at once, at the height of that
+ * block, else one block higher, else one lower. So an ally never stands in its owner, whom it would push. A spot is
+ * free when the calling thread owns every chunk the box of the kind touches there and each is loaded, nothing
+ * collides with the box, the block at its feet is no liquid and, for a kind that walks, something to stand on lies
+ * within one block below.
+ *
+ * <p>A mob is made an ally before it is in the world: it carries the mark, is never saved, picks up no item and
+ * loses the goal that turns its kind on whoever hurts one of them, which would call every other mob of the kind
+ * near it, the ones that are no allies too. A golem counts as not built by a player, so it fights players. A zombie
+ * is an adult that breaks no door and does not burn by day. A bee has no hive and enters none.
  *
  * <p>An ally is removed only on the thread that owns it. A removal is a task of the ally, which runs at its next
  * tick. Where no task runs, as at the disable of the plugin, an ally is removed at once, and only when the calling
@@ -36,7 +64,7 @@ import so.alaz.taffy.platform.Scheduler;
  * registry does not know is a stray, as a save of another plugin or of a server that crashed may hold: the sweeps
  * remove it. A mob that lies dead is no stray, since the server removes it.
  */
-public final class BukkitAllies {
+public final class BukkitAllies implements AllyServer {
 
     /** The persistent data key of the mark of an ally: the id of its owner, as a string. */
     static final NamespacedKey MARK = new NamespacedKey(ItemData.NAMESPACE, "ally");
@@ -50,11 +78,22 @@ public final class BukkitAllies {
     /** How far above and below y 0 a chunk is searched for strays: no entity is farther from it. */
     private static final double HEIGHT = 30_000_000;
 
+    /**
+     * The columns of the spots, each as blocks east and blocks south of the block the owner stands in. No box of an
+     * ally in one of them reaches the box of the owner: they are 1.5 blocks apart or more on one axis, and the widest
+     * ally and a player reach 1 block together.
+     */
+    private static final int[][] RING = {{2, 0}, {2, 2}, {0, 2}, {-2, 2}, {-2, 0}, {-2, -2}, {0, -2}, {2, -2}};
+
+    /** The heights tried in each column, in blocks above the block the owner stands in. */
+    private static final int[] RISE = {0, 1, -1};
+
     private final Host host;
     private final Allies allies;
     private final AllyStats stats;
     private final Scheduler scheduler;
     private final Server server;
+    private final MobGoals goals;
 
     /**
      * @param host tells which entities the calling thread owns
@@ -62,13 +101,89 @@ public final class BukkitAllies {
      * @param stats counts the strays removed
      * @param scheduler runs a removal on the thread of its ally
      * @param server gives the worlds and their loaded chunks, and tells which chunks the calling thread owns
+     * @param goals removes a goal from a mob
      */
-    public BukkitAllies(Host host, Allies allies, AllyStats stats, Scheduler scheduler, Server server) {
+    public BukkitAllies(Host host, Allies allies, AllyStats stats, Scheduler scheduler, Server server,
+                        MobGoals goals) {
         this.host = host;
         this.allies = allies;
         this.stats = stats;
         this.scheduler = scheduler;
         this.server = server;
+        this.goals = goals;
+    }
+
+    @Override
+    public boolean fighting(Player owner) {
+        GameMode mode = owner.getGameMode();
+        return mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE;
+    }
+
+    @Override
+    public boolean peaceful(Player owner) {
+        return owner.getWorld().getDifficulty() == Difficulty.PEACEFUL;
+    }
+
+    @Override
+    public Allies.ChunkKey chunk(Player owner) {
+        Location place = owner.getLocation();
+        return new Allies.ChunkKey(owner.getWorld().getUID(), place.getBlockX() >> 4, place.getBlockZ() >> 4);
+    }
+
+    @Override
+    public List<Location> spots(Player owner, AllyProfile profile) {
+        World world = owner.getWorld();
+        Location feet = owner.getLocation();
+        List<Location> spots = new ArrayList<>(RING.length);
+        for (int[] column : RING) {
+            for (int rise : RISE) {
+                Location spot = new Location(world, feet.getBlockX() + column[0] + 0.5, feet.getBlockY() + rise,
+                    feet.getBlockZ() + column[1] + 0.5);
+                if (free(world, spot, profile)) {
+                    spots.add(spot);
+                    break;
+                }
+            }
+        }
+        return spots;
+    }
+
+    @Override
+    public void prepare(Mob mob, Player owner, Duration lifetime) {
+        mob.getPersistentDataContainer().set(MARK, PersistentDataType.STRING, owner.getUniqueId().toString());
+        mob.setPersistent(false);
+        mob.setCanPickupItems(false);
+        if (mob instanceof Bee bee) {
+            goals.removeGoal(bee, VanillaGoal.BEE_HURT_BY_OTHER);
+            bee.setHive(null);
+            bee.setCannotEnterHiveTicks(ticks(lifetime));
+        } else if (mob instanceof Creature creature) {
+            goals.removeGoal(creature, VanillaGoal.HURT_BY);
+        }
+        if (mob instanceof IronGolem golem) {
+            golem.setPlayerCreated(false);
+        }
+        if (mob instanceof Zombie zombie) {
+            zombie.setAdult();
+            zombie.setCanBreakDoors(false);
+            zombie.setShouldBurnInDay(false);
+        }
+    }
+
+    /**
+     * Sets the end of {@code ally} first, so that it holds whatever becomes of the rest. The server fires no target
+     * event for a target set this way. A wolf and a bee attack only while they are angry.
+     */
+    @Override
+    public void fight(Mob ally, LivingEntity foe, Duration lifetime) {
+        expire(ally, lifetime);
+        ally.setTarget(foe);
+        if (ally instanceof Wolf wolf) {
+            wolf.setAngry(true);
+        }
+        if (ally instanceof Bee bee) {
+            bee.setAnger(ticks(lifetime));
+        }
     }
 
     /**
@@ -168,6 +283,31 @@ public final class BukkitAllies {
                 allies.drop(ally.id(), Allies.Removal.DISABLE);
             }
         }
+    }
+
+    /** {@code time} in ticks, 1 at least. */
+    private static int ticks(Duration time) {
+        return (int) Math.max(1, time.toMillis() / 50);
+    }
+
+    /** Whether an ally of {@code profile} fits with its feet at {@code spot}, the middle of the floor of a block. */
+    private boolean free(World world, Location spot, AllyProfile profile) {
+        double side = profile.width() / 2;
+        double floor = spot.getY();
+        BoundingBox box = new BoundingBox(spot.getX() - side, floor, spot.getZ() - side, spot.getX() + side,
+            floor + profile.height(), spot.getZ() + side);
+        for (int x = (int) Math.floor(box.getMinX()) >> 4; x <= (int) Math.floor(box.getMaxX()) >> 4; x++) {
+            for (int z = (int) Math.floor(box.getMinZ()) >> 4; z <= (int) Math.floor(box.getMaxZ()) >> 4; z++) {
+                if (!server.isOwnedByCurrentRegion(world, x, z) || !world.isChunkLoaded(x, z)) {
+                    return false;
+                }
+            }
+        }
+        if (world.hasCollisionsIn(box) || world.getBlockAt(spot).isLiquid()) {
+            return false;
+        }
+        return !profile.ground() || world.hasCollisionsIn(new BoundingBox(box.getMinX(), floor - 1, box.getMinZ(),
+            box.getMaxX(), floor, box.getMaxZ()));
     }
 
     /** Whether {@code entity} carries the mark of an ally. Runs on the thread that owns it. */

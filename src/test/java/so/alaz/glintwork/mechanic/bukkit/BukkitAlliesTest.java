@@ -1,6 +1,7 @@
 package so.alaz.glintwork.mechanic.bukkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -13,6 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.destroystokyo.paper.entity.ai.MobGoals;
+import com.destroystokyo.paper.entity.ai.VanillaGoal;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.io.IOException;
@@ -34,12 +37,18 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Bee;
+import org.bukkit.entity.Creature;
+import org.bukkit.entity.Endermite;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.IronGolem;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Silverfish;
+import org.bukkit.entity.Wolf;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
@@ -85,7 +94,8 @@ class BukkitAlliesTest {
     private final List<Regional> regional = new ArrayList<>();
     /** Whether the scheduler refuses a delayed task, as it does for a plugin that is not enabled. */
     private boolean refusing;
-    private final BukkitAllies summons = new BukkitAllies(rig.host, rig.allies, rig.stats, scheduler, server);
+    private final MobGoals goals = mock(MobGoals.class);
+    private final BukkitAllies summons = new BukkitAllies(rig.host, rig.allies, rig.stats, scheduler, server, goals);
     private final BukkitAllyListener listener = new BukkitAllyListener(rig.allies, rig.guard, rig.stats, rig.host,
         summons);
     private final Player steve = rig.at(rig.player("Steve"), 50, 0);
@@ -632,9 +642,11 @@ class BukkitAlliesTest {
         String disable = plugin.substring(plugin.indexOf("public void onDisable()"));
 
         assertThat(plugin)
-            .contains("allyServer = new BukkitAllies(host, allies, allyStats, scheduler, getServer());")
-            .contains("registerEvents(new BukkitAllyListener(allies,")
-            .contains("new AllyGuard(host, allies, relations, protection, getServer()::getPlayer), allyStats, host,")
+            .contains("allyServer = new BukkitAllies(host, allies, allyStats, scheduler, getServer(),\n"
+                + "            getServer().getMobGoals());")
+            .contains("AllyGuard allyGuard = new AllyGuard(host, allies, relations, protection,"
+                + " getServer()::getPlayer);")
+            .contains("new BukkitAllyListener(allies, allyGuard, allyStats, host, summons), this);")
             .containsSubsequence("wornSweep.run();", "summons.dismissWhere(id -> catalog.enchantments().find(id)"
                 + ".filter(EnchantmentDefinition::enabled)", ".isEmpty(), Allies.Removal.RELOAD);")
             .containsSubsequence("wornSweep.atEnable();", "summons.sweep();", "MetricsBuilder");
@@ -642,5 +654,165 @@ class BukkitAlliesTest {
             "summons.sweep();");
         assertThat(disable).containsSubsequence("Shutdown.closeQuietly(\"remove the allies\", summons::close,",
             "scheduler::close");
+    }
+
+    /** A mob of {@code type} named {@code name} with a data container of its own. */
+    private static <T extends Mob> T fresh(Class<T> type, String name) {
+        T mob = AllyRig.mob(type, name);
+        when(mob.getPersistentDataContainer()).thenReturn(new CopiedData());
+        return mob;
+    }
+
+    /**
+     * A world around Steve, who stands at 50, 64, 0, whose ground is the layer at height 63: a wall fills the column
+     * 2 east and 2 south of him, water stands 2 west of him, and another thread owns the chunks south of z 0.
+     */
+    private void ground() {
+        when(server.isOwnedByCurrentRegion(eq(rig.world), anyInt(), anyInt()))
+            .thenAnswer(read -> (int) read.getArgument(2) >= 0);
+        when(rig.world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
+        when(rig.world.hasCollisionsIn(any(BoundingBox.class))).thenAnswer(read -> {
+            BoundingBox box = read.getArgument(0);
+            if (box.getHeight() == 1 && box.getMinY() == 63) {
+                return true;
+            }
+            return box.getMinY() < 64 || box.contains(52.5, box.getCenterY(), 2.5);
+        });
+        when(rig.world.getBlockAt(any(Location.class))).thenAnswer(read -> {
+            Location place = read.getArgument(0);
+            Block block = mock(Block.class);
+            when(block.isLiquid()).thenReturn(place.getX() == 48.5 && place.getZ() == 0.5 && place.getY() == 64);
+            return block;
+        });
+    }
+
+    @Test
+    void prepareMarksAndKeepsItUnsaved() {
+        Mob mob = fresh(Wolf.class, "fresh");
+
+        summons.prepare(mob, steve, LIFETIME);
+
+        assertThat(mob.getPersistentDataContainer().get(BukkitAllies.MARK, PersistentDataType.STRING))
+            .isEqualTo(steve.getUniqueId().toString());
+        verify(mob).setPersistent(false);
+        verify(mob).setCanPickupItems(false);
+    }
+
+    @Test
+    void prepareRemovesTheHurtByGoal() {
+        for (Class<? extends Mob> type : List.of(Zombie.class, Wolf.class, IronGolem.class, Silverfish.class,
+            Endermite.class)) {
+            Creature mob = (Creature) fresh(type, type.getSimpleName());
+
+            summons.prepare(mob, steve, LIFETIME);
+
+            verify(goals).removeGoal(mob, VanillaGoal.HURT_BY);
+        }
+        Bee bee = fresh(Bee.class, "bee");
+
+        summons.prepare(bee, steve, LIFETIME);
+
+        verify(goals).removeGoal(bee, VanillaGoal.BEE_HURT_BY_OTHER);
+        verify(goals, never()).removeGoal(eq((Creature) bee), eq(VanillaGoal.HURT_BY));
+        verify(bee).setHive(null);
+        verify(bee).setCannotEnterHiveTicks(600);
+    }
+
+    @Test
+    void aGolemIsNotPlayerMade() {
+        IronGolem golem = fresh(IronGolem.class, "fresh golem");
+
+        summons.prepare(golem, steve, LIFETIME);
+
+        verify(golem).setPlayerCreated(false);
+    }
+
+    @Test
+    void aZombieIsAnAdultThatDoesNotBurn() {
+        Zombie zombie = fresh(Zombie.class, "fresh zombie");
+
+        summons.prepare(zombie, steve, LIFETIME);
+
+        verify(zombie).setAdult();
+        verify(zombie).setCanBreakDoors(false);
+        verify(zombie).setShouldBurnInDay(false);
+    }
+
+    @Test
+    void fightSetsTheTargetAndTheAnger() {
+        Wolf wolf = fresh(Wolf.class, "fresh wolf");
+        Bee bee = fresh(Bee.class, "fresh bee");
+
+        summons.fight(wolf, alex, LIFETIME);
+        summons.fight(bee, alex, Duration.ofSeconds(10));
+
+        verify(wolf).setTarget(alex);
+        verify(wolf).setAngry(true);
+        verify(bee).setTarget(alex);
+        verify(bee).setAnger(200);
+    }
+
+    @Test
+    void spotsSkipWallsLiquidAndOtherThreads() {
+        ground();
+
+        List<Location> spots = summons.spots(steve, AllyProfile.WOLF);
+
+        assertThat(spots).extracting(Location::getX, Location::getY, Location::getZ).containsExactly(
+            tuple(52.5, 64.0, 0.5), tuple(50.5, 64.0, 2.5), tuple(48.5, 64.0, 2.5));
+    }
+
+    @Test
+    void aSpotOneBlockUpIsTakenWhenTheFloorIsBlocked() {
+        ground();
+        when(rig.world.hasCollisionsIn(any(BoundingBox.class))).thenAnswer(read -> {
+            BoundingBox box = read.getArgument(0);
+            return box.getMinY() < 65 && box.getHeight() != 1 || box.getHeight() == 1 && box.getMinY() == 64;
+        });
+
+        List<Location> spots = summons.spots(steve, AllyProfile.WOLF);
+
+        assertThat(spots).isNotEmpty().allSatisfy(spot -> assertThat(spot.getY()).isEqualTo(65));
+    }
+
+    @Test
+    void theWearersOwnSpotIsNeverASpot() {
+        when(server.isOwnedByCurrentRegion(eq(rig.world), anyInt(), anyInt())).thenReturn(true);
+        when(rig.world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
+        when(rig.world.hasCollisionsIn(any(BoundingBox.class)))
+            .thenAnswer(read -> ((BoundingBox) read.getArgument(0)).getHeight() == 1);
+        when(rig.world.getBlockAt(any(Location.class))).thenAnswer(read -> mock(Block.class));
+        BoundingBox wearer = new BoundingBox(49.7, 64, -0.3, 50.3, 65.8, 0.3);
+
+        for (AllyProfile profile : AllyProfile.values()) {
+            List<Location> spots = summons.spots(steve, profile);
+
+            assertThat(spots).hasSize(8).allSatisfy(spot -> {
+                double side = profile.width() / 2;
+                BoundingBox ally = new BoundingBox(spot.getX() - side, spot.getY(), spot.getZ() - side,
+                    spot.getX() + side, spot.getY() + profile.height(), spot.getZ() + side);
+                assertThat(ally.overlaps(wearer)).as(profile + " at " + spot).isFalse();
+            });
+        }
+    }
+
+    @Test
+    void theChunkKeyIsTheWearersChunk() {
+        UUID world = UUID.nameUUIDFromBytes(new byte[] {1});
+        when(rig.world.getUID()).thenReturn(world);
+        Player far = rig.at(rig.player("Far"), -1, -17);
+
+        assertThat(summons.chunk(steve)).isEqualTo(new Allies.ChunkKey(world, 3, 0));
+        assertThat(summons.chunk(far)).isEqualTo(new Allies.ChunkKey(world, -1, -2));
+    }
+
+    @Test
+    void onlySurvivalAndAdventureFight() {
+        for (GameMode mode : GameMode.values()) {
+            when(steve.getGameMode()).thenReturn(mode);
+
+            assertThat(summons.fighting(steve)).as(mode.name())
+                .isEqualTo(mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE);
+        }
     }
 }

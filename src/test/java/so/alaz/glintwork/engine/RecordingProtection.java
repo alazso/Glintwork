@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.bukkit.Location;
@@ -12,6 +13,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.LivingEntity;
 import org.jspecify.annotations.Nullable;
+import org.mockito.Mockito;
 
 /**
  * A protection that writes down each question and answers what a test set, allowing by default, or what the
@@ -118,7 +120,19 @@ final class RecordingProtection implements Protection {
     @Override
     public <T extends LivingEntity> Spawned<T> spawn(LivingEntity actor, Location place, Class<T> type,
                                                      Consumer<? super T> setup) {
-        throw new UnsupportedOperationException("spawn");
+        String kind = type.getSimpleName().toLowerCase(Locale.ROOT);
+        asked.add("spawn " + kind);
+        Decision decision = answer(Action.SPAWN_ENTITY);
+        if (!decision.allowed()) {
+            return new Spawned<>(decision, null);
+        }
+        T entity = Mockito.mock(type);
+        Mockito.when(entity.getName()).thenReturn(kind);
+        Mockito.when(entity.getUniqueId()).thenReturn(UUID.randomUUID());
+        Mockito.when(entity.isValid()).thenReturn(true);
+        setup.accept(entity);
+        calls.add("spawn " + kind + " at " + places.apply(place));
+        return new Spawned<>(decision, entity);
     }
 
     @Override
