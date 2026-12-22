@@ -217,11 +217,14 @@ import so.alaz.glintwork.mechanic.PvpEffects;
 import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.RageEffects;
 import so.alaz.glintwork.mechanic.RageStore;
+import so.alaz.glintwork.mechanic.RepairEffects;
+import so.alaz.glintwork.mechanic.RepairStats;
 import so.alaz.glintwork.mechanic.bukkit.BukkitFarmServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitHarm;
 import so.alaz.glintwork.mechanic.bukkit.BukkitMiningServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitPvpServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitRageView;
+import so.alaz.glintwork.mechanic.bukkit.BukkitRepairServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitVolleyServer;
 import so.alaz.glintwork.mechanic.bukkit.BukkitWebs;
 import so.alaz.glintwork.mechanic.bukkit.FaceListener;
@@ -447,6 +450,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         BukkitRageView rageDisplay = rageView = new BukkitRageView(scheduler, rageStore, this::rageLine);
         RageEffects.register(types, new RageEffects.Context(host, rageStore, rageDisplay, BukkitHarm::harmed));
         getServer().getPluginManager().registerEvents(new RageListener(rageStore, rageDisplay), this);
+        RepairEffects.register(types, new RepairEffects.Context(
+            new BukkitRepairServer(getServer()::isOwnedByCurrentRegion, () -> equipmentReader), new RepairStats()));
         furnaceRecipes = new FurnaceRecipes(getServer()::recipeIterator, errors::report);
         furnaceRecipes.rebuild();
         recipeListener = new RecipeListener(furnaceRecipes, scheduler::global, this);

@@ -1,6 +1,6 @@
 /**
- * Built-in mechanics that a definition cannot express: mining, farming, projectiles, hits on players, rage, summons
- * and flight.
+ * Built-in mechanics that a definition cannot express: mining, farming, projectiles, hits on players, rage, repair,
+ * summons and flight.
  *
  * <p>Mining: the effects area_break, vein_break and tree_break plan the blocks one break takes behind a port that
  * never loads a chunk, then break them through the protection check. The classes that read the server are in the
@@ -16,6 +16,10 @@
  * <p>Rage: the effect rage multiplies the hits of a holder by the rage RageStore keeps for it in memory, and shows it
  * through a port that never writes in chat. A listener in the bukkit subpackage ends it on damage, death and a change
  * of world.
+ *
+ * <p>Repair: the effect repair gives durability back to the worn and held items that carry its enchantment, each at
+ * its own level, through a port that writes the damage of the item in its slot in place, and the condition repairable
+ * holds when one of them can regain some.
  *
  * <p>Diagnostics: CombatLines gives the lines of the Combat section, the counts of deaths, of hits on players and of
  * rage.

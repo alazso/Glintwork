@@ -15,6 +15,7 @@ import so.alaz.glintwork.drop.PendingXp;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakePvp;
 import so.alaz.glintwork.mechanic.FakeRageView;
+import so.alaz.glintwork.mechanic.FakeRepair;
 import so.alaz.glintwork.mechanic.FakeFarm;
 import so.alaz.glintwork.mechanic.FakeVolleys;
 import so.alaz.glintwork.mechanic.FakeWebs;
@@ -30,6 +31,8 @@ import so.alaz.glintwork.mechanic.PvpEffects;
 import so.alaz.glintwork.mechanic.PvpStats;
 import so.alaz.glintwork.mechanic.RageEffects;
 import so.alaz.glintwork.mechanic.RageStore;
+import so.alaz.glintwork.mechanic.RepairEffects;
+import so.alaz.glintwork.mechanic.RepairStats;
 
 /** The built-in engine types, with the server names the enchantment files inside the plugin jar use. */
 public final class ShippedTypes {
@@ -99,6 +102,7 @@ public final class ShippedTypes {
             scripted, new PvpStats()));
         RageEffects.register(types, new RageEffects.Context(host, new RageStore(() -> 0L), new FakeRageView(),
             event -> true));
+        RepairEffects.register(types, new RepairEffects.Context(new FakeRepair(host.calls), new RepairStats()));
         return types;
     }
 }
