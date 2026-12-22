@@ -1,7 +1,10 @@
 package so.alaz.glintwork.mechanic.bukkit;
 
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
@@ -11,8 +14,11 @@ import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.EntityBlockFormEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityDropItemEvent;
 import org.bukkit.event.entity.EntityEnterBlockEvent;
 import org.bukkit.event.entity.EntityInteractEvent;
 import org.bukkit.event.entity.EntityMountEvent;
@@ -22,6 +28,7 @@ import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.EntityTeleportEvent;
 import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.world.GenericGameEvent;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.engine.Host;
 import so.alaz.glintwork.engine.bukkit.ProtectionProbe;
@@ -52,8 +59,16 @@ import so.alaz.glintwork.mechanic.AllyStats;
  * no infested block, a bee grows no crop and a zombie breaks no door. It presses no plate, trips no wire and tramples
  * no farmland and no turtle egg, enters no hive, turns into no other mob, picks up no item, rides nothing and carries
  * nothing, takes no portal and is teleported to no other world, and the right click of a player on it is cancelled.
- * Each of these handlers runs before the plugins that listen at a higher priority and returns after one lookup, or
- * two for a mount, when no entity of its event is an ally.
+ * Each of these handlers runs before the plugins that listen at a higher priority and reads no more of an entity
+ * that is no ally than its id.
+ *
+ * <p>An ally that dies leaves nothing behind. Its death loses its drops and its XP, and once the death stands the
+ * registry forgets the ally, counted as killed. The server keeps the dead mob in the world for about a second more
+ * and still acts for it, so the listener keeps its id until the server takes it out of the world: where it lies it
+ * presses no plate and trips no wire, a wither that killed it gets no wither rose, planted or dropped, a drop a
+ * plugin added to its death after it was emptied is cancelled, and so are its game events, the one of its death
+ * among them, which a sculk catalyst would answer by spreading sculk for the XP of the mob whatever its death
+ * dropped.
  */
 public final class BukkitAllyListener implements Listener {
 
@@ -64,6 +79,8 @@ public final class BukkitAllyListener implements Listener {
     private final AllyGuard guard;
     private final AllyStats stats;
     private final Host host;
+    /** The allies whose death stood and that the server has not taken out of the world yet. */
+    private final Set<UUID> fallen = ConcurrentHashMap.newKeySet();
 
     /**
      * @param allies the allies and their owners
@@ -232,9 +249,82 @@ public final class BukkitAllyListener implements Listener {
         }
     }
 
-    /** Whether {@code entity} is an ally. Reads nothing of it but its id. */
+    /**
+     * Takes the drops and the XP from the death of an ally: its loot and whatever it wore or carried. HIGHEST runs
+     * after the plugins that add drops at a lower priority. A death a plugin cancelled is emptied too, so that it
+     * drops nothing when a later handler lets it stand.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onDeath(EntityDeathEvent event) {
+        if (allies.known(event.getEntity().getUniqueId())) {
+            event.getDrops().clear();
+            event.setDroppedExp(0);
+        }
+    }
+
+    /**
+     * Forgets an ally whose death stood, counted as killed, and keeps its id for what the server still does for the
+     * dead mob. MONITOR runs after every plugin that may cancel the death, and an ally a plugin brought back keeps
+     * its record.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDeathOutcome(EntityDeathEvent event) {
+        UUID id = event.getEntity().getUniqueId();
+        if (allies.drop(id, Allies.Removal.KILLED)) {
+            fallen.add(id);
+        }
+    }
+
+    /**
+     * Cancels an item the server drops for an ally apart from the drops its death lists: the wither rose of a mob a
+     * wither killed where none can be planted, and a drop a plugin added to the death after it was emptied.
+     */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onItemDrop(EntityDropItemEvent event) {
+        if (ally(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Cancels a block an ally forms, as the wither rose the server plants where a wither killed a mob. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onBlockForm(EntityBlockFormEvent event) {
+        if (ally(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * Cancels the game events of an ally that died, the one of its death among them, so that no sculk catalyst
+     * spreads for it. The server fires this event for every game event, on any thread: the handler returns at once
+     * while no ally lies dead and reads nothing of the source but its id.
+     */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onGameEvent(GenericGameEvent event) {
+        if (fallen.isEmpty()) {
+            return;
+        }
+        Entity source = event.getEntity();
+        if (source != null && fallen.contains(source.getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Lets go of an ally that died once the server takes it out of the world. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRemove(EntityRemoveFromWorldEvent event) {
+        if (!fallen.isEmpty()) {
+            fallen.remove(event.getEntity().getUniqueId());
+        }
+    }
+
+    /**
+     * Whether {@code entity} is an ally, or one that died and that the server has not taken out of the world yet.
+     * Reads nothing of it but its id.
+     */
     private boolean ally(Entity entity) {
-        return allies.known(entity.getUniqueId());
+        UUID id = entity.getUniqueId();
+        return allies.known(id) || fallen.contains(id);
     }
 
     /**

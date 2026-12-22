@@ -22,8 +22,11 @@ import static org.mockito.Mockito.when;
 
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -37,6 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -150,6 +154,9 @@ class TriggerListenerTest {
     /** Extra arrows that strike every player, as no relation source is on. */
     private static final Extras NO_EXTRAS = new Extras(Relations.NONE, entity -> true, id -> null);
 
+    /** No entity is an ally a summon called. */
+    private static final Predicate<UUID> NO_ALLIES = id -> false;
+
     /** The value of the diagnostics line {@code label} of {@code stats}. */
     private static String counted(ProjectileStats stats, String label) {
         return ProjectileLines.value(stats, label);
@@ -189,14 +196,15 @@ class TriggerListenerTest {
     private final BlockDropItemEvent event = mock(BlockDropItemEvent.class);
     private final TriggerListener listener = new TriggerListener(pipeline, equipment, () -> null, null,
         (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline),
-        new BukkitDeaths(), new DeathStats());
+        new BukkitDeaths(), new DeathStats(), NO_ALLIES);
 
     private final AtomicInteger digs = new AtomicInteger();
     private final TriggerListener mined = new TriggerListener(pipeline, equipment, () -> null, null,
         (digger, block) -> {
             digs.incrementAndGet();
             return BlockFace.UP;
-        }, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline), new BukkitDeaths(), new DeathStats());
+        }, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline), new BukkitDeaths(), new DeathStats(),
+        NO_ALLIES);
 
     private final List<Held> drill = List.of(new Held(Slot.MAIN_HAND, List.of()));
     private final DropBox dropBox = new DropBox("iron_ore", false, false, true, true);
@@ -912,7 +920,8 @@ class TriggerListenerTest {
         when(equipment.held(hoe, Slot.MAIN_HAND))
             .thenReturn(new Held(Slot.MAIN_HAND, StoredEnchant.of(ItemState.EMPTY.with("greenthumb", 1), registry)));
         TriggerListener uses = new TriggerListener(engine, equipment, () -> registry, null, (digger, block) -> null,
-            drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine), new BukkitDeaths(), new DeathStats());
+            drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine), new BukkitDeaths(), new DeathStats(),
+            NO_ALLIES);
         Player steve = Fakes.player("steve");
 
         PlayerInteractEvent denied = new PlayerInteractEvent(steve, Action.RIGHT_CLICK_BLOCK, hoe, field,
@@ -975,7 +984,7 @@ class TriggerListenerTest {
     private final ProjectileStats shotStats = new ProjectileStats();
     private final TriggerListener shots = new TriggerListener(pipeline, equipment, () -> bows, null,
         (digger, block) -> null, drops, NO_EXTRAS, shotStats, noFriends(pipeline),
-        new BukkitDeaths(), new DeathStats());
+        new BukkitDeaths(), new DeathStats(), NO_ALLIES);
     private final Player archer = archer();
     private final ItemStack bow = launcher(Material.BOW);
     private final ItemStack crossbow = launcher(Material.CROSSBOW);
@@ -1180,7 +1189,7 @@ class TriggerListenerTest {
         ProjectileStats stats = new ProjectileStats();
         TriggerListener reading = new TriggerListener(pipeline, new EquipmentReader(items, () -> bows, mobs::get),
             () -> bows, null, (digger, block) -> null, drops, NO_EXTRAS, stats, noFriends(pipeline),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), NO_ALLIES);
         Skeleton skeleton = mock(Skeleton.class);
         when(skeleton.getUniqueId()).thenReturn(id("skeleton"));
         Arrow whileOff = projectile(Arrow.class, "while off");
@@ -1222,7 +1231,7 @@ class TriggerListenerTest {
         ProjectileStats stats = new ProjectileStats();
         TriggerListener reading = new TriggerListener(pipeline, new EquipmentReader(items, () -> bows, () -> false),
             () -> bows, null, (digger, block) -> null, drops, NO_EXTRAS, stats, noFriends(pipeline),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), NO_ALLIES);
         Pillager pillager = mock(Pillager.class);
         when(pillager.getUniqueId()).thenReturn(id("pillager"));
         List<Arrow> volley = List.of(projectile(Arrow.class, "centre"), projectile(Arrow.class, "left"),
@@ -1675,7 +1684,8 @@ class TriggerListenerTest {
         new ProjectileStats());
     private final ProjectileStats holdStats = new ProjectileStats();
     private final TriggerListener holding = new TriggerListener(engine, equipment, () -> marked, null,
-        (digger, block) -> null, drops, NO_EXTRAS, holdStats, noFriends(engine), new BukkitDeaths(), new DeathStats());
+        (digger, block) -> null, drops, NO_EXTRAS, holdStats, noFriends(engine), new BukkitDeaths(), new DeathStats(),
+        NO_ALLIES);
 
     /** Puts Venom III of {@link #marked} on {@code launcher} of {@link #archer}. */
     private void markingVenomOn(ItemStack launcher) {
@@ -1983,7 +1993,7 @@ class TriggerListenerTest {
         new ProjectileStats());
     private final TriggerListener once = new TriggerListener(onceEngine, equipment, () -> perShot, null,
         (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(onceEngine),
-        new BukkitDeaths(), new DeathStats());
+        new BukkitDeaths(), new DeathStats(), NO_ALLIES);
 
     private static EngineTypes noteTypes(List<String> notes) {
         EngineTypes types = EngineTypes.empty();
@@ -2248,7 +2258,7 @@ class TriggerListenerTest {
         ProjectileStats stats = new ProjectileStats();
         TriggerListener extras = new TriggerListener(pipeline, equipment, () -> bows, scheduler,
             (digger, block) -> null, drops, NO_EXTRAS, stats, noFriends(pipeline),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), NO_ALLIES);
         Arrow extra = aMadeExtra("extra");
         Arrow aimed = aShotArrow("aimed");
         ProjectileHitEvent stuck = landing(extra);
@@ -2282,7 +2292,7 @@ class TriggerListenerTest {
         Scheduler scheduler = mock(Scheduler.class);
         TriggerListener extras = new TriggerListener(pipeline, equipment, () -> bows, scheduler,
             (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(pipeline),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), NO_ALLIES);
         Arrow extra = aMadeExtra("extra");
         ProjectileHitEvent stuck = landing(extra);
 
@@ -2299,7 +2309,7 @@ class TriggerListenerTest {
         ProjectileStats stats = new ProjectileStats();
         TriggerListener extras = new TriggerListener(pipeline, equipment, () -> bows, null,
             (digger, block) -> null, drops, NO_EXTRAS, stats, noFriends(pipeline),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), NO_ALLIES);
         Arrow extra = aMadeExtra("extra");
         Villager villager = mock(Villager.class);
         when(villager.getUniqueId()).thenReturn(id("villager"));
@@ -2464,7 +2474,7 @@ class TriggerListenerTest {
         (actor, id) -> false, () -> new Budget(8, 4), (source, error) -> notes.add("error " + error), volleyStats);
     private final TriggerListener volleying = new TriggerListener(volleyEngine, equipment, () -> volleyed, null,
         (digger, block) -> null, drops, NO_EXTRAS, volleyStats, noFriends(volleyEngine),
-        new BukkitDeaths(), new DeathStats());
+        new BukkitDeaths(), new DeathStats(), NO_ALLIES);
 
     @Test
     void aMultishotCrossbowWithMultiArrowShootsTheExtrasOnceAndAPerShotHitActsOnce() {
@@ -2544,7 +2554,7 @@ class TriggerListenerTest {
     }, friendScheduler, () -> doctors, doctorStats, friendClock::get);
     private final TriggerListener doctorListener = new TriggerListener(doctorEngine, equipment, () -> doctors, null,
         (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), doctorTrace,
-        new BukkitDeaths(), new DeathStats());
+        new BukkitDeaths(), new DeathStats(), NO_ALLIES);
 
     private static EnchantmentRegistry doctorRegistry(boolean enabled) {
         return EnchantmentRegistry.of(List.of(new EnchantmentDefinition("doctor", enabled, 3,
@@ -2857,7 +2867,7 @@ class TriggerListenerTest {
     private final DeathStats deathStats = new DeathStats();
     private final TriggerListener dying = new TriggerListener(deathEngine, equipment, () -> fallen, deathScheduler,
         (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(deathEngine),
-        deathDrops, deathStats);
+        deathDrops, deathStats, NO_ALLIES);
     private final Player steve = named(Player.class, EntityType.PLAYER, "Steve");
     private final Player alex = named(Player.class, EntityType.PLAYER, "Alex");
     private final Zombie zombie = named(Zombie.class, EntityType.ZOMBIE, "zombie");
@@ -3104,7 +3114,7 @@ class TriggerListenerTest {
             () -> new Budget(8, 4), (source, error) -> told.add("error " + error), new ProjectileStats());
         TriggerListener far = new TriggerListener(engine, equipment, () -> generated, deathScheduler,
             (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), NO_ALLIES);
         when(equipment.held(steve)).thenReturn(List.of(new Held(Slot.MAIN_HAND,
             StoredEnchant.of(ItemState.EMPTY.with("rush", 1).with("keep", 1), generated))));
         when(steve.isValid()).thenReturn(true);
@@ -3166,7 +3176,7 @@ class TriggerListenerTest {
             () -> new Budget(8, 4), (source, error) -> told.add("error " + error), new ProjectileStats());
         TriggerListener far = new TriggerListener(engine, equipment, () -> hunting, deathScheduler,
             (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), NO_ALLIES);
         when(equipment.held(steve)).thenReturn(List.of(new Held(Slot.MAIN_HAND,
             StoredEnchant.of(ItemState.EMPTY.with("rush", 1).with("chase", 1), hunting))));
         when(steve.isValid()).thenReturn(true);
@@ -3195,7 +3205,7 @@ class TriggerListenerTest {
             () -> new Budget(8, 4), (source, error) -> told.add("error " + error), new ProjectileStats());
         TriggerListener deaths = new TriggerListener(engine, equipment, () -> avenging, deathScheduler,
             (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), NO_ALLIES);
         when(equipment.held(alex)).thenReturn(List.of(new Held(Slot.CHEST,
             StoredEnchant.of(ItemState.EMPTY.with("last", 1), avenging))));
 
@@ -3251,7 +3261,7 @@ class TriggerListenerTest {
         () -> new Budget(8, 4), (source, error) -> beheaded.add("error " + error), new ProjectileStats());
     private final TriggerListener heads = new TriggerListener(headEngine, equipment, () -> beheading, deathScheduler,
         (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(headEngine), deathDrops,
-        deathStats);
+        deathStats, NO_ALLIES);
 
     /** Gives Steve a sword with Behead and Wisdom. */
     private void beheader() {
@@ -3335,5 +3345,76 @@ class TriggerListenerTest {
             + " change.";
         assertThat(headEngine.trace().of(steve.getUniqueId())).extracting(Attempt::enchantment, Attempt::notes)
             .containsExactlyInAnyOrder(tuple("behead", List.of(far)), tuple("wisdom", List.of(far)));
+    }
+
+    @Test
+    void theDeathOfAnAllyStartsNoKill() {
+        Zombie ally = named(Zombie.class, EntityType.ZOMBIE, "ally");
+        TriggerListener sparing = new TriggerListener(headEngine, equipment, () -> beheading, deathScheduler,
+            (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(headEngine), deathDrops,
+            deathStats, id("ally")::equals);
+        beheader();
+        when(steve.isValid()).thenReturn(true);
+        EntityDeathEvent near = death(ally, steve);
+        near.setDroppedExp(5);
+        EntityDeathEvent revived = death(ally, steve);
+        EntityDeathEvent far = death(ally, steve);
+        EntityDeathEvent wild = death(zombie, steve);
+        wild.setDroppedExp(5);
+
+        owningEveryEntity(() -> {
+            diedThrough(sparing, near, false);
+            diedThrough(sparing, revived, true);
+        });
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(any(Entity.class))).thenReturn(false);
+            diedThrough(sparing, far, false);
+        }
+
+        assertThat(near.getDrops()).isEmpty();
+        assertThat(near.getDroppedExp()).isEqualTo(5);
+        verify(equipment, never()).held(steve);
+        verify(deathScheduler, never()).entity(any(), any(), any());
+        assertThat(headEngine.trace().of(steve.getUniqueId())).isEmpty();
+        assertThat(deathStats.lines()).allSatisfy(line -> assertThat(line.value()).as(line.label()).isEqualTo("0"));
+        assertThat(sparing.held()).isZero();
+
+        owningEveryEntity(() -> diedThrough(sparing, wild, false));
+
+        assertThat(wild.getDrops()).extracting(ItemStack::getType).containsExactly(Material.ZOMBIE_HEAD);
+        assertThat(wild.getDroppedExp()).isEqualTo(15);
+        assertThat(counted("Heads added")).isEqualTo("1");
+        assertThat(beheaded).isEmpty();
+    }
+
+    @Test
+    void theDeathOfAnAllyStartsNoDeath() {
+        Zombie ally = named(Zombie.class, EntityType.ZOMBIE, "ally");
+        TriggerListener sparing = new TriggerListener(deathEngine, equipment, () -> fallen, deathScheduler,
+            (digger, block) -> null, drops, NO_EXTRAS, new ProjectileStats(), noFriends(deathEngine), deathDrops,
+            deathStats, id("ally")::equals);
+        when(equipment.held(steve)).thenReturn(holding("rush"));
+        when(equipment.held(ally)).thenReturn(holding("last"));
+        when(equipment.held(zombie)).thenReturn(holding("last"));
+
+        owningEveryEntity(() -> diedThrough(sparing, death(ally, steve), false));
+
+        assertThat(fell).isEmpty();
+        verify(equipment, never()).held(ally);
+        assertThat(trace(ally)).isEmpty();
+        assertThat(trace(steve)).isEmpty();
+        assertThat(sparing.held()).isZero();
+
+        owningEveryEntity(() -> diedThrough(sparing, death(zombie, steve), false));
+
+        assertThat(fell).containsExactlyInAnyOrder("kill Steve of zombie", "death zombie by Steve");
+    }
+
+    @Test
+    void thePluginTellsTheTriggersWhichEntitiesAreAllies() throws IOException {
+        Path file = Path.of("src/main/java/so/alaz/glintwork/GlintworkPlugin.java");
+        assertThat(file).isRegularFile();
+
+        assertThat(Files.readString(file)).contains("new BukkitDeaths(), deathStats, allies::known);");
     }
 }

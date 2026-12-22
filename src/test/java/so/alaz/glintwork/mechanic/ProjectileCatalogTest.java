@@ -425,7 +425,7 @@ class ProjectileCatalogTest {
             scheduler, (player, block) -> null, mock(BukkitDrops.class),
             new Extras(relations, entity -> true, id -> null), stats,
             new FriendTrace(pipeline, relations, scheduler, catalog::enchantments, stats),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), id -> false);
     }
 
     @Test

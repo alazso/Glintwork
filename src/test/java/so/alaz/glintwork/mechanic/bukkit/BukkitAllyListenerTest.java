@@ -10,7 +10,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,8 +26,10 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
 import org.bukkit.block.EndGateway;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.damage.DamageSource;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Bee;
 import org.bukkit.entity.Boat;
@@ -43,10 +51,13 @@ import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.block.EntityBlockFormEvent;
 import org.bukkit.event.entity.EntityBreakDoorEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityDropItemEvent;
 import org.bukkit.event.entity.EntityEnterBlockEvent;
 import org.bukkit.event.entity.EntityInteractEvent;
 import org.bukkit.event.entity.EntityMountEvent;
@@ -59,12 +70,15 @@ import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.entity.EntityTransformEvent.TransformReason;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.world.GenericGameEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.engine.Relations;
 import so.alaz.glintwork.engine.bukkit.ProtectionProbe;
+import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.mechanic.Allies;
 import so.alaz.glintwork.mechanic.AllyProfile;
 import so.alaz.glintwork.mechanic.AllyRig;
@@ -734,5 +748,227 @@ class BukkitAllyListenerTest {
         assertThat(cancels(listener::onRightClick,
             new PlayerInteractAtEntityEvent(steve, wild, new Vector(0, 1, 0)))).isFalse();
         assertThat(cancels(listener::onRightClick, new PlayerInteractEntityEvent(steve, alex))).isFalse();
+    }
+
+    /** The death of {@code dead}, which would drop two items and {@code xp} XP. */
+    private static EntityDeathEvent death(LivingEntity dead, int xp) {
+        List<ItemStack> drops = new ArrayList<>(List.of(mock(ItemStack.class), mock(ItemStack.class)));
+        return new EntityDeathEvent(dead, mock(DamageSource.class), drops, xp);
+    }
+
+    /**
+     * Passes {@code event} to the handlers of the listener as the server does: in the order of their priorities, and
+     * a cancelled event not to a handler that ignores cancelled events.
+     */
+    private void fire(Event event) {
+        List<Method> handlers = Arrays.stream(BukkitAllyListener.class.getMethods())
+            .filter(method -> method.isAnnotationPresent(EventHandler.class)
+                && method.getParameterTypes()[0].isInstance(event))
+            .sorted(Comparator.comparing(method -> method.getAnnotation(EventHandler.class).priority())).toList();
+        for (Method handler : handlers) {
+            if (event instanceof Cancellable cancellable && cancellable.isCancelled()
+                && handler.getAnnotation(EventHandler.class).ignoreCancelled()) {
+                continue;
+            }
+            try {
+                handler.invoke(listener, event);
+            } catch (IllegalAccessException | InvocationTargetException failed) {
+                throw new AssertionError(failed);
+            }
+        }
+    }
+
+    /** A game event whose source is {@code source}, which keeps whether it was cancelled. */
+    private static GenericGameEvent gameEvent(@Nullable Entity source) {
+        GenericGameEvent event = mock(GenericGameEvent.class);
+        AtomicBoolean cancelled = new AtomicBoolean();
+        when(event.getEntity()).thenReturn(source);
+        when(event.isCancelled()).thenAnswer(read -> cancelled.get());
+        doAnswer(set -> {
+            cancelled.set(set.getArgument(0));
+            return null;
+        }).when(event).setCancelled(anyBoolean());
+        return event;
+    }
+
+    /** Whether the listener cancels a game event whose source is {@code source}. */
+    private boolean silenced(@Nullable Entity source) {
+        GenericGameEvent event = gameEvent(source);
+        listener.onGameEvent(event);
+        return event.isCancelled();
+    }
+
+    /** The server takes {@code entity} out of the world. */
+    private void leaves(Entity entity) {
+        listener.onRemove(new EntityRemoveFromWorldEvent(entity, rig.world));
+    }
+
+    @Test
+    void theDropsGoAfterThePluginsThatAddThemAndTheRecordOnceTheDeathStands() throws NoSuchMethodException {
+        EventHandler drops = BukkitAllyListener.class.getMethod("onDeath", EntityDeathEvent.class)
+            .getAnnotation(EventHandler.class);
+        EventHandler outcome = BukkitAllyListener.class.getMethod("onDeathOutcome", EntityDeathEvent.class)
+            .getAnnotation(EventHandler.class);
+        EventHandler kill = TriggerListener.class.getMethod("onDeath", EntityDeathEvent.class)
+            .getAnnotation(EventHandler.class);
+
+        assertThat(drops.priority()).isEqualTo(EventPriority.HIGHEST);
+        assertThat(drops.ignoreCancelled()).isFalse();
+        assertThat(outcome.priority()).isEqualTo(EventPriority.MONITOR);
+        assertThat(outcome.ignoreCancelled()).isTrue();
+        assertThat(kill.priority().getSlot()).as("the kill trigger asks about the ally before its record goes")
+            .isLessThan(outcome.priority().getSlot());
+        for (Map.Entry<String, Class<? extends Event>> guard : Map.<String, Class<? extends Event>>of(
+            "onItemDrop", EntityDropItemEvent.class, "onBlockForm", EntityBlockFormEvent.class,
+            "onGameEvent", GenericGameEvent.class).entrySet()) {
+            EventHandler handler = BukkitAllyListener.class.getMethod(guard.getKey(), guard.getValue())
+                .getAnnotation(EventHandler.class);
+            assertThat(handler.priority()).as(guard.getKey()).isEqualTo(EventPriority.LOW);
+            assertThat(handler.ignoreCancelled()).as(guard.getKey()).isTrue();
+        }
+    }
+
+    @Test
+    void anAllyDropsNothingAndNoXp() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        EntityDeathEvent died = death(zombie, 5);
+        EntityDeathEvent wild = death(wild("wild"), 5);
+
+        fire(died);
+        fire(wild);
+
+        assertThat(died.getDrops()).isEmpty();
+        assertThat(died.getDroppedExp()).isZero();
+        assertThat(died.isCancelled()).isFalse();
+        assertThat(rig.allies.known(zombie.getUniqueId())).isFalse();
+        assertThat(rig.allies.known(golem.getUniqueId())).isTrue();
+        assertThat(rig.line("Allies removed")).contains("killed 1,");
+        assertThat(wild.getDrops()).hasSize(2);
+        assertThat(wild.getDroppedExp()).isEqualTo(5);
+    }
+
+    @Test
+    void aCancelledDeathKeepsTheRecord() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        EntityDeathEvent revived = death(zombie, 5);
+        revived.setCancelled(true);
+
+        fire(revived);
+
+        assertThat(rig.allies.known(zombie.getUniqueId())).isTrue();
+        assertThat(rig.allies.size()).isEqualTo(2);
+        assertThat(rig.line("Allies removed")).contains("killed 0,");
+        assertThat(revived.getDrops()).isEmpty();
+        assertThat(revived.getDroppedExp()).isZero();
+        assertThat(silenced(zombie)).isFalse();
+        assertThat(cancels(listener::onInteract,
+            new EntityInteractEvent(zombie, block(Material.STONE_PRESSURE_PLATE)))).isTrue();
+
+        fire(death(zombie, 5));
+
+        assertThat(rig.allies.known(zombie.getUniqueId())).isFalse();
+        assertThat(rig.line("Allies removed")).contains("killed 1,");
+    }
+
+    @Test
+    void aDeathAfterTheRecordWentIsCountedOnce() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        rig.allies.drop(zombie.getUniqueId(), Allies.Removal.LIFETIME);
+
+        fire(death(zombie, 5));
+
+        assertThat(rig.line("Allies removed")).contains("lifetime 1,").contains("killed 0,");
+        assertThat(silenced(zombie)).isFalse();
+    }
+
+    @Test
+    void aWitherGetsNoRoseForAnAlly() {
+        Mob wolf = rig.ally(steve, AllyProfile.WOLF, "wolf");
+        Wolf wild = other(Wolf.class);
+        Block soil = block(Material.AIR);
+        BlockState rose = mock(BlockState.class);
+        Item dropped = other(Item.class);
+        fire(death(wolf, 2));
+        fire(death(wild, 2));
+
+        assertThat(cancels(listener::onBlockForm, new EntityBlockFormEvent(wolf, soil, rose))).isTrue();
+        assertThat(cancels(listener::onItemDrop, new EntityDropItemEvent(wolf, dropped))).isTrue();
+        assertThat(cancels(listener::onBlockForm, new EntityBlockFormEvent(golem, soil, rose))).isTrue();
+        assertThat(cancels(listener::onItemDrop, new EntityDropItemEvent(golem, dropped))).isTrue();
+
+        assertThat(cancels(listener::onBlockForm, new EntityBlockFormEvent(wild, soil, rose))).isFalse();
+        assertThat(cancels(listener::onItemDrop, new EntityDropItemEvent(wild, dropped))).isFalse();
+        assertThat(cancels(listener::onItemDrop, new EntityDropItemEvent(steve, dropped))).isFalse();
+
+        leaves(wolf);
+        assertThat(cancels(listener::onBlockForm, new EntityBlockFormEvent(wolf, soil, rose))).isFalse();
+        assertThat(cancels(listener::onItemDrop, new EntityDropItemEvent(wolf, dropped))).isFalse();
+    }
+
+    @Test
+    void aDropAPluginAddsToTheDeathOfAnAllyAfterItWasEmptiedIsCancelled() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Zombie wild = wild("wild");
+        EntityDeathEvent died = death(zombie, 5);
+        fire(died);
+        fire(death(wild, 5));
+        died.getDrops().add(mock(ItemStack.class));
+
+        assertThat(cancels(listener::onItemDrop, new EntityDropItemEvent(zombie, other(Item.class)))).isTrue();
+        assertThat(cancels(listener::onItemDrop, new EntityDropItemEvent(wild, other(Item.class)))).isFalse();
+    }
+
+    @Test
+    void aSculkCatalystGetsNothingForAnAlly() {
+        Mob silverfish = rig.ally(steve, AllyProfile.SILVERFISH, "silverfish");
+        Mob endermite = rig.ally(steve, AllyProfile.ENDERMITE, "endermite");
+        Zombie wild = wild("wild");
+        GenericGameEvent early = gameEvent(silverfish);
+        listener.onGameEvent(early);
+        verify(early, never()).getEntity();
+        assertThat(early.isCancelled()).isFalse();
+
+        fire(death(silverfish, 5));
+        fire(death(wild, 5));
+
+        assertThat(silenced(silverfish)).isTrue();
+        assertThat(silenced(endermite)).isFalse();
+        assertThat(silenced(golem)).isFalse();
+        assertThat(silenced(wild)).isFalse();
+        assertThat(silenced(steve)).isFalse();
+        assertThat(silenced(null)).isFalse();
+
+        leaves(wild);
+        leaves(endermite);
+        assertThat(silenced(silverfish)).isTrue();
+        leaves(silverfish);
+        assertThat(silenced(silverfish)).isFalse();
+        GenericGameEvent late = gameEvent(silverfish);
+        listener.onGameEvent(late);
+        verify(late, never()).getEntity();
+    }
+
+    @Test
+    void anAllyThatDiedPressesNoPlateWhereItLies() {
+        Mob zombie = rig.ally(steve, AllyProfile.ZOMBIE, "zombie");
+        Zombie wild = wild("wild");
+        Block plate = block(Material.STONE_PRESSURE_PLATE);
+        fire(death(zombie, 5));
+        fire(death(wild, 5));
+
+        assertThat(cancels(listener::onInteract, new EntityInteractEvent(zombie, plate))).isTrue();
+        assertThat(cancels(listener::onInteract, new EntityInteractEvent(wild, plate))).isFalse();
+
+        leaves(zombie);
+        assertThat(cancels(listener::onInteract, new EntityInteractEvent(zombie, plate))).isFalse();
+    }
+
+    @Test
+    void anEntityThatLeavesTheWorldWhileNoAllyLiesDeadIsNotRead() {
+        Zombie wild = mock(Zombie.class);
+
+        leaves(wild);
+
+        verifyNoInteractions(wild);
     }
 }

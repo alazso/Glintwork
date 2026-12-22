@@ -774,7 +774,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             new MinedFaceLookup(minedFaces), new BukkitDrops(furnaceRecipes, new DropTransforms(dropStats), silkTouch,
                 getServer()::isOwnedByCurrentRegion),
             new Extras(relations, getServer()::isOwnedByCurrentRegion, allies::owner), projectiles, friends,
-            new BukkitDeaths(), deathStats);
+            new BukkitDeaths(), deathStats, allies::known);
         getServer().getPluginManager().registerEvents(triggerListener, this);
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,

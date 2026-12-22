@@ -2402,7 +2402,7 @@ class ShippedEnchantmentsTest {
             (player, block) -> null, mock(BukkitDrops.class),
             new Extras(Relations.NONE, entity -> true, id -> null), projectiles,
             new FriendTrace(pipeline, Relations.NONE, null, () -> registry, projectiles),
-            new BukkitDeaths(), new DeathStats());
+            new BukkitDeaths(), new DeathStats(), id -> false);
 
         breakThrough(listener, new BlockBreakEvent(mock(Block.class), miner) { });
 

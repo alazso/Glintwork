@@ -5,8 +5,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -150,6 +152,7 @@ public final class TriggerListener implements Listener {
     private final FriendTrace friends;
     private final BukkitDeaths deathDrops;
     private final DeathStats deaths;
+    private final Predicate<UUID> summoned;
     private final OpenEvents<Open> open = new OpenEvents<>(Open::abandon, System::nanoTime);
     private final OpenEvents<Launch> launches = new OpenEvents<>(Launch::abandon, System::nanoTime);
     private final OpenEvents<Death> dying = new OpenEvents<>(Death::abandon, System::nanoTime);
@@ -170,11 +173,13 @@ public final class TriggerListener implements Listener {
      * @param friends finds the friends the projectiles of a shot reach, for projectile_friend
      * @param deathDrops reads the facts of a death and adds the head and the XP the effects of a kill ask for
      * @param deaths counts what the effects of kills changed on deaths, and the kills of a killer another thread owns
+     * @param summoned tells whether the entity with an id is an ally a summon called, whose death starts neither
+     *     kill nor death
      */
     public TriggerListener(Pipeline pipeline, EquipmentReader equipment, Supplier<EnchantmentRegistry> registry,
                            Scheduler scheduler, BiFunction<Player, Block, @Nullable BlockFace> digs,
                            BukkitDrops drops, Extras extras, ProjectileStats stats, FriendTrace friends,
-                           BukkitDeaths deathDrops, DeathStats deaths) {
+                           BukkitDeaths deathDrops, DeathStats deaths, Predicate<UUID> summoned) {
         this.pipeline = pipeline;
         this.equipment = equipment;
         this.registry = registry;
@@ -186,6 +191,7 @@ public final class TriggerListener implements Listener {
         this.friends = friends;
         this.deathDrops = deathDrops;
         this.deaths = deaths;
+        this.summoned = summoned;
     }
 
     private void fire(String trigger, LivingEntity actor, Consumer<Activation> seed) {
@@ -780,16 +786,17 @@ public final class TriggerListener implements Listener {
      * kill for the killer and death for the entity that died, player deaths included. Their conditions and chance are
      * decided here, and the head and XP the effects of the kill ask for are added to the death here, so a plugin that
      * cancels the death later voids them with it; their effects that act on the world wait for
-     * {@link #onDeathOutcome}, as a plugin that cancels the death brings the entity back. An armor stand or a
-     * mannequin starts neither. An entity that killed itself starts no kill and is not the attacker of its death, and
-     * a killer that is dead starts no kill. A killer the thread of the event does not own is not the attacker of the
-     * death, which carries only the entity type of the killer, and gets its kill on its own thread once the death
-     * stands, without the event. Every kill carries the entity type of the victim.
+     * {@link #onDeathOutcome}, as a plugin that cancels the death brings the entity back. An armor stand, a
+     * mannequin or an ally a summon called starts neither, also for a killer another thread owns. An entity that
+     * killed itself starts no kill and is not the attacker of its death, and a killer that is dead starts no kill. A
+     * killer the thread of the event does not own is not the attacker of the death, which carries only the entity
+     * type of the killer, and gets its kill on its own thread once the death stands, without the event. Every kill
+     * carries the entity type of the victim.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
         LivingEntity dead = event.getEntity();
-        if (dead instanceof ArmorStand || dead instanceof Mannequin) {
+        if (dead instanceof ArmorStand || dead instanceof Mannequin || summoned.test(dead.getUniqueId())) {
             return;
         }
         Player found = dead.getKiller();
