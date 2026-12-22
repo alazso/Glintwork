@@ -99,18 +99,34 @@ public final class BukkitHost implements Host {
     }
 
     @Override
-    public void heal(LivingEntity target, double amount) {
-        if (!target.isDead() && amount > 0) {
-            target.heal(amount);
+    public double heal(LivingEntity target, double amount) {
+        if (target.isDead() || amount <= 0 || full(target)) {
+            return 0;
         }
+        double before = target.getHealth();
+        target.heal(amount);
+        return Math.max(0, target.getHealth() - before);
+    }
+
+    /**
+     * Whether {@code entity} is at its maximum health. The server keeps health as a float, at most the float of the
+     * maximum, so the maximum is compared as a float too.
+     */
+    private static boolean full(LivingEntity entity) {
+        AttributeInstance health = entity.getAttribute(Attribute.MAX_HEALTH);
+        return entity.getHealth() >= (float) (health == null ? 0 : health.getValue());
     }
 
     @Override
-    public void feed(LivingEntity target, int food, double saturation) {
-        if (target instanceof Player player) {
-            player.setFoodLevel(Math.min(20, player.getFoodLevel() + food));
-            player.setSaturation((float) Math.min(player.getFoodLevel(), player.getSaturation() + saturation));
+    public boolean feed(LivingEntity target, int food, double saturation) {
+        if (!(target instanceof Player player)) {
+            return false;
         }
+        int hunger = player.getFoodLevel();
+        float filled = player.getSaturation();
+        player.setFoodLevel(Math.min(20, hunger + food));
+        player.setSaturation((float) Math.min(player.getFoodLevel(), filled + saturation));
+        return player.getFoodLevel() > hunger || player.getSaturation() > filled;
     }
 
     @Override

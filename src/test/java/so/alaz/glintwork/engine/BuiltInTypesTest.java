@@ -218,6 +218,40 @@ class BuiltInTypesTest {
     }
 
     @Test
+    void healAtFullHealthIsUnchanged() throws Exception {
+        host.full.add("self");
+
+        assertThat(run(1, "", "{type: heal, amount: 2}", activation -> { })).isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(host.calls).containsExactly("heal self 2.0");
+        assertThat(last.notes()).containsExactly("The heal effect restored no health: the target is dead or at full"
+            + " health, the amount is 0, or a plugin cancelled the healing.");
+    }
+
+    @Test
+    void healThatRestoresHealthFires() throws Exception {
+        host.full.add("victim");
+
+        assertThat(run(1, "", "{type: heal, amount: 2}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last.notes()).isEmpty();
+        assertThat(run(1, "", "{type: heal, target: victim, amount: 2}, {type: heal, amount: 1}",
+            activation -> activation.set(Keys.VICTIM, victim))).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).containsExactly("heal victim 2.0", "heal self 1.0");
+    }
+
+    @Test
+    void feedOnAFullBarIsUnchanged() throws Exception {
+        host.fed.add("self");
+
+        assertThat(run(1, "", "{type: feed, food: 2}", activation -> { })).isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(host.calls).containsExactly("feed self 2 0.0");
+        assertThat(last.notes()).containsExactly("The feed effect restored nothing: the target has no hunger, or its"
+            + " food and saturation are already as high as the effect takes them.");
+        host.fed.clear();
+        assertThat(run(1, "", "{type: feed, food: 2}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last.notes()).isEmpty();
+    }
+
+    @Test
     void damageIsDealtInTheNameOfTheWearer() throws Exception {
         String damage = "{type: damage, amount: {base: 1, per-level: 0.5, max: 3}}";
 

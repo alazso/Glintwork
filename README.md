@@ -1044,7 +1044,11 @@ Maneuver dodges runs none of the attacker's effects.
 
 An effect may report that it changed nothing. When every effect an enchantment ran reports that, its cooldown is
 not used and `/glintwork explain` shows the attempt as `unchanged`, with the reason. Any other effect counts as a
-change, and so does an effect that fails with an error.
+change, and so does an effect that fails with an error. `heal` reports it for a target that is dead or at full
+health, and then fires no event other plugins see; `feed` reports it when the food and saturation it restores are
+already as high as they go. So Doctor, Enlightened, Lifesteal and Vampire show `unchanged` when the one they heal
+is at full health, FeedMe when the food bar is full and Nutrition when the saturation is as high as the food level.
+SystemReboot still counts as fired, because it stops the hit.
 
 `hit-percent` reads the damage the hit lands with after every plugin and enchantment changed it, before shields and
 armor. A second hit within the moment a mob or player cannot be hurt again counts only the part above the earlier

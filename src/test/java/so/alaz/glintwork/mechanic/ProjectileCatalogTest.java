@@ -176,7 +176,10 @@ class ProjectileCatalogTest {
                 case "near" -> Nearby.within((Location) arguments[0], (Double) arguments[1], around, entity -> true);
                 case "clear" -> !walled.contains(arguments[1]);
                 case "damage" -> calls.add("struck " + ((LivingEntity) arguments[0]).getName());
-                case "heal" -> calls.add("heal " + ((LivingEntity) arguments[0]).getName() + " " + arguments[1]);
+                case "heal" -> {
+                    calls.add("heal " + ((LivingEntity) arguments[0]).getName() + " " + arguments[1]);
+                    yield arguments[1];
+                }
                 case "explosion", "lightning" -> calls.add(method.getName());
                 case "hashCode" -> 0;
                 default -> throw new UnsupportedOperationException(method.getName());

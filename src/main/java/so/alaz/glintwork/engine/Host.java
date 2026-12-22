@@ -64,11 +64,20 @@ public interface Host {
     /** Removes the potion effects of {@code types} from {@code target}. */
     void cleanse(LivingEntity target, Collection<String> types);
 
-    /** Restores {@code amount} health, up to the maximum of {@code target}. */
-    void heal(LivingEntity target, double amount);
+    /**
+     * Restores {@code amount} health, up to the maximum of {@code target}. A target that is dead or at full health is
+     * left alone, and no event fires for it.
+     *
+     * @return the health restored, in half hearts: 0 when none was, such as when a plugin cancelled the healing
+     */
+    double heal(LivingEntity target, double amount);
 
-    /** Restores food and saturation. Does nothing for an entity that has no hunger. */
-    void feed(LivingEntity target, int food, double saturation);
+    /**
+     * Restores food and saturation. Does nothing for an entity that has no hunger.
+     *
+     * @return whether the food level or the saturation rose
+     */
+    boolean feed(LivingEntity target, int food, double saturation);
 
     /** Deals {@code amount} damage to {@code target} with {@code cause} as the attacker. */
     default void damage(LivingEntity target, double amount, LivingEntity cause) {

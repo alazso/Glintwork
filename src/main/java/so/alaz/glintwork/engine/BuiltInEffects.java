@@ -162,11 +162,20 @@ public final class BuiltInEffects {
                 options.get(helpfulPotions))));
 
         effects.register(Types.effect(HEAL, "Restores health.", OptionSchema.of(self, PLAIN_AMOUNT, HIT_PERCENT),
-            on(host, targets, self, (target, use) -> host.heal(target, amount(use)))));
+            on(host, targets, self, (target, use) -> {
+                if (host.heal(target, amount(use)) <= 0) {
+                    use.activation().unchanged("The heal effect restored no health: the target is dead or at full"
+                        + " health, the amount is 0, or a plugin cancelled the healing.");
+                }
+            })));
 
         effects.register(Types.effect("feed", "Restores food and saturation.",
-            OptionSchema.of(self, FOOD, SATURATION), on(host, targets, self, (target, use) ->
-                host.feed(target, (int) Math.round(use.scaled(FOOD)), use.scaled(SATURATION)))));
+            OptionSchema.of(self, FOOD, SATURATION), on(host, targets, self, (target, use) -> {
+                if (!host.feed(target, (int) Math.round(use.scaled(FOOD)), use.scaled(SATURATION))) {
+                    use.activation().unchanged("The feed effect restored nothing: the target has no hunger, or its"
+                        + " food and saturation are already as high as the effect takes them.");
+                }
+            })));
 
         effects.register(Types.effect("damage",
             "Deals damage with the wearer as the attacker. It activates no enchantment. To raise the damage of the"

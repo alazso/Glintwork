@@ -43,6 +43,10 @@ final class RecordingHost implements Host {
     String world = "world";
     /** Whether a heal raises the health {@link #health} reads, as on a server. */
     boolean healRaisesHealth;
+    /** The names of the entities at full health, to which a heal restores nothing. */
+    final Set<String> full = new HashSet<>();
+    /** The names of the entities whose food and saturation a feed cannot raise. */
+    final Set<String> fed = new HashSet<>();
     /** The standing of each entity by name; one not listed stands as a player or as another living entity. */
     final Map<String, Standing> standings = new HashMap<>();
     /** Whether standings are read from the entities themselves, as on a server, instead of {@link #standings}. */
@@ -95,16 +99,21 @@ final class RecordingHost implements Host {
     }
 
     @Override
-    public void heal(LivingEntity target, double amount) {
+    public double heal(LivingEntity target, double amount) {
         calls.add("heal " + target.getName() + " " + amount);
+        if (full.contains(target.getName())) {
+            return 0;
+        }
         if (healRaisesHealth) {
             points.put(target.getName(), health(target) + amount);
         }
+        return amount;
     }
 
     @Override
-    public void feed(LivingEntity target, int food, double saturation) {
+    public boolean feed(LivingEntity target, int food, double saturation) {
         calls.add("feed " + target.getName() + " " + food + " " + saturation);
+        return !fed.contains(target.getName());
     }
 
     @Override
