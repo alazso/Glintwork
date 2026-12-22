@@ -30,8 +30,10 @@ import so.alaz.taffy.platform.DiagnosticReport;
  * The protection check. An effect on another entity that has no server event passes, in order: the thread rule,
  * the vanilla rules, the relation, the region plugin, and then {@code protection.unhooked-pvp-check}. Damage first
  * spares a friend and then goes through the real event of the server; fire, blocks and spawns go through the real
- * event after the rules that apply to them. Every decision is counted. Each method runs on the thread that owns the
- * actor; {@link #lines()} runs on any thread.
+ * event after the rules that apply to them. An aura passes what an effect passes, and the fire of an aura passes it
+ * before its event; the probe for an aura is held apart from the probe for the other actions of the pair, a
+ * cancelled one for {@link ProbeCache#AURA_DENIED_HELD}. Every decision is counted. Each method runs on the thread
+ * that owns the actor; {@link #lines()} runs on any thread.
  */
 public final class ProtectionCheck implements Protection {
 
@@ -90,11 +92,12 @@ public final class ProtectionCheck implements Protection {
         if (action != Action.APPLY_EFFECT && action != Action.MOVE_ENTITY) {
             throw new IllegalArgumentException(action + " has a real path");
         }
-        if (target.equals(actor)) {
-            return count(Decision.allow(action));
-        }
-        String denial = rules(actor, target);
-        return count(denial != null ? Decision.deny(action, denial) : fallback(action, actor, target));
+        return count(answer(action, actor, target, false));
+    }
+
+    @Override
+    public Decision aura(LivingEntity actor, LivingEntity target) {
+        return count(answer(Action.APPLY_EFFECT, actor, target, true));
     }
 
     @Override
@@ -135,8 +138,23 @@ public final class ProtectionCheck implements Protection {
                 return count(Decision.deny(action, denial));
             }
         }
-        return count(server.ignite(actor, target, ticks) ? Decision.allow(action)
-            : Decision.deny(action, "a plugin cancelled the fire"));
+        return count(fire(actor, target, ticks));
+    }
+
+    @Override
+    public Decision burn(LivingEntity actor, LivingEntity target, int ticks) {
+        Action action = Action.APPLY_EFFECT;
+        if (ticks <= 0) {
+            return count(Decision.allow(action));
+        }
+        Decision decision = answer(action, actor, target, true);
+        return count(decision.allowed() ? fire(actor, target, ticks) : decision);
+    }
+
+    /** Sets {@code target} on fire through the combust event: allowed only when the event was not cancelled. */
+    private Decision fire(LivingEntity actor, LivingEntity target, int ticks) {
+        return server.ignite(actor, target, ticks) ? Decision.allow(Action.APPLY_EFFECT)
+            : Decision.deny(Action.APPLY_EFFECT, "a plugin cancelled the fire");
     }
 
     @Override
@@ -321,20 +339,34 @@ public final class ProtectionCheck implements Protection {
         };
     }
 
-    private Decision fallback(Action action, LivingEntity actor, LivingEntity target) {
+    /**
+     * The answer of the rules and then of {@code protection.unhooked-pvp-check}, not yet counted. The actor may
+     * always affect itself.
+     *
+     * @param aura whether the effect comes from an aura, whose probe is held apart
+     */
+    private Decision answer(Action action, LivingEntity actor, LivingEntity target, boolean aura) {
+        if (target.equals(actor)) {
+            return Decision.allow(action);
+        }
+        String denial = rules(actor, target);
+        return denial != null ? Decision.deny(action, denial) : fallback(action, actor, target, aura);
+    }
+
+    private Decision fallback(Action action, LivingEntity actor, LivingEntity target, boolean aura) {
         return switch (settings.get().unhookedPvpCheck()) {
             case ALLOW -> Decision.allow(action);
             case DENY -> Decision.deny(action,
                 "no protection plugin answered and protection.unhooked-pvp-check is deny");
-            case PROBE -> probe(action, actor, target);
+            case PROBE -> probe(action, actor, target, aura);
         };
     }
 
-    /** The answer held for the pair, or a new probe when none is held. */
-    private Decision probe(Action action, LivingEntity actor, LivingEntity target) {
+    /** The answer held for the pair, for an aura or not as {@code aura} says, or a new probe when none is held. */
+    private Decision probe(Action action, LivingEntity actor, LivingEntity target, boolean aura) {
         UUID actorId = actor.getUniqueId();
         UUID targetId = target.getUniqueId();
-        ProbeCache.State held = probes.held(actorId, targetId);
+        ProbeCache.State held = probes.held(actorId, targetId, aura);
         if (held != null) {
             return switch (held) {
                 case ALLOWED -> Decision.allow(action);
@@ -342,7 +374,7 @@ public final class ProtectionCheck implements Protection {
                 case PENDING -> Decision.deny(action, "a probe for this pair is still running");
             };
         }
-        if (!probes.reserve(actorId, targetId)) {
+        if (!probes.reserve(actorId, targetId, aura)) {
             return Decision.deny(action, "more pairs were probed in the last seconds than the check holds");
         }
         boolean allowed = false;
@@ -354,7 +386,7 @@ public final class ProtectionCheck implements Protection {
             }
             return Decision.deny(action, "the probe failed");
         } finally {
-            probes.complete(actorId, targetId, allowed);
+            probes.complete(actorId, targetId, aura, allowed);
         }
         return allowed ? Decision.allow(action) : Decision.deny(action, CANCELLED_PROBE);
     }

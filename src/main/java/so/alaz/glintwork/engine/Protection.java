@@ -192,6 +192,25 @@ public interface Protection {
     Decision ignite(LivingEntity actor, LivingEntity target, int ticks);
 
     /**
+     * Whether {@code actor} may give {@code target} an effect of an aura, which the items of {@code actor} give off
+     * on their own, with no hit or event. The action is {@link Action#APPLY_EFFECT}. By default this is
+     * {@link #allows} with that action.
+     */
+    default Decision aura(LivingEntity actor, LivingEntity target) {
+        return allows(Action.APPLY_EFFECT, actor, target);
+    }
+
+    /**
+     * Sets {@code target} on fire for at least {@code ticks} for an aura of {@code actor}, through the real combust
+     * event. The action is {@link Action#APPLY_EFFECT}. By default this is {@link #ignite}.
+     *
+     * @return allowed only when the event was not cancelled
+     */
+    default Decision burn(LivingEntity actor, LivingEntity target, int ticks) {
+        return ignite(actor, target, ticks);
+    }
+
+    /**
      * Breaks {@code block} through the break path of the player. Only a player breaks blocks. A block in a chunk
      * that is not loaded, a block on the edge of its chunk next to a chunk that is not loaded or that another thread
      * owns, air, a block that cannot be broken, a block that holds a block entity, a player in
