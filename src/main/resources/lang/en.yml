@@ -945,6 +945,9 @@ enchant:
   implants:
     name: "Implants"
     description: "While moving, a chance each second to restore food points, one per level."
+  infestation:
+    name: "Infestation"
+    description: "When you are hit, 3 endermites and 3 silverfish fight your attacker for 30 seconds, 6 each at level II."
   inquisitive:
     name: "Inquisitive"
     description: "A kill may make a mob drop more XP: twice as much at level I, six times as much at level V."

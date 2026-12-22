@@ -47,6 +47,7 @@ hellforged.yml
 hulk.yml
 icefreeze.yml
 implants.yml
+infestation.yml
 inquisitive.yml
 insomnia.yml
 intimidate.yml

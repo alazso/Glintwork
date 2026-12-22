@@ -317,6 +317,7 @@ class ShippedEnchantmentsTest {
         "radiant, 3, armor, CRL, 100, 100",
         "guards, 3, armor, CRL, 100, 100",
         "tamer, 5, armor, CRL, 100, 100",
+        "infestation, 2, armor, CRL, 100, 100",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
@@ -568,7 +569,7 @@ class ShippedEnchantmentsTest {
     void anAllyKeyAnswersMeleeAndProjectileHits() {
         everyConditionHolds();
 
-        assertThat(allyKeys()).containsExactlyInAnyOrder("tamer", "guards");
+        assertThat(allyKeys()).containsExactlyInAnyOrder("tamer", "guards", "infestation");
         assertThat(allyKeys()).allSatisfy(id -> {
             for (String cause : List.of("entity_attack", "entity_sweep_attack", "projectile")) {
                 assertThat(fights(summon(id, 1, cause, true))).as(id + " " + cause).isNotEmpty();
@@ -657,6 +658,32 @@ class ShippedEnchantmentsTest {
     }
 
     @Test
+    void infestationSummonsBothKinds() {
+        everyConditionHolds();
+        targets = 16;
+
+        List<String> first = fights(summon("infestation", 1));
+        assertThat(first).filteredOn("fight endermite attacker 30s"::equals).hasSize(3);
+        assertThat(first).filteredOn("fight silverfish attacker 30s"::equals).hasSize(3);
+
+        List<String> second = fights(summon("infestation", 2));
+        assertThat(second).hasSize(12).filteredOn("fight endermite attacker 30s"::equals).hasSize(6);
+        assertThat(second).filteredOn("fight silverfish attacker 30s"::equals).hasSize(6);
+        assertThat(lastSummon().outcome()).isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void infestationOnPeacefulGivesTheCooldownBack() {
+        everyConditionHolds();
+        allyServer.peaceful = true;
+
+        assertThat(summon("infestation", 2)).isEmpty();
+        assertThat(lastSummon().outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+        assertThat(lastSummon().notes()).contains("Peaceful difficulty removes endermites at once, so none came.",
+            "Peaceful difficulty removes silverfish at once, so none came.", Pending.GIVEN_BACK);
+    }
+
+    @Test
     void aConditionOfAFileHoldsItBack() {
         everyConditionHolds();
         host.sneaking.clear();
@@ -683,7 +710,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(101).containsExactlyElementsOf(
+        assertThat(listed).hasSize(102).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 

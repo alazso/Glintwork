@@ -219,9 +219,9 @@ class ShippedDocsTest {
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
         assertThat(added).containsExactlyInAnyOrder("acidrain", "angel", "battlecry", "blizzard", "boom", "charge",
             "commander", "decapitation", "demonforged", "disarmer", "disorder", "doctor", "guards", "headless",
-            "hellforged", "implants", "inquisitive", "intimidate", "leadership", "lightning", "multiarrow", "nursery",
-            "paralyze", "radiant", "rage", "recover", "revenge", "sandstorm", "selfdestruct", "skillswipe",
-            "sticky_shot", "stormcaller", "tamer");
+            "hellforged", "implants", "infestation", "inquisitive", "intimidate", "leadership", "lightning",
+            "multiarrow", "nursery", "paralyze", "radiant", "rage", "recover", "revenge", "sandstorm", "selfdestruct",
+            "skillswipe", "sticky_shot", "stormcaller", "tamer");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -684,6 +684,20 @@ class ShippedDocsTest {
             .contains(allyTail("golems"));
         assertThat(allyEffects("guards")).containsExactly(Map.of("type", Summon.ID, "mob", "iron_golem", "count",
             Map.of("base", 1, "per-level", 1)));
+    }
+
+    @Test
+    void theReadmeSaysInfestationSilverfishEnterNoBlocks() throws IOException {
+        assertThat(prose("README.md")).contains("endermites and silverfish");
+        assertThat(comments(ENCHANTMENTS.resolve("infestation.yml").toString())).contains("3 endermites and 3"
+            + " silverfish, 3 more of each with each level, come to fight the attacker for 30 seconds, at most once"
+            + " every 30 seconds. When none comes, the wait is not used; on Peaceful difficulty none comes. The"
+            + " silverfish never enter or break blocks.").contains(allyTail("endermites and silverfish"));
+        assertThat(allyEffects("infestation")).containsExactly(
+            Map.of("type", Summon.ID, "mob", "endermite", "count", Map.of("base", 3, "per-level", 3)),
+            Map.of("type", Summon.ID, "mob", "silverfish", "count", Map.of("base", 3, "per-level", 3)));
+        assertThat(Files.readString(Path.of("src/main/resources/lang/en.yml"))).contains("description: \"When you are"
+            + " hit, 3 endermites and 3 silverfish fight your attacker for 30 seconds, 6 each at level II.\"");
     }
 
     @Test
