@@ -123,8 +123,19 @@ All notable changes to Glintwork are documented here. The format follows
   the file writes it. A value that equals the CrazyEnchantments default is left alone. The files of
   CrazyEnchantments are never changed.
 - The import changes one line for each value in the matching file of `plugins/Glintwork/enchantments`, keeps
-  comments, and first copies each file it changes to `backups/import`. Names, descriptions and the other files of
-  CrazyEnchantments are not imported.
+  comments, and first copies each file it changes to `backups/import`.
+- The import also carries over an edited `Name` and an edited description of `Enchantments.yml`, as
+  `enchant.<id>.name` and `enchant.<id>.description` in the language file of `locale.default`. Each text is written
+  as plain text on one line: colours are not imported, since Glintwork colours a name by its category, and the
+  "Found in" lines of a description are left out. `Info.Name` is not imported and is reported when it differs from
+  the name. Keep `plugins/CrazyEnchantments/Enchantments.yml` in place after a name is imported: Glintwork reads the
+  names in it to recognise the lore of items CrazyEnchantments enchanted.
+- The import carries over the items a server added to a type in `Enchantment-Types.yml`, or took out of one, to the
+  `materials` and `exclude` lists of the item group of that type in `groups.yml`. A group keeps every item
+  CrazyEnchantments never listed, such as copper tools, and a group that includes a changed group gets a line that
+  keeps its own items as its type lists them. A type CrazyEnchantments does not ship only adds items, and only to
+  an item group that already exists. An entry that is no item of the server is reported and never read as stone.
+  The menu items of `Enchantment-Types.yml` and the other files of CrazyEnchantments are not imported.
 - The permission `glintwork.admin.import`, for operators.
 
 ### Changed

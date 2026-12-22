@@ -1,7 +1,5 @@
 package so.alaz.glintwork.ce;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -26,7 +24,7 @@ final class DefinitionEdit {
      *     none of the three keys to add it before
      */
     static Optional<String> root(String text, String key, String value) {
-        Lines lines = Lines.of(text);
+        TextLines lines = TextLines.of(text);
         String start = key + ":";
         int behaviour = -1;
         for (int index = 0; index < lines.size(); index++) {
@@ -57,7 +55,7 @@ final class DefinitionEdit {
      * @return empty when the text holds no such line or several, or when the value is written over several lines
      */
     static Optional<String> chance(String text, String value) {
-        Lines lines = Lines.of(text);
+        TextLines lines = TextLines.of(text);
         int found = -1;
         for (int index = 0; index < lines.size(); index++) {
             if (CHANCE.matcher(lines.get(index)).matches()) {
@@ -97,60 +95,5 @@ final class DefinitionEdit {
             start--;
         }
         return value.substring(start);
-    }
-
-    /** The lines of a text, which keeps the line ending of each. */
-    private static final class Lines {
-
-        private final List<String> lines = new ArrayList<>();
-        private final List<String> endings = new ArrayList<>();
-        private final String ending;
-
-        private Lines(String ending) {
-            this.ending = ending;
-        }
-
-        static Lines of(String text) {
-            Lines lines = new Lines(text.contains("\r\n") ? "\r\n" : "\n");
-            int from = 0;
-            while (from < text.length()) {
-                int end = text.indexOf('\n', from);
-                if (end < 0) {
-                    lines.lines.add(text.substring(from));
-                    lines.endings.add("");
-                    break;
-                }
-                boolean carriage = end > from && text.charAt(end - 1) == '\r';
-                lines.lines.add(text.substring(from, carriage ? end - 1 : end));
-                lines.endings.add(carriage ? "\r\n" : "\n");
-                from = end + 1;
-            }
-            return lines;
-        }
-
-        int size() {
-            return lines.size();
-        }
-
-        String get(int index) {
-            return lines.get(index);
-        }
-
-        void set(int index, String line) {
-            lines.set(index, line);
-        }
-
-        void add(int index, String line) {
-            lines.add(index, line);
-            endings.add(index, ending);
-        }
-
-        String text() {
-            StringBuilder text = new StringBuilder();
-            for (int index = 0; index < lines.size(); index++) {
-                text.append(lines.get(index)).append(endings.get(index));
-            }
-            return text.toString();
-        }
     }
 }
