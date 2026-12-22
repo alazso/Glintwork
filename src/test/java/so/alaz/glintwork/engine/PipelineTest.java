@@ -1167,6 +1167,43 @@ class PipelineTest {
     }
 
     @Test
+    void intervalAttemptsAreKeptAsTheLatestCheckOfTheirBinding() {
+        define("nursery", true, binding(BuiltInTriggers.INTERVAL, Scaled.constant(100), Duration.ZERO, false,
+            List.of(), "mark"));
+        simple("calm", "mark");
+        worn.put(alex, ItemState.EMPTY.with("nursery", 1).with("calm", 1));
+
+        hit(steve, alex);
+        for (int second = 0; second < 100; second++) {
+            pipeline.fire(BuiltInTriggers.INTERVAL, alex, held(alex), activation -> { });
+        }
+
+        assertThat(pipeline.trace().of(alex.getUniqueId())).extracting(Attempt::trigger)
+            .containsExactly("damage_taken");
+        assertThat(pipeline.trace().checks(alex.getUniqueId())).singleElement().satisfies(check -> {
+            assertThat(check.key()).isEqualTo("nursery#0#interval");
+            assertThat(check.latest().outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(check.lastFired()).isSameAs(check.latest());
+        });
+        assertThat(pipeline.stats().totals().get(BuiltInTriggers.INTERVAL).attempts()).isEqualTo(100);
+    }
+
+    @Test
+    void anActorWithOnlyIntervalChecksIsTrackedUntilForgotten() {
+        define("nursery", true, binding(BuiltInTriggers.INTERVAL, Scaled.constant(100), Duration.ZERO, false,
+            List.of(), "mark"));
+        worn.put(alex, ItemState.EMPTY.with("nursery", 1));
+
+        pipeline.fire(BuiltInTriggers.INTERVAL, alex, held(alex), activation -> { });
+
+        assertThat(pipeline.trace().of(alex.getUniqueId())).isEmpty();
+        assertThat(pipeline.tracked()).isEqualTo(1);
+        pipeline.forget(alex.getUniqueId());
+        assertThat(pipeline.trace().checks(alex.getUniqueId())).isEmpty();
+        assertThat(pipeline.tracked()).isZero();
+    }
+
+    @Test
     void aHeldEffectRunsInsideItsFrameSoWhatItCausesIsGenerated() {
         simple("thorns_a", "reflect");
         simple("plain_b", "mark");

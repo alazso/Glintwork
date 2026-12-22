@@ -773,6 +773,8 @@ command:
     header: "<yellow>Last attempts of <enchantment> for <player>, newest first"
     none: "<gray>No attempt of <enchantment> is recorded for <player>."
     line: "<gray><ago> ago <white><trigger> <gray>level <level> <yellow><outcome> <gray><detail>"
+    checks: "<yellow>Checked each second: the latest check of <enchantment> for <player>, and the last that fired"
+    check: "<gray><ago> ago <white>check <gray>level <level> <yellow><outcome> <gray><detail>"
   transactions:
     empty: "<green>No transaction needs an admin."
     header: "<yellow><count> transactions need an admin, oldest first. Mark one with /glintwork transactions resolve <white>reference"

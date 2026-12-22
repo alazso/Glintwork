@@ -18,6 +18,7 @@ import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.engine.Attempt;
 import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Scaled;
+import so.alaz.glintwork.engine.TraceLog;
 import so.alaz.glintwork.hook.ExchangeOutcome;
 import so.alaz.glintwork.hook.ReviewEntry;
 import so.alaz.glintwork.item.SlotLimit;
@@ -126,6 +127,33 @@ class ReportsTest {
         assertThat(shown).extracting(Reports.Shown::detail).containsExactly("", "the target budget ran out",
             "the event was caused by Glintwork; budget", "health_below");
         assertThat(Reports.explain(attempts, "wither", 126_000)).isEmpty();
+    }
+
+    @Test
+    void explainShowsTheChecksBlockOfThatEnchantment() {
+        Attempt fired = new Attempt(60_000, "interval", "nursery", 2, Attempt.Outcome.FIRED, "", List.of());
+        Attempt latest = new Attempt(125_000, "interval", "nursery", 2, Attempt.Outcome.CONDITION, "moving",
+            List.of());
+        Attempt second = new Attempt(125_500, "interval", "nursery", 2, Attempt.Outcome.FIRED, "",
+            List.of("the target budget ran out"));
+        Attempt other = new Attempt(125_000, "interval", "implants", 1, Attempt.Outcome.CHANCE, "chance 10",
+            List.of());
+        List<TraceLog.Check> checks = List.of(new TraceLog.Check("nursery#1#interval", second, second),
+            new TraceLog.Check("implants#0#interval", other, null),
+            new TraceLog.Check("nursery#0#interval", latest, fired));
+
+        assertThat(Reports.checks(checks, "nursery", "Steve", 126_000)).containsExactly(
+            new Reports.Message("command.explain.checks", Map.of("enchantment", "nursery", "player", "Steve")),
+            new Reports.Message("command.explain.check", Map.of("ago", "1s", "level", "2", "outcome", "condition",
+                "detail", "moving")),
+            new Reports.Message("command.explain.check", Map.of("ago", "1m 6s", "level", "2", "outcome", "fired",
+                "detail", "")),
+            new Reports.Message("command.explain.check", Map.of("ago", "0s", "level", "2", "outcome", "fired",
+                "detail", "the target budget ran out")));
+        assertThat(Reports.checks(checks, "implants", "Steve", 126_000)).extracting(Reports.Message::key)
+            .containsExactly("command.explain.checks", "command.explain.check");
+        assertThat(Reports.checks(checks, "wither", "Steve", 126_000)).isEmpty();
+        assertThat(Reports.checks(List.of(), "nursery", "Steve", 126_000)).isEmpty();
     }
 
     @Test

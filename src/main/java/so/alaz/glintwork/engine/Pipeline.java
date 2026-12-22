@@ -39,7 +39,8 @@ import so.alaz.taffy.platform.CooldownManager;
  * <p>An event that arrives while a frame is open on the thread was caused by Glintwork. It activates only
  * bindings with {@code on-generated: true} or {@link TriggerBinding#defends()}, and only from a frame of depth 0, so
  * a chain is at most two activations long. While one frame is open, the attempts of one binding of one enchantment
- * are traced once for each outcome, and counted each time.
+ * are traced once for each outcome, and counted each time. An attempt of the {@code interval} trigger is traced as
+ * the latest check of its binding, apart from the attempts of other triggers.
  *
  * <p>With a {@link Pending}, the effects whose stage is OUTCOME wait in it until the trigger settles the event, and
  * the attempts of that event are traced and counted then. An event that ends cancelled gives back the turns its
@@ -376,11 +377,13 @@ public final class Pipeline {
 
     /**
      * Traces {@code attempt} for the actor of {@code entry}, once for each outcome of a binding while one frame is
-     * open, and counts it.
+     * open, and counts it. An attempt of the {@code interval} trigger is kept as the latest check of its binding.
      */
     void record(Pending.Entry entry, Attempt attempt, long nanos) {
         Execution.Frame outer = entry.outer();
-        if (outer == null || outer.recorded().add(entry.key() + "#" + attempt.outcome())) {
+        if (BuiltInTriggers.INTERVAL.equals(entry.trigger())) {
+            trace.latest(entry.actor(), entry.key(), attempt);
+        } else if (outer == null || outer.recorded().add(entry.key() + "#" + attempt.outcome())) {
             trace.record(entry.actor(), attempt);
         }
         stats.record(entry.trigger(), attempt.outcome(), nanos);
