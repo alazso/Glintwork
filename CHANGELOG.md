@@ -117,6 +117,15 @@ All notable changes to Glintwork are documented here. The format follows
 - The lines `movement.flight.warning`, `movement.flight.ended` and `movement.flight.left` in `lang/en.yml`.
 - `/glintwork diagnostics` has Flight lines in the Movement and auras section: the players flying now, the flights
   given, the warnings, the moves stopped at the border, the landings cushioned, and why flights ended.
+- `/glintwork import crazyenchantments` lists what an import of `plugins/CrazyEnchantments/Enchantments.yml` would
+  change, and `/glintwork import crazyenchantments apply` makes the changes. It carries over the values a server
+  edited: `Enabled`, `MaxPower`, `Enchantment-Type`, `Categories`, `Conflicts` and the `Chance-System`, the last as
+  the file writes it. A value that equals the CrazyEnchantments default is left alone. The files of
+  CrazyEnchantments are never changed.
+- The import changes one line for each value in the matching file of `plugins/Glintwork/enchantments`, keeps
+  comments, and first copies each file it changes to `backups/import`. Names, descriptions and the other files of
+  CrazyEnchantments are not imported.
+- The permission `glintwork.admin.import`, for operators.
 
 ### Changed
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment

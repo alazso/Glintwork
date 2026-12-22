@@ -71,6 +71,8 @@ import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.glintwork.item.XpBottleItems;
 import so.alaz.taffy.platform.CommandHelpers;
+import so.alaz.taffy.platform.Importer;
+import so.alaz.taffy.platform.Importers;
 import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.Scheduler;
 
@@ -110,7 +112,7 @@ public final class GlintworkCommand {
     public static final List<String> ADMIN_COMMANDS =
         List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "slotcrystal", "protectioncrystal",
             "xpbottle", "give",
-            "reload", "validate", "inspect", "explain", "diagnostics", "status", "transactions");
+            "reload", "validate", "inspect", "explain", "diagnostics", "status", "transactions", "import");
 
     /** The percent of a dust given without one. */
     public static final int DEFAULT_DUST_PERCENT = 10;
@@ -186,11 +188,12 @@ public final class GlintworkCommand {
      * @param tinkerer opens the tinkerer for a player
      * @param info opens the enchantment info for a player
      * @param blacksmith opens the blacksmith for a player
+     * @param importers the imports from other plugins
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
                         ReviewList transactions, Consumer<Player> shop, Consumer<Player> tinkerer,
-                        Consumer<Player> info, Consumer<Player> blacksmith) {
+                        Consumer<Player> info, Consumer<Player> blacksmith, Importers importers) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -335,6 +338,10 @@ public final class GlintworkCommand {
             tools.transactions().open().stream().map(ReviewEntry::reference).toList());
         root.then(admin("transactions").executes(this::transactions)
             .then(Commands.literal("resolve").then(word("reference", open).executes(this::resolve))));
+        SuggestionProvider<CommandSourceStack> sources = (context, builder) ->
+            CommandHelpers.suggest(builder, tools.importers().presentIds());
+        root.then(admin("import").then(word("source", sources).executes(context -> runImport(context, true))
+            .then(Commands.literal("apply").executes(context -> runImport(context, false)))));
         built = root.build();
         tree = built;
         return built;
@@ -852,6 +859,39 @@ public final class GlintworkCommand {
 
     private static @Nullable Locale locale(CommandSender sender) {
         return sender instanceof Player player ? player.locale() : null;
+    }
+
+    /**
+     * Runs the import the sender named, and shows its report to the sender on the global thread once it ends.
+     *
+     * @param dryRun whether nothing is written
+     */
+    private int runImport(CommandContext<CommandSourceStack> context, boolean dryRun) {
+        CommandSender sender = context.getSource().getSender();
+        String source = StringArgumentType.getString(context, "source");
+        Importer importer = tools.importers().byId(source).filter(Importer::present).orElse(null);
+        if (importer == null) {
+            send(sender, "command.import.unknown", Map.of("source", source));
+            return 0;
+        }
+        importer.run(dryRun).whenComplete((report, failure) -> scheduler.global(() -> {
+            if (failure != null) {
+                send(sender, "command.import.failed", Map.of("reason", String.valueOf(failure.getMessage())));
+                return;
+            }
+            Map<String, String> counts = Map.of("source", importer.displayName(),
+                "read", Integer.toString(report.read()), "imported", Integer.toString(report.importedCount()),
+                "skipped", Integer.toString(report.skippedCount()),
+                "warnings", Integer.toString(report.warnings().size()));
+            send(sender, dryRun ? "command.import.preview" : "command.import.done", counts);
+            report.imported().forEach(line -> send(sender, "command.import.imported", Map.of("line", line)));
+            report.skipped().forEach(line -> send(sender, "command.import.skipped", Map.of("line", line)));
+            report.warnings().forEach(line -> send(sender, "command.import.warning", Map.of("line", line)));
+            if (report.importedCount() > 0) {
+                send(sender, dryRun ? "command.import.apply" : "command.import.reload", Map.of("source", source));
+            }
+        }));
+        return Command.SINGLE_SUCCESS;
     }
 
     private void send(CommandSender sender, String key, Map<String, String> details) {
