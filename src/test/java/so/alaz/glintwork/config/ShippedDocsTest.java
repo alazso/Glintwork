@@ -111,6 +111,17 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theConfigSaysHowTheAllyCapsCount() throws IOException {
+        assertThat(comments("src/main/resources/config.yml"))
+            .contains("per-player counts one player's allies from every enchantment together.")
+            .contains("per-chunk counts every player's allies by the chunk where each was called: no square of 3 by 3"
+                + " chunks holds more allies called from it.");
+        assertThat(read("src/main/resources/config.yml")).contains("  allies:",
+            "    per-player: " + EngineSettings.DEFAULTS.alliesPerPlayer(),
+            "    per-chunk: " + EngineSettings.DEFAULTS.alliesPerChunk());
+    }
+
+    @Test
     void theReadmeNamesEveryTriggerConditionEffectAndTarget() throws IOException {
         EngineTypes types = ShippedTypes.of(Set.of());
         String readme = read("README.md");

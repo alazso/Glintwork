@@ -358,9 +358,47 @@ class SettingsTest {
     void theEngineLimitsAreRead() throws Exception {
         assertThat(read("config-version: 1\n").engine()).isEqualTo(EngineSettings.DEFAULTS);
         assertThat(read("engine:\n  budget: {targets: 4, blocks: 9}\n  mobs: false\n").engine())
-            .isEqualTo(new EngineSettings(4, 9, false));
+            .isEqualTo(new EngineSettings(4, 9, false, 16, 24));
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("engine:\n  budget: {targets: 0}\n"))
             .problems()).extracting(ConfigProblem::path).containsExactly("engine.budget.targets");
+    }
+
+    @Test
+    void theAllyCapsAreRead() throws Exception {
+        assertThat(EngineSettings.DEFAULTS.alliesPerPlayer()).isEqualTo(16);
+        assertThat(EngineSettings.DEFAULTS.alliesPerChunk()).isEqualTo(24);
+        assertThat(read("engine:\n  allies: {per-player: 1, per-chunk: 256}\n").engine())
+            .isEqualTo(new EngineSettings(16, 64, true, 1, 256));
+        assertThat(read("engine:\n  allies: {per-player: 64, per-chunk: 1}\n").engine())
+            .isEqualTo(new EngineSettings(16, 64, true, 64, 1));
+    }
+
+    @Test
+    void aFileWithoutAnAllyCapTakesItsShippedValue() throws Exception {
+        assertThat(read("engine:\n  budget: {targets: 4}\n").engine())
+            .isEqualTo(new EngineSettings(4, 64, true, 16, 24));
+        assertThat(read("engine:\n  allies: {per-player: 8}\n").engine())
+            .isEqualTo(new EngineSettings(16, 64, true, 8, 24));
+        assertThat(read("engine:\n  allies: {per-chunk: 8}\n").engine())
+            .isEqualTo(new EngineSettings(16, 64, true, 16, 8));
+    }
+
+    @Test
+    void anAllyCapOutsideItsRangeIsAnErrorThatNamesItsPathAndItsRange() {
+        ConfigLoadException low = catchThrowableOfType(ConfigLoadException.class,
+            () -> read("engine:\n  allies: {per-player: 0, per-chunk: 0}\n"));
+        ConfigLoadException high = catchThrowableOfType(ConfigLoadException.class,
+            () -> read("engine:\n  allies: {per-player: 65, per-chunk: 257}\n"));
+
+        assertThat(low.problems()).extracting(ConfigProblem::path)
+            .containsExactly("engine.allies.per-player", "engine.allies.per-chunk");
+        assertThat(high.problems()).extracting(ConfigProblem::path)
+            .containsExactly("engine.allies.per-player", "engine.allies.per-chunk");
+        assertThat(high.getMessage()).contains("is 65, which is not a whole number from 1 to 64",
+            "is 257, which is not a whole number from 1 to 256");
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read("engine:\n  allies: {per-player: many}\n")).problems())
+            .extracting(ConfigProblem::path).containsExactly("engine.allies.per-player");
     }
 
     @Test
