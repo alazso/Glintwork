@@ -191,10 +191,10 @@ class ShippedDocsTest {
         assertThat(Stream.concat(released.stream(), added.stream()).toList())
             .containsExactlyInAnyOrderElementsOf(shipped);
         assertThat(released).contains("greenthumb", "harvester", "planter", "tiller");
-        assertThat(added).containsExactlyInAnyOrder("battlecry", "boom", "charge", "decapitation", "demonforged",
-            "disarmer", "disorder", "doctor", "headless", "hellforged", "implants", "inquisitive", "leadership",
-            "lightning", "multiarrow", "nursery", "paralyze", "rage", "recover", "revenge", "selfdestruct",
-            "skillswipe", "sticky_shot", "stormcaller");
+        assertThat(added).containsExactlyInAnyOrder("angel", "battlecry", "boom", "charge", "commander",
+            "decapitation", "demonforged", "disarmer", "disorder", "doctor", "headless", "hellforged", "implants",
+            "inquisitive", "leadership", "lightning", "multiarrow", "nursery", "paralyze", "rage", "recover",
+            "revenge", "selfdestruct", "skillswipe", "sticky_shot", "stormcaller");
         assertThat(readme).contains("**" + released.size() + " enchantments**")
             .contains("The " + shipped.size() + " shipped enchantments, white scroll and crystal protection")
             .doesNotContain("the tool enchantments that plant blocks");
@@ -527,6 +527,22 @@ class ShippedDocsTest {
     }
 
     @Test
+    void theReadmeSaysCommanderAndAngelGiveOnlyFriendsAndNeverTheWearer() throws IOException {
+        assertThat(prose("README.md")).contains("So are Commander and Angel: a helmet and armor that give the friends"
+            + " within 5 blocks of the wearer, one block more with each level, Haste and Regeneration, kept topped up"
+            + " while they stay near; the wearer gets none, and a player without friends gives nothing.");
+        for (Map.Entry<String, String> key : Map.of("commander", "haste", "angel", "regeneration").entrySet()) {
+            String id = key.getKey();
+            assertThat(comments(ENCHANTMENTS.resolve(id + ".yml").toString())).as(id).contains("topped up only once"
+                + " 11 seconds or less are left").contains("The wearer gets nothing, and a player without friends"
+                + " gives nothing.");
+            assertThat(firstEffect(id)).as(id).isEqualTo(Map.of("type", BuiltInEffects.FRIENDS_POTION, "potions",
+                List.of(key.getValue()), "level", 1, "duration", "16s", "renew", "11s", "radius", Map.of("base", 5,
+                "per-level", 1)));
+        }
+    }
+
+    @Test
     void theMultiArrowFileSaysItsExtraArrowsStrikeOnlyFoes() throws IOException {
         assertThat(comments("src/main/resources/enchantments/multiarrow.yml")).contains("They strike only players who"
             + " are not friends, hostile mobs nobody keeps and mobs attacking the shooter, fly through everything else"
@@ -841,13 +857,14 @@ class ShippedDocsTest {
                 counting.add(lang.getString("enchant." + id + ".name"));
             }
         }
-        assertThat(counting).containsExactlyInAnyOrder("Charge", "Leadership", "Revenge");
+        assertThat(counting).containsExactlyInAnyOrder("Angel", "Charge", "Commander", "Leadership", "Revenge");
         String friends = section(prose("README.md"), "## Friends");
-        assertThat(friends).contains("Leadership, Charge and Revenge count only friends: Leadership adds to the"
-            + " wearer's hit for each friend nearby, Charge gives the killer and the killer's friends nearby Speed, and"
-            + " Revenge gives potion effects to the friends near a holder who died. For a player without friends,"
-            + " such as one on no team, Leadership and Revenge do nothing and Charge speeds up the killer alone, and"
-            + " `/glintwork explain` says why; see [Friends nearby](#friends-nearby).")
+        assertThat(friends).contains("Leadership, Charge, Revenge, Commander and Angel count only friends: Leadership"
+            + " adds to the wearer's hit for each friend nearby, Charge gives the killer and the killer's friends"
+            + " nearby Speed, Revenge gives potion effects to the friends near a holder who died, Commander gives the"
+            + " friends near the wearer Haste, and Angel gives them Regeneration. For a player without friends, such"
+            + " as one on no team, Charge speeds up the killer alone and the others do nothing, and `/glintwork"
+            + " explain` says why; see [Friends nearby](#friends-nearby).")
             .contains("fire, pushes such as BattleCry's, pulls, launches,")
             .contains("BattleCry pushes and spares as area damage does.");
         assertThat(firstEffect("battlecry").get("type")).isEqualTo(AreaPush.ID);

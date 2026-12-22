@@ -801,6 +801,9 @@ enchant:
   adrenaline:
     name: "Adrenaline"
     description: "Being hit at 2 hearts or less may give a burst of Speed, longer with each level."
+  angel:
+    name: "Angel"
+    description: "Friends within 5 blocks get Regeneration, one block farther with each level. The wearer gets none."
   antigravity:
     name: "AntiGravity"
     description: "A high Jump Boost while worn, two levels above the enchantment."
@@ -834,6 +837,9 @@ enchant:
   charge:
     name: "Charge"
     description: "Killing a player gives the killer and their friends within 8 blocks Speed II, longer with each level."
+  commander:
+    name: "Commander"
+    description: "Friends within 5 blocks get Haste, one block farther with each level. The wearer gets none."
   confusion:
     name: "Confusion"
     description: "A hit may give the victim Nausea, longer with each level."

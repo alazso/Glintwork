@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,6 +108,21 @@ class ShippedEnchantmentsTest {
     private final LivingEntity self = Fakes.living("self");
     private final LivingEntity victim = Fakes.living("victim");
     private final LivingEntity attacker = Fakes.living("attacker");
+    private final Player bob = Fakes.player("bob");
+    /** The names of the entities every actor counts as friends; while it is empty, no relation source is on. */
+    private final Set<String> friends = new HashSet<>();
+    /** The relations the built-in types read: each entity {@link #friends} names is a friend of every other. */
+    private final Relations relations = new Relations() {
+        @Override
+        public Relation between(LivingEntity actor, LivingEntity other) {
+            return !other.equals(actor) && friends.contains(other.getName()) ? Relation.FRIENDLY : Relation.NEUTRAL;
+        }
+
+        @Override
+        public @Nullable String friendless(LivingEntity actor) {
+            return friends.isEmpty() ? NO_SOURCE : null;
+        }
+    };
     private final EnchantmentRegistry registry;
     private final Pipeline pipeline;
     private final List<String> described = new ArrayList<>();
@@ -132,8 +148,8 @@ class ShippedEnchantmentsTest {
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
-        BuiltInEffects.register(types, host, names, protection, Relations.NONE, projectiles);
-        BuiltInConditions.register(types, host, names, Relations.NONE);
+        BuiltInEffects.register(types, host, names, protection, relations, projectiles);
+        BuiltInConditions.register(types, host, names, relations);
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
             () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
@@ -271,7 +287,8 @@ class ShippedEnchantmentsTest {
         "molten, 5, armor, CRL, 10, 14", "insomnia, 1, armor, CRL, 10, 10", "stormcaller, 5, armor, CRL, 10, 30",
         "leadership, 5, armor, CRL, 10, 30", "recover, 1, armor, CRL, 100, 100",
         "nursery, 5, armor, CRL, 5, 25", "implants, 5, helmet, CRL, 5, 25",
-        "hellforged, 4, damaged_items, CRL, 5, 20",
+        "hellforged, 4, damaged_items, CRL, 5, 20", "commander, 5, helmet, CRL, 100, 100",
+        "angel, 5, armor, CRL, 100, 100",
         "selfdestruct, 5, armor, CRL, 100, 100", "adrenaline, 3, boots, M, 15, 25",
         "obliterate, 3, sword, CRL, 15, 25", "pull, 3, bow|crossbow|trident, CRL, 25, 45",
         "shockwave, 3, armor, M, 10, 20",
@@ -506,7 +523,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(92).containsExactlyElementsOf(
+        assertThat(listed).hasSize(94).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1210,16 +1227,26 @@ class ShippedEnchantmentsTest {
 
     /** Fires {@code interval} for {@code pieces} worn by {@link #self}, who moved as {@code motion} says. */
     private List<String> check(List<Held> pieces, MotionCheck motion) {
+        return check(self, pieces, motion);
+    }
+
+    /** Fires {@code interval} for {@code pieces} worn by {@code wearer}, who moved as {@code motion} says. */
+    private List<String> check(LivingEntity wearer, List<Held> pieces, MotionCheck motion) {
         host.calls.clear();
-        pipeline.forget(self.getUniqueId());
-        pipeline.fire(BuiltInTriggers.INTERVAL, self, pieces, activation -> activation.set(Keys.MOTION, motion));
+        pipeline.forget(wearer.getUniqueId());
+        pipeline.fire(BuiltInTriggers.INTERVAL, wearer, pieces, activation -> activation.set(Keys.MOTION, motion));
         assertThat(errors).isEmpty();
         return List.copyOf(host.calls);
     }
 
     /** The latest check of each binding of {@link #self}, as explain shows them. */
     private List<Attempt> checks() {
-        return pipeline.trace().checks(self.getUniqueId()).stream().map(TraceLog.Check::latest).toList();
+        return checks(self);
+    }
+
+    /** The latest check of each binding of {@code wearer}, as explain shows them. */
+    private List<Attempt> checks(LivingEntity wearer) {
+        return pipeline.trace().checks(wearer.getUniqueId()).stream().map(TraceLog.Check::latest).toList();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -1227,12 +1254,16 @@ class ShippedEnchantmentsTest {
         "nursery | 5 | heal self 1.0",
         "implants | 5 | feed self 5 0.0",
         "hellforged | 4 | repair self chest 4",
+        "commander | 5 | near self 9.0; potion bob haste 0 320",
+        "angel | 5 | near self 9.0; potion bob regeneration 0 320",
     })
     void anIntervalEnchantmentDoesWhatItsFileSaysWhileTheWearerMoves(String id, int level, String expected) {
         host.health.put("self", 50.0);
         host.points.put("self", 10.0);
         host.food.put("self", 10);
         repair.put("self", Slot.CHEST, FakeRepair.Item.of(10, id));
+        friends.add("bob");
+        host.nearby.add(bob);
 
         assertThat(String.join("; ", check(List.of(worn(id, level)), WALKING))).isEqualTo(expected);
         assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
@@ -1324,6 +1355,111 @@ class ShippedEnchantmentsTest {
         assertThat(repair.lost("self", Slot.CHEST)).isEqualTo(100);
         assertThat(checks()).extracting(Attempt::outcome, Attempt::detail)
             .containsExactly(tuple(Attempt.Outcome.CONDITION, "repairable"));
+    }
+
+    @Test
+    void commanderReachesNineBlocksAtLevelFive() {
+        friends.add("bob");
+        host.nearby.add(bob);
+
+        assertThat(check(List.of(held("commander", 1, Slot.HEAD)), WALKING))
+            .containsExactly("near self 5.0", "potion bob haste 0 320");
+        assertThat(check(List.of(held("commander", 3, Slot.HEAD)), WALKING))
+            .containsExactly("near self 7.0", "potion bob haste 0 320");
+        assertThat(check(List.of(held("commander", 5, Slot.HEAD)), WALKING))
+            .containsExactly("near self 9.0", "potion bob haste 0 320");
+    }
+
+    @Test
+    void commanderGivesTheWearerNothing() {
+        Player wearer = Fakes.player("wearer");
+        friends.addAll(List.of("wearer", "bob"));
+        host.nearby.add(wearer);
+
+        assertThat(check(wearer, List.of(held("commander", 1, Slot.HEAD)), WALKING))
+            .containsExactly("near wearer 5.0");
+        assertThat(checks(wearer)).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+            assertThat(attempt.notes()).containsExactly("No friend was within 5 blocks.");
+        });
+
+        host.nearby.add(bob);
+        assertThat(check(wearer, List.of(held("commander", 1, Slot.HEAD)), WALKING))
+            .containsExactly("near wearer 5.0", "potion bob haste 0 320");
+        assertThat(checks(wearer)).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void commanderAndAngelGiveWhileTheWearerStandsStill() {
+        friends.add("bob");
+        host.nearby.add(bob);
+
+        assertThat(check(List.of(held("commander", 1, Slot.HEAD)), STILL))
+            .containsExactly("near self 5.0", "potion bob haste 0 320");
+        assertThat(check(List.of(held("angel", 1, Slot.FEET)), STILL))
+            .containsExactly("near self 5.0", "potion bob regeneration 0 320");
+    }
+
+    @Test
+    void angelWithoutFriendsIsUnchanged() {
+        host.nearby.add(bob);
+
+        assertThat(check(List.of(worn("angel", 5)), WALKING)).isEmpty();
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+            assertThat(attempt.notes()).containsExactly("No friend was found: no relation source is on.");
+        });
+
+        friends.add("someone else");
+        assertThat(check(List.of(worn("angel", 5)), WALKING)).containsExactly("near self 9.0");
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+            assertThat(attempt.notes()).containsExactly("No friend was within 9 blocks.");
+        });
+    }
+
+    @Test
+    void commanderDoesNotRenewAboveElevenSeconds() {
+        friends.add("bob");
+        host.nearby.add(bob);
+
+        for (int left : List.of(320, 221, Integer.MAX_VALUE)) {
+            host.active.put("bob haste", new RecordingHost.Active(0, left));
+            assertThat(check(List.of(held("commander", 1, Slot.HEAD)), WALKING)).as("%s ticks left", left)
+                .containsExactly("near self 5.0");
+            assertThat(checks()).singleElement().satisfies(attempt -> {
+                assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.UNCHANGED);
+                assertThat(attempt.notes()).containsExactly("1 friend within 5 blocks still had enough of what"
+                    + " friends_potion gives.");
+            });
+        }
+        host.active.put("bob haste", new RecordingHost.Active(1, 221));
+        assertThat(check(List.of(held("commander", 1, Slot.HEAD)), WALKING)).containsExactly("near self 5.0");
+
+        host.active.put("bob haste", new RecordingHost.Active(0, 220));
+        assertThat(check(List.of(held("commander", 1, Slot.HEAD)), WALKING))
+            .containsExactly("near self 5.0", "potion bob haste 0 320");
+        assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void angelIsNotNeededByAnyOtherKey() {
+        host.health.put("self", 50.0);
+        host.food.put("self", 10);
+        friends.add("bob");
+        host.nearby.add(bob);
+        repair.put("self", Slot.CHEST, FakeRepair.Item.of(10, "nursery", "hellforged"));
+        List<Held> pieces = List.of(
+            new Held(Slot.HEAD, StoredEnchant.of(ItemState.EMPTY.with("commander", 5).with("implants", 5), registry)),
+            new Held(Slot.CHEST, StoredEnchant.of(ItemState.EMPTY.with("nursery", 5).with("hellforged", 4),
+                registry)),
+            new Held(Slot.LEGS, List.of()), new Held(Slot.FEET, List.of()));
+
+        assertThat(check(pieces, WALKING)).containsExactlyInAnyOrder("near self 9.0", "potion bob haste 0 320",
+            "feed self 5 0.0", "heal self 1.0", "repair self chest 4");
+        assertThat(checks()).extracting(Attempt::enchantment, Attempt::outcome).containsExactlyInAnyOrder(
+            tuple("commander", Attempt.Outcome.FIRED), tuple("implants", Attempt.Outcome.FIRED),
+            tuple("nursery", Attempt.Outcome.FIRED), tuple("hellforged", Attempt.Outcome.FIRED));
     }
 
     /** Makes the entity named {@code name} stand to every actor as {@code kind}, kept by no one. */

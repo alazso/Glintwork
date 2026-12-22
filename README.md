@@ -88,7 +88,10 @@ Nursery and Implants are on main for 0.3.0: while the wearer walks, runs, swims 
 heart and a helmet may restore food points, on a chance rolled once a second. Neither acts at full health or on a
 full food bar, riding or being carried by water does not count as moving, and the check runs only for players who
 wear one. So is HellForged: while the wearer moves, each worn or held item that carries it may regain durability by
-the level that item holds; it needs no other enchantment, and no other item is repaired.
+the level that item holds; it needs no other enchantment, and no other item is repaired. So are Commander and
+Angel: a helmet and armor that give the friends within 5 blocks of the wearer, one block more with each level,
+Haste and Regeneration, kept topped up while they stay near; the wearer gets none, and a player without friends
+gives nothing.
 
 The shipped enchantments are: adrenaline, antigravity, autosmelt, berserk, blast, blessed, blindness, burnshield,
 cactus, confusion, crouch, cursed, cyborg, dizzy, doubledamage, drunk, enlightened, execute, experience, famished,
@@ -96,9 +99,9 @@ fastturn, feedme, fortify, freeze, furnace, gears, glowing, greenthumb, harveste
 insomnia, lifesteal, lightweight, maneuver, mermaid, molten, ninja, nutrition, obliterate, overload, oxygenate,
 paingiver, piercing, planter, pull, rekt, rocket, savior, shockwave, slowmo, smokebomb, snare, sniper, springs,
 systemreboot, telepathy, tiller, trap, treefeller, valor, vampire, veinminer, venom, viper, voodoo and wither.
-Added on main for 0.3.0: battlecry, boom, charge, decapitation, demonforged, disarmer, disorder, doctor, headless,
-hellforged, implants, inquisitive, leadership, lightning, multiarrow, nursery, paralyze, rage, recover, revenge,
-selfdestruct, skillswipe, sticky_shot and stormcaller.
+Added on main for 0.3.0: angel, battlecry, boom, charge, commander, decapitation, demonforged, disarmer, disorder,
+doctor, headless, hellforged, implants, inquisitive, leadership, lightning, multiarrow, nursery, paralyze, rage,
+recover, revenge, selfdestruct, skillswipe, sticky_shot and stormcaller.
 
 ## Install the alpha
 
@@ -140,7 +143,7 @@ What this build does with items that CrazyEnchantments enchanted:
 
 - **It reads them where they are.** A sword, a piece of armor or a book from CrazyEnchantments works in Glintwork
   wherever it turns up: an inventory, a chest, a vault plugin, an auction listing. Nothing is scanned or
-  converted. The 92 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
+  converted. The 94 shipped enchantments, white scroll and crystal protection, the slot count and the rates of a
   book are read. An enchantment Glintwork does not have yet stays on the item, does nothing, and
   `/glintwork inspect` names it.
 - **It leaves them unchanged** as long as Glintwork does not write to them. Putting CrazyEnchantments back then
@@ -2073,10 +2076,11 @@ a mob that a hit struck when `foes` reaches its kind. BattleCry pushes and spare
 
 Doctor heals the friends an arrow or trident reaches; see [Doctor and friends](#doctor-and-friends).
 
-Leadership, Charge and Revenge count only friends: Leadership adds to the wearer's hit for each friend nearby,
-Charge gives the killer and the killer's friends nearby Speed, and Revenge gives potion effects to the friends near
-a holder who died. For a player without friends, such as one on no team, Leadership and Revenge do nothing and
-Charge speeds up the killer alone, and `/glintwork explain` says why; see [Friends nearby](#friends-nearby).
+Leadership, Charge, Revenge, Commander and Angel count only friends: Leadership adds to the wearer's hit for each
+friend nearby, Charge gives the killer and the killer's friends nearby Speed, Revenge gives potion effects to the
+friends near a holder who died, Commander gives the friends near the wearer Haste, and Angel gives them
+Regeneration. For a player without friends, such as one on no team, Charge speeds up the killer alone and the
+others do nothing, and `/glintwork explain` says why; see [Friends nearby](#friends-nearby).
 
 `/glintwork explain` says when a friend was spared and when a relation could not be read. `/glintwork diagnostics`
 shows whether teams are read, failed reads, and how often each relation was answered.
