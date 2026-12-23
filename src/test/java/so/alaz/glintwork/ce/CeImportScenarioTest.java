@@ -2,7 +2,9 @@ package so.alaz.glintwork.ce;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -68,6 +70,7 @@ import so.alaz.taffy.platform.Scheduler;
 class CeImportScenarioTest {
 
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
+    private static final String CARRIED = ". The cost comes with money, the currency CrazyEnchantments charged it in.";
     private static final String DESCRIPTION = "Poisons whoever you strike, for longer with each level of the book.";
     private static final String RENAMED = """
         Enchantments:
@@ -382,14 +385,15 @@ class CeImportScenarioTest {
 
         ImportReport report = apply("en");
 
-        assertThat(report.imported()).containsExactly(
-            "categories.yml: legendary lost-book none to {enabled: true, cost: 3000, currency: money}");
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).isEmpty();
         assertThat(report.warnings()).contains(
-            "A price in money needs an economy plugin. See economy.provider in config.yml.",
+            "CrazyEnchantments sold the lost books of legendary for 3000 money. Glintwork keeps its own prices for"
+                + " them: what their book costs, unless lost-book in categories.yml says otherwise.",
             "CrazyEnchantments did not sell the lost books of common, rare, mythical. Glintwork does. To match, add"
                 + " lost-book: {enabled: false} to them in categories.yml.");
         Categories read = categoriesOnDisk();
-        assertThat(read.lostBook("legendary")).contains(new Price(true, 3000, "money"));
+        assertThat(read.lostBook("legendary")).contains(new Price(true, 60, "xp_levels"));
         assertThat(read.lostBook("common")).contains(new Price(true, 20, "xp_levels"));
         assertThat(read.find("legendary").orElseThrow().cost()).isEqualTo(60);
     }
@@ -436,7 +440,7 @@ class CeImportScenarioTest {
         settings(yaml -> {
             yaml.set("Categories.Common.Cost", 25);
             yaml.set("Categories.Common.EnchOptions.SuccessPercent.Min", 30);
-            yaml.set("Categories.Common.LostBook.InGUI", true);
+            yaml.set("Categories.Common.LostBook.Cost", 1200);
             yaml.set("Categories.Rare.Rarity", 4);
             yaml.set("Categories.Legendary.Cost", 75);
         });
@@ -446,7 +450,7 @@ class CeImportScenarioTest {
         assertThat(report.imported()).containsExactly("categories.yml: common cost 20 xp_levels to 25 xp_levels",
             "categories.yml: common success {min: 40, max: 90} to {min: 30, max: 90}",
             "categories.yml: common lost-book {enabled: true, cost: 10, currency: xp_levels} to {enabled: true, cost:"
-                + " 1000, currency: money}", "categories.yml: rare rarity 2 to 4");
+                + " 1200, currency: money}" + CARRIED, "categories.yml: rare rarity 2 to 4");
         assertThat(report.skipped()).containsExactly("categories.yml: categories.legendary.cost could not be set to"
             + " 75. The file writes it in a form the import does not change. Set it by hand.");
         String after = Files.readString(data.resolve("categories.yml"));
@@ -455,7 +459,7 @@ class CeImportScenarioTest {
             "  legendary: {rarity: 3, cost: 60, currency: xp_levels, success: 50, destroy: 15, levels: 3}\n");
         Categories read = categoriesOnDisk();
         assertThat(read.find("common").orElseThrow().success()).isEqualTo(new IntRange(30, 90));
-        assertThat(read.lostBook("common")).contains(new Price(true, 1000, "money"));
+        assertThat(read.lostBook("common")).contains(new Price(true, 1200, "money"));
         assertThat(read.find("rare").orElseThrow().rarity()).isEqualTo(4);
         assertThat(read.find("legendary").orElseThrow().cost()).isEqualTo(60);
     }
@@ -728,7 +732,7 @@ class CeImportScenarioTest {
 
         assertThat(report.skipped()).isEmpty();
         assertThat(report.imported()).containsExactly("config.yml: shop.items.scrambler {enabled: true, cost: 25,"
-            + " currency: xp_levels} to {enabled: true, cost: 1200, currency: money}");
+            + " currency: xp_levels} to {enabled: true, cost: 1200, currency: money}" + CARRIED);
         assertThat(report.warnings()).contains(
             "A price in money needs an economy plugin. See economy.provider in config.yml.",
             "CrazyEnchantments did not sell mystery-dust, transmog-scroll, slot-crystal, protection-crystal in its"
@@ -748,6 +752,30 @@ class CeImportScenarioTest {
                 assertThat(Files.readString(copy)).isEqualTo(before);
             });
         }
+    }
+
+    @Test
+    void aServerThatRaisedTheScramblerCostStillSellsIt() throws Exception {
+        settings(yaml -> yaml.set("Settings.Costs.Scrambler.Cost", 1500));
+        String before = Files.readString(data.resolve("config.yml"));
+
+        ImportReport report = apply("en");
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).containsExactly("config.yml: shop.items.scrambler {enabled: true, cost: 25,"
+            + " currency: xp_levels} to {enabled: true, cost: 1500, currency: money}" + CARRIED);
+        assertThat(report.warnings()).contains("A price in money needs an economy plugin. See economy.provider in"
+            + " config.yml.", CeConfigFixture.UNSOLD_ITEMS);
+        assertThat(Files.readString(data.resolve("config.yml"))).isEqualTo(before.replace(
+            "    scrambler: {enabled: true, cost: 25, currency: xp_levels}\n",
+            "    scrambler: {enabled: true, cost: 1500, currency: money}\n"));
+        ShopOffers offers = ShopOffers.of(categoriesOnDisk(), registry, settingsOnDisk().shop());
+        assertThat(offers.group("scrambler")).extracting(ShopOffers.Entry::offer)
+            .containsExactly(new ShopOffer(ShopItem.SCRAMBLER, "", 0, new Price(true, 1500, "money")));
+        TreeMap<String, String> after = dataFiles();
+
+        assertThat(apply("en").imported()).isEmpty();
+        assertThat(dataFiles()).isEqualTo(after);
     }
 
     @Test
@@ -783,7 +811,7 @@ class CeImportScenarioTest {
 
         assertThat(report.skipped()).isEmpty();
         assertThat(report.imported()).containsExactly("config.yml: shop.items.white-scroll {enabled: true, cost: 30,"
-            + " currency: xp_levels} to {enabled: true, cost: 50, currency: money}",
+            + " currency: xp_levels} to {enabled: true, cost: 50, currency: money}" + CARRIED,
             "config.yml: scrolls.black.success {min: 50, max: 50} to {min: 35, max: 60}");
         String after = Files.readString(data.resolve("config.yml"));
         assertThat(comments(after)).isEqualTo(comments(tuned));
@@ -817,7 +845,7 @@ class CeImportScenarioTest {
                 line -> assertThat(line).contains("Settings.Costs.WhiteScroll.Currency Gems is no currency"),
                 line -> assertThat(line).contains("Settings.Costs.Scrambler.Cost -5 is not a whole number"));
         assertThat(report.imported()).containsExactly("config.yml: shop.items.black-scroll {enabled: true, cost: 30,"
-            + " currency: xp_levels} to {enabled: true, cost: 700, currency: money}",
+            + " currency: xp_levels} to {enabled: true, cost: 700, currency: money}" + CARRIED,
             "config.yml: dust.mystery.failed 20 to 0");
         Settings settings = settingsOnDisk();
         Map<ShopItem, Price> prices = Map.of(ShopItem.SCRAMBLER, new Price(true, 25, "xp_levels"),
@@ -1058,6 +1086,36 @@ class CeImportScenarioTest {
         assertThat(dataFiles()).isEqualTo(before);
     }
 
+    @Test
+    void theDefaultFilesOf281GiveOnlyTheAliasLine() throws Exception {
+        String folder = System.getenv(CeSettingsDefaultsTest.SOURCE_281);
+        assumeTrue(folder != null && !folder.isBlank(), CeSettingsDefaultsTest.SOURCE_281 + " names no folder");
+        for (String name : List.of("config.yml", "Tinker.yml", "Messages.yml")) {
+            Files.copy(Path.of(folder, name), source.resolve(name));
+        }
+        TreeMap<String, String> before = dataFiles();
+        Scheduler scheduler = mock(Scheduler.class);
+        when(scheduler.async(any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return true;
+        });
+        CeImporter importer = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, Set::of,
+            Set::of), new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()),
+            new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
+            scheduler);
+
+        ImportReport report = new CeAliasSwitch(importer, source, data, Runnable::run).detailed(false).join().flat();
+
+        assertThat(report.imported()).containsExactly("config.yml: import.ce-aliases false to true");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(Stream.of(report.imported(), report.skipped(), report.warnings()).flatMap(List::stream))
+            .noneMatch(line -> line.contains("Settings.Prefix") || line.contains("Settings.Tinker-Version"));
+        TreeMap<String, String> after = dataFiles();
+        after.keySet().removeIf(name -> name.startsWith("backups/"));
+        assertThat(after.remove("config.yml")).isNotEqualTo(before.remove("config.yml"));
+        assertThat(after).isEqualTo(before);
+    }
+
     private static final Set<String> SHIPPED_CATEGORIES = Set.of("common", "rare", "legendary", "mythical");
 
     /** Runs the import on a server whose categories in effect are the shipped ones. */
@@ -1088,11 +1146,16 @@ class CeImportScenarioTest {
 
     /** A category of its own in the settings, and Viper found in it alone. */
     private void ultimate(String name) throws IOException {
+        own(name, "&5&lUltimate", 14, "NETHER_STAR");
+    }
+
+    /** The category {@code name} of its own in the settings, with its shop button, and Viper found in it alone. */
+    private void own(String name, String shown, int slot, String item) throws IOException {
         settings(yaml -> {
             String category = "Categories." + name + ".";
-            yaml.set(category + "Name", "&5&lUltimate");
-            yaml.set(category + "Slot", 14);
-            yaml.set(category + "Item", "NETHER_STAR");
+            yaml.set(category + "Name", shown);
+            yaml.set(category + "Slot", slot);
+            yaml.set(category + "Item", item);
             yaml.set(category + "Cost", 80);
             yaml.set(category + "Currency", "XP_Level");
             yaml.set(category + "Rarity", 5);
@@ -1167,6 +1230,35 @@ class CeImportScenarioTest {
         assertThat(report.warnings()).contains("The category ultimate is new. The shop shows its button after a"
             + " restart of the server.", "categories.yml: ultimate has no color, so its books and enchantment lines"
             + " are white. Set categories.ultimate.color to change that.");
+    }
+
+    @Test
+    void aCategoryTheServerAddedOnTheSlotOfAButtonIsSoldFromTheNextFreeSlot() throws Exception {
+        own("Godly", "&dGodly", 40, "MAGENTA_STAINED_GLASS_PANE");
+
+        ImportReport report = work(false);
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).contains("menus/shop.yml: categories.godly added with slot 44 and material"
+            + " MAGENTA_STAINED_GLASS_PANE. Slot 39 (40 in CrazyEnchantments, which counts from 1) holds"
+            + " buttons.scrolls.", "lang/en.yml: category.godly.name none to Godly");
+        assertThat(report.warnings()).contains("The category godly is new. The shop shows its button after a restart"
+            + " of the server.");
+        Set<String> ids = categoriesOnDisk().ids();
+        assertThat(ids).contains("godly");
+        ShopFile shop = ShopFile.read(StrictYaml.parse(Files.readString(data.resolve("menus/shop.yml")),
+            ShopFile.NAME), ShopFile.NAME, ids, ids, CeConfigFixture.MATERIAL);
+        assertThat(shop.warnings()).isEmpty();
+        assertThat(shop.buttons()).contains(new ShopFile.Button(ShopKind.action("godly"), 44,
+            "MAGENTA_STAINED_GLASS_PANE"), new ShopFile.Button("scrolls", 39, "PAPER"));
+        TreeMap<String, String> after = dataFiles();
+
+        ImportReport again = work(false);
+
+        assertThat(again.imported()).isEmpty();
+        assertThat(again.skipped()).singleElement().asString().startsWith("menus/shop.yml: categories.godly.slot 39"
+            + " is not imported. The file would not load with it: ");
+        assertThat(dataFiles()).isEqualTo(after);
     }
 
     @Test

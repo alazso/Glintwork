@@ -306,8 +306,9 @@ class CeSettingsImportTest {
 
         ImportReport report = run();
 
-        assertThat(report.skipped()).containsExactly("config.yml: enchanting.limit and enchanting.base-limit could not"
-            + " be set to 5 and 5. The file writes it in a form the import does not change. Set it by hand.");
+        assertThat(report.skipped()).containsExactly("config.yml: enchanting.limit could not be set to 5 and"
+            + " enchanting.base-limit to 5. The file writes them in a form the import does not change. Set them by"
+            + " hand.");
         assertThat(report.imported()).containsExactly("config.yml: blacksmith.currency xp_levels to money");
         assertThat(read().enchant().limit()).isEqualTo(10);
     }

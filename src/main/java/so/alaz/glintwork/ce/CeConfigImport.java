@@ -314,6 +314,14 @@ public final class CeConfigImport {
     }
 
     /**
+     * What an imported line ends with when the cost brought the currency {@code currency} of CrazyEnchantments
+     * along.
+     */
+    static String carried(String currency) {
+        return ". The cost comes with " + currency + ", the currency CrazyEnchantments charged it in.";
+    }
+
+    /**
      * Makes {@code changes} in {@code target}, or {@code parts} when the file writes a key of {@code changes} in a
      * form the import does not change.
      *
@@ -339,12 +347,30 @@ public final class CeConfigImport {
      * @param outcome what became of the changes, which is not {@link YamlTarget.Done}
      */
     static String failed(YamlTarget target, List<YamlTarget.Change> changes, YamlTarget.Outcome outcome) {
-        String key = String.join(" and ", changes.stream().map(YamlTarget.Change::path).toList());
-        String value = String.join(" and ", changes.stream().map(YamlTarget.Change::value).toList());
-        return outcome instanceof YamlTarget.Rejected rejected
-            ? target.name() + ": " + key + " " + value + " is not imported. The file would not load with it: "
-                + rejected.problem()
-            : target.name() + ": " + key + " could not be set to " + value + ". The file writes it in a form the"
-                + " import does not change. Set it by hand.";
+        YamlTarget.Change first = changes.getFirst();
+        if (changes.size() == 1) {
+            return outcome instanceof YamlTarget.Rejected rejected
+                ? target.name() + ": " + first.path() + " " + first.value() + " is not imported. The file would not"
+                    + " load with it: " + rejected.problem()
+                : target.name() + ": " + first.path() + " could not be set to " + first.value() + ". The file writes"
+                    + " it in a form the import does not change. Set it by hand.";
+        }
+        if (outcome instanceof YamlTarget.Rejected rejected) {
+            return target.name() + ": " + joined(changes.stream().map(change -> change.path() + " " + change.value())
+                .toList()) + " are not imported. The file would not load with them: " + rejected.problem();
+        }
+        List<String> parts = new ArrayList<>();
+        parts.add(first.path() + " could not be set to " + first.value());
+        changes.subList(1, changes.size()).forEach(change -> parts.add(change.path() + " to " + change.value()));
+        return target.name() + ": " + joined(parts) + ". The file writes them in a form the import does not change."
+            + " Set them by hand.";
+    }
+
+    /** {@code parts} with a comma between each two of them and {@code and} before the last. */
+    private static String joined(List<String> parts) {
+        if (parts.size() < 2) {
+            return String.join("", parts);
+        }
+        return String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
     }
 }

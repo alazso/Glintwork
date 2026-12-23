@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.InstantSource;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Logger;
@@ -35,7 +36,7 @@ class TaffyRegionsTest {
     private final List<String> reported = new ArrayList<>();
     private final TaffyRegions.Failures failures = new TaffyRegions.Failures(
         (source, error) -> reported.add(source + " " + error.getClass().getSimpleName()),
-        InstantSource.fixed(Instant.parse("2026-12-17T10:00:00Z")));
+        InstantSource.fixed(Instant.parse("2026-12-17T10:00:00Z")), ZoneId.of("America/Los_Angeles"));
     private final ScriptedProvider provider = new ScriptedProvider();
 
     private TaffyRegions on() {
@@ -104,10 +105,10 @@ class TaffyRegionsTest {
 
         assertThat(regions.failures()).isEqualTo(2);
         assertThat(reported).containsExactly("hook.worldguard IllegalStateException");
-        assertThat(regions.lastFailure()).isEqualTo("IllegalStateException at 2026-12-17T10:00:00Z");
+        assertThat(regions.lastFailure()).isEqualTo("IllegalStateException at 2026-12-17 02:00:00 -08:00");
         assertThat(regions.status()).isEqualTo(new HookStatus("WorldGuard", HookState.FAILED, "7.0.13",
-            "A region check threw IllegalStateException at 2026-12-17T10:00:00Z, so Glintwork denied what it asked"
-                + " about."));
+            "A region check threw IllegalStateException at 2026-12-17 02:00:00 -08:00, so Glintwork denied what it"
+                + " asked about."));
     }
 
     @Test

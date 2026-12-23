@@ -20,34 +20,45 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The value of every key in the default {@code config.yml}, {@code Tinker.yml}, {@code BlockList.yml} and
- * {@code HeadMap.yml} of CrazyEnchantments 2.9.0, by file and dotted path. The importer reads it to tell a value a
- * server edited from a default. A scalar is held as its text, a text or a list of texts as {@code #} and the hash
- * of its lines, a text that keeps its spaces as {@code #} and the hash of its one line, and a list of names as its
- * items joined by commas. A key under {@code Categories} is found under
- * the default category whose name equals its category without regard to letter case. Immutable.
+ * {@code HeadMap.yml} of CrazyEnchantments 2.9.0, by file and dotted path, and the values the default files of
+ * CrazyEnchantments 2.8.1 have otherwise or in addition. The importer reads it to tell a value a server edited from a
+ * default: a value equal to the default of either release is a default. A scalar is held as its text, a text or a
+ * list of texts as {@code #} and the hash of its lines, a text that keeps its spaces as {@code #} and the hash of its
+ * one line, and a list of names as its items joined by commas. A key under {@code Categories} is found under the
+ * default category whose name equals its category without regard to letter case. Immutable.
  */
 public final class CeSettingsDefaults {
 
-    private static final String RESOURCE = "/ce-settings-defaults.properties";
+    private static final List<String> RESOURCES = List.of("/ce-settings-defaults.properties",
+        "/ce-settings-defaults-2.8.1.properties");
     private static final String CATEGORIES = "Categories.";
 
-    private final Map<String, Map<String, String>> files;
+    /** The table of each release, newest first. */
+    private final List<Map<String, Map<String, String>>> releases;
 
-    private CeSettingsDefaults(Map<String, Map<String, String>> files) {
-        this.files = files;
+    private CeSettingsDefaults(List<Map<String, Map<String, String>>> releases) {
+        this.releases = releases;
     }
 
     /**
-     * Reads the table shipped inside the plugin jar.
+     * Reads the tables shipped inside the plugin jar.
      *
-     * @throws IllegalStateException when the jar lacks the table or a line of it has another form
-     * @throws UncheckedIOException when the table cannot be read
+     * @throws IllegalStateException when the jar lacks a table or a line of one has another form
+     * @throws UncheckedIOException when a table cannot be read
      */
     public static CeSettingsDefaults load() {
+        List<Map<String, Map<String, String>>> releases = new ArrayList<>();
+        for (String resource : RESOURCES) {
+            releases.add(read(resource));
+        }
+        return new CeSettingsDefaults(List.copyOf(releases));
+    }
+
+    private static Map<String, Map<String, String>> read(String resource) {
         Map<String, Map<String, String>> files = new LinkedHashMap<>();
-        try (InputStream stream = CeSettingsDefaults.class.getResourceAsStream(RESOURCE)) {
+        try (InputStream stream = CeSettingsDefaults.class.getResourceAsStream(resource)) {
             if (stream == null) {
-                throw new IllegalStateException("the jar holds no " + RESOURCE);
+                throw new IllegalStateException("the jar holds no " + resource);
             }
             BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
             for (String line = reader.readLine(); line != null; line = reader.readLine()) {
@@ -57,7 +68,7 @@ public final class CeSettingsDefaults {
                 int equals = line.indexOf('=');
                 int slash = line.indexOf('/');
                 if (slash < 1 || equals < slash + 2) {
-                    throw new IllegalStateException(RESOURCE + ": the line " + line + " has no file and key");
+                    throw new IllegalStateException(resource + ": the line " + line + " has no file and key");
                 }
                 files.computeIfAbsent(line.substring(0, slash), file -> new LinkedHashMap<>())
                     .put(line.substring(slash + 1, equals), line.substring(equals + 1));
@@ -65,11 +76,27 @@ public final class CeSettingsDefaults {
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
-        return new CeSettingsDefaults(files);
+        return files;
     }
 
-    /** What the table holds for the key {@code path} of {@code file}, or empty for a key the default file lacks. */
+    /**
+     * What the table of CrazyEnchantments 2.9.0 holds for the key {@code path} of {@code file}, or empty for a key
+     * its default file lacks.
+     */
     Optional<String> of(String file, String path) {
+        return find(releases.getFirst(), file, path);
+    }
+
+    /** What the table of each release that has the key {@code path} of {@code file} holds for it, newest first. */
+    List<String> defaults(String file, String path) {
+        List<String> values = new ArrayList<>();
+        for (Map<String, Map<String, String>> release : releases) {
+            find(release, file, path).ifPresent(values::add);
+        }
+        return values;
+    }
+
+    private static Optional<String> find(Map<String, Map<String, String>> files, String file, String path) {
         Map<String, String> keys = files.getOrDefault(file, Map.of());
         String exact = keys.get(path);
         if (exact != null || !path.startsWith(CATEGORIES)) {
@@ -86,17 +113,20 @@ public final class CeSettingsDefaults {
             .map(Map.Entry::getValue).findFirst();
     }
 
-    /** Whether the default file {@code file} has the category {@code name}, without regard to letter case. */
+    /**
+     * Whether the default file {@code file} of CrazyEnchantments 2.9.0 has the category {@code name}, without regard
+     * to letter case.
+     */
     boolean category(String file, String name) {
         String start = CATEGORIES + name + ".";
-        return files.getOrDefault(file, Map.of()).keySet().stream()
+        return releases.getFirst().getOrDefault(file, Map.of()).keySet().stream()
             .anyMatch(key -> key.regionMatches(true, 0, start, 0, start.length()));
     }
 
     /**
      * Whether a server changed the key {@code path} of {@code file}. A missing key has the value CrazyEnchantments
-     * uses for it, and is unchanged when {@code rule} names none. A key the default file lacks is changed when it
-     * is there and not empty.
+     * uses for it, and is unchanged when {@code rule} names none. A key no default file has is changed when it is
+     * there and not empty. A key whose rule is {@link CeKeys.Kind#MARKER} is never changed.
      *
      * @param value the value of the key as the parsed file gives it, or {@code null} when the key is missing
      */
@@ -113,21 +143,27 @@ public final class CeSettingsDefaults {
      *     texts, so that a text which differs from its default by such codes alone is unchanged
      */
     boolean edited(CeKeys.Rule rule, String file, String path, @Nullable Object value, boolean bareHex) {
+        if (rule.kind() == CeKeys.Kind.MARKER) {
+            return false;
+        }
         Object effective = value != null ? value : rule.absent();
         if (effective == null) {
             return false;
         }
-        Optional<String> stored = of(file, path);
+        List<String> stored = defaults(file, path);
         if (stored.isEmpty()) {
             return value != null && !(value instanceof List<?> list ? list.isEmpty() : value.toString().isEmpty());
         }
         String now = stored(rule.shape(), effective);
-        return switch (rule.shape()) {
-            case VALUE -> !now.equalsIgnoreCase(stored.get());
-            case TEXT -> !now.equals(stored.get())
-                && !(bareHex && ("#" + hash(effective, true)).equals(stored.get()));
-            case SPACED -> !now.equals(stored.get());
-            case IDS -> !names(now).equals(names(stored.get()));
+        return stored.stream().noneMatch(release -> same(rule.shape(), now, release, effective, bareHex));
+    }
+
+    private static boolean same(CeKeys.Shape shape, String now, String stored, Object effective, boolean bareHex) {
+        return switch (shape) {
+            case VALUE -> now.equalsIgnoreCase(stored);
+            case TEXT -> now.equals(stored) || bareHex && ("#" + hash(effective, true)).equals(stored);
+            case SPACED -> now.equals(stored);
+            case IDS -> names(now).equals(names(stored));
         };
     }
 
@@ -194,16 +230,23 @@ public final class CeSettingsDefaults {
         return List.of(String.valueOf(value).split("\\R", -1));
     }
 
-    /** The keys of {@code file} the table holds, in the order of the file. */
+    /** The keys of {@code file} the table of CrazyEnchantments 2.9.0 holds, in the order of the file. */
     Set<String> paths(String file) {
-        return Collections.unmodifiableSet(files.getOrDefault(file, Map.of()).keySet());
+        return Collections.unmodifiableSet(releases.getFirst().getOrDefault(file, Map.of()).keySet());
     }
 
-    /** A copy of this table that holds {@code value} for the key {@code path} of {@code file}. */
+    /**
+     * A copy of this table whose table of CrazyEnchantments 2.9.0 holds {@code value} for the key {@code path} of
+     * {@code file}.
+     */
     CeSettingsDefaults with(String file, String path, String value) {
-        Map<String, Map<String, String>> changed = new LinkedHashMap<>();
-        files.forEach((name, keys) -> changed.put(name, new LinkedHashMap<>(keys)));
-        changed.computeIfAbsent(file, name -> new LinkedHashMap<>()).put(path, value);
-        return new CeSettingsDefaults(changed);
+        List<Map<String, Map<String, String>>> copied = new ArrayList<>();
+        for (Map<String, Map<String, String>> release : releases) {
+            Map<String, Map<String, String>> changed = new LinkedHashMap<>();
+            release.forEach((name, keys) -> changed.put(name, new LinkedHashMap<>(keys)));
+            copied.add(changed);
+        }
+        copied.getFirst().computeIfAbsent(file, name -> new LinkedHashMap<>()).put(path, value);
+        return new CeSettingsDefaults(List.copyOf(copied));
     }
 }

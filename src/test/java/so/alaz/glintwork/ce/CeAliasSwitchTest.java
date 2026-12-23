@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -281,6 +283,30 @@ class CeAliasSwitchTest {
             new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()),
             new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
             scheduler);
+    }
+
+    @Test
+    void anOwnerWhoAppliesAnEditedLimitIsToldToReloadAndToRestart() throws Exception {
+        Scheduler scheduler = mock(Scheduler.class);
+        when(scheduler.async(any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return true;
+        });
+        CeAliasSwitch joined = new CeAliasSwitch(
+            importer(yaml -> yaml.set("Settings.EnchantmentOptions.Limit.Default-Limit", 5), scheduler), source, data,
+            Runnable::run);
+        Instant now = Instant.parse("2026-12-22T15:30:00Z");
+        CeReportRun run = new CeReportRun(joined::detailed, new CeReportFiles(data, ZoneOffset.UTC),
+            () -> CompletableFuture.completedFuture(new CeItemSample(12, 12, 5, 31, 7)), () -> now, ZoneOffset.UTC,
+            "0.3.0");
+
+        CeReportRun.Result result = run.run(false).join();
+
+        assertThat(result.report().imported()).startsWith("config.yml: enchanting.limit 10 to 5").endsWith(IMPORTED);
+        assertThat(Files.readString(data.resolve(result.file()))).endsWith("\n== Next ==\nRun /glintwork reload to"
+            + " put the changed files in effect.\nRestart the server without CrazyEnchantments to put"
+            + " import.ce-aliases in effect.\n");
+        assertThat(settings(Files.readString(config)).imports().ceAliases()).isTrue();
     }
 
     @Test

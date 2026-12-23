@@ -3,6 +3,7 @@ package so.alaz.glintwork.ce;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import so.alaz.taffy.platform.ImportReport;
@@ -102,7 +103,8 @@ class CeLineKindTest {
         CeReport report = new CeReport(List.of(new CeSection("config.yml", true,
             ImportReport.builder().imported(line).build(), CeSection.NOTHING)));
 
-        String text = CeReportText.file(new CeReportText.Head(true, Instant.EPOCH, "1"), report, CeItemSample.UNKNOWN);
+        String text = CeReportText.file(new CeReportText.Head(true, Instant.EPOCH, ZoneOffset.UTC, "1"), report,
+            CeItemSample.UNKNOWN);
 
         assertThat(text).contains("== config.yml ==\nImported:\n  + " + line + "\n\n== Items ==")
             .doesNotContain("Set by hand:").doesNotContain("Fix, then import again:");

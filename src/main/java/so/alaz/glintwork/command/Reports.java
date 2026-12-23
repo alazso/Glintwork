@@ -1,5 +1,6 @@
 package so.alaz.glintwork.command;
 
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -8,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.ServerTime;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.Attempt;
@@ -159,15 +161,15 @@ public final class Reports {
 
     /**
      * The values of the line for each of {@code open}, in its order, by placeholder: {@code reference},
-     * {@code time} (ISO-8601, UTC), {@code outcome}, {@code player}, {@code kind}, {@code currency}, {@code amount},
-     * {@code items} and {@code error}.
+     * {@code time} (in {@code zone}, with its offset), {@code outcome}, {@code player}, {@code kind},
+     * {@code currency}, {@code amount}, {@code items} and {@code error}.
      */
-    public static List<Map<String, String>> transactions(List<ReviewEntry> open) {
+    public static List<Map<String, String>> transactions(List<ReviewEntry> open, ZoneId zone) {
         List<Map<String, String>> lines = new ArrayList<>();
         for (ReviewEntry entry : open) {
             Map<String, String> line = new LinkedHashMap<>();
             line.put("reference", entry.reference());
-            line.put("time", entry.time().toString());
+            line.put("time", ServerTime.text(entry.time(), zone));
             line.put("outcome", entry.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '));
             line.put("player", entry.playerName());
             line.put("kind", entry.kind());

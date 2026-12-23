@@ -703,6 +703,7 @@ command:
     running: "<green>Glintwork runs, with <count> enchantments."
     standby: "<red>Glintwork stands by because CrazyEnchantments is on this server: no enchantment runs and no item is changed. Remove CrazyEnchantments and restart the server to run Glintwork."
   name-a-player: "<red>Name a player at the end of the command."
+  later: "<yellow>The result shows in the server console. A remote console only hears what a command says before it ends."
   ce:
     none: "<red>Glintwork has no /<command>. /glintwork help lists its commands."
   name-an-enchantment: "<red>Name an enchantment at the end of the command."
@@ -797,6 +798,8 @@ command:
     warning: "<yellow>! <gray><line>"
     apply: "<yellow>Run /glintwork import <source> apply to make these changes. Each changed file is copied to backups/import first."
     reload: "<yellow>Run /glintwork reload to put the changed files in effect."
+    restart: "<yellow>Restart the server without CrazyEnchantments to put import.ce-aliases in effect."
+    later: "<yellow>The import runs. Its result shows in the server console, which also names its report file in the imports folder of the plugin folder."
     permissions:
       table: "<yellow>CrazyEnchantments permissions and the Glintwork permissions that stand for them:"
       grants: "<yellow>LuckPerms commands that give the Glintwork permission wherever a CrazyEnchantments permission is held. Run the ones you want in the console:"

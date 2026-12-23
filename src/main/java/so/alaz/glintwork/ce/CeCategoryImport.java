@@ -2,6 +2,7 @@ package so.alaz.glintwork.ce;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -25,11 +26,12 @@ import so.alaz.taffy.platform.ImportReport;
 /**
  * Carries the values a server edited under {@code Categories} of the {@code config.yml} of CrazyEnchantments over
  * to the category of the same name in lower case in {@code categories.yml}: the cost with its currency, the
- * rarity, the success, destroy and level ranges, and the lost book. Values that belong together are read as one:
- * when one of them is edited, all of them are compared with the file of Glintwork, and only what differs is
- * written. A category that {@code categories.yml} and the default file of CrazyEnchantments both lack is added with
- * all of these values, each as CrazyEnchantments reads it, and only when every one of them is a value Glintwork
- * takes. A category of the default file of CrazyEnchantments that {@code categories.yml} lacks is not added.
+ * rarity, the success, destroy and level ranges, and the lost book, whose switch is read by itself and whose cost
+ * and currency are read as one price. Values that belong together are read as one: when one of them is edited, all
+ * of them are compared with the file of Glintwork, and only what differs is written. A category that
+ * {@code categories.yml} and the default file of CrazyEnchantments both lack is added with all of these values, each
+ * as CrazyEnchantments reads it, and only when every one of them is a value Glintwork takes. A category of the
+ * default file of CrazyEnchantments that {@code categories.yml} lacks is not added.
  */
 final class CeCategoryImport {
 
@@ -87,6 +89,7 @@ final class CeCategoryImport {
         Set<String> whole = new LinkedHashSet<>();
         Map<String, String> first = new HashMap<>();
         List<String> unsold = new ArrayList<>();
+        List<String> sold = new ArrayList<>();
         for (String name : categories.getKeys(false)) {
             String id = name.toLowerCase(Locale.ROOT);
             String label = "Categories." + name + ": ";
@@ -119,7 +122,10 @@ final class CeCategoryImport {
                 range(entry, "SuccessPercent", "success");
                 range(entry, "DestroyPercent", "destroy");
                 levels(entry);
-                if (!lostBook(entry) && categories(target).lostBook(id).orElseThrow().enabled()) {
+                lostBook(entry, sold);
+                CeSettingsDefaults.Read shown = read(entry, "LostBook.InGUI");
+                if (!shown.edited() && !CeValues.bool(shown.value()).orElse(true)
+                    && categories(target).lostBook(id).orElseThrow().enabled()) {
                     unsold.add(id);
                 }
                 continue;
@@ -135,6 +141,10 @@ final class CeCategoryImport {
         if (!unsold.isEmpty()) {
             notes.warning("CrazyEnchantments did not sell the lost books of " + String.join(", ", unsold)
                 + ". Glintwork does. To match, add lost-book: {enabled: false} to them in " + FILE + ".");
+        }
+        if (!sold.isEmpty()) {
+            notes.warning("CrazyEnchantments sold the lost books of " + String.join(", ", sold) + ". Glintwork keeps"
+                + " its own prices for them: what their book costs, unless lost-book in " + FILE + " says otherwise.");
         }
         return whole;
     }
@@ -477,30 +487,98 @@ final class CeCategoryImport {
             : Optional.of(new Price(enabled.get(), amount.getAsInt(), money.get()));
     }
 
-    /** Imports the lost book of {@code entry}, and tells whether one of its three values is edited. */
-    private boolean lostBook(Entry entry) {
-        if (!read(entry, "LostBook.InGUI").edited() && !read(entry, "LostBook.Cost").edited()
-            && !read(entry, "LostBook.Currency").edited()) {
-            return false;
-        }
+    /**
+     * Imports the lost book of {@code entry}: its switch when {@code LostBook.InGUI} is edited, its price when
+     * {@code LostBook.Cost} or {@code LostBook.Currency} is. A lost book CrazyEnchantments sold at its unedited price,
+     * which Glintwork does not ask, is added to {@code sold} as its id and that price.
+     */
+    private void lostBook(Entry entry, List<String> sold) {
+        CeSettingsDefaults.Read inGui = read(entry, "LostBook.InGUI");
+        CeSettingsDefaults.Read cost = read(entry, "LostBook.Cost");
+        CeSettingsDefaults.Read currency = read(entry, "LostBook.Currency");
         String key = entry.key(Categories.LOST_BOOK);
-        Price wanted = readLostBook(entry).orElse(null);
         Price now = categories(entry.target()).lostBook(entry.id()).orElseThrow();
-        if (wanted == null || wanted.equals(now)) {
-            return true;
+        boolean enabled = now.enabled();
+        int amount = now.cost();
+        String money = now.currency();
+        boolean priced = false;
+        boolean shownOn = false;
+        String carried = null;
+        if (inGui.edited()) {
+            Optional<Boolean> shown = CeValues.bool(inGui.value());
+            if (shown.isPresent()) {
+                enabled = shown.get();
+                shownOn = enabled;
+            } else {
+                entry.report().skipped(CeConfigImport.notSwitch(inGui, key, FILE));
+            }
+        }
+        if (cost.edited() || currency.edited()) {
+            OptionalInt whole = amount(entry, cost, key);
+            Optional<String> charged = CeValues.currency(currency.value());
+            if (charged.isEmpty()) {
+                entry.report().skipped(CeConfigImport.noCurrency(currency, key, FILE));
+            }
+            if (whole.isPresent() && charged.isPresent()) {
+                amount = whole.getAsInt();
+                money = charged.get();
+                priced = true;
+                carried = !currency.edited() && !money.equals(now.currency()) ? money : null;
+            }
+        } else if (shownOn) {
+            OptionalInt charged = CeValues.whole(cost.value());
+            Optional<String> in = CeValues.currency(currency.value());
+            if (charged.isPresent() && in.isPresent()
+                && (charged.getAsInt() != now.cost() || !in.get().equals(now.currency()))) {
+                sold.add(entry.id() + " for " + charged.getAsInt() + " " + in.get());
+            }
+        }
+        Price wanted = new Price(enabled, amount, money);
+        if (wanted.equals(now)) {
+            return;
+        }
+        List<YamlTarget.Change> parts = new ArrayList<>();
+        if (wanted.enabled() != now.enabled()) {
+            parts.add(new YamlTarget.Change(key + ".enabled", Boolean.toString(wanted.enabled())));
+        }
+        if (priced && (wanted.cost() != now.cost() || !wanted.currency().equals(now.currency()))) {
+            parts.add(new YamlTarget.Change(key + ".cost", Integer.toString(wanted.cost())));
+            parts.add(new YamlTarget.Change(key + ".currency", wanted.currency()));
         }
         String old = entry.target().yaml().contains(key) ? text(now) : "none";
-        if (!CeConfigImport.apply(entry.target(), List.of(new YamlTarget.Change(key, text(wanted))), List.of(
-            new YamlTarget.Change(key + ".enabled", Boolean.toString(wanted.enabled())),
-            new YamlTarget.Change(key + ".cost", Integer.toString(wanted.cost())),
-            new YamlTarget.Change(key + ".currency", wanted.currency())), entry.report())) {
-            return true;
+        if (!CeConfigImport.apply(entry.target(), List.of(new YamlTarget.Change(key, flow(entry, key, wanted, parts))),
+            parts, entry.report())) {
+            return;
         }
-        entry.imported(Categories.LOST_BOOK + " " + old + " to " + text(wanted));
-        entry.notes().warning(entry.target(), LOST_PRICE);
-        if (wanted.currency().equals(Categories.MONEY)) {
-            entry.notes().warning(entry.target(), CeConfigImport.MONEY);
+        entry.imported(Categories.LOST_BOOK + " " + old + " to " + text(wanted)
+            + (carried == null ? "" : CeConfigImport.carried(carried)));
+        if (priced) {
+            entry.notes().warning(entry.target(), LOST_PRICE);
+            if (wanted.currency().equals(Categories.MONEY)) {
+                entry.notes().warning(entry.target(), CeConfigImport.MONEY);
+            }
         }
-        return true;
+    }
+
+    /**
+     * The lost book {@code key} of {@code entry} as one flow map: {@code wanted} whole when the file has no lost book,
+     * otherwise the keys the file holds beneath it, in its order, with {@code parts} set and the parts it lacks after
+     * them.
+     */
+    private static String flow(Entry entry, String key, Price wanted, List<YamlTarget.Change> parts) {
+        ConfigurationSection held = entry.target().yaml().getConfigurationSection(key);
+        if (held == null) {
+            return text(wanted);
+        }
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String name : held.getKeys(false)) {
+            values.put(name, String.valueOf(held.get(name)));
+        }
+        for (YamlTarget.Change part : parts) {
+            values.put(part.path().substring(key.length() + 1), part.value());
+        }
+        List<String> pairs = new ArrayList<>();
+        values.forEach((name, value) -> pairs.add(name + ": " + value));
+        return "{" + String.join(", ", pairs) + "}";
     }
 }

@@ -1,9 +1,11 @@
 package so.alaz.glintwork.command;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,9 +18,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.InstantSource;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -35,13 +40,28 @@ import org.mockito.ArgumentCaptor;
 import so.alaz.glintwork.ce.CeFinalize;
 import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.ce.FinalizeConfirm;
+import so.alaz.taffy.platform.ErrorReports;
+import so.alaz.taffy.platform.ImportReport;
+import so.alaz.taffy.platform.Importer;
+import so.alaz.taffy.platform.Importers;
 import so.alaz.taffy.platform.Messages;
+import so.alaz.taffy.platform.Scheduler;
 
 class ImportBranchTest {
 
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private static final String IMPORT = GlintworkCommand.ADMIN + "import";
     private static final String SENDER = "Only a player or the console can finalize the import.";
+    private static final String FILE = "imports/crazyenchantments-20261222-153000-preview.txt";
+    private static final String IMPORT_LATER = "The import runs. Its result shows in the server console, which also"
+        + " names its report file in the imports folder of the plugin folder.";
+    private static final String LATER = "The result shows in the server console. A remote console only hears what a"
+        + " command says before it ends.";
+    private static final List<String> PREVIEW = List.of("Import from CrazyEnchantments, nothing written: 40 read, 1 to"
+        + " change, 0 skipped, 0 notes.", "+ categories.yml: common cost 20 xp_levels to 35 xp_levels",
+        "The full report is in " + FILE + " of the plugin folder.", "Run /glintwork import crazyenchantments apply to"
+        + " make these changes. Each changed file is copied to backups/import first.");
+    private static final String GRANT = "lp group vip permission set glintwork.player.shop true";
 
     @TempDir
     Path plugins;
@@ -49,6 +69,9 @@ class ImportBranchTest {
     private CeMirror mirror;
     private CommandNode<CommandSourceStack> branch;
     private CommandDispatcher<CommandSourceStack> dispatcher;
+    private final ConsoleCommandSender console = mock(ConsoleCommandSender.class);
+    private final CompletableFuture<ImportOutcome> outcome = new CompletableFuture<>();
+    private final CompletableFuture<List<String>> grants = new CompletableFuture<>();
 
     @BeforeEach
     void start() throws IOException {
@@ -60,9 +83,36 @@ class ImportBranchTest {
         logger.setUseParentHandlers(false);
         Messages messages = Messages.load(plugins.resolve("Glintwork"),
             () -> ImportBranchTest.class.getResourceAsStream("/lang/en.yml"), logger, "en", true);
+        Scheduler scheduler = mock(Scheduler.class);
+        when(scheduler.global(any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return true;
+        });
+        Importers importers = Importers.create(logger, new ErrorReports()).register(new Importer() {
+            @Override
+            public String id() {
+                return "crazyenchantments";
+            }
+
+            @Override
+            public String displayName() {
+                return "CrazyEnchantments";
+            }
+
+            @Override
+            public boolean present() {
+                return true;
+            }
+
+            @Override
+            public CompletableFuture<ImportReport> run(boolean dryRun) {
+                return new CompletableFuture<>();
+            }
+        });
         GlintworkCommand command = new GlintworkCommand(null, null, null, null, null, null, null, null, null, null,
-            null, null, messages, null, null, null, null, new GlintworkCommand.Tools(null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, finalize));
+            null, null, messages, scheduler, null, null, null, new GlintworkCommand.Tools(null, null, null, null, null,
+                null, null, null, null, null, importers, (importer, dryRun) -> outcome, null,
+                Optional.of(() -> grants), finalize, () -> console, ZoneOffset.UTC));
         branch = command.importBranch().build();
         dispatcher = new CommandDispatcher<>();
         dispatcher.getRoot().addChild(branch);
@@ -84,6 +134,12 @@ class ImportBranchTest {
         ArgumentCaptor<Component> lines = ArgumentCaptor.forClass(Component.class);
         verify(sender, atLeast(1)).sendMessage(lines.capture());
         return lines.getAllValues().stream().map(PLAIN::serialize).toList();
+    }
+
+    private void finish() {
+        outcome.complete(new ImportOutcome(ImportReport.builder().read(40)
+            .imported("categories.yml: common cost 20 xp_levels to 35 xp_levels").build(), List.of(), FILE, null,
+            false));
     }
 
     private static String code(CommandSender sender) {
@@ -175,5 +231,63 @@ class ImportBranchTest {
         assertThat(dispatcher.execute("import finalize " + code(player), source(player))).isEqualTo(1);
 
         assertThat(mirror.finalized()).isTrue();
+    }
+
+    @Test
+    void aRemoteConsoleIsAnsweredAtOnceAndTheConsoleGetsTheImport() throws CommandSyntaxException {
+        RemoteConsoleCommandSender rcon = sender(RemoteConsoleCommandSender.class, Set.of(IMPORT));
+
+        assertThat(dispatcher.execute("import crazyenchantments", source(rcon))).isEqualTo(1);
+
+        assertThat(said(rcon)).containsExactly(IMPORT_LATER);
+        verify(console, never()).sendMessage(any(Component.class));
+        finish();
+        assertThat(said(console)).containsExactlyElementsOf(PREVIEW);
+        assertThat(said(rcon)).containsExactly(IMPORT_LATER);
+    }
+
+    @Test
+    void theGrantsOfARemoteConsoleGoToTheConsole() throws CommandSyntaxException {
+        RemoteConsoleCommandSender rcon = sender(RemoteConsoleCommandSender.class, Set.of(IMPORT));
+
+        assertThat(dispatcher.execute("import crazyenchantments permissions", source(rcon))).isEqualTo(1);
+
+        assertThat(said(rcon)).containsExactly(LATER);
+        verify(console, never()).sendMessage(any(Component.class));
+        grants.complete(List.of(GRANT));
+        assertThat(said(console)).containsExactly("LuckPerms commands that give the Glintwork permission wherever a"
+            + " CrazyEnchantments permission is held. Run the ones you want in the console:", GRANT);
+        assertThat(said(rcon)).containsExactly(LATER);
+    }
+
+    @Test
+    void aPlayerAndTheConsoleStillGetTheImportThemselves() throws CommandSyntaxException {
+        Player player = sender(Player.class, Set.of(IMPORT));
+        ConsoleCommandSender own = sender(ConsoleCommandSender.class, Set.of(IMPORT));
+
+        assertThat(dispatcher.execute("import crazyenchantments", source(player))).isEqualTo(1);
+        assertThat(dispatcher.execute("import crazyenchantments", source(own))).isEqualTo(1);
+        verify(player, never()).sendMessage(any(Component.class));
+        finish();
+
+        assertThat(said(player)).containsExactlyElementsOf(PREVIEW);
+        assertThat(said(own)).containsExactlyElementsOf(PREVIEW);
+        verify(console, never()).sendMessage(any(Component.class));
+        assertThat(dispatcher.execute("import crazyenchantments permissions", source(player))).isEqualTo(1);
+        grants.complete(List.of());
+        assertThat(said(player)).endsWith("No group or player holds a CrazyEnchantments permission in LuckPerms.");
+        verify(console, never()).sendMessage(any(Component.class));
+    }
+
+    @Test
+    void answersGoesToTheConsoleOnlyForARemoteConsole() {
+        CommandSender rcon = mock(RemoteConsoleCommandSender.class);
+        CommandSender player = mock(Player.class);
+        CommandSender block = mock(BlockCommandSender.class);
+
+        assertThat(GlintworkCommand.answers(rcon, () -> console)).isSameAs(console);
+        assertThat(GlintworkCommand.answers(player, () -> console)).isSameAs(player);
+        assertThat(GlintworkCommand.answers(console, () -> console)).isSameAs(console);
+        assertThat(GlintworkCommand.answers(block, () -> console)).isSameAs(block);
     }
 }
