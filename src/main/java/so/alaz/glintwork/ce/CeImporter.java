@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -101,10 +102,21 @@ public final class CeImporter implements Importer {
 
     @Override
     public CompletableFuture<ImportReport> run(boolean dryRun) {
+        return run(dryRun, UnaryOperator.identity());
+    }
+
+    /**
+     * Runs the import off the server threads.
+     *
+     * @param dryRun whether nothing is written
+     * @param config gives the file the run reads and writes in place of the {@code config.yml} of Glintwork
+     */
+    CompletableFuture<ImportReport> run(boolean dryRun, UnaryOperator<ImportFile> config) {
+        Objects.requireNonNull(config, "config");
         CompletableFuture<ImportReport> result = new CompletableFuture<>();
         boolean started = scheduler.async(() -> {
             try {
-                result.complete(work(dryRun));
+                result.complete(work(dryRun, config));
             } catch (Throwable failure) {
                 result.completeExceptionally(failure);
             }
@@ -121,9 +133,18 @@ public final class CeImporter implements Importer {
 
     /** Runs the import on the calling thread, which may block on files. */
     ImportReport work(boolean dryRun) {
+        return work(dryRun, UnaryOperator.identity());
+    }
+
+    /**
+     * Runs the import on the calling thread, which may block on files.
+     *
+     * @param config gives the file the run reads and writes in place of the {@code config.yml} of Glintwork
+     */
+    ImportReport work(boolean dryRun, UnaryOperator<ImportFile> config) {
         ImportReport.Builder report = ImportReport.builder();
         Path backups = dataFolder.resolve(BACKUPS);
-        config(dryRun, backups, report);
+        config(dryRun, backups, config, report);
         enchantments(dryRun, backups, report);
         StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
         ImportReport.Builder part = ImportReport.builder();
@@ -223,7 +244,8 @@ public final class CeImporter implements Importer {
         }
     }
 
-    private void config(boolean dryRun, Path backups, ImportReport.Builder report) {
+    private void config(boolean dryRun, Path backups, UnaryOperator<ImportFile> wrap,
+                        ImportReport.Builder report) {
         Path file = source.resolve(CONFIG);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no setting or category is imported.");
@@ -242,7 +264,7 @@ public final class CeImporter implements Importer {
         }
         try {
             config.run(yaml, file(dataFolder.resolve(CATEGORIES), CATEGORIES, backups),
-                file(dataFolder.resolve(CONFIG), CONFIG, backups), dryRun, report);
+                wrap.apply(file(dataFolder.resolve(CONFIG), CONFIG, backups)), dryRun, report);
         } catch (IOException failure) {
             report.skipped(CATEGORIES + " or " + CONFIG + " could not be read or written: " + failure.getMessage());
         }

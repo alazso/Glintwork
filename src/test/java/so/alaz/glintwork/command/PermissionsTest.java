@@ -44,6 +44,36 @@ class PermissionsTest {
     }
 
     @Test
+    void openingAMenuForAnotherPlayerIsAnAdminPermissionOfOperators() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(GlintworkCommand.TINKERER_OTHERS).isEqualTo("glintwork.admin.tinkerer");
+        assertThat(GlintworkCommand.BLACKSMITH_OTHERS).isEqualTo("glintwork.admin.blacksmith");
+        for (String permission : List.of(GlintworkCommand.TINKERER_OTHERS, GlintworkCommand.BLACKSMITH_OTHERS)) {
+            assertThat(yaml.getBoolean("permissions/glintwork.admin.*/children/" + permission)).isTrue();
+            assertThat(yaml.getString("permissions/" + permission + "/default")).isEqualTo("op");
+            assertThat(yaml.getString("permissions/" + permission + "/description")).contains("for another player");
+            assertThat(yaml.contains("permissions/glintwork.player.*/children/" + permission)).isFalse();
+        }
+    }
+
+    @Test
+    void luckPermsIsASoftDependency() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(yaml.getString("dependencies/server/LuckPerms/load")).isEqualTo("BEFORE");
+        assertThat(yaml.getBoolean("dependencies/server/LuckPerms/required", true)).isFalse();
+    }
+
+    @Test
     void everyButtonOfAnItemOfTheShopHasAPlayerPermissionThatEveryoneHas() throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.options().pathSeparator('/');

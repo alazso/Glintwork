@@ -347,6 +347,27 @@ class SettingsTest {
     }
 
     @Test
+    void theCommandNamesOfCrazyEnchantmentsAreOffUntilTheSwitchIsSet() throws Exception {
+        try (InputStream stream = getClass().getResourceAsStream("/config.yml")) {
+            assertThat(read(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).imports())
+                .isEqualTo(ImportSettings.DEFAULTS);
+        }
+        assertThat(ImportSettings.DEFAULTS.ceAliases()).isFalse();
+        assertThat(read(BASE).imports().ceAliases()).isFalse();
+        assertThat(read(BASE + "import: {}\n").imports().ceAliases()).isFalse();
+        assertThat(read(BASE + "import: {ce-aliases: true}\n").imports().ceAliases()).isTrue();
+        assertThat(read(BASE + "import:\n  ce-aliases: false\n").imports().ceAliases()).isFalse();
+    }
+
+    @Test
+    void anImportThatIsNoSectionOrASwitchThatIsNoBooleanIsAnError() {
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("import: 5\n")).problems())
+            .extracting(ConfigProblem::path).containsExactly("import");
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("import: {ce-aliases: maybe}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("import.ce-aliases");
+    }
+
+    @Test
     void theMetricsSwitchIsRead() throws Exception {
         assertThat(read("config-version: 1\n").metrics()).isTrue();
         assertThat(read("metrics: {enabled: false}\n").metrics()).isFalse();
