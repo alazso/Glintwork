@@ -17,8 +17,9 @@ updates:
     open-pull-requests-limit: 10
     ignore:
       - dependency-name: "io.papermc.paper:paper-api"
-      # Pinned to the version the Paper floor server bundles.
+      # Pinned to the versions the Paper floor server bundles.
       - dependency-name: "org.xerial:sqlite-jdbc"
+      - dependency-name: "org.apache.logging.log4j:log4j-core"
     groups:
       # The Taffy settings plugin, Gradle plugins, catalog and modules share one version.
       taffy:

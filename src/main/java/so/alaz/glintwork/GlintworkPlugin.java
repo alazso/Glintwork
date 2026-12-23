@@ -96,6 +96,7 @@ import so.alaz.glintwork.enchanter.DustApply;
 import so.alaz.glintwork.enchanter.DustNotice;
 import so.alaz.glintwork.enchanter.LostBookOpen;
 import so.alaz.glintwork.enchanter.MysteryDustOpen;
+import so.alaz.glintwork.enchanter.PoolLog;
 import so.alaz.glintwork.enchanter.ProtectionCrystalApply;
 import so.alaz.glintwork.enchanter.ProtectionCrystalNotice;
 import so.alaz.glintwork.enchanter.PurchaseGuard;
@@ -649,6 +650,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 + " could not be read and are left out of /glintwork transactions.");
         }
         Clock wallClock = Clock.systemUTC();
+        PoolLog.quiet();
         kitCooldowns = SqlKitCooldowns.open(() -> Storage.start(this, errors, SqlKitCooldowns.settings(),
             SqlKitCooldowns.MIGRATIONS, wallClock), wallClock, getLogger());
         EconomySettings money = settings.get().economy();
