@@ -579,7 +579,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         Importers importers = Importers.create(getLogger(), errors).register(new CeImporter(
             folder.resolveSibling(CeStandby.PLUGIN), folder, new CeEnchantmentImport(aliases, defaults,
                 () -> catalog.groups().ids(), () -> catalog.categories().ids()), new CeTextImport(aliases, defaults),
-            new CeGroupImport(defaults, materials), new CeConfigImport(settingsDefaults),
+            new CeGroupImport(defaults, materials), new CeConfigImport(settingsDefaults, ShopLayouts.ITEM),
             new CeFilesImport(settingsDefaults, aliases, materials, () -> catalog.enchantments().ids(),
                 serverEnchantments),
             () -> settings.get().locale().fallback(), scheduler));

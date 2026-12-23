@@ -78,9 +78,10 @@ class CeKeysTest {
                 assertThat(rule.absent()).as(rule.pattern()).isNull();
             }
         }
-        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(63)
+        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(78)
             .allSatisfy(rule -> assertThat(rule.absent() == null).as(rule.pattern())
-                .isEqualTo(rule.pattern().endsWith("Dust.PercentRange.Min")));
+                .isEqualTo(rule.pattern().endsWith("Dust.PercentRange.Min")
+                    || rule.pattern().equals("Categories.*.Item")));
     }
 
     @Test
