@@ -109,6 +109,7 @@ import so.alaz.glintwork.enchanter.ShopOffers;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.enchanter.SlotCrystalApply;
 import so.alaz.glintwork.enchanter.SlotCrystalNotice;
+import so.alaz.glintwork.enchanter.SqlKitCooldowns;
 import so.alaz.glintwork.enchanter.TinkererNotice;
 import so.alaz.glintwork.enchanter.TinkererSale;
 import so.alaz.glintwork.enchanter.XpBottleRedeem;
@@ -301,6 +302,7 @@ import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.RecentLog;
 import so.alaz.taffy.platform.Scheduler;
 import so.alaz.taffy.platform.Shutdown;
+import so.alaz.taffy.storage.Storage;
 
 /** The plugin's main class. */
 public final class GlintworkPlugin extends JavaPlugin {
@@ -380,6 +382,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private Menus menus;
     private TinkererMenu tinkerer;
     private Function<ItemStack, String> stackText = BukkitSlots::plain;
+    private @Nullable SqlKitCooldowns kitCooldowns;
 
     /** The {@code /glintwork} command. Set once the plugin is enabled. */
     public GlintworkCommand command() {
@@ -645,6 +648,9 @@ public final class GlintworkPlugin extends JavaPlugin {
             getLogger().warning(reviews.unreadable() + " lines of " + TransactionLog.FILE_NAME
                 + " could not be read and are left out of /glintwork transactions.");
         }
+        Clock wallClock = Clock.systemUTC();
+        kitCooldowns = SqlKitCooldowns.open(() -> Storage.start(this, errors, SqlKitCooldowns.settings(),
+            SqlKitCooldowns.MIGRATIONS, wallClock), wallClock, getLogger());
         EconomySettings money = settings.get().economy();
         economy = EconomyHook.start(this, errors, scheduler, money);
         currencies = new Currencies(new ServerXpBars(getServer()), economy::current);
@@ -1129,6 +1135,11 @@ public final class GlintworkPlugin extends JavaPlugin {
                     Integer.toString(reviews.open().size())));
                 return hooks;
             })
+            .section("Kits", () -> {
+                SqlKitCooldowns cooldowns = kitCooldowns;
+                return cooldowns == null ? List.of(DiagnosticReport.Line.of("Not started"))
+                    : cooldowns.diagnostics();
+            })
             .section("Protection", protection::lines)
             .section("Relations", relationProvider::lines)
             .section("Mining", mining::lines)
@@ -1256,6 +1267,11 @@ public final class GlintworkPlugin extends JavaPlugin {
         }
         if (scheduler != null) {
             Shutdown.closeQuietly("stop the scheduled tasks", scheduler::close, getLogger(), errors);
+        }
+        SqlKitCooldowns cooldowns = kitCooldowns;
+        if (cooldowns != null) {
+            Shutdown.closeQuietly("close the kit cooldowns", () -> cooldowns.close(Duration.ofSeconds(10)),
+                getLogger(), errors);
         }
     }
 }

@@ -6,6 +6,12 @@ All notable changes to Glintwork are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Glintwork now keeps a database file, `glintwork.db`, in its folder, for kit cooldowns.
+  Nothing is downloaded for it. A database that cannot be opened is named in one line of the
+  server log, and the rest of the plugin runs as before. `/glintwork diagnostics` shows its
+  state under Kits.
+
 ## [0.4.0] - 2026-12-23
 
 0.3.0 was never released as a version of its own; its work is included here, so this section
