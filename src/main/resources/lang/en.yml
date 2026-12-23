@@ -360,6 +360,15 @@ blacksmith:
     unreadable: "<red>One of the items holds data of a newer Glintwork and cannot be changed. Nothing was taken."
     nothing: "<red>The first item can take nothing from the second. Nothing was taken."
 
+# Kits, the files of the kits folder. The name of a kit is kit.<id>.name, one plain text, and its description is
+# kit.<id>.description, a list of lines. A kit without a name here is shown by its id in title case, and a kit
+# without a description has none.
+kit:
+  example:
+    name: "Scout Kit"
+    description:
+      - "Light armor for a first trip."
+
 # The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price or
 # the payout, <reason> what the economy or an error said and <reference> the name of the entry in
 # /glintwork transactions.
@@ -759,6 +768,7 @@ command:
   reload:
     done: "<green>Every file is read and in effect."
     failed: "<red>A file has errors, listed in the console. A file that was in effect keeps what it had. A new file with errors is not loaded."
+    kit-withdrawn: "<red>A kit file with errors gives no kit. Withdrawn until the file is fixed: <kits>."
   validate:
     clean: "<green>No errors. A reload would put every file in effect."
     problems: "<red><count> errors:"

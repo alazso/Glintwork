@@ -69,6 +69,7 @@ import so.alaz.glintwork.ce.CeReportFiles;
 import so.alaz.glintwork.ce.CeReportRun;
 import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.EconomySettings;
+import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.config.HeadsFile;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.config.TinkererFile;
@@ -94,6 +95,9 @@ import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.DustApply;
 import so.alaz.glintwork.enchanter.DustNotice;
+import so.alaz.glintwork.enchanter.KitLoader;
+import so.alaz.glintwork.enchanter.KitParser;
+import so.alaz.glintwork.enchanter.KitStore;
 import so.alaz.glintwork.enchanter.LostBookOpen;
 import so.alaz.glintwork.enchanter.MysteryDustOpen;
 import so.alaz.glintwork.enchanter.ProtectionCrystalApply;
@@ -183,6 +187,7 @@ import so.alaz.glintwork.hook.Slots;
 import so.alaz.glintwork.hook.StackText;
 import so.alaz.glintwork.hook.TaffyRegions;
 import so.alaz.glintwork.hook.TransactionLog;
+import so.alaz.glintwork.hook.bukkit.BukkitKitServer;
 import so.alaz.glintwork.hook.bukkit.BukkitProtectionServer;
 import so.alaz.glintwork.hook.bukkit.BukkitTeams;
 import so.alaz.glintwork.hook.bukkit.DamageWatch;
@@ -383,6 +388,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private TinkererMenu tinkerer;
     private Function<ItemStack, String> stackText = BukkitSlots::plain;
     private @Nullable SqlKitCooldowns kitCooldowns;
+    private @Nullable KitStore kits;
 
     /** The {@code /glintwork} command. Set once the plugin is enabled. */
     public GlintworkCommand command() {
@@ -639,6 +645,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         eligibility = new Eligibility(catalog::enchantments, catalog::groups, () -> settings.get().enchant(),
             getLogger()::info);
         enchanter = new ItemEnchanter(items, eligibility);
+        KitStore kitStore = kits = KitStore.load(new KitLoader(
+            KitLoader.writeShipped(folder, this::getResource, getLogger()),
+            new KitParser(BukkitKitServer.of(items), eligibility), getLogger()), getLogger());
 
         TransactionLog transactionLog = new TransactionLog(folder.resolve(TransactionLog.FILE_NAME),
             scheduler::asyncOrRun, errors::report);
@@ -902,13 +911,16 @@ public final class GlintworkPlugin extends JavaPlugin {
         command = new GlintworkCommand(catalog, items, enchanter, books, lostBooks, dusts, scrolls, scramblers,
             crystals, protectionCrystals, bottles, eligibility, messages,
             scheduler, () -> ThreadLocalRandom.current().nextLong(), () -> {
-                List<String> problems = new ArrayList<>(catalog.validate());
+                List<String> configProblems = new ArrayList<>();
+                EnchantSettings limits = settings.get().enchant();
                 try {
-                    Settings.read(configFile.load(), ConfigLoader.FILE_NAME,
-                        warning -> problems.add(ConfigLoader.FILE_NAME + ": " + warning));
+                    limits = Settings.read(configFile.load(), ConfigLoader.FILE_NAME,
+                        warning -> configProblems.add(ConfigLoader.FILE_NAME + ": " + warning)).enchant();
                 } catch (ConfigLoadException failure) {
-                    problems.add(ConfigLoader.FILE_NAME + ": " + failure.getMessage());
+                    configProblems.add(ConfigLoader.FILE_NAME + ": " + failure.getMessage());
                 }
+                List<String> problems = fileProblems(catalog, kitStore, limits);
+                problems.addAll(configProblems);
                 try {
                     ShopFile.read(shopYaml.load(), ShopFile.NAME, shopCategories, catalog.categoryIdsOnDisk(),
                         ShopLayouts.ITEM).warnings().forEach(warning -> problems.add(ShopFile.NAME + ": " + warning));
@@ -949,6 +961,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                     getLogger().warning(ALLOW_WARNING);
                 }
                 boolean catalogLoaded = catalog.reload();
+                boolean kitsLoaded = kitStore.reload();
                 messages.reload();
                 boolean shopLoaded = shopFile.reload();
                 boolean tinkererLoaded = tinkererFile.reload();
@@ -986,12 +999,12 @@ public final class GlintworkPlugin extends JavaPlugin {
                     getLogger().warning("The economy settings are read when the server starts. Restart the server to"
                         + " put the new ones in effect.");
                 }
-                return settingsLoaded && catalogLoaded && shopLoaded && tinkererLoaded && infoLoaded
+                return settingsLoaded && catalogLoaded && kitsLoaded && shopLoaded && tinkererLoaded && infoLoaded
                     && headsLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
                 blacksmith::open, importers, imports, permissions, grants, ceFinalize, getServer()::getConsoleSender,
-                zone));
+                zone, kitStore::withdrawn));
         command.register(this);
         new CeCommands(command.targets(), new CeNames(aliases)).register(this,
             () -> settings.get().imports().ceAliases() && !standby.active(), getLogger()::info);
@@ -1072,6 +1085,22 @@ public final class GlintworkPlugin extends JavaPlugin {
         return file.unknownEnchantments(catalog.enchantments().ids(), server);
     }
 
+    /**
+     * The error and warning lines of the enchantment files and the kit files as they now read. The kits are checked
+     * against the enchantments and the item groups a reload would leave in effect.
+     *
+     * @param limits the rules of {@code config.yml} the kits are checked against
+     */
+    private static List<String> fileProblems(Catalog catalog, @Nullable KitStore kits, EnchantSettings limits) {
+        Catalog.Checked checked = catalog.check();
+        List<String> problems = new ArrayList<>(checked.lines());
+        if (kits != null) {
+            problems.addAll(kits.validate(new Eligibility(checked::enchantments, checked::groups, () -> limits,
+                line -> { })));
+        }
+        return problems;
+    }
+
     private static boolean denied(Player player, String id) {
         return player.isPermissionSet(DENY + id) && player.hasPermission(DENY + id);
     }
@@ -1118,7 +1147,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 new DiagnosticReport.Line("Item groups", Integer.toString(catalog.groups().ids().size())),
                 new DiagnosticReport.Line("Categories", Integer.toString(catalog.categories().ids().size()))))
             .section("File errors", () -> {
-                List<String> problems = catalog.validate();
+                List<String> problems = fileProblems(catalog, kits, settings.get().enchant());
                 return problems.isEmpty() ? List.of(DiagnosticReport.Line.of("None"))
                     : problems.stream().limit(DiagnosticReport.MAX_LINES).map(DiagnosticReport.Line::of).toList();
             })
@@ -1136,9 +1165,18 @@ public final class GlintworkPlugin extends JavaPlugin {
                 return hooks;
             })
             .section("Kits", () -> {
+                List<DiagnosticReport.Line> lines = new ArrayList<>();
+                KitStore kitFiles = kits;
+                if (kitFiles != null) {
+                    lines.addAll(kitFiles.diagnostics());
+                }
                 SqlKitCooldowns cooldowns = kitCooldowns;
-                return cooldowns == null ? List.of(DiagnosticReport.Line.of("Not started"))
-                    : cooldowns.diagnostics();
+                if (cooldowns == null) {
+                    lines.add(DiagnosticReport.Line.of("Cooldowns not started"));
+                } else {
+                    lines.addAll(cooldowns.diagnostics());
+                }
+                return lines;
             })
             .section("Protection", protection::lines)
             .section("Relations", relationProvider::lines)
@@ -1176,10 +1214,12 @@ public final class GlintworkPlugin extends JavaPlugin {
                 return lines;
             })
             .build();
+        KitStore kitFiles = kits;
         return DiagnosticFile.builder(this, report)
             .config(List.of(folder.resolve("config.yml"), folder.resolve("groups.yml"), folder.resolve("categories.yml"),
                 folder.resolve(ShopFile.NAME), folder.resolve(TinkererFile.NAME), folder.resolve(InfoFile.NAME),
                 folder.resolve(HeadsFile.NAME), folder.resolve(TransactionLog.FILE_NAME)))
+            .config(kitFiles == null ? List.of() : kitFiles.files())
             .log(recentLog).write(scheduler);
     }
 

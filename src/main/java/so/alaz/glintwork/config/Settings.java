@@ -39,6 +39,7 @@ import so.alaz.taffy.config.ConfigReader;
  * @param protection how effects on another entity respect other plugins
  * @param relations who counts as a friend
  * @param imports the switches the import from another plugin sets
+ * @param kits whether players can open the kit menu and claim kits
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
@@ -46,7 +47,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
                        DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler,
                        ProtectionCrystalSettings protectionCrystals, InfoSettings info,
                        BlacksmithSettings blacksmith, ProtectionSettings protection, RelationSettings relations,
-                       ImportSettings imports, boolean metrics) {
+                       ImportSettings imports, boolean kits, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -158,6 +159,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         Boolean grindstone =
             or(reader, "enchanting.grindstone-removes", OptionTypes.bool(), rules.grindstoneRemoves());
         Boolean metrics = or(reader, "metrics.enabled", OptionTypes.bool(), true);
+        Boolean kits = or(reader, "kits.enabled", OptionTypes.bool(), true);
         Boolean table =
             or(reader, "shop.enchanting-table", OptionTypes.bool(), ShopSettings.DEFAULTS.enchantingTable());
         Boolean sound = or(reader, "lost-books.sound", OptionTypes.bool(), LostBookSettings.DEFAULTS.sound());
@@ -266,7 +268,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new ProtectionCrystalSettings(crystalSuccess, loseOnDeath), new InfoSettings(bookRightClick),
             new BlacksmithSettings(smithCurrency, smithLevel, smithEnchantment),
             new ProtectionSettings(ProtectionSettings.Fallback.valueOf(fallback.toUpperCase(Locale.ROOT))),
-            new RelationSettings(RelationSettings.Teams.of(teams)), new ImportSettings(ceAliases), metrics);
+            new RelationSettings(RelationSettings.Teams.of(teams)), new ImportSettings(ceAliases), kits, metrics);
     }
 
     /**

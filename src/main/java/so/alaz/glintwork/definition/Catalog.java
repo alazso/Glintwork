@@ -45,6 +45,9 @@ public final class Catalog {
     public static final String UNANNOUNCED = "unannounced-enchantments.txt";
 
     private static final String SHIPPED_FOLDER = "enchantments/";
+    private static final ShippedFolder SHIPPED = new ShippedFolder(SHIPPED_FOLDER, RECEIVED, List.of(
+        "# The default enchantment files this server received. Glintwork writes each of them once, so a",
+        "# file you delete stays deleted. Remove a line to get that file back on the next start."));
     private static final String YML = ".yml";
     private static final int VERSION = 1;
 
@@ -71,7 +74,22 @@ public final class Catalog {
     }
 
     private interface Validator {
-        List<String> lines();
+        Checked check();
+    }
+
+    /**
+     * What a read of the three sources gave, with nothing put in effect.
+     *
+     * @param lines one line for each error and each warning, as {@link #validate()} gives them
+     * @param enchantments the enchantments a {@link #reload()} would leave in effect
+     * @param groups the item groups a {@link #reload()} would leave in effect
+     */
+    public record Checked(List<String> lines, EnchantmentRegistry enchantments, ItemGroups groups) {
+
+        /** Copies {@code lines}. */
+        public Checked {
+            lines = List.copyOf(lines);
+        }
     }
 
     /**
@@ -145,13 +163,16 @@ public final class Catalog {
                 Strict.lines(failure, categoriesFile.name(), lines::add);
             }
             Vocabulary vocabulary = Vocabulary.of(readGroups, nowCategories);
+            EnchantmentRegistry readEnchantments = definitions.get();
             try {
-                lines.addAll(new DefinitionLoader(folder, new DefinitionParser(types, () -> vocabulary), logger)
-                    .load(definitions.get()).lines());
+                DefinitionLoader.Result result = new DefinitionLoader(folder,
+                    new DefinitionParser(types, () -> vocabulary), logger).load(readEnchantments);
+                lines.addAll(result.lines());
+                readEnchantments = result.registry();
             } catch (ConfigLoadException failure) {
                 lines.add(failure.getMessage());
             }
-            return lines;
+            return new Checked(lines, readEnchantments, readGroups);
         };
         Set<String> arrived = new TreeSet<>();
         for (String name : unannounced) {
@@ -168,52 +189,29 @@ public final class Catalog {
     }
 
     /**
-     * Writes the enchantment files of the plugin jar that this server did not receive yet into {@code folder}.
-     * {@code enchantments/index.txt} in the jar names them, one file name a line. {@link #RECEIVED} in the data
-     * folder lists the names already received; a name listed there is never written again, and a file that exists
-     * is never replaced. The names of the files written are added to {@link #UNANNOUNCED} in the data folder; when
-     * that file cannot be read or written, the logger is warned and the write goes on.
+     * Writes the enchantment files of the plugin jar that this server did not receive yet into {@code folder}, as
+     * {@link ShippedFolder} describes, with {@link #RECEIVED} as the record. The names of the files written are
+     * added to {@link #UNANNOUNCED} in the data folder; when that file cannot be read or written, the logger is
+     * warned and the write goes on.
      *
      * @return the names {@link #UNANNOUNCED} listed before the write and those of the files written, sorted
      */
     private static Set<String> writeShipped(Path dataFolder, Path folder,
                                             Function<String, @Nullable InputStream> shipped, Logger logger)
         throws IOException {
-        Path record = dataFolder.resolve(RECEIVED);
-        Set<String> received = names(record);
         Path waiting = dataFolder.resolve(UNANNOUNCED);
         Set<String> unannounced = new TreeSet<>();
         try {
-            unannounced.addAll(names(waiting));
+            unannounced.addAll(ShippedFolder.names(waiting));
         } catch (IOException failure) {
             logger.warning(UNANNOUNCED + " could not be read, so it counts as empty: "
                 + failure.getClass().getSimpleName() + " " + failure.getMessage());
         }
-        int before = received.size();
-        List<String> written = new ArrayList<>();
-        try (InputStream index = shipped.apply(SHIPPED_FOLDER + "index.txt")) {
-            if (index == null) {
-                return unannounced;
+        List<String> written = SHIPPED.write(dataFolder, folder, shipped, files -> {
+            if (files.isEmpty()) {
+                return;
             }
-            for (String line : new String(index.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
-                String name = line.strip();
-                if (name.isEmpty() || received.contains(name)) {
-                    continue;
-                }
-                try (InputStream file = shipped.apply(SHIPPED_FOLDER + name)) {
-                    if (file == null) {
-                        continue;
-                    }
-                    if (!Files.exists(folder.resolve(name))) {
-                        Files.write(folder.resolve(name), file.readAllBytes());
-                        written.add(name);
-                    }
-                    received.add(name);
-                }
-            }
-        }
-        if (!written.isEmpty()) {
-            unannounced.addAll(written);
+            unannounced.addAll(files);
             List<String> lines = new ArrayList<>(List.of(
                 "# The default enchantment files Glintwork wrote at a start that did not finish. The next start that",
                 "# finishes deletes this file."));
@@ -225,29 +223,12 @@ public final class Catalog {
                     + " enchantment files it wrote: " + failure.getClass().getSimpleName() + " "
                     + failure.getMessage());
             }
-        }
-        if (received.size() != before) {
-            List<String> lines = new ArrayList<>(List.of(
-                "# The default enchantment files this server received. Glintwork writes each of them once, so a",
-                "# file you delete stays deleted. Remove a line to get that file back on the next start."));
-            lines.addAll(received);
-            Files.write(record, lines, StandardCharsets.UTF_8);
-        }
+        });
         if (!written.isEmpty()) {
             logger.info("Wrote " + written.size() + " default enchantment "
                 + (written.size() == 1 ? "file." : "files."));
         }
         return unannounced;
-    }
-
-    /** The lines of {@code file} that are neither empty nor a comment, stripped and sorted; none when it is no file. */
-    private static Set<String> names(Path file) throws IOException {
-        Set<String> names = new TreeSet<>();
-        if (Files.isRegularFile(file)) {
-            Files.readAllLines(file, StandardCharsets.UTF_8).stream().map(String::strip)
-                .filter(line -> !line.isEmpty() && !line.startsWith("#")).forEach(names::add);
-        }
-        return names;
     }
 
     /** The file {@code name} of the plugin jar, parsed, or {@code null} when the jar holds none that reads. */
@@ -346,13 +327,10 @@ public final class Catalog {
      */
     public static Set<String> shippedIds(Function<String, @Nullable InputStream> shipped) {
         Set<String> ids = new TreeSet<>();
-        try (InputStream index = shipped.apply(SHIPPED_FOLDER + "index.txt")) {
-            if (index != null) {
-                for (String line : new String(index.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
-                    String name = line.strip();
-                    if (name.endsWith(YML)) {
-                        ids.add(name.substring(0, name.length() - YML.length()));
-                    }
+        try {
+            for (String name : SHIPPED.index(shipped)) {
+                if (name.endsWith(YML)) {
+                    ids.add(name.substring(0, name.length() - YML.length()));
                 }
             }
         } catch (IOException unreadable) {
@@ -369,7 +347,17 @@ public final class Catalog {
      *     with {@code warning: } before the message of a warning; holds no error line when a reload would succeed
      */
     public List<String> validate() {
-        return validator.lines();
+        return check().lines();
+    }
+
+    /**
+     * Reads the three sources as {@link #validate()} does, and puts nothing in effect.
+     *
+     * @return the lines of {@link #validate()}, with the enchantments and the item groups a {@link #reload()} would
+     *     leave in effect: a source with an error gives what it has in effect
+     */
+    public Checked check() {
+        return validator.check();
     }
 
     /** Whether the enchantment {@code id} applies to the item type {@code material}. */
