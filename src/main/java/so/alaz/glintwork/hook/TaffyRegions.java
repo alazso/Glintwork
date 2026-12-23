@@ -1,6 +1,7 @@
 package so.alaz.glintwork.hook;
 
 import java.time.InstantSource;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -13,6 +14,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.ServerTime;
 import so.alaz.taffy.hooks.Detected;
 import so.alaz.taffy.hooks.HookState;
 import so.alaz.taffy.hooks.HookStatus;
@@ -62,7 +64,7 @@ public final class TaffyRegions implements RegionSource {
      */
     static TaffyRegions detect(Function<ErrorReports, Detected<RegionProvider>> detection,
                                BiConsumer<String, Throwable> errors) {
-        Failures failures = new Failures(errors, InstantSource.system());
+        Failures failures = new Failures(errors, InstantSource.system(), ZoneId.systemDefault());
         ErrorReports reports = new ErrorReports();
         reports.install(errors);
         Detected<RegionProvider> detected = detection.apply(reports);
@@ -160,22 +162,25 @@ public final class TaffyRegions implements RegionSource {
         private final AtomicBoolean passed = new AtomicBoolean();
         private final BiConsumer<String, Throwable> errors;
         private final InstantSource clock;
+        private final ZoneId zone;
         private volatile @Nullable String last;
 
         /**
          * @param errors receives the first failure
          * @param clock dates the last failure
+         * @param zone the time zone the date of the last failure is given in
          */
-        Failures(BiConsumer<String, Throwable> errors, InstantSource clock) {
+        Failures(BiConsumer<String, Throwable> errors, InstantSource clock, ZoneId zone) {
             this.errors = errors;
             this.clock = clock;
+            this.zone = zone;
         }
 
         /** Records a failure of a call made on the calling thread. */
         void record(String source, Throwable error) {
             failed.set(true);
             count.incrementAndGet();
-            last = error.getClass().getSimpleName() + " at " + clock.instant();
+            last = error.getClass().getSimpleName() + " at " + ServerTime.text(clock.instant(), zone);
             if (passed.compareAndSet(false, true)) {
                 errors.accept(source, error);
             }

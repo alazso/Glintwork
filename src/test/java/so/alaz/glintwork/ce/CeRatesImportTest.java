@@ -26,8 +26,10 @@ class CeRatesImportTest {
     private static final String MONEY = CeConfigFixture.MONEY_WARNING;
     private static final String TOP = "CrazyEnchantments never drew the top number of a range. Glintwork does.";
     private static final String SCRAMBLER = "    scrambler: {enabled: true, cost: 25, currency: xp_levels}\n";
+    private static final String CARRIED = ". The cost comes with money, the currency CrazyEnchantments charged it in.";
     private static final String SCRAMBLER_LINE = "config.yml: shop.items.scrambler {enabled: true, cost: 25, currency:"
-        + " xp_levels} to {enabled: true, cost: 800, currency: money}";
+        + " xp_levels} to {enabled: true, cost: 900, currency: money}" + CARRIED;
+    private static final String SCRAMBLER_COST = "Settings.Costs.Scrambler.Cost";
     private static final String DUST = "{enabled: true, cost: 15, currency: xp_levels, percent: 10}";
     private static final String SUCCESS_RANGE = "Settings.Dust.SuccessDust.PercentRange.";
     private static final String DESTROY_RANGE = "Settings.Dust.DestroyDust.PercentRange.";
@@ -88,43 +90,93 @@ class CeRatesImportTest {
     }
 
     @Test
-    void anItemAServerSwitchedOnGetsItsThreeValues() {
+    void aRaisedCostAloneLeavesTheItemOnSaleWithTheCurrencyOfCrazyEnchantments() {
+        source.set(SCRAMBLER_COST, 1500);
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).containsExactly("config.yml: shop.items.scrambler {enabled: true, cost: 25,"
+            + " currency: xp_levels} to {enabled: true, cost: 1500, currency: money}" + CARRIED);
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.warnings()).containsOnlyOnce(MONEY).contains(CeConfigFixture.UNSOLD_ITEMS);
+        assertThat(read().shop().items().get(ShopItem.SCRAMBLER).price()).isEqualTo(new Price(true, 1500, "money"));
+    }
+
+    @Test
+    void everyItemKeepsItsSwitchWhenOnlyItsCostIsEdited() {
+        Map<ShopItem, String> costs = new EnumMap<>(ShopItem.class);
+        costs.put(ShopItem.SUCCESS_DUST, "SuccessDust");
+        costs.put(ShopItem.DESTROY_DUST, "DestroyDust");
+        costs.put(ShopItem.WHITE_SCROLL, "WhiteScroll");
+        costs.put(ShopItem.BLACK_SCROLL, "BlackScroll");
+        costs.put(ShopItem.TRANSMOG_SCROLL, "TransmogScroll");
+        costs.put(ShopItem.SLOT_CRYSTAL, "Slot_Crystal");
+        costs.put(ShopItem.PROTECTION_CRYSTAL, "ProtectionCrystal");
+        costs.put(ShopItem.SCRAMBLER, "Scrambler");
+        costs.forEach((item, key) -> {
+            YamlConfiguration edited = CeConfigFixture.source();
+            MemoryFile file = CeConfigFixture.config();
+            edited.set("Settings.Costs." + key + ".Cost", 1234);
+
+            ImportReport report = CeConfigFixture.run(edited, CeConfigFixture.categories(), file, false);
+
+            assertThat(report.skipped()).as(item.id()).isEmpty();
+            Price price = CeSettingsImport.settings(CeConfigFixture.parse(file.text)).shop().items().get(item).price();
+            assertThat(price.enabled()).as(item.id()).isTrue();
+            assertThat(price.cost()).as(item.id()).isEqualTo(1234);
+        });
+    }
+
+    @Test
+    void anItemAServerSwitchedOnKeepsThePriceOfGlintwork() {
+        config.text = item(SHIPPED, "scrambler", "{enabled: false, cost: 25, currency: xp_levels}");
         source.set("Settings.Scrambler.InGUI", true);
 
         ImportReport report = run();
 
-        assertThat(report.imported()).containsExactly(SCRAMBLER_LINE);
+        assertThat(report.imported()).containsExactly("config.yml: shop.items.scrambler {enabled: false, cost: 25,"
+            + " currency: xp_levels} to {enabled: true, cost: 25, currency: xp_levels}");
         assertThat(report.skipped()).isEmpty();
-        assertThat(report.warnings()).containsOnlyOnce(MONEY)
-            .contains(unsold("mystery-dust, transmog-scroll, slot-crystal, protection-crystal"),
-                CeConfigFixture.PRICES);
-        assertThat(config.text).isEqualTo(SHIPPED.replace(SCRAMBLER,
-            "    scrambler: {enabled: true, cost: 800, currency: money}\n"));
+        assertThat(report.warnings()).contains(prices("success-dust for 500 money, destroy-dust for 500 money,"
+            + " white-scroll for 2000 money, black-scroll for 1000 money, scrambler for 800 money"))
+            .doesNotContain(MONEY);
         assertThat(read().shop().items().get(ShopItem.SCRAMBLER))
-            .isEqualTo(new ShopItemSettings(new Price(true, 800, "money"), 0));
+            .isEqualTo(new ShopItemSettings(new Price(true, 25, "xp_levels"), 0));
     }
 
     @Test
-    void anEditedCostCarriesTheSwitchAndTheCurrencyWithIt() {
+    void anEditedPriceIsImportedBesideASwitchThatIsNoSwitch() {
+        source.set("Settings.Scrambler.InGUI", "maybe");
+        source.set(SCRAMBLER_COST, 900);
+
+        ImportReport report = run();
+
+        assertThat(report.skipped()).containsExactly(SOURCE + "Settings.Scrambler.InGUI maybe is not true or false, so"
+            + " it is not imported. Set shop.items.scrambler in config.yml by hand.");
+        assertThat(report.imported()).containsExactly(SCRAMBLER_LINE);
+    }
+
+    @Test
+    void anEditedCurrencyTakesTheCostOfCrazyEnchantmentsAndLeavesTheSwitch() {
         source.set("Settings.Costs.Slot_Crystal.Currency", "XP_Total");
 
         ImportReport crystal = run();
 
         assertThat(crystal.imported()).containsExactly("config.yml: shop.items.slot-crystal {enabled: true, cost: 50,"
-            + " currency: xp_levels} to {enabled: false, cost: 500, currency: xp_points}");
+            + " currency: xp_levels} to {enabled: true, cost: 500, currency: xp_points}");
         assertThat(crystal.warnings()).doesNotContain(MONEY)
-            .contains(unsold("mystery-dust, transmog-scroll, protection-crystal, scrambler"));
+            .contains(unsold("mystery-dust, transmog-scroll, slot-crystal, protection-crystal, scrambler"));
 
         source.set("Settings.Costs.WhiteScroll.Cost", 50);
 
         ImportReport scroll = run();
 
         assertThat(scroll.imported()).containsExactly("config.yml: shop.items.white-scroll {enabled: true, cost: 30,"
-            + " currency: xp_levels} to {enabled: true, cost: 50, currency: money}");
+            + " currency: xp_levels} to {enabled: true, cost: 50, currency: money}" + CARRIED);
         assertThat(scroll.warnings()).containsOnlyOnce(MONEY).contains(prices("success-dust for 500 money,"
             + " destroy-dust for 500 money, black-scroll for 1000 money"));
         assertThat(read().shop().items().get(ShopItem.SLOT_CRYSTAL).price())
-            .isEqualTo(new Price(false, 500, "xp_points"));
+            .isEqualTo(new Price(true, 500, "xp_points"));
     }
 
     @Test
@@ -139,17 +191,13 @@ class CeRatesImportTest {
             + " to {enabled: true, cost: 100, currency: xp_levels, percent: 10}");
         assertThat(report.imported()).last().isEqualTo("config.yml: shop.items.scrambler {enabled: true, cost: 25,"
             + " currency: xp_levels} to {enabled: true, cost: 100, currency: xp_levels}");
-        Map<ShopItem, Boolean> sold = new EnumMap<>(ShopItem.class);
-        ShopItem.CONFIGURED.forEach(item -> sold.put(item, true));
-        List.of(ShopItem.TRANSMOG_SCROLL, ShopItem.SLOT_CRYSTAL, ShopItem.PROTECTION_CRYSTAL)
-            .forEach(item -> sold.put(item, false));
         Map<ShopItem, ShopItemSettings> items = read().shop().items();
         for (ShopItem item : ShopItem.CONFIGURED) {
-            Price expected = item == ShopItem.MYSTERY_DUST ? new Price(true, 10, "xp_levels")
-                : new Price(sold.get(item), 100, "xp_levels");
+            Price expected = new Price(true, item == ShopItem.MYSTERY_DUST ? 10 : 100, "xp_levels");
             assertThat(items.get(item).price()).as(item.id()).isEqualTo(expected);
         }
-        assertThat(report.warnings()).doesNotContain(MONEY).contains(unsold("mystery-dust"))
+        assertThat(report.warnings()).doesNotContain(MONEY)
+            .contains(unsold("mystery-dust, transmog-scroll, slot-crystal, protection-crystal"))
             .noneMatch(line -> line.startsWith("CrazyEnchantments sold "));
     }
 
@@ -171,8 +219,8 @@ class CeRatesImportTest {
                 + " free. Set shop.items.slot-crystal in config.yml by hand.",
             SOURCE + "Settings.Scrambler.InGUI maybe is not true or false, so it is not imported. Set"
                 + " shop.items.scrambler in config.yml by hand.");
-        assertThat(report.warnings()).contains(unsold("mystery-dust, transmog-scroll, protection-crystal"),
-            prices("success-dust for 500 money, destroy-dust for 500 money"));
+        assertThat(report.warnings()).contains(prices("success-dust for 500 money, destroy-dust for 500 money"),
+            unsold("mystery-dust, transmog-scroll, slot-crystal, protection-crystal"));
         assertThat(config.writes).isZero();
         assertThat(config.text).isEqualTo(SHIPPED);
     }
@@ -181,14 +229,14 @@ class CeRatesImportTest {
     void anItemWrittenAsKeysBeneathItIsSetKeyByKey() {
         config.text = SHIPPED.replace(SCRAMBLER,
             "    scrambler:\n      enabled: true\n      cost: 25 # cheap\n      currency: xp_levels\n");
-        source.set("Settings.Scrambler.InGUI", true);
+        source.set(SCRAMBLER_COST, 900);
 
         ImportReport report = run();
 
         assertThat(report.imported()).containsExactly(SCRAMBLER_LINE);
         assertThat(report.skipped()).isEmpty();
         assertThat(config.text).isEqualTo(SHIPPED.replace(SCRAMBLER,
-            "    scrambler:\n      enabled: true\n      cost: 800 # cheap\n      currency: money\n"));
+            "    scrambler:\n      enabled: true\n      cost: 900 # cheap\n      currency: money\n"));
     }
 
     @Test
@@ -198,11 +246,10 @@ class CeRatesImportTest {
 
         ImportReport report = run();
 
-        assertThat(report.imported()).containsExactly("config.yml: shop.items.scrambler {enabled: true, cost: 25,"
-            + " currency: xp_levels} to {enabled: false, cost: 900, currency: money}");
+        assertThat(report.imported()).containsExactly(SCRAMBLER_LINE);
         assertThat(config.text).isEqualTo(SHIPPED.replace(SCRAMBLER, "    scrambler:\n      cost: 900\n"
-            + "      note: kept\n      enabled: false\n      currency: money\n"));
-        assertThat(read().shop().items().get(ShopItem.SCRAMBLER).price()).isEqualTo(new Price(false, 900, "money"));
+            + "      note: kept\n      currency: money\n"));
+        assertThat(read().shop().items().get(ShopItem.SCRAMBLER).price()).isEqualTo(new Price(true, 900, "money"));
     }
 
     @Test
@@ -213,25 +260,25 @@ class CeRatesImportTest {
         ImportReport report = run();
 
         assertThat(report.imported()).containsExactly(
-            "config.yml: shop.items.scrambler none to {enabled: false, cost: 900, currency: money}");
-        assertThat(report.warnings()).doesNotContain(MONEY);
+            "config.yml: shop.items.scrambler none to {enabled: true, cost: 900, currency: money}" + CARRIED);
+        assertThat(report.warnings()).containsOnlyOnce(MONEY);
         assertThat(config.text).contains("    protection-crystal: {enabled: true, cost: 40, currency: xp_levels}\n"
-            + "    scrambler: {enabled: false, cost: 900, currency: money}\n");
-        assertThat(read().shop().items().get(ShopItem.SCRAMBLER).price()).isEqualTo(new Price(false, 900, "money"));
+            + "    scrambler: {enabled: true, cost: 900, currency: money}\n");
+        assertThat(read().shop().items().get(ShopItem.SCRAMBLER).price()).isEqualTo(new Price(true, 900, "money"));
     }
 
     @Test
     void aFlowMapWithAKeyTheImportDoesNotKnowIsLeft() {
         config.text = item(SHIPPED, "scrambler", "{enabled: true, cost: 25, currency: xp_levels, note: 1}");
         String before = config.text;
-        source.set("Settings.Scrambler.InGUI", true);
+        source.set(SCRAMBLER_COST, 900);
 
         ImportReport report = run();
 
         assertThat(report.imported()).isEmpty();
-        assertThat(report.skipped()).containsExactly("config.yml: shop.items.scrambler.cost and"
-            + " shop.items.scrambler.currency could not be set to 800 and money. The file writes it in a form the"
-            + " import does not change. Set it by hand.");
+        assertThat(report.skipped()).containsExactly("config.yml: shop.items.scrambler.cost could not be set to 900"
+            + " and shop.items.scrambler.currency to money. The file writes them in a form the import does not change."
+            + " Set them by hand.");
         assertThat(report.warnings()).doesNotContain(MONEY);
         assertThat(config.text).isEqualTo(before);
         assertThat(config.writes).isZero();
@@ -241,14 +288,14 @@ class CeRatesImportTest {
     void aPercentOnAnItemThatHasNoneIsNotDropped() {
         config.text = item(SHIPPED, "scrambler", "{enabled: true, cost: 25, currency: xp_levels, percent: 4}");
         String before = config.text;
-        source.set("Settings.Scrambler.InGUI", true);
+        source.set(SCRAMBLER_COST, 900);
 
         ImportReport report = run();
 
         assertThat(report.imported()).isEmpty();
-        assertThat(report.skipped()).containsExactly("config.yml: shop.items.scrambler.cost and"
-            + " shop.items.scrambler.currency could not be set to 800 and money. The file writes it in a form the"
-            + " import does not change. Set it by hand.");
+        assertThat(report.skipped()).containsExactly("config.yml: shop.items.scrambler.cost could not be set to 900"
+            + " and shop.items.scrambler.currency to money. The file writes them in a form the import does not change."
+            + " Set them by hand.");
         assertThat(config.text).isEqualTo(before);
         assertThat(config.writes).isZero();
 
@@ -257,13 +304,13 @@ class CeRatesImportTest {
 
         assertThat(run().imported()).containsExactly(SCRAMBLER_LINE);
         assertThat(config.text).isEqualTo(SHIPPED.replace(SCRAMBLER,
-            "    scrambler:\n      enabled: true\n      cost: 800\n      currency: money\n      percent: 4\n"));
+            "    scrambler:\n      enabled: true\n      cost: 900\n      currency: money\n      percent: 4\n"));
     }
 
     @Test
     void anItemThatAlreadyMatchesIsNotWritten() {
-        config.text = item(SHIPPED, "scrambler", "{enabled: true, cost: 800, currency: money}");
-        source.set("Settings.Scrambler.InGUI", true);
+        config.text = item(SHIPPED, "scrambler", "{enabled: true, cost: 900, currency: money}");
+        source.set(SCRAMBLER_COST, 900);
 
         ImportReport report = run();
 
@@ -275,7 +322,7 @@ class CeRatesImportTest {
 
     @Test
     void aSecondImportChangesNothing() {
-        source.set("Settings.Scrambler.InGUI", true);
+        source.set(SCRAMBLER_COST, 900);
         source.set("Settings.Costs.DestroyDust.Cost", 40);
         source.set(SUCCESS_RANGE + "Min", 30);
         source.set(BLACK + "SuccessChance.Max", 60);
@@ -297,7 +344,7 @@ class CeRatesImportTest {
 
     @Test
     void aPreviewReportsWhatARealRunDoesAndWritesNothing() {
-        source.set("Settings.Scrambler.InGUI", true);
+        source.set(SCRAMBLER_COST, 900);
         source.set(DESTROY_RANGE + "Max", 20);
         source.set(BLACK + "DestroyChance.Min", 80);
         source.set(TOGGLE + "Failed", false);
@@ -425,7 +472,8 @@ class CeRatesImportTest {
 
         ImportReport report = run();
 
-        assertThat(report.imported()).containsExactly("config.yml: shop.items.success-dust " + DUST + " to " + wanted);
+        assertThat(report.imported()).containsExactly("config.yml: shop.items.success-dust " + DUST + " to " + wanted
+            + CARRIED);
         assertThat(report.warnings()).containsOnlyOnce(MONEY);
         assertThat(config.text).isEqualTo(item(SHIPPED, "success-dust", wanted));
     }

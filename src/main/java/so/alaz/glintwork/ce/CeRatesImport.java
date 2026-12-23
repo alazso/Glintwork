@@ -10,6 +10,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import org.bukkit.configuration.ConfigurationSection;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.config.DustSettings;
 import so.alaz.glintwork.config.ScrollSettings;
 import so.alaz.glintwork.config.ShopItem;
@@ -22,10 +23,10 @@ import so.alaz.taffy.platform.ImportReport;
 
 /**
  * Carries the shop items and rates a server edited under {@code Settings} of the {@code config.yml} of
- * CrazyEnchantments over to the {@code config.yml} of Glintwork: for each item the shop sells its switch, cost and
- * currency, read as one, the percent of success and destroy dust when CrazyEnchantments sold one percent, the two
- * ranges of the book a black scroll gives, and the shares of the dusts a mystery dust becomes. A value is written
- * only when it differs from what the file of Glintwork has.
+ * CrazyEnchantments over to the {@code config.yml} of Glintwork: for each item the shop sells its switch, and its
+ * cost with its currency, read as one price, the percent of success and destroy dust when CrazyEnchantments sold
+ * one percent, the two ranges of the book a black scroll gives, and the shares of the dusts a mystery dust becomes.
+ * A value is written only when it differs from what the file of Glintwork has.
  */
 final class CeRatesImport {
 
@@ -84,57 +85,75 @@ final class CeRatesImport {
      */
     void run(ConfigurationSection settings, YamlTarget config, CeConfigImport.Notes notes,
              ImportReport.Builder report) {
-        Set<ShopItem> edited = EnumSet.noneOf(ShopItem.class);
+        Set<ShopItem> switched = EnumSet.noneOf(ShopItem.class);
+        Set<ShopItem> priced = EnumSet.noneOf(ShopItem.class);
         for (Sold sold : SOLD) {
-            if (item(sold, settings, config, notes, report)) {
-                edited.add(sold.target());
-            }
+            item(sold, settings, config, switched, priced, notes, report);
         }
         range(settings, "SuccessChance", "success", ScrollSettings::blackSuccess, config, notes, report);
         range(settings, "DestroyChance", "destroy", ScrollSettings::blackDestroy, config, notes, report);
         mystery(settings, config, notes, report);
-        differences(settings, edited, CeSettingsImport.settings(config.yaml()).shop(), notes);
+        differences(settings, switched, priced, CeSettingsImport.settings(config.yaml()).shop(), notes);
     }
 
-    /** Imports the item {@code sold}, and tells whether one of its switch, cost and currency is edited. */
-    private boolean item(Sold sold, ConfigurationSection settings, YamlTarget config, CeConfigImport.Notes notes,
-                         ImportReport.Builder report) {
+    /**
+     * Imports the item {@code sold}: its switch when {@code InGUI} is edited, its price when its cost or its currency
+     * is, and adds it to {@code switched} and {@code priced} for those.
+     */
+    private void item(Sold sold, ConfigurationSection settings, YamlTarget config, Set<ShopItem> switched,
+                      Set<ShopItem> priced, CeConfigImport.Notes notes, ImportReport.Builder report) {
         ShopItem target = sold.target();
         String key = ITEMS + "." + target.id();
         CeSettingsDefaults.Read inGui = defaults.read(FILE, settings, sold.inGui());
         CeSettingsDefaults.Read cost = defaults.read(FILE, settings, sold.cost());
         CeSettingsDefaults.Read currency = defaults.read(FILE, settings, sold.currency());
-        boolean edited = inGui.edited() || cost.edited() || currency.edited();
         ShopItemSettings now = CeSettingsImport.settings(config.yaml()).shop().items().get(target);
-        Price price = now.price();
-        if (edited) {
-            Optional<Boolean> enabled = CeValues.bool(inGui.value());
-            if (enabled.isEmpty()) {
+        boolean enabled = now.price().enabled();
+        int amount = now.price().cost();
+        String money = now.price().currency();
+        String carried = null;
+        if (inGui.edited()) {
+            switched.add(target);
+            Optional<Boolean> shown = CeValues.bool(inGui.value());
+            if (shown.isPresent()) {
+                enabled = shown.get();
+            } else {
                 report.skipped(CeConfigImport.notSwitch(inGui, key, FILE));
             }
-            OptionalInt amount = CeValues.whole(cost.value());
-            if (amount.isPresent() && (amount.getAsInt() < 0 || amount.getAsInt() > MOST)) {
-                amount = OptionalInt.empty();
+        }
+        if (cost.edited() || currency.edited()) {
+            priced.add(target);
+            OptionalInt whole = CeValues.whole(cost.value());
+            if (whole.isPresent() && (whole.getAsInt() < 0 || whole.getAsInt() > MOST)) {
+                whole = OptionalInt.empty();
             }
-            if (amount.isEmpty()) {
+            if (whole.isEmpty()) {
                 report.skipped(CeConfigImport.notWhole(cost, 0, MOST, key, FILE));
             }
-            Optional<String> money = CeValues.currency(currency.value());
-            if (money.isEmpty()) {
+            Optional<String> charged = CeValues.currency(currency.value());
+            if (charged.isEmpty()) {
                 report.skipped(CeConfigImport.noCurrency(currency, key, FILE));
             }
-            if (enabled.isPresent() && amount.isPresent() && money.isPresent()) {
-                price = new Price(enabled.get(), amount.getAsInt(), money.get());
+            if (whole.isPresent() && charged.isPresent()) {
+                amount = whole.getAsInt();
+                money = charged.get();
+                carried = !currency.edited() && !money.equals(now.price().currency()) ? money : null;
             }
         }
         int percent = target.hasPercent() ? percent(sold, settings, report).orElse(now.percent()) : now.percent();
-        write(target, now, new ShopItemSettings(price, percent), config, notes, report);
-        return edited;
+        write(target, now, new ShopItemSettings(new Price(enabled, amount, money), percent), carried, config, notes,
+            report);
     }
 
-    /** Sets the item {@code target} to {@code wanted} when it is not {@code now}. */
-    private static void write(ShopItem target, ShopItemSettings now, ShopItemSettings wanted, YamlTarget config,
-                              CeConfigImport.Notes notes, ImportReport.Builder report) {
+    /**
+     * Sets the item {@code target} to {@code wanted} when it is not {@code now}.
+     *
+     * @param carried the currency of CrazyEnchantments the cost brought along, which the imported line names, or
+     *     {@code null}
+     */
+    private static void write(ShopItem target, ShopItemSettings now, ShopItemSettings wanted,
+                              @Nullable String carried, YamlTarget config, CeConfigImport.Notes notes,
+                              ImportReport.Builder report) {
         if (wanted.equals(now)) {
             return;
         }
@@ -160,7 +179,8 @@ final class CeRatesImport {
         if (!CeConfigImport.apply(config, other ? parts : whole, other ? null : parts, report)) {
             return;
         }
-        notes.imported(config, FILE + ": " + key + " " + old + " to " + text(target, wanted));
+        notes.imported(config, FILE + ": " + key + " " + old + " to " + text(target, wanted)
+            + (carried == null ? "" : CeConfigImport.carried(carried)));
         Price price = wanted.price();
         if (price.enabled() && price.cost() > 0 && price.currency().equals(Categories.MONEY)) {
             notes.warning(config, CeConfigImport.MONEY);
@@ -290,21 +310,29 @@ final class CeRatesImport {
 
     /**
      * Notes one warning for the items {@code after} sells that CrazyEnchantments did not sell, and one for the
-     * items both sell at another price. An item of {@code edited} is in neither.
+     * items both sell at another price. An item of {@code switched} is not in the first, and an item of
+     * {@code priced} not in the second.
      */
-    private void differences(ConfigurationSection settings, Set<ShopItem> edited, ShopSettings after,
-                             CeConfigImport.Notes notes) {
+    private void differences(ConfigurationSection settings, Set<ShopItem> switched, Set<ShopItem> priced,
+                             ShopSettings after, CeConfigImport.Notes notes) {
         List<String> unsold = new ArrayList<>();
         List<String> prices = new ArrayList<>();
         for (ShopItem item : ShopItem.CONFIGURED) {
             Price price = after.items().get(item).price();
-            if (!price.enabled() || edited.contains(item)) {
+            if (!price.enabled()) {
                 continue;
             }
             Optional<Sold> sold = SOLD.stream().filter(entry -> entry.target() == item).findFirst();
-            if (sold.isEmpty() || !CeValues.bool(defaults.read(FILE, settings, sold.get().inGui()).value())
-                .orElse(true)) {
+            if (sold.isEmpty()) {
                 unsold.add(item.id());
+                continue;
+            }
+            boolean edited = switched.contains(item);
+            boolean shown = CeValues.bool(defaults.read(FILE, settings, sold.get().inGui()).value()).orElse(!edited);
+            if (!shown && !edited) {
+                unsold.add(item.id());
+            }
+            if (!shown || priced.contains(item)) {
                 continue;
             }
             OptionalInt cost = CeValues.whole(defaults.read(FILE, settings, sold.get().cost()).value());

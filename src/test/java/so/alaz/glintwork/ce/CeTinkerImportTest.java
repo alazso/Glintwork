@@ -1,12 +1,16 @@
 package so.alaz.glintwork.ce;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.config.TinkererFile;
@@ -72,6 +76,40 @@ class CeTinkerImportTest {
         quiet(report);
         assertThat(file.text).isEqualTo(SHIPPED);
         assertThat(file.writes).isZero();
+    }
+
+    @Test
+    void theVersionMarkerOfCrazyEnchantments281GivesNoLine() throws IOException {
+        for (Object version : List.of(1.1, "1.0")) {
+            ImportReport report = run(yaml -> yaml.set("Settings.Tinker-Version", version));
+
+            quiet(report);
+            assertThat(report.read()).isEqualTo(254);
+        }
+        assertThat(file.text).isEqualTo(SHIPPED);
+        assertThat(file.writes).isZero();
+    }
+
+    @Test
+    void theDefaultFileOf281ChangesNothingAndSaysNothing() throws Exception {
+        String folder = System.getenv(CeSettingsDefaultsTest.SOURCE_281);
+        assumeTrue(folder != null && !folder.isBlank(), CeSettingsDefaultsTest.SOURCE_281 + " names no folder");
+        YamlConfiguration defaults = new YamlConfiguration();
+        defaults.loadFromString(Files.readString(Path.of(folder, CeKeys.TINKER)));
+
+        ImportReport report = run(yaml -> {
+            yaml.getKeys(false).forEach(key -> yaml.set(key, null));
+            defaults.getValues(true).forEach((path, value) -> {
+                if (!(value instanceof ConfigurationSection)) {
+                    yaml.set(path, value);
+                }
+            });
+        });
+
+        quiet(report);
+        assertThat(report.read()).isEqualTo(CeConfigFixture.leaves(defaults));
+        assertThat(file.text).isEqualTo(SHIPPED);
+        assertThat(file.writes + lang.writes).isZero();
     }
 
     @Test

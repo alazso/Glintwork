@@ -114,7 +114,7 @@ class CeCategoryImportTest {
 
         run();
 
-        assertThat(categories.text).contains("    cost : 35\n    lost-book : {enabled: true, ")
+        assertThat(categories.text).contains("    cost : 35\n    lost-book : {enabled: true}\n")
             .doesNotContain("    cost: 35").doesNotContain("    lost-book: {enabled: true");
     }
 
@@ -230,24 +230,59 @@ class CeCategoryImportTest {
                 + "mythical.levels in categories.yml by hand.");
     }
 
+    private static final String CARRIED = ". The cost comes with money, the currency CrazyEnchantments charged it in.";
+    private static final String LOST_PRICE = "A lost book of Glintwork costs what its book costs unless lost-book says"
+        + " otherwise. The imported lost-book keys now set its price.";
+
+    private static String unsoldLostBooks(String ids) {
+        return "CrazyEnchantments did not sell the lost books of " + ids + ". Glintwork does. To match, add lost-book:"
+            + " {enabled: false} to them in categories.yml.";
+    }
+
     @Test
-    void aLostBookIsWrittenWholeWhenOneOfItsThreeValuesIsEdited() {
-        source.set("Categories.Legendary.LostBook.InGUI", true);
+    void aRaisedLostBookCostLeavesTheLostBookOnSale() {
         source.set("Categories.Common.LostBook.Cost", 1500);
 
         ImportReport report = run();
 
         assertThat(report.imported()).containsExactly(
-            "categories.yml: common lost-book none to {enabled: false, cost: 1500, currency: money}",
-            "categories.yml: legendary lost-book none to {enabled: true, cost: 3000, currency: money}");
-        assertThat(report.warnings()).containsOnlyOnce(MONEY).containsOnlyOnce("A lost book of Glintwork costs what"
-            + " its book costs unless lost-book says otherwise. The imported lost-book keys now set its price.")
-            .contains("CrazyEnchantments did not sell the lost books of rare, mythical. Glintwork does. To match,"
-                + " add lost-book: {enabled: false} to them in categories.yml.");
+            "categories.yml: common lost-book none to {enabled: true, cost: 1500, currency: money}" + CARRIED);
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.warnings()).containsOnlyOnce(MONEY).containsOnlyOnce(LOST_PRICE)
+            .contains(unsoldLostBooks("common, rare, legendary, mythical"));
         assertThat(categories.text).isEqualTo(SHIPPED.replace("    color: gray\n", "    color: gray\n"
-            + "    lost-book: {enabled: false, cost: 1500, currency: money}\n").replace("    color: gold\n",
-            "    color: gold\n    lost-book: {enabled: true, cost: 3000, currency: money}\n"));
-        assertThat(read().lostBook("legendary")).contains(new Price(true, 3000, "money"));
+            + "    lost-book: {enabled: true, cost: 1500, currency: money}\n"));
+        assertThat(read().lostBook("common")).contains(new Price(true, 1500, "money"));
+    }
+
+    @Test
+    void aLostBookSwitchedOnKeepsThePriceOfGlintworkAndTheDifferenceIsNamed() {
+        source.set("Categories.Legendary.LostBook.InGUI", true);
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.warnings()).contains("CrazyEnchantments sold the lost books of legendary for 3000 money."
+            + " Glintwork keeps its own prices for them: what their book costs, unless lost-book in categories.yml"
+            + " says otherwise.", unsoldLostBooks("common, rare, mythical")).doesNotContain(LOST_PRICE);
+        assertThat(categories.writes).isZero();
+        assertThat(read().lostBook("legendary")).contains(new Price(true, 60, "xp_levels"));
+    }
+
+    @Test
+    void aSwitchOnlyChangeKeepsTheOtherKeysOfTheLostBook() {
+        categories.text = SHIPPED.replace("    color: gray\n", "    color: gray\n    lost-book: {enabled: false}\n");
+        source.set("Categories.Common.LostBook.InGUI", true);
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).containsExactly("categories.yml: common lost-book {enabled: false, cost: 20,"
+            + " currency: xp_levels} to {enabled: true, cost: 20, currency: xp_levels}");
+        assertThat(report.warnings()).doesNotContain(LOST_PRICE, MONEY);
+        assertThat(categories.text).isEqualTo(SHIPPED.replace("    color: gray\n", "    color: gray\n"
+            + "    lost-book: {enabled: true}\n"));
+        assertThat(read().lostBook("common")).contains(new Price(true, 20, "xp_levels"));
     }
 
     @Test
@@ -261,8 +296,7 @@ class CeCategoryImportTest {
         assertThat(report.imported()).containsExactly("categories.yml: common lost-book {enabled: true, cost: 10,"
             + " currency: xp_levels} to {enabled: true, cost: 1000, currency: xp_levels}");
         assertThat(report.warnings()).doesNotContain(MONEY);
-        assertThat(categories.text)
-            .contains("    lost-book: {enabled: true, cost: 1000, currency: xp_levels} # cheap\n");
+        assertThat(categories.text).contains("    lost-book: {cost: 1000, currency: xp_levels} # cheap\n");
     }
 
     @Test
@@ -270,7 +304,7 @@ class CeCategoryImportTest {
         categories.text = SHIPPED.replace("    success: {min: 40, max: 90}\n", "    success:\n      # lowest\n"
             + "      min: 40\n      max: 90\n").replace("    color: gray\n", "    lost-book:\n      cost: 10\n"
             + "    color: gray\n");
-        source.set("Categories.Common.LostBook.InGUI", true);
+        source.set("Categories.Common.LostBook.Cost", 1200);
         source.set("Categories.Common.EnchOptions.SuccessPercent.Min", 30);
 
         ImportReport report = run();
@@ -279,15 +313,15 @@ class CeCategoryImportTest {
         assertThat(report.imported()).containsExactly(
             "categories.yml: common success {min: 40, max: 90} to {min: 30, max: 90}",
             "categories.yml: common lost-book {enabled: true, cost: 10, currency: xp_levels} to {enabled: true,"
-                + " cost: 1000, currency: money}");
+                + " cost: 1200, currency: money}" + CARRIED);
         assertThat(categories.text).contains("    success:\n      # lowest\n      min: 30\n      max: 90\n")
-            .contains("    lost-book:\n      cost: 1000\n      enabled: true\n      currency: money\n    color: gray");
-        assertThat(read().lostBook("common")).contains(new Price(true, 1000, "money"));
+            .contains("    lost-book:\n      cost: 1200\n      currency: money\n    color: gray");
+        assertThat(read().lostBook("common")).contains(new Price(true, 1200, "money"));
         assertThat(read().find("common").orElseThrow().success()).isEqualTo(new IntRange(30, 90));
     }
 
     @Test
-    void aLostBookWithABadValueIsSkippedWhole() {
+    void aLostBookValueGlintworkDoesNotTakeIsSkipped() {
         source.set("Categories.Common.LostBook.Cost", -1);
         source.set("Categories.Rare.LostBook.Currency", "Gems");
         source.set("Categories.Legendary.LostBook.InGUI", "maybe");
@@ -302,8 +336,21 @@ class CeCategoryImportTest {
                 + " free. Set categories.rare.lost-book in categories.yml by hand.",
             SOURCE + "Categories.Legendary.LostBook.InGUI maybe is not true or false, so it is not imported. Set"
                 + " categories.legendary.lost-book in categories.yml by hand.");
-        assertThat(report.warnings()).contains("CrazyEnchantments did not sell the lost books of mythical. Glintwork"
-            + " does. To match, add lost-book: {enabled: false} to them in categories.yml.");
+        assertThat(report.warnings()).contains(unsoldLostBooks("common, rare, mythical"));
+    }
+
+    @Test
+    void aLostBookSwitchThatIsNoSwitchNamesNoSaleOfCrazyEnchantments() {
+        source.set("Categories.Legendary.LostBook.InGUI", "maybe");
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).containsExactly(SOURCE + "Categories.Legendary.LostBook.InGUI maybe is not true"
+            + " or false, so it is not imported. Set categories.legendary.lost-book in categories.yml by hand.");
+        assertThat(report.warnings()).contains(unsoldLostBooks("common, rare, mythical"))
+            .noneMatch(line -> line.startsWith("CrazyEnchantments sold the lost books"));
+        assertThat(categories.writes).isZero();
     }
 
     @Test
@@ -419,7 +466,7 @@ class CeCategoryImportTest {
         source.set("Categories.Rare.Rarity", 4);
         source.set("Categories.Rare.EnchOptions.SuccessPercent.Min", 30);
         source.set("Categories.Legendary.EnchOptions.MaxLvlToggle", false);
-        source.set("Categories.Legendary.LostBook.InGUI", true);
+        source.set("Categories.Legendary.LostBook.Cost", 2500);
 
         ImportReport first = run();
         String after = categories.text;
@@ -594,11 +641,13 @@ class CeCategoryImportTest {
         source.set("Categories.Ultimate.Item", "NETHER_STAR");
         source.set("Categories.Ultimate.Slot", 20);
         ImportReport taken = run();
-        assertThat(taken.skipped()).singleElement().asString().startsWith("menus/shop.yml: categories.ultimate.slot"
-            + " and categories.ultimate.material 19 and NETHER_STAR is not imported.");
-        assertThat(taken.warnings()).doesNotContain(RESTART);
+        assertThat(taken.imported()).contains("menus/shop.yml: categories.ultimate added with slot 20 and material"
+            + " NETHER_STAR. Slot 19 (20 in CrazyEnchantments, which counts from 1) holds categories.common.");
+        assertThat(taken.skipped()).isEmpty();
+        assertThat(taken.warnings()).containsOnlyOnce(RESTART);
 
         categories.text = SHIPPED;
+        shop.text = CeConfigFixture.shipped("/menus/shop.yml");
         source.set("Categories.Ultimate.Slot", 14);
         source.set("Categories.Ultimate.InGUI", false);
         ImportReport hidden = run();

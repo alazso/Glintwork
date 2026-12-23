@@ -59,7 +59,8 @@ class CeKeysTest {
             Set<String> paths = CeConfigFixture.DEFAULTS.paths(file);
 
             for (CeKeys.Rule rule : CeKeys.all(file)) {
-                boolean lacking = file.equals(FILE) && (rule.pattern().endsWith(".Player")
+                boolean lacking = rule.kind() == CeKeys.Kind.MARKER || file.equals(FILE)
+                    && (rule.pattern().endsWith(".Player")
                     || rule.pattern().equals("Settings.Dust.MysteryDust.PercentRange.Min"));
                 assertThat(paths.stream().anyMatch(path -> matches(rule, path))).as(file + " " + rule.pattern())
                     .isEqualTo(!lacking);
@@ -124,6 +125,10 @@ class CeKeysTest {
         assertThat(CeKeys.rule(CeKeys.HEADS, "HeadOdds.ZOMBIE_HEAD").orElseThrow().kind())
             .isEqualTo(CeKeys.Kind.UNREAD);
         assertThat(CeKeys.rule(CeKeys.HEADS, "HeadOdds")).isEmpty();
+        CeKeys.Rule marker = CeKeys.rule(CeKeys.TINKER, "Settings.Tinker-Version").orElseThrow();
+        assertThat(marker.kind()).isEqualTo(CeKeys.Kind.MARKER);
+        assertThat(marker.note()).isNull();
+        assertThat(marker.absent()).isNull();
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -149,9 +150,22 @@ class RelationProviderTest {
 
         assertThat(errors).containsExactly("relations.scoreboard-teams", "relations.party-plugin");
         assertThat(value(provider, "Scoreboard teams failures"))
-            .isEqualTo("2, last IllegalStateException at 2026-12-17T10:00:00Z");
+            .isEqualTo("2, last IllegalStateException at 2026-12-17 10:00:00 +00:00");
         assertThat(value(provider, "Party Plugin failures"))
-            .isEqualTo("2, last IllegalArgumentException at 2026-12-17T10:00:00Z");
+            .isEqualTo("2, last IllegalArgumentException at 2026-12-17 10:00:00 +00:00");
+    }
+
+    @Test
+    void theLastFailureIsDatedInTheZoneOfTheClockWithItsOffset() {
+        RelationProvider provider = new RelationProvider(List.of(failing("Scoreboard teams",
+            new IllegalStateException("first"))), (source, error) -> errors.add(source),
+            Clock.fixed(NOW, ZoneId.of("America/Los_Angeles")));
+
+        provider.between(alex, sam);
+        provider.between(sam, alex);
+
+        assertThat(value(provider, "Scoreboard teams failures"))
+            .isEqualTo("2, last IllegalStateException at 2026-12-17 02:00:00 -08:00");
     }
 
     @Test
@@ -170,7 +184,8 @@ class RelationProviderTest {
         assertThat(errors).containsExactly("relations.party");
         assertThat(thrown.getFirst()).isInstanceOf(IllegalStateException.class)
             .hasMessage("Party answered unknown");
-        assertThat(value(provider, "Party failures")).isEqualTo("2, last an unknown answer at 2026-12-17T10:00:00Z");
+        assertThat(value(provider, "Party failures"))
+            .isEqualTo("2, last an unknown answer at 2026-12-17 10:00:00 +00:00");
 
         answer[0] = null;
         provider.between(alex, sam);

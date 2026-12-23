@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.InstantSource;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -486,7 +487,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         DamageWatch damageWatch = new DamageWatch();
         getServer().getPluginManager().registerEvents(damageWatch, this);
         relationProvider = new RelationProvider(List.of(new TeamRelations(new BukkitTeams(),
-            () -> settings.get().relations())), errors::report, Clock.systemUTC());
+            () -> settings.get().relations())), errors::report, Clock.systemDefaultZone());
         relations = new AllyRelations(relationProvider, allies, getServer()::getPlayer, host::owned);
         protection = new ProtectionCheck(new BukkitProtectionServer(damageWatch), regions, relations,
             new ProbeCache(System::nanoTime), () -> settings.get().protection(), errors::report);
@@ -622,8 +623,9 @@ public final class GlintworkPlugin extends JavaPlugin {
             CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), folder.resolve(CeLore.FILE),
                 error -> errors.report("ce:lore", error)));
         ItemData itemData = new ItemData(ceFormat);
-        CeReportRun ceRun = new CeReportRun(ceSwitch::detailed, new CeReportFiles(folder, InstantSource.system()),
-            () -> ceItems(ceFormat, itemData), InstantSource.system(), getPluginMeta().getVersion());
+        ZoneId zone = ZoneId.systemDefault();
+        CeReportRun ceRun = new CeReportRun(ceSwitch::detailed, new CeReportFiles(folder, zone),
+            () -> ceItems(ceFormat, itemData), InstantSource.system(), zone, getPluginMeta().getVersion());
         ImportRunner imports = (importer, dryRun) -> importer == ceSwitch
             ? ceRun.run(dryRun).thenApply(result -> new ImportOutcome(result.report(), List.of(result.items()),
                 result.file(), result.problem(), result.open()))
@@ -982,7 +984,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                     && headsLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
-                blacksmith::open, importers, imports, permissions, grants, ceFinalize));
+                blacksmith::open, importers, imports, permissions, grants, ceFinalize, getServer()::getConsoleSender,
+                zone));
         command.register(this);
         new CeCommands(command.targets(), new CeNames(aliases)).register(this,
             () -> settings.get().imports().ceAliases() && !standby.active(), getLogger()::info);

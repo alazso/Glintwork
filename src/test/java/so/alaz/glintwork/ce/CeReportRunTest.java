@@ -11,7 +11,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.InstantSource;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
@@ -53,6 +58,7 @@ class CeReportRunTest {
     private boolean enabled = true;
     private Supplier<CompletableFuture<CeItemSample>> sample =
         () -> CompletableFuture.completedFuture(new CeItemSample(12, 12, 5, 31, 7));
+    private CeImporter importer;
     private CeReportRun run;
 
     @BeforeEach
@@ -79,12 +85,20 @@ class CeReportRunTest {
             }
             return enabled;
         });
-        CeImporter importer = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults,
+        importer = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults,
             () -> Set.of("sword"), () -> Set.of("common", "rare", "legendary")), new CeTextImport(aliases, defaults),
             new CeGroupImport(defaults, new TestMaterials()),
             new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
             scheduler);
-        run = new CeReportRun(importer, new CeReportFiles(data, () -> now), () -> sample.get(), () -> now, "0.3.0");
+        run = run(ZoneOffset.UTC);
+    }
+
+    private CeReportRun run(ZoneId zone) {
+        return run(() -> now, zone);
+    }
+
+    private CeReportRun run(InstantSource clock, ZoneId zone) {
+        return new CeReportRun(importer, new CeReportFiles(data, zone), () -> sample.get(), clock, zone, "0.3.0");
     }
 
     /** Writes every file of CrazyEnchantments the import changes a file for, each with an edit. */
@@ -173,7 +187,7 @@ class CeReportRunTest {
         assertThat(result.report().imported()).hasSize(7);
         String text = report(result);
         assertThat(text).startsWith("Glintwork import report\nSource: CrazyEnchantments\n"
-            + "Run: preview, nothing was written\nTime: 2026-12-22 15:30:00 UTC\nGlintwork: 0.3.0\nTotals: ")
+            + "Run: preview, nothing was written\nTime: 2026-12-22 15:30:00 +00:00\nGlintwork: 0.3.0\nTotals: ")
             .contains(" read, 7 to change, ").doesNotContain("\r");
         assertThat(under(text, "Imported:")).containsExactlyElementsOf(
             result.report().imported().stream().map(line -> "  + " + line).toList());
@@ -182,6 +196,30 @@ class CeReportRunTest {
             .contains("\nNot imported:\n  - config.yml of CrazyEnchantments: Settings.Prefix")
             .contains("== GKitz.yml ==\nNot found.\n").contains("== Data.yml ==\nNot found.\n")
             .contains("== Messages.yml ==\nNotes:\n  ! Messages.yml of CrazyEnchantments is not imported.");
+    }
+
+    @Test
+    void anOwnerInLosAngelesReadsTheTimeOfTheServerInTheNameAndTheHeadOfTheReport() throws IOException {
+        everything();
+
+        CeReportRun.Result result = run(ZoneId.of("America/Los_Angeles")).run(true).join();
+
+        assertThat(reports()).containsExactly("crazyenchantments-20261222-073000-preview.txt");
+        assertThat(result.file()).isEqualTo("imports/crazyenchantments-20261222-073000-preview.txt");
+        assertThat(report(result)).contains("\nTime: 2026-12-22 07:30:00 -08:00\n").doesNotContain("UTC");
+    }
+
+    @Test
+    void theNameAndTheTimeLineOfAReportGiveTheSameSecondWhenTheClockTicksBetweenThem() throws IOException {
+        everything();
+        Deque<Instant> ticks = new ArrayDeque<>(List.of(Instant.parse("2026-12-23T05:26:32.999Z"),
+            Instant.parse("2026-12-23T05:26:33.001Z")));
+        InstantSource clock = () -> ticks.size() > 1 ? ticks.poll() : ticks.peek();
+
+        CeReportRun.Result result = run(clock, ZoneId.of("America/Los_Angeles")).run(true).join();
+
+        assertThat(reports()).containsExactly("crazyenchantments-20261222-212632-preview.txt");
+        assertThat(report(result)).contains("\nTime: 2026-12-22 21:26:32 -08:00\n");
     }
 
     @Test

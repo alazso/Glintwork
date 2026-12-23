@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -54,11 +55,12 @@ class ReportsTest {
         ReviewEntry entry = new ReviewEntry("ABC234", Instant.parse("2026-03-04T12:00:00Z"),
             ExchangeOutcome.PAYMENT_UNKNOWN, new UUID(1, 2), "Steve", "shop", "money", "12.50", "give 1x book",
             "java.lang.IllegalStateException: lost");
+        ZoneId berlin = ZoneId.of("Europe/Berlin");
 
-        assertThat(Reports.transactions(List.of())).isEmpty();
-        assertThat(Reports.transactions(List.of(entry, entry))).hasSize(2).first().isEqualTo(Map.of(
-            "reference", "ABC234", "time", "2026-03-04T12:00:00Z", "outcome", "payment unknown", "player", "Steve",
-            "kind", "shop", "currency", "money", "amount", "12.50", "items", "give 1x book",
+        assertThat(Reports.transactions(List.of(), berlin)).isEmpty();
+        assertThat(Reports.transactions(List.of(entry, entry), berlin)).hasSize(2).first().isEqualTo(Map.of(
+            "reference", "ABC234", "time", "2026-03-04 13:00:00 +01:00", "outcome", "payment unknown",
+            "player", "Steve", "kind", "shop", "currency", "money", "amount", "12.50", "items", "give 1x book",
             "error", "java.lang.IllegalStateException: lost"));
     }
 
