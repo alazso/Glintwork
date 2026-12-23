@@ -81,8 +81,9 @@ class CeReportRunTest {
         });
         CeImporter importer = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults,
             () -> Set.of("sword"), () -> Set.of("common", "rare", "legendary")), new CeTextImport(aliases, defaults),
-            new CeGroupImport(defaults, new TestMaterials()), new CeConfigImport(CeConfigFixture.DEFAULTS),
-            CeFilesFixture.files(), () -> "en", scheduler);
+            new CeGroupImport(defaults, new TestMaterials()),
+            new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
+            scheduler);
         run = new CeReportRun(importer, new CeReportFiles(data, () -> now), () -> sample.get(), () -> now, "0.3.0");
     }
 

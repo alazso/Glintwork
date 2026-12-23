@@ -27,7 +27,9 @@ import so.alaz.taffy.platform.ImportReport;
  * to the category of the same name in lower case in {@code categories.yml}: the cost with its currency, the
  * rarity, the success, destroy and level ranges, and the lost book. Values that belong together are read as one:
  * when one of them is edited, all of them are compared with the file of Glintwork, and only what differs is
- * written. A category {@code categories.yml} lacks is not added.
+ * written. A category that {@code categories.yml} and the default file of CrazyEnchantments both lack is added with
+ * all of these values, each as CrazyEnchantments reads it, and only when every one of them is a value Glintwork
+ * takes. A category of the default file of CrazyEnchantments that {@code categories.yml} lacks is not added.
  */
 final class CeCategoryImport {
 
@@ -57,6 +59,15 @@ final class CeCategoryImport {
             return Optional.empty();
         } catch (ConfigLoadException failure) {
             return Optional.of(String.valueOf(failure.getMessage()));
+        }
+    }
+
+    /** The ids of the categories the parsed {@code categories.yml} {@code yaml}, which loads, holds. */
+    static Set<String> ids(YamlConfiguration yaml) {
+        try {
+            return Set.copyOf(Categories.read(yaml, FILE).ids());
+        } catch (ConfigLoadException failure) {
+            throw new IllegalStateException(failure);
         }
     }
 
@@ -90,8 +101,17 @@ final class CeCategoryImport {
             } else if (category == null) {
                 report.skipped(label + "it holds no keys, so nothing of it is imported.");
             } else if (!categories(target).ids().contains(id)) {
-                report.skipped(label + FILE + " has no category " + id + ", so nothing of it is imported. Add it"
-                    + " there, then import again.");
+                if (!defaults.category(CeKeys.CONFIG, name)) {
+                    if (add(name, new Entry(category, id, target, notes, report))) {
+                        continue;
+                    }
+                } else if (edited(category)) {
+                    report.skipped(label + FILE + " has no category " + id + ", so nothing of it is imported. Add it"
+                        + " there, then import again.");
+                } else {
+                    notes.warning("CrazyEnchantments has the category " + id + ", which " + FILE + " does not have."
+                        + " The server did not change it in CrazyEnchantments, so it is not added.");
+                }
             } else {
                 Entry entry = new Entry(category, id, target, notes, report);
                 cost(entry);
@@ -171,6 +191,27 @@ final class CeCategoryImport {
         }
     }
 
+    /** Whether a server changed a key of {@code category} that CrazyEnchantments reads. */
+    private boolean edited(ConfigurationSection category) {
+        String start = category.getCurrentPath() + ".";
+        for (Map.Entry<String, Object> entry : category.getValues(true).entrySet()) {
+            CeKeys.Rule rule = CeKeys.rule(CeKeys.CONFIG, start + entry.getKey()).orElse(null);
+            if (!(entry.getValue() instanceof ConfigurationSection) && rule != null
+                && rule.kind() != CeKeys.Kind.UNREAD
+                && defaults.edited(rule, CeKeys.CONFIG, start + entry.getKey(), entry.getValue())) {
+                return true;
+            }
+        }
+        for (CeKeys.Rule rule : CeKeys.all(CeKeys.CONFIG)) {
+            String path = rule.pattern().replace("*", category.getName());
+            if (rule.kind() != CeKeys.Kind.UNREAD && path.startsWith(start) && !category.getRoot().contains(path)
+                && defaults.edited(rule, CeKeys.CONFIG, path, null)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static Categories categories(YamlTarget target) {
         try {
             return Categories.read(target.yaml(), FILE);
@@ -183,12 +224,72 @@ final class CeCategoryImport {
         return defaults.read(CeKeys.CONFIG, entry.section(), key);
     }
 
-    private void cost(Entry entry) {
+    /**
+     * Adds the category of {@code entry}, which {@code categories.yml} lacks, as one block with every value of a
+     * category. A value that is not carried over gets its skipped line, and the category is then not added.
+     *
+     * @param name the name of the category in the file of CrazyEnchantments
+     * @return whether the category is added
+     */
+    private boolean add(String name, Entry entry) {
+        OptionalInt rarity = readRarity(entry);
+        Optional<Price> cost = readCost(entry);
+        Optional<IntRange> success = readRange(entry, "SuccessPercent", "success");
+        Optional<IntRange> destroy = readRange(entry, "DestroyPercent", "destroy");
+        Optional<IntRange> levels = readLevels(entry);
+        Optional<Price> lostBook = readLostBook(entry);
+        String label = "Categories." + name + ": ";
+        String id = entry.id();
+        if (rarity.isEmpty() || cost.isEmpty() || success.isEmpty() || destroy.isEmpty() || levels.isEmpty()
+            || lostBook.isEmpty()) {
+            entry.report().skipped(label + FILE + " has no category " + id + ", and it is not added, since the"
+                + " values named above are not imported. Add it there by hand, then import again.");
+            return false;
+        }
+        List<YamlTarget.Change> changes = List.of(
+            new YamlTarget.Change(entry.key("rarity"), Integer.toString(rarity.getAsInt())),
+            new YamlTarget.Change(entry.key("cost"), Integer.toString(cost.get().cost())),
+            new YamlTarget.Change(entry.key("currency"), cost.get().currency()),
+            new YamlTarget.Change(entry.key("success"), text(success.get())),
+            new YamlTarget.Change(entry.key("destroy"), text(destroy.get())),
+            new YamlTarget.Change(entry.key("levels"), text(levels.get())),
+            new YamlTarget.Change(entry.key(Categories.LOST_BOOK), text(lostBook.get())));
+        switch (entry.target().apply(changes)) {
+            case YamlTarget.Done done -> {
+            }
+            case YamlTarget.Form form -> {
+                entry.report().skipped(label + "the category " + id + " could not be added to " + FILE
+                    + ", which writes its categories in a form the import does not change. Add it there by hand,"
+                    + " then import again.");
+                return false;
+            }
+            case YamlTarget.Rejected rejected -> {
+                entry.report().skipped(label + "the category " + id + " is not added. " + FILE
+                    + " would not load with it: " + rejected.problem());
+                return false;
+            }
+        }
+        entry.imported("added with rarity " + rarity.getAsInt() + ", cost " + cost.get().cost() + " "
+            + cost.get().currency() + ", success " + text(success.get()) + ", destroy " + text(destroy.get())
+            + ", levels " + text(levels.get()) + ", " + Categories.LOST_BOOK + " " + text(lostBook.get()));
+        CeConfigImport.Notes notes = entry.notes();
+        notes.warning(entry.target(), FILE + ": " + id + " has no color, so its books and enchantment lines are"
+            + " white. Set categories." + id + ".color to change that.");
+        notes.warning(entry.target(), TOP);
+        notes.warning(entry.target(), LEVELS);
+        if (cost.get().currency().equals(Categories.MONEY) || lostBook.get().currency().equals(Categories.MONEY)) {
+            notes.warning(entry.target(), CeConfigImport.MONEY);
+        }
+        return true;
+    }
+
+    /**
+     * The price of a book of {@code entry} as CrazyEnchantments reads it, or empty with a skipped line for each of
+     * the cost and the currency that Glintwork does not take.
+     */
+    private Optional<Price> readCost(Entry entry) {
         CeSettingsDefaults.Read cost = read(entry, "Cost");
         CeSettingsDefaults.Read currency = read(entry, "Currency");
-        if (!cost.edited() && !currency.edited()) {
-            return;
-        }
         OptionalInt amount = amount(entry, cost, entry.key("cost"));
         Optional<String> money = CeValues.currency(currency.value());
         if (money.isEmpty()) {
@@ -198,23 +299,32 @@ final class CeCategoryImport {
             entry.report().skipped(CeConfigImport.SOURCE + currency.path() + " " + currency.value()
                 + " is not imported without its cost. Set " + entry.key("currency") + " in " + FILE + " by hand.");
         }
-        if (amount.isEmpty() || money.isEmpty()) {
+        return amount.isEmpty() || money.isEmpty() ? Optional.empty()
+            : Optional.of(new Price(true, amount.getAsInt(), money.get()));
+    }
+
+    private void cost(Entry entry) {
+        if (!read(entry, "Cost").edited() && !read(entry, "Currency").edited()) {
+            return;
+        }
+        Price wanted = readCost(entry).orElse(null);
+        if (wanted == null) {
             return;
         }
         Category now = entry.now();
         List<YamlTarget.Change> changes = new ArrayList<>();
-        if (amount.getAsInt() != now.cost()) {
-            changes.add(new YamlTarget.Change(entry.key("cost"), Integer.toString(amount.getAsInt())));
+        if (wanted.cost() != now.cost()) {
+            changes.add(new YamlTarget.Change(entry.key("cost"), Integer.toString(wanted.cost())));
         }
-        if (!money.get().equals(now.currency())) {
-            changes.add(new YamlTarget.Change(entry.key("currency"), money.get()));
+        if (!wanted.currency().equals(now.currency())) {
+            changes.add(new YamlTarget.Change(entry.key("currency"), wanted.currency()));
         }
         if (changes.isEmpty() || !CeConfigImport.apply(entry.target(), changes, null, entry.report())) {
             return;
         }
-        entry.imported("cost " + now.cost() + " " + now.currency() + " to " + amount.getAsInt() + " "
-            + money.get());
-        if (money.get().equals(Categories.MONEY) && !money.get().equals(now.currency())) {
+        entry.imported("cost " + now.cost() + " " + now.currency() + " to " + wanted.cost() + " "
+            + wanted.currency());
+        if (wanted.currency().equals(Categories.MONEY) && !wanted.currency().equals(now.currency())) {
             entry.notes().warning(entry.target(), CeConfigImport.MONEY);
         }
     }
@@ -229,12 +339,16 @@ final class CeCategoryImport {
         return amount;
     }
 
+    /** The rarity of {@code entry} as CrazyEnchantments reads it, or empty with a skipped line. */
+    private OptionalInt readRarity(Entry entry) {
+        return amount(entry, read(entry, "Rarity"), entry.key("rarity"));
+    }
+
     private void rarity(Entry entry) {
-        CeSettingsDefaults.Read rarity = read(entry, "Rarity");
-        if (!rarity.edited()) {
+        if (!read(entry, "Rarity").edited()) {
             return;
         }
-        OptionalInt wanted = amount(entry, rarity, entry.key("rarity"));
+        OptionalInt wanted = readRarity(entry);
         int now = entry.now().rarity();
         if (wanted.isEmpty() || wanted.getAsInt() == now || !CeConfigImport.apply(entry.target(), List.of(
             new YamlTarget.Change(entry.key("rarity"), Integer.toString(wanted.getAsInt()))), null,
@@ -245,50 +359,68 @@ final class CeCategoryImport {
         entry.notes().warning(entry.target(), RARITY);
     }
 
-    private void range(Entry entry, String source, String key) {
+    /**
+     * The range of percents {@code source} of {@code entry} as CrazyEnchantments reads it, or empty with a skipped
+     * line that names {@code key}.
+     */
+    private Optional<IntRange> readRange(Entry entry, String source, String key) {
         CeSettingsDefaults.Read min = read(entry, "EnchOptions." + source + ".Min");
         CeSettingsDefaults.Read max = read(entry, "EnchOptions." + source + ".Max");
-        if (!min.edited() && !max.edited()) {
-            return;
-        }
         OptionalInt low = CeValues.whole(min.value());
         OptionalInt high = CeValues.whole(max.value());
         if (low.isEmpty() || high.isEmpty() || low.getAsInt() < 0 || high.getAsInt() > 100
             || low.getAsInt() > high.getAsInt()) {
             entry.report().skipped(noRange(entry, source, min, max, "0 to 100", key));
+            return Optional.empty();
+        }
+        return Optional.of(new IntRange(low.getAsInt(), high.getAsInt()));
+    }
+
+    private void range(Entry entry, String source, String key) {
+        if (!read(entry, "EnchOptions." + source + ".Min").edited()
+            && !read(entry, "EnchOptions." + source + ".Max").edited()) {
+            return;
+        }
+        IntRange wanted = readRange(entry, source, key).orElse(null);
+        if (wanted == null) {
             return;
         }
         Category now = entry.now();
-        if (write(entry, key, key.equals("success") ? now.success() : now.destroy(),
-            new IntRange(low.getAsInt(), high.getAsInt()))) {
+        if (write(entry, key, key.equals("success") ? now.success() : now.destroy(), wanted)) {
             entry.notes().warning(entry.target(), TOP);
         }
     }
 
-    private void levels(Entry entry) {
+    /** The range of levels of {@code entry} as CrazyEnchantments reads it, or empty with a skipped line. */
+    private Optional<IntRange> readLevels(Entry entry) {
         CeSettingsDefaults.Read toggle = read(entry, "EnchOptions.MaxLvlToggle");
         CeSettingsDefaults.Read min = read(entry, "EnchOptions.LvlRange.Min");
         CeSettingsDefaults.Read max = read(entry, "EnchOptions.LvlRange.Max");
-        if (!toggle.edited() && !min.edited() && !max.edited()) {
-            return;
-        }
         Optional<Boolean> capped = CeValues.bool(toggle.value());
         if (capped.isEmpty()) {
             entry.report().skipped(CeConfigImport.notSwitch(toggle, entry.key("levels"), FILE));
+            return Optional.empty();
+        }
+        if (!capped.get()) {
+            return Optional.of(new IntRange(1, HIGHEST_LEVEL));
+        }
+        OptionalInt low = CeValues.whole(min.value());
+        OptionalInt high = CeValues.whole(max.value());
+        if (low.isEmpty() || high.isEmpty() || high.getAsInt() < 1 || high.getAsInt() > HIGHEST_LEVEL
+            || high.getAsInt() < low.getAsInt()) {
+            entry.report().skipped(noRange(entry, "LvlRange", min, max, "1 to " + HIGHEST_LEVEL, "levels"));
+            return Optional.empty();
+        }
+        return Optional.of(new IntRange(Math.max(1, low.getAsInt()), high.getAsInt()));
+    }
+
+    private void levels(Entry entry) {
+        if (!read(entry, "EnchOptions.MaxLvlToggle").edited() && !read(entry, "EnchOptions.LvlRange.Min").edited()
+            && !read(entry, "EnchOptions.LvlRange.Max").edited()) {
             return;
         }
-        IntRange wanted = new IntRange(1, HIGHEST_LEVEL);
-        if (capped.get()) {
-            OptionalInt low = CeValues.whole(min.value());
-            OptionalInt high = CeValues.whole(max.value());
-            if (low.isEmpty() || high.isEmpty() || high.getAsInt() < 1 || high.getAsInt() > HIGHEST_LEVEL
-                || high.getAsInt() < low.getAsInt()) {
-                entry.report().skipped(noRange(entry, "LvlRange", min, max, "1 to " + HIGHEST_LEVEL, "levels"));
-                return;
-            }
-            wanted = new IntRange(Math.max(1, low.getAsInt()), high.getAsInt());
-        }
-        if (write(entry, "levels", entry.now().levels(), wanted)) {
+        IntRange wanted = readLevels(entry).orElse(null);
+        if (wanted != null && write(entry, "levels", entry.now().levels(), wanted)) {
             entry.notes().warning(entry.target(), LEVELS);
         }
     }
@@ -323,14 +455,14 @@ final class CeCategoryImport {
         return "{enabled: " + price.enabled() + ", cost: " + price.cost() + ", currency: " + price.currency() + "}";
     }
 
-    /** Imports the lost book of {@code entry}, and tells whether one of its three values is edited. */
-    private boolean lostBook(Entry entry) {
+    /**
+     * The lost book of {@code entry} as CrazyEnchantments reads it, or empty with a skipped line for each of its
+     * three values that Glintwork does not take.
+     */
+    private Optional<Price> readLostBook(Entry entry) {
         CeSettingsDefaults.Read inGui = read(entry, "LostBook.InGUI");
         CeSettingsDefaults.Read cost = read(entry, "LostBook.Cost");
         CeSettingsDefaults.Read currency = read(entry, "LostBook.Currency");
-        if (!inGui.edited() && !cost.edited() && !currency.edited()) {
-            return false;
-        }
         String key = entry.key(Categories.LOST_BOOK);
         Optional<Boolean> enabled = CeValues.bool(inGui.value());
         if (enabled.isEmpty()) {
@@ -341,12 +473,20 @@ final class CeCategoryImport {
         if (money.isEmpty()) {
             entry.report().skipped(CeConfigImport.noCurrency(currency, key, FILE));
         }
-        if (enabled.isEmpty() || amount.isEmpty() || money.isEmpty()) {
-            return true;
+        return enabled.isEmpty() || amount.isEmpty() || money.isEmpty() ? Optional.empty()
+            : Optional.of(new Price(enabled.get(), amount.getAsInt(), money.get()));
+    }
+
+    /** Imports the lost book of {@code entry}, and tells whether one of its three values is edited. */
+    private boolean lostBook(Entry entry) {
+        if (!read(entry, "LostBook.InGUI").edited() && !read(entry, "LostBook.Cost").edited()
+            && !read(entry, "LostBook.Currency").edited()) {
+            return false;
         }
-        Price wanted = new Price(enabled.get(), amount.getAsInt(), money.get());
+        String key = entry.key(Categories.LOST_BOOK);
+        Price wanted = readLostBook(entry).orElse(null);
         Price now = categories(entry.target()).lostBook(entry.id()).orElseThrow();
-        if (wanted.equals(now)) {
+        if (wanted == null || wanted.equals(now)) {
             return true;
         }
         String old = entry.target().yaml().contains(key) ? text(now) : "none";

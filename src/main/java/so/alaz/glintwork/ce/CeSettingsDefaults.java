@@ -22,7 +22,8 @@ import org.jspecify.annotations.Nullable;
  * The value of every key in the default {@code config.yml}, {@code Tinker.yml}, {@code BlockList.yml} and
  * {@code HeadMap.yml} of CrazyEnchantments 2.9.0, by file and dotted path. The importer reads it to tell a value a
  * server edited from a default. A scalar is held as its text, a text or a list of texts as {@code #} and the hash
- * of its lines, and a list of names as its items joined by commas. A key under {@code Categories} is found under
+ * of its lines, a text that keeps its spaces as {@code #} and the hash of its one line, and a list of names as its
+ * items joined by commas. A key under {@code Categories} is found under
  * the default category whose name equals its category without regard to letter case. Immutable.
  */
 public final class CeSettingsDefaults {
@@ -85,6 +86,13 @@ public final class CeSettingsDefaults {
             .map(Map.Entry::getValue).findFirst();
     }
 
+    /** Whether the default file {@code file} has the category {@code name}, without regard to letter case. */
+    boolean category(String file, String name) {
+        String start = CATEGORIES + name + ".";
+        return files.getOrDefault(file, Map.of()).keySet().stream()
+            .anyMatch(key -> key.regionMatches(true, 0, start, 0, start.length()));
+    }
+
     /**
      * Whether a server changed the key {@code path} of {@code file}. A missing key has the value CrazyEnchantments
      * uses for it, and is unchanged when {@code rule} names none. A key the default file lacks is changed when it
@@ -93,6 +101,18 @@ public final class CeSettingsDefaults {
      * @param value the value of the key as the parsed file gives it, or {@code null} when the key is missing
      */
     boolean edited(CeKeys.Rule rule, String file, String path, @Nullable Object value) {
+        return edited(rule, file, path, value, false);
+    }
+
+    /**
+     * Whether a server changed the key {@code path} of {@code file}, as {@link #edited(CeKeys.Rule, String, String,
+     * Object)} tells it.
+     *
+     * @param value the value of the key as the parsed file gives it, or {@code null} when the key is missing
+     * @param bareHex whether {@code #} and six hex digits without a lead is a colour code in a text or a list of
+     *     texts, so that a text which differs from its default by such codes alone is unchanged
+     */
+    boolean edited(CeKeys.Rule rule, String file, String path, @Nullable Object value, boolean bareHex) {
         Object effective = value != null ? value : rule.absent();
         if (effective == null) {
             return false;
@@ -104,7 +124,9 @@ public final class CeSettingsDefaults {
         String now = stored(rule.shape(), effective);
         return switch (rule.shape()) {
             case VALUE -> !now.equalsIgnoreCase(stored.get());
-            case TEXT -> !now.equals(stored.get());
+            case TEXT -> !now.equals(stored.get())
+                && !(bareHex && ("#" + hash(effective, true)).equals(stored.get()));
+            case SPACED -> !now.equals(stored.get());
             case IDS -> !names(now).equals(names(stored.get()));
         };
     }
@@ -144,6 +166,7 @@ public final class CeSettingsDefaults {
         return switch (shape) {
             case VALUE -> String.valueOf(value).strip();
             case TEXT -> "#" + hash(value);
+            case SPACED -> "#" + CeText.hash(CeText.bare(String.valueOf(value), false).text());
             case IDS -> String.join(",", lines(value));
         };
     }
@@ -153,9 +176,13 @@ public final class CeSettingsDefaults {
      * each run of whitespace as one space, joined by line feeds.
      */
     static String hash(Object value) {
+        return hash(value, false);
+    }
+
+    private static String hash(Object value, boolean bareHex) {
         List<String> plain = new ArrayList<>();
         for (String line : lines(value)) {
-            plain.add(CeText.plain(line, false).text());
+            plain.add(CeText.plain(line, bareHex).text());
         }
         return CeText.hash(String.join("\n", plain));
     }

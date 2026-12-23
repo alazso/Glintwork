@@ -4,7 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** Sets the value of one key of a YAML text on the line of the key, and leaves every other byte as it was. */
+/**
+ * Sets the value of one key of a YAML text on the line of the key, or drops one key with the lines beneath it, and
+ * leaves every other byte as it was.
+ */
 final class YamlEdit {
 
     private static final String MARK = "\uFEFF";
@@ -30,12 +33,79 @@ final class YamlEdit {
     static Optional<String> set(String text, List<String> path, String value) {
         boolean marked = text.startsWith(MARK);
         TextLines lines = TextLines.of(marked ? text.substring(1) : text);
+        Spot spot = descend(lines, path).orElse(null);
+        if (spot == null) {
+            return Optional.empty();
+        }
+        if (spot.found() < 0) {
+            List<String> added = new ArrayList<>();
+            for (int rest = spot.depth(); rest < path.size(); rest++) {
+                added.add(" ".repeat(spot.indent() + (rest - spot.depth()) * STEP) + path.get(rest)
+                    + (rest == path.size() - 1 ? ": " + value : ":"));
+            }
+            add(lines, spot.from(), spot.to(), spot.parent(), added);
+            return Optional.of((marked ? MARK : "") + lines.text());
+        }
+        Optional<String> line = replace(lines, spot.found(), spot.indent(), path.getLast(), value);
+        if (line.isEmpty()) {
+            return Optional.empty();
+        }
+        lines.set(spot.found(), line.get());
+        return Optional.of((marked ? MARK : "") + lines.text());
+    }
+
+    /**
+     * {@code text} without the key at {@code path} and the lines beneath it. The lines from the line of the key to
+     * the last line of its block that holds more than a comment are dropped. Comments and blank lines after that
+     * line stay, and so does every line before the key.
+     *
+     * @return empty when the text lacks the key, when a key of the path before the last holds a value on its line,
+     *     when a key is there twice or in quotes, or when an indent on the way holds a tab
+     */
+    static Optional<String> remove(String text, List<String> path) {
+        boolean marked = text.startsWith(MARK);
+        TextLines lines = TextLines.of(marked ? text.substring(1) : text);
+        Spot spot = descend(lines, path).orElse(null);
+        if (spot == null || spot.found() < 0) {
+            return Optional.empty();
+        }
+        int last = spot.found();
+        for (int index = spot.found(); index < TextLines.end(lines, spot.found(), spot.indent()); index++) {
+            if (TextLines.real(lines.get(index))) {
+                last = index;
+            }
+        }
+        for (int index = last; index >= spot.found(); index--) {
+            lines.remove(index);
+        }
+        return Optional.of((marked ? MARK : "") + lines.text());
+    }
+
+    /**
+     * Where the way along a path ends: at its last key, or at the first key its block lacks.
+     *
+     * @param depth the index of that key in the path
+     * @param from the first line of the block the key belongs to
+     * @param to the index after the last line of that block
+     * @param parent the line of the key before it, or -1 for the first key
+     * @param indent the indent of the keys of the block
+     * @param found the line of the key, or -1 when the block lacks it
+     */
+    private record Spot(int depth, int from, int to, int parent, int indent, int found) {
+    }
+
+    /**
+     * Follows {@code path} through {@code lines}, each key among the lines of the block of the key before it.
+     *
+     * @return empty when a key before the last holds a value on its line, when a key is there twice or in quotes,
+     *     or when an indent on the way holds a tab
+     */
+    private static Optional<Spot> descend(TextLines lines, List<String> path) {
         int from = 0;
         int to = lines.size();
         int parent = -1;
         for (int depth = 0; depth < path.size(); depth++) {
             String key = path.get(depth);
-            boolean last = depth == path.size() - 1;
             int first = TextLines.real(lines, from, to);
             int indent = first < 0 ? (parent < 0 ? 0 : TextLines.indent(lines.get(parent)) + STEP)
                 : TextLines.indent(lines.get(first));
@@ -46,22 +116,8 @@ final class YamlEdit {
             if (found == TWICE) {
                 return Optional.empty();
             }
-            if (found < 0) {
-                List<String> added = new ArrayList<>();
-                for (int rest = depth; rest < path.size(); rest++) {
-                    added.add(" ".repeat(indent + (rest - depth) * STEP) + path.get(rest)
-                        + (rest == path.size() - 1 ? ": " + value : ":"));
-                }
-                add(lines, from, to, parent, added);
-                return Optional.of((marked ? MARK : "") + lines.text());
-            }
-            if (last) {
-                Optional<String> line = replace(lines, found, indent, key, value);
-                if (line.isEmpty()) {
-                    return Optional.empty();
-                }
-                lines.set(found, line.get());
-                return Optional.of((marked ? MARK : "") + lines.text());
+            if (found < 0 || depth == path.size() - 1) {
+                return Optional.of(new Spot(depth, from, to, parent, indent, found));
             }
             String rest = lines.get(found).substring(TextLines.colon(lines.get(found), key, indent) + 1).strip();
             if (!rest.isEmpty() && !rest.startsWith("#")) {

@@ -37,6 +37,7 @@ class CeTinkerImportTest {
         Map.entry("SWEEPING_EDGE", "sweeping_edge"));
 
     private MemoryFile file = new MemoryFile("tinkerer.yml", SHIPPED);
+    private final MemoryFile lang = CeConfigFixture.lang();
     private Set<String> catalog = CeFilesFixture.CATALOG;
     private Set<String> server = CeFilesFixture.SERVER;
 
@@ -45,7 +46,7 @@ class CeTinkerImportTest {
         edit.accept(yaml);
         ImportReport.Builder report = ImportReport.builder();
         new CeTinkerImport(CeConfigFixture.DEFAULTS, CeAliases.load(), () -> catalog, server)
-            .run(yaml, file, dryRun, report);
+            .run(yaml, false, file, new CeLangImport.Lang(lang, false, report), dryRun, report);
         return report.build();
     }
 
@@ -531,20 +532,42 @@ class CeTinkerImportTest {
     void editedTextsAndItemsNameWhatToSetByHand() throws IOException {
         ImportReport report = run(yaml -> {
             yaml.set("Settings.GUIName", "&cSell your things");
-            yaml.set("Settings.TradeButton", "&eClick to accept the trade");
+            yaml.set("Settings.TradeButton", "&eTrade it all");
             yaml.set("Settings.TradeButton-Type", "EMERALD");
             yaml.set("Settings.BottleOptions.Model.Key", "bottle");
             yaml.set("Settings.BottleOptions.Lore", List.of("&a%total% XP"));
         });
 
         assertThat(report.skipped()).containsExactlyInAnyOrder(
-            SOURCE + "Settings.GUIName is not imported. Set gui.tinkerer.title in the lang file by hand.",
             SOURCE + "Settings.TradeButton-Type EMERALD is not imported. The item is fixed in Glintwork.",
-            SOURCE + "Settings.BottleOptions.Model.Key bottle is not imported. Glintwork has no item model setting.",
-            SOURCE + "Settings.BottleOptions.Lore is not imported. Set xp-bottle.lore in the lang file by hand."
-                + " <points> stands for %total%.");
-        assertThat(report.imported()).isEmpty();
-        assertThat(report.warnings()).isEmpty();
+            SOURCE + "Settings.BottleOptions.Model.Key bottle is not imported. Glintwork has no item model setting.");
+        assertThat(report.imported()).containsExactly(
+            "lang/en.yml: gui.tinkerer.title Tinkerer to Sell your things",
+            "lang/en.yml: gui.tinkerer.confirm.name <green>Sell to <green>Trade it all",
+            "lang/en.yml: xp-bottle.lore to <!italic><gold><points> XP");
+        assertThat(report.warnings()).containsExactly("The colours of the texts of Tinker.yml are not imported. Each"
+            + " text keeps the style its line has in lang/en.yml.", "Items made before the import keep the name and"
+            + " lore they have, and do not stack with new ones.");
+        assertThat(lang.writes).isEqualTo(1);
+        assertThat(file.writes).isZero();
+    }
+
+    @Test
+    void theTextsAreImportedWithoutATinkererFileAndNotWithoutALanguageFile() throws IOException {
+        file = new MemoryFile("tinkerer.yml", null);
+        YamlConfiguration yaml = CeConfigFixture.source(CeKeys.TINKER);
+        yaml.set("Settings.GUIName", "Sell your things");
+        ImportReport.Builder none = ImportReport.builder();
+
+        ImportReport report = run(edit -> edit.set("Settings.GUIName", "Sell your things"));
+        new CeTinkerImport(CeConfigFixture.DEFAULTS, CeAliases.load(), () -> catalog, server)
+            .run(yaml, false, CeFilesFixture.tinkerer(), null, false, none);
+
+        assertThat(report.imported()).containsExactly("lang/en.yml: gui.tinkerer.title Tinkerer to Sell your things");
+        assertThat(report.skipped()).containsExactly("tinkerer.yml does not exist, so no tinkerer amount is"
+            + " imported.");
+        assertThat(none.build().imported()).isEmpty();
+        assertThat(none.build().skipped()).isEmpty();
     }
 
     @Test

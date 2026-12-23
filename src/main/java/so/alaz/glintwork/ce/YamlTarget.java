@@ -16,7 +16,8 @@ import so.alaz.taffy.platform.ImportReport;
 
 /**
  * One YAML file of Glintwork while the import edits it. A group of changes is kept only when every change could be
- * made on the line of its key, no other key changed, and the file still loads.
+ * made on the line of its key, no other key changed, and the file still loads. The same holds for a key that is
+ * removed.
  */
 final class YamlTarget {
 
@@ -141,6 +142,30 @@ final class YamlTarget {
             return new Rejected(problem.get());
         }
         text = edited;
+        yaml = parsed;
+        return new Done();
+    }
+
+    /** Removes the key {@code path} with everything beneath it, or changes nothing. A key the file lacks is done. */
+    Outcome remove(String path) {
+        if (!yaml.contains(path)) {
+            return new Done();
+        }
+        Optional<String> edited = YamlEdit.remove(text, Arrays.asList(path.split("\\.")));
+        if (edited.isEmpty()) {
+            return new Form();
+        }
+        Map<String, Object> expected = leaves(yaml);
+        expected.keySet().removeIf(leaf -> leaf.equals(path) || leaf.startsWith(path + "."));
+        YamlConfiguration parsed = parse(edited.get());
+        if (parsed == null || !leaves(parsed).equals(expected)) {
+            return new Form();
+        }
+        Optional<String> problem = loader.apply(parsed);
+        if (problem.isPresent()) {
+            return new Rejected(problem.get());
+        }
+        text = edited.get();
         yaml = parsed;
         return new Done();
     }

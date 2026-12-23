@@ -72,15 +72,21 @@ class CeKeysTest {
         for (CeKeys.Rule rule : CeKeys.all(FILE)) {
             assertThat(rule.note() != null).as(rule.pattern()).isEqualTo(rule.kind() == CeKeys.Kind.NOTED);
             if (rule.kind() != CeKeys.Kind.NOTED) {
-                assertThat(rule.shape()).as(rule.pattern()).isEqualTo(CeKeys.Shape.VALUE);
+                CeKeys.Shape shape = CeLangImport.entries(FILE).stream()
+                    .filter(entry -> entry.pattern().equals(rule.pattern())).findFirst()
+                    .map(entry -> entry.form() == CeLangImport.Form.SUFFIX ? CeKeys.Shape.SPACED : CeKeys.Shape.TEXT)
+                    .orElse(CeKeys.Shape.VALUE);
+                assertThat(rule.shape()).as(rule.pattern()).isEqualTo(shape);
             }
             if (rule.shape() != CeKeys.Shape.VALUE) {
                 assertThat(rule.absent()).as(rule.pattern()).isNull();
             }
         }
-        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(63)
+        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(115)
+            .filteredOn(rule -> rule.shape() == CeKeys.Shape.VALUE).hasSize(78)
             .allSatisfy(rule -> assertThat(rule.absent() == null).as(rule.pattern())
-                .isEqualTo(rule.pattern().endsWith("Dust.PercentRange.Min")));
+                .isEqualTo(rule.pattern().endsWith("Dust.PercentRange.Min")
+                    || rule.pattern().equals("Categories.*.Item")));
     }
 
     @Test
@@ -107,27 +113,17 @@ class CeKeysTest {
         assertThat(CeKeys.rule(CeKeys.TINKER, "Tinker.Crazy-Enchantments.Viper.Items")).isPresent();
         assertThat(CeKeys.rule(CeKeys.TINKER, "Tinker.Crazy-Enchantments.Viper.Book")).isPresent();
         assertThat(CeKeys.rule(CeKeys.TINKER, "Tinker.Crazy-Enchantments.Viper.Other")).isEmpty();
-        assertThat(CeKeys.rule(CeKeys.TINKER, "Settings.GUIName").orElseThrow().note())
-            .isEqualTo("Set gui.tinkerer.title in the lang file by hand.");
+        assertThat(CeKeys.rule(CeKeys.TINKER, "Settings.GUIName").orElseThrow().kind())
+            .isEqualTo(CeKeys.Kind.IMPORTED);
+        assertThat(CeKeys.rule(CeKeys.TINKER, "Settings.GUIName").orElseThrow().note()).isNull();
+        assertThat(CeKeys.rule(CeKeys.TINKER, "Settings.TradeButton-Type").orElseThrow().kind())
+            .isEqualTo(CeKeys.Kind.NOTED);
         assertThat(CeKeys.rule(CeKeys.TINKER, "Settings.BottleOptions.Lore").orElseThrow().shape())
             .isEqualTo(CeKeys.Shape.TEXT);
         assertThat(CeKeys.rule(CeKeys.BLOCKS, "Block-List").orElseThrow().shape()).isEqualTo(CeKeys.Shape.IDS);
         assertThat(CeKeys.rule(CeKeys.HEADS, "HeadOdds.ZOMBIE_HEAD").orElseThrow().kind())
             .isEqualTo(CeKeys.Kind.UNREAD);
         assertThat(CeKeys.rule(CeKeys.HEADS, "HeadOdds")).isEmpty();
-    }
-
-    @Test
-    void everyKeyOfTheLangFileANoteOfTinkerNamesIsInTheShippedFile() {
-        YamlConfiguration lang = CeConfigFixture.parse(CeConfigFixture.shipped("/lang/en.yml"));
-        Pattern named = Pattern.compile("Set (\\S+) in the lang file by hand\\.");
-
-        for (CeKeys.Rule rule : CeKeys.all(CeKeys.TINKER)) {
-            Matcher note = named.matcher(String.valueOf(rule.note()));
-            if (note.find()) {
-                assertThat(lang.contains(note.group(1))).as(rule.pattern() + ": " + note.group(1)).isTrue();
-            }
-        }
     }
 
     @Test
@@ -142,7 +138,10 @@ class CeKeysTest {
         assertThat(CeKeys.rule(FILE, "Categories.Heroic.Cost").orElseThrow().absent()).isEqualTo("100");
         assertThat(CeKeys.rule(FILE, "Settings.EnchantmentOptions.Ally-Mobs.Fox").orElseThrow().shape())
             .isEqualTo(CeKeys.Shape.TEXT);
-        assertThat(CeKeys.rule(FILE, "Categories.Common.Name").orElseThrow().note())
-            .isEqualTo("Set category.<id>.name in the lang file by hand.");
+        assertThat(CeKeys.rule(FILE, "Categories.Common.Name").orElseThrow().kind())
+            .isEqualTo(CeKeys.Kind.IMPORTED);
+        assertThat(CeKeys.rule(FILE, "Categories.Common.Lore").orElseThrow().kind()).isEqualTo(CeKeys.Kind.NOTED);
+        assertThat(CeKeys.rule(FILE, "Categories.Common.LostBook.Name").orElseThrow().kind())
+            .isEqualTo(CeKeys.Kind.NOTED);
     }
 }

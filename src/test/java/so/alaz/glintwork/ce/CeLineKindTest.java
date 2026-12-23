@@ -19,9 +19,14 @@ class CeLineKindTest {
 
     @Test
     void eachLineOfTheStepsGetsItsHeading() {
-        assertThat(skipped(noted(CeKeys.CONFIG, "Settings.InvName", "x"))).isEqualTo(CeLineKind.BY_HAND);
+        assertThat(skipped(noted(CeKeys.CONFIG, "Settings.BlackSmith.Transaction.Costs.Power-Up", 7)))
+            .isEqualTo(CeLineKind.BY_HAND);
+        assertThat(skipped("config.yml of CrazyEnchantments: Settings.InvName holds %player%, which gui.shop.title has"
+            + " no placeholder for, so it is not imported. Set gui.shop.title in lang/en.yml by hand."))
+            .isEqualTo(CeLineKind.BY_HAND);
         assertThat(skipped(noted(CeKeys.CONFIG, "Settings.CESuccessOverride", 50))).isEqualTo(CeLineKind.BY_HAND);
-        assertThat(skipped(noted(CeKeys.CONFIG, "Settings.Tinker.InGUI", false))).isEqualTo(CeLineKind.BY_HAND);
+        assertThat(skipped("config.yml of CrazyEnchantments: Settings.GUISize 50 is not a multiple of 9 from 9 to 54,"
+            + " so it is not imported. Set rows in menus/shop.yml by hand.")).isEqualTo(CeLineKind.BY_HAND);
         assertThat(skipped("config.yml of CrazyEnchantments: MaxAmountOfEnchantmentsToggle false is not imported, and"
             + " neither is the limit. Glintwork always has a limit: for no limit, set enchanting.limit and"
             + " enchanting.base-limit to 100 by hand.")).isEqualTo(CeLineKind.BY_HAND);
@@ -116,7 +121,7 @@ class CeLineKindTest {
         assertThat(CeLineKind.open("groups.yml could not be read or written: Access is denied")).isTrue();
         assertThat(CeLineKind.open("Viper: Categories names Epic, which categories.yml does not have. Add it there,"
             + " then import again.")).isTrue();
-        assertThat(CeLineKind.open(noted(CeKeys.CONFIG, "Settings.InvName", "x"))).isFalse();
+        assertThat(CeLineKind.open(noted(CeKeys.CONFIG, "Settings.Prefix", "x"))).isFalse();
         assertThat(CeLineKind.open("Messages.yml of CrazyEnchantments is not imported. Glintwork words its messages in"
             + " the files of its lang folder.")).isFalse();
         assertThat(CeLineKind.of(false, "GKitz.yml of CrazyEnchantments holds the 3 kits it ships with: Hero,"

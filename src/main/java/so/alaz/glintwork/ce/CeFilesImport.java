@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.MaterialSource;
 import so.alaz.taffy.platform.ImportReport;
 
@@ -31,13 +32,15 @@ public final class CeFilesImport {
     /**
      * Imports the parsed {@code Tinker.yml} {@code source}.
      *
+     * @param latin1 whether the file was read as Latin-1, so that a letter outside ASCII may be wrong
      * @param tinkerer the {@code tinkerer.yml} of Glintwork
+     * @param lang where the texts go, or {@code null} when no text is imported
      * @param dryRun whether nothing is written
      * @throws IOException when {@code tinkerer} cannot be read or written
      */
-    void tinker(YamlConfiguration source, ImportFile tinkerer, boolean dryRun, ImportReport.Builder report)
-        throws IOException {
-        tinker.run(source, tinkerer, dryRun, report);
+    void tinker(YamlConfiguration source, boolean latin1, ImportFile tinkerer, CeLangImport.@Nullable Lang lang,
+                boolean dryRun, ImportReport.Builder report) throws IOException {
+        tinker.run(source, latin1, tinkerer, lang, dryRun, report);
     }
 
     /**
