@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.taffy.platform.ImportReport;
@@ -18,10 +19,11 @@ class CeConfigImportTest {
     private final YamlConfiguration source = CeConfigFixture.source();
     private final MemoryFile categories = CeConfigFixture.categories();
     private final MemoryFile config = CeConfigFixture.config();
+    private final MemoryFile shop = CeConfigFixture.shop();
     private final MemoryFile lang = CeConfigFixture.lang();
 
     private ImportReport run(boolean dryRun) {
-        return CeConfigFixture.run(source, categories, config, lang, dryRun);
+        return CeConfigFixture.run(source, categories, config, shop, lang, dryRun);
     }
 
     private void untouched(YamlConfiguration defaults, int read) {
@@ -67,28 +69,34 @@ class CeConfigImportTest {
     void aPreviewReportsWhatARealRunDoesAndWritesNothing() {
         source.set("Categories.Common.Cost", 35);
         source.set("Settings.EnchantmentOptions.Limit.Default-Limit", 5);
+        source.set("Settings.Info.Slot", 45);
         source.set("Settings.GUISize", 45);
         String categoriesBefore = categories.text;
         String configBefore = config.text;
+        String shopBefore = shop.text;
 
         ImportReport preview = run(true);
 
-        assertThat(categories.writes + config.writes).isZero();
+        assertThat(categories.writes + config.writes + shop.writes).isZero();
         assertThat(categories.text).isEqualTo(categoriesBefore);
         assertThat(config.text).isEqualTo(configBefore);
+        assertThat(shop.text).isEqualTo(shopBefore);
         ImportReport applied = run(false);
         assertThat(preview).isEqualTo(applied);
         assertThat(applied.imported()).containsExactly("categories.yml: common cost 20 xp_levels to 35 xp_levels",
             "config.yml: enchanting.limit 10 to 5",
-            "config.yml: enchanting.base-limit 8 to 5, so that enchanting.limit 5 holds");
+            "config.yml: enchanting.base-limit 8 to 5, so that enchanting.limit 5 holds",
+            "menus/shop.yml: rows 6 to 5", "menus/shop.yml: buttons.info.slot 49 to 44");
+        assertThat(applied.skipped()).isEmpty();
         assertThat(categories.writes).isEqualTo(1);
         assertThat(config.writes).isEqualTo(1);
+        assertThat(shop.writes).isEqualTo(1);
     }
 
     @Test
     void anEditedKeyThatIsNotImportedNamesWhatToSetByHand() {
-        source.set("Settings.GUISize", 45);
-        source.set("Categories.Common.Slot", 5);
+        source.set("Categories.Common.Lore", List.of("&7Cheap books"));
+        source.set("Settings.Slot_Crystal.Slot", 5);
         source.set("Settings.Prefix", "&8[&bShop&8] ");
         source.set("Settings.EnchantmentOptions.Wings.Regions", List.of("Spawn"));
         source.set("Settings.Scrambler.Player", "Notch");
@@ -99,9 +107,10 @@ class CeConfigImportTest {
 
         assertThat(report.imported()).isEmpty();
         assertThat(report.skipped()).containsExactlyInAnyOrder(
-            SOURCE + "Settings.GUISize 45 is not imported. Set rows in menus/shop.yml by hand. It is GUISize divided"
-                + " by 9.",
-            SOURCE + "Categories.Common.Slot 5 is not imported. Set categories.common in menus/shop.yml by hand.",
+            SOURCE + "Categories.Common.Lore is not imported. Glintwork writes the lore of a category button itself,"
+                + " from gui.shop.category in the lang file.",
+            SOURCE + "Settings.Slot_Crystal.Slot 5 is not imported. Glintwork sells it on a page behind"
+                + " buttons.crystals in menus/shop.yml.",
             SOURCE + "Settings.Prefix is not imported. Glintwork has no prefix.",
             SOURCE + "Settings.EnchantmentOptions.Wings.Regions is not imported. Set regions in"
                 + " enchantments/wings.yml by hand.",
@@ -111,7 +120,7 @@ class CeConfigImportTest {
             SOURCE + "Settings.EnchantmentOptions.Ally-Mobs.Wolf is not imported. Glintwork has no such setting.");
         assertThat(report.read()).isEqualTo(CeConfigFixture.leaves(source));
         assertThat(categories.writes + config.writes).isZero();
-        assertThat(lang.reads).isZero();
+        assertThat(shop.reads + lang.reads).isZero();
     }
 
     @Test
@@ -130,8 +139,13 @@ class CeConfigImportTest {
         assertThat(report.imported()).containsExactly("lang/en.yml: category.common.name Common to Basic",
             "lang/en.yml: gui.shop.title Enchantment shop to My Shop",
             "categories.yml: common cost 20 xp_levels to 35 xp_levels");
-        assertThat(report.skipped()).containsExactly("Categories.Heroic: categories.yml has no category heroic, so"
-            + " nothing of it is imported. Add it there, then import again.",
+        String range = " Min -1, Max -1 is not a range Glintwork takes (0 to 100, Min not above Max), so it is not"
+            + " imported. Set categories.heroic.";
+        assertThat(report.skipped()).containsExactly(
+            SOURCE + "Categories.Heroic.EnchOptions.SuccessPercent" + range + "success in categories.yml by hand.",
+            SOURCE + "Categories.Heroic.EnchOptions.DestroyPercent" + range + "destroy in categories.yml by hand.",
+            "Categories.Heroic: categories.yml has no category heroic, and it is not added, since the values named"
+                + " above are not imported. Add it there by hand, then import again.",
             SOURCE + "Settings.Scrambler.GUI.Pointer.Name is not imported. The scrambler menu of Glintwork has no"
                 + " pointer.",
             SOURCE + "Categories.Common.Lore is not imported. Glintwork writes the lore of a category button itself,"
@@ -150,7 +164,8 @@ class CeConfigImportTest {
         source.set("Settings.InvName", "&4My Shop");
         ImportReport.Builder report = ImportReport.builder();
 
-        new CeConfigImport(CeConfigFixture.DEFAULTS).run(source, false, categories, config, null, false, report);
+        new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL).run(source, false,
+            new CeConfigImport.Targets(categories, config, shop), null, false, report);
 
         assertThat(report.build().imported()).containsExactly("categories.yml: common cost 20 xp_levels to 35"
             + " xp_levels");
@@ -271,5 +286,72 @@ class CeConfigImportTest {
             + " categories.common.rarity 60 and 2 is not imported. The file would not load with it:"
             + " categories.common.cost is above 50");
         assertThat(target.yaml().getInt("categories.common.rarity")).isEqualTo(1);
+    }
+
+    private void ultimate() {
+        source.set("Categories.Ultimate.Slot", 14);
+        source.set("Categories.Ultimate.Item", "NETHER_STAR");
+        source.set("Categories.Ultimate.Name", "&5Ultimate");
+        source.set("Categories.Ultimate.EnchOptions.SuccessPercent.Min", 20);
+        source.set("Categories.Ultimate.EnchOptions.SuccessPercent.Max", 60);
+        source.set("Categories.Ultimate.EnchOptions.DestroyPercent.Min", 5);
+        source.set("Categories.Ultimate.EnchOptions.DestroyPercent.Max", 30);
+    }
+
+    private Set<String> ids(boolean dryRun) throws Exception {
+        ImportReport.Builder report = ImportReport.builder();
+        return new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL).run(source, false,
+            new CeConfigImport.Targets(categories, config, shop), new CeLangImport.Lang(lang, false, report), dryRun,
+            report);
+    }
+
+    @Test
+    void theRunReturnsTheCategoriesOfTheFile() throws Exception {
+        assertThat(ids(true)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical");
+        ultimate();
+
+        assertThat(ids(true)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "ultimate");
+        assertThat(categories.text).isEqualTo(CeConfigFixture.shipped("/categories.yml"));
+        categories.stale = true;
+        assertThat(ids(false)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical");
+        categories.stale = false;
+        assertThat(ids(false)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "ultimate");
+        assertThat(ids(false)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "ultimate");
+        categories.text = null;
+        assertThat(ids(false)).isEmpty();
+        categories.text = CeConfigFixture.shipped("/categories.yml");
+        source.set("Categories", null);
+        assertThat(ids(false)).isEmpty();
+    }
+
+    @Test
+    void aRefusedWriteOfCategoriesAddsNoButtonAndNoName() {
+        ultimate();
+        categories.stale = true;
+
+        ImportReport report = run(false);
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).containsExactly("categories.yml changed while the import ran, so nothing was"
+            + " written to it. Import again.");
+        assertThat(report.warnings()).noneMatch(line -> line.contains("ultimate has no color"));
+        assertThat(shop.reads + lang.reads).isZero();
+    }
+
+    @Test
+    void theOtherKeysOfAnAddedCategoryKeepTheirLines() {
+        ultimate();
+        source.set("Categories.Ultimate.Glowing", true);
+        source.set("Categories.Ultimate.Lore", List.of("&7The best books"));
+
+        ImportReport report = run(false);
+
+        assertThat(report.imported()).hasSize(3);
+        assertThat(report.skipped()).containsExactly(
+            SOURCE + "Categories.Ultimate.Glowing true is not imported. Glintwork has no such setting for a shop"
+                + " button.",
+            SOURCE + "Categories.Ultimate.Lore is not imported. Glintwork writes the lore of a category button itself,"
+                + " from gui.shop.category in the lang file.");
+        assertThat(report.read()).isEqualTo(CeConfigFixture.leaves(source));
     }
 }

@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
@@ -18,6 +19,7 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.config.TinkererFile;
+import so.alaz.glintwork.gui.ShopFile;
 import so.alaz.taffy.config.AtomicWriter;
 import so.alaz.taffy.platform.ImportReport;
 import so.alaz.taffy.platform.Importer;
@@ -25,9 +27,10 @@ import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * The import from the folder of CrazyEnchantments, which it only reads. It changes six targets in the data folder
- * of Glintwork: {@code categories.yml}, {@code config.yml}, the definition files in the {@code enchantments} folder,
- * the language file of the default locale in the {@code lang} folder, {@code groups.yml} and {@code tinkerer.yml}.
+ * The import from the folder of CrazyEnchantments, which it only reads. It changes seven targets in the data folder
+ * of Glintwork: {@code categories.yml}, {@code config.yml}, {@code menus/shop.yml}, the definition files in the
+ * {@code enchantments} folder, the language file of the default locale in the {@code lang} folder,
+ * {@code groups.yml} and {@code tinkerer.yml}.
  * It keeps a copy of each file it changes in {@code backups/import}. {@code config.yml}, {@code Enchantments.yml},
  * {@code Enchantment-Types.yml}, {@code BlockList.yml}, {@code Tinker.yml} and {@code HeadMap.yml} are imported
  * apart and in that order, so that one of them missing or broken does not keep the others from being imported.
@@ -45,6 +48,7 @@ public final class CeImporter implements Importer {
     private static final String TYPES = "Enchantment-Types.yml";
     private static final String CONFIG = "config.yml";
     private static final String CATEGORIES = "categories.yml";
+    private static final String SHOP = ShopFile.NAME;
     private static final String GROUPS = "groups.yml";
     private static final String BLAST = "enchantments/blast.yml";
     private static final String MESSAGES = "Messages.yml";
@@ -143,8 +147,8 @@ public final class CeImporter implements Importer {
         } catch (IOException failure) {
             report.skipped(LANG + " could not be read: " + failure.getMessage());
         }
-        config(lang, dryRun, backups, report);
-        enchantments(lang, dryRun, backups, report);
+        Set<String> onDisk = config(lang, dryRun, backups, report);
+        enchantments(lang, dryRun, onDisk, backups, report);
         StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
         ImportReport.Builder part = ImportReport.builder();
         types(staged, part);
@@ -273,12 +277,20 @@ public final class CeImporter implements Importer {
         }
     }
 
-    private void config(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
-                        ImportReport.Builder report) {
+    /**
+     * Imports the {@code config.yml} of CrazyEnchantments.
+     *
+     * @param lang where the texts go, which the step changes without writing the file, or {@code null} when no
+     *     text is imported
+     * @return the ids of the categories {@code categories.yml} holds once the step is over, or none when the step
+     *     did not come to read it
+     */
+    private Set<String> config(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
+                               ImportReport.Builder report) {
         Path file = source.resolve(CONFIG);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no setting or category is imported.");
-            return;
+            return Set.of();
         }
         YamlConfiguration yaml = new YamlConfiguration();
         boolean latin1;
@@ -289,20 +301,32 @@ public final class CeImporter implements Importer {
         } catch (InvalidConfigurationException failure) {
             report.warning(CONFIG + " of CrazyEnchantments has errors, so no setting or category is imported: "
                 + failure.getMessage());
-            return;
+            return Set.of();
         } catch (IOException failure) {
             report.skipped(CONFIG + " of CrazyEnchantments could not be read: " + failure.getMessage());
-            return;
+            return Set.of();
         }
         try {
-            config.run(yaml, latin1, file(dataFolder.resolve(CATEGORIES), CATEGORIES, backups),
-                file(dataFolder.resolve(CONFIG), CONFIG, backups), lang, dryRun, report);
+            return config.run(yaml, latin1, new CeConfigImport.Targets(
+                file(dataFolder.resolve(CATEGORIES), CATEGORIES, backups),
+                file(dataFolder.resolve(CONFIG), CONFIG, backups), file(dataFolder.resolve(SHOP), SHOP, backups)),
+                lang, dryRun, report);
         } catch (IOException failure) {
-            report.skipped(CATEGORIES + " or " + CONFIG + " could not be read or written: " + failure.getMessage());
+            report.skipped(CATEGORIES + ", " + CONFIG + (lang == null ? " or " + SHOP
+                : ", " + SHOP + " or " + lang.file().name()) + " could not be read or written: "
+                + failure.getMessage());
+            return Set.of();
         }
     }
 
-    private void enchantments(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
+    /**
+     * Imports {@code Enchantments.yml}.
+     *
+     * @param lang where the names and descriptions go, which the step changes without writing the file, or
+     *     {@code null} when no text is imported
+     * @param onDisk the ids of the categories {@code categories.yml} holds
+     */
+    private void enchantments(CeLangImport.@Nullable Lang lang, boolean dryRun, Set<String> onDisk, Path backups,
                               ImportReport.Builder report) {
         Path file = source.resolve(FILE);
         if (!Files.isRegularFile(file)) {
@@ -341,7 +365,7 @@ public final class CeImporter implements Importer {
             public boolean write(String id, String before, String after) throws IOException {
                 return replace(folder.resolve(id + ".yml"), before, after, backups);
             }
-        }, dryRun, report);
+        }, onDisk, dryRun, report);
         if (lang == null) {
             return;
         }

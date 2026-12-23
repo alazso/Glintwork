@@ -155,4 +155,53 @@ class YamlTargetTest {
         assertThat(file.writes).isZero();
         assertThat(file.text).isEqualTo(TEXT);
     }
+
+    @Test
+    void aRemovedKeyLeavesTheTextAndItsParse() throws IOException {
+        YamlTarget target = open();
+
+        assertThat(target.remove("tiers.rare.range")).isEqualTo(new YamlTarget.Done());
+        assertThat(target.remove("tiers.common")).isEqualTo(new YamlTarget.Done());
+
+        assertThat(target.changed()).isTrue();
+        assertThat(target.yaml().contains("tiers.common")).isFalse();
+        assertThat(target.yaml().getInt("tiers.rare.cost")).isEqualTo(20);
+        assertThat(target.original().contains("tiers.common")).isTrue();
+        assertThat(target.write(false)).isTrue();
+        assertThat(file.text).isEqualTo("tiers:\n  rare:\n    cost: 20 # books\n");
+    }
+
+    @Test
+    void aKeyTheFileLacksIsRemovedAlready() throws IOException {
+        YamlTarget target = open();
+
+        assertThat(target.remove("tiers.epic")).isEqualTo(new YamlTarget.Done());
+        assertThat(target.remove("other")).isEqualTo(new YamlTarget.Done());
+
+        assertThat(target.changed()).isFalse();
+        assertThat(target.yaml()).isSameAs(target.original());
+    }
+
+    @Test
+    void aRemovalTheLoaderRefusesOrTheFormKeepsIsNotMade() throws IOException {
+        file.text = TEXT + "flow: {a: 1, b: 2}\nlist:\n- one\n- two\nkept: 1\n";
+        YamlTarget target = YamlTarget.open(file, yaml -> yaml.contains("kept") ? Optional.empty()
+            : Optional.of("kept is missing"), "no tier", report);
+
+        assertThat(target.remove("kept")).isEqualTo(new YamlTarget.Rejected("kept is missing"));
+        assertThat(target.remove("flow.a")).isEqualTo(new YamlTarget.Form());
+        assertThat(target.remove("tiers.common.range.min")).isEqualTo(new YamlTarget.Form());
+
+        assertThat(target.changed()).isFalse();
+        assertThat(target.yaml().getInt("flow.a")).isEqualTo(1);
+    }
+
+    @Test
+    void aRemovalThatWouldReachAnotherKeyIsNotMade() throws IOException {
+        file.text = "tiers:\n  common: [1,\n  2]\n  rare: 3\n";
+        YamlTarget target = open();
+
+        assertThat(target.remove("tiers.common")).isEqualTo(new YamlTarget.Form());
+        assertThat(target.yaml().getInt("tiers.rare")).isEqualTo(3);
+    }
 }

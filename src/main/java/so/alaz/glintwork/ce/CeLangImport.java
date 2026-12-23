@@ -187,7 +187,7 @@ final class CeLangImport {
     /**
      * Imports the edited texts of the parsed {@code config.yml} {@code source}.
      *
-     * @param whole the names of the categories of which nothing is imported
+     * @param whole the names of the categories whose name is not imported
      * @param latin1 whether the file was read as Latin-1, so that a letter outside ASCII may be wrong
      * @param lang where the texts go
      * @param dryRun whether nothing is written

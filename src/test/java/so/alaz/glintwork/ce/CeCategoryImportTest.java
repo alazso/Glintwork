@@ -20,9 +20,11 @@ class CeCategoryImportTest {
     private final YamlConfiguration source = CeConfigFixture.source();
     private final MemoryFile categories = CeConfigFixture.categories();
     private final MemoryFile config = CeConfigFixture.config();
+    private final MemoryFile shop = CeConfigFixture.shop();
+    private final MemoryFile lang = CeConfigFixture.lang();
 
     private ImportReport run() {
-        return CeConfigFixture.run(source, categories, config, false);
+        return CeConfigFixture.run(source, categories, config, shop, lang, false);
     }
 
     private Categories read() {
@@ -323,7 +325,7 @@ class CeCategoryImportTest {
 
         ImportReport report = run();
 
-        assertThat(report.imported()).isEmpty();
+        assertThat(report.imported()).containsExactly("lang/en.yml: category.epic.name none to Epic");
         assertThat(report.skipped()).containsExactly("categories.yml: categories.epic.cost could not be set to 90. The"
             + " file writes it in a form the import does not change. Set it by hand.");
         assertThat(categories.writes).isZero();
@@ -340,9 +342,13 @@ class CeCategoryImportTest {
         ImportReport report = run();
 
         assertThat(report.imported()).isEmpty();
+        String range = " Min -1, Max -1 is not a range Glintwork takes (0 to 100, Min not above Max), so it is not"
+            + " imported. Set categories.heroic.";
         assertThat(report.skipped()).containsExactly(
-            "Categories.Heroic: categories.yml has no category heroic, so nothing of it is imported. Add it there,"
-                + " then import again.",
+            SOURCE + "Categories.Heroic.EnchOptions.SuccessPercent" + range + "success in categories.yml by hand.",
+            SOURCE + "Categories.Heroic.EnchOptions.DestroyPercent" + range + "destroy in categories.yml by hand.",
+            "Categories.Heroic: categories.yml has no category heroic, and it is not added, since the values named"
+                + " above are not imported. Add it there by hand, then import again.",
             "Categories.Epic Tier: the name is not a category id of Glintwork (lower case letters, digits and"
                 + " underscores, starting with a letter), so nothing of it is imported.",
             "Categories.common: Common already stands for the category common, so nothing of it is imported.",
@@ -439,5 +445,253 @@ class CeCategoryImportTest {
         assertThat(report.skipped()).containsExactly("categories.yml does not exist, so no category is imported.");
         assertThat(report.warnings()).containsExactly(CeConfigFixture.LIMITS, CeConfigFixture.UNSOLD_ITEMS,
             CeConfigFixture.PRICES);
+    }
+
+    private static final String ADDED = "categories.yml: ultimate added with rarity 5, cost 80 money, success {min: 20,"
+        + " max: 60}, destroy {min: 5, max: 30}, levels {min: 2, max: 6}, lost-book {enabled: true, cost: 150,"
+        + " currency: xp_levels}";
+
+    private void ultimate() {
+        source.set("Categories.Ultimate.Cost", 80);
+        source.set("Categories.Ultimate.Currency", "Vault");
+        source.set("Categories.Ultimate.Rarity", 5);
+        source.set("Categories.Ultimate.EnchOptions.SuccessPercent.Min", 20);
+        source.set("Categories.Ultimate.EnchOptions.SuccessPercent.Max", 60);
+        source.set("Categories.Ultimate.EnchOptions.DestroyPercent.Min", 5);
+        source.set("Categories.Ultimate.EnchOptions.DestroyPercent.Max", 30);
+        source.set("Categories.Ultimate.EnchOptions.MaxLvlToggle", true);
+        source.set("Categories.Ultimate.EnchOptions.LvlRange.Min", 2);
+        source.set("Categories.Ultimate.EnchOptions.LvlRange.Max", 6);
+        source.set("Categories.Ultimate.LostBook.InGUI", true);
+        source.set("Categories.Ultimate.LostBook.Cost", 150);
+        source.set("Categories.Ultimate.LostBook.Currency", "XP_Level");
+    }
+
+    @Test
+    void anAddedCategoryIsWrittenAsABlock() {
+        ultimate();
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).containsExactly(ADDED, "lang/en.yml: category.ultimate.name none to Ultimate");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(categories.text).isEqualTo(SHIPPED + """
+              ultimate:
+                rarity: 5
+                cost: 80
+                currency: money
+                success: {min: 20, max: 60}
+                destroy: {min: 5, max: 30}
+                levels: {min: 2, max: 6}
+                lost-book: {enabled: true, cost: 150, currency: xp_levels}
+            """);
+        assertThat(categories.writes).isEqualTo(1);
+        Categories read = read();
+        assertThat(read.ids()).containsExactly("common", "rare", "legendary", "mythical", "ultimate");
+        assertThat(read.find("ultimate").orElseThrow().success()).isEqualTo(new IntRange(20, 60));
+        assertThat(read.find("ultimate").orElseThrow().levels()).isEqualTo(new IntRange(2, 6));
+        assertThat(read.lostBook("ultimate")).contains(new Price(true, 150, "xp_levels"));
+    }
+
+    @Test
+    void anAddedCategoryTakesTheValuesCrazyEnchantmentsUsesForMissingKeys() {
+        source.set("Categories.Plain.EnchOptions.SuccessPercent.Min", 10);
+        source.set("Categories.Plain.EnchOptions.SuccessPercent.Max", 20);
+        source.set("Categories.Plain.EnchOptions.DestroyPercent.Min", 0);
+        source.set("Categories.Plain.EnchOptions.DestroyPercent.Max", 5);
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).containsExactly("categories.yml: plain added with rarity 0, cost 100 xp_points,"
+            + " success {min: 10, max: 20}, destroy {min: 0, max: 5}, levels {min: 1, max: 255}, lost-book {enabled:"
+            + " false, cost: 100, currency: xp_points}", "lang/en.yml: category.plain.name none to Plain");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.warnings()).doesNotContain(MONEY).contains(CeConfigFixture.UNSOLD);
+        assertThat(read().find("plain").orElseThrow().levels()).isEqualTo(new IntRange(1, 255));
+        assertThat(read().lostBook("plain")).contains(new Price(false, 100, "xp_points"));
+    }
+
+    @Test
+    void anAddedCategoryWithABadValueIsNotAdded() {
+        ultimate();
+        source.set("Categories.Ultimate.Cost", "abc");
+        source.set("Categories.Ultimate.Rarity", -1);
+        source.set("Categories.Ultimate.EnchOptions.SuccessPercent.Min", 70);
+        source.set("Categories.Ultimate.EnchOptions.MaxLvlToggle", "sometimes");
+        source.set("Categories.Ultimate.LostBook.InGUI", "maybe");
+        source.set("Categories.Ultimate.LostBook.Currency", "Gems");
+        source.set("Categories.Ultimate.Slot", 14);
+        String hand = " in categories.yml by hand.";
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).containsExactly(
+            SOURCE + "Categories.Ultimate.Rarity -1 is not a whole number from 0 to 1000000000, so it is not"
+                + " imported. Set categories.ultimate.rarity" + hand,
+            SOURCE + "Categories.Ultimate.Cost abc is not a whole number from 0 to 1000000000, so it is not imported."
+                + " Set categories.ultimate.cost" + hand,
+            SOURCE + "Categories.Ultimate.Currency Vault is not imported without its cost. Set"
+                + " categories.ultimate.currency" + hand,
+            SOURCE + "Categories.Ultimate.EnchOptions.SuccessPercent Min 70, Max 60 is not a range Glintwork takes (0"
+                + " to 100, Min not above Max), so it is not imported. Set categories.ultimate.success" + hand,
+            SOURCE + "Categories.Ultimate.EnchOptions.MaxLvlToggle sometimes is not true or false, so it is not"
+                + " imported. Set categories.ultimate.levels" + hand,
+            SOURCE + "Categories.Ultimate.LostBook.InGUI maybe is not true or false, so it is not imported. Set"
+                + " categories.ultimate.lost-book" + hand,
+            SOURCE + "Categories.Ultimate.LostBook.Currency Gems is no currency of CrazyEnchantments, which gave it for"
+                + " free. Set categories.ultimate.lost-book" + hand,
+            "Categories.Ultimate: categories.yml has no category ultimate, and it is not added, since the values"
+                + " named above are not imported. Add it there by hand, then import again.");
+        assertThat(categories.text).isEqualTo(SHIPPED);
+        assertThat(categories.writes + shop.reads + lang.reads).isZero();
+    }
+
+    @Test
+    void anAddedCategoryInAFileWithItsCategoriesOnOneLineGetsALine() {
+        categories.text = "config-version: 1\ncategories: {common: {rarity: 1, cost: 20, currency: xp_levels, success:"
+            + " {min: 40, max: 90}, destroy: {min: 0, max: 10}, levels: {min: 1, max: 2}}}\n";
+        String before = categories.text;
+        ultimate();
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).contains("Categories.Ultimate: the category ultimate could not be added to"
+            + " categories.yml, which writes its categories in a form the import does not change. Add it there by"
+            + " hand, then import again.");
+        assertThat(categories.text).isEqualTo(before);
+        assertThat(lang.reads).isZero();
+    }
+
+    @Test
+    void anAddedCategoryWarnsAboutItsColor() {
+        ultimate();
+
+        ImportReport report = run();
+
+        assertThat(report.warnings()).contains(
+            "categories.yml: ultimate has no color, so its books and enchantment lines are white. Set"
+                + " categories.ultimate.color to change that.",
+            CeCategoryImport.TOP, MONEY,
+            "CrazyEnchantments drew low levels more often. Glintwork draws every level of the range equally.");
+        assertThat(report.warnings()).noneMatch(line -> line.contains("which CrazyEnchantments does not have"));
+    }
+
+    private static final String RESTART = "The category ultimate is new. The shop shows its button after a restart"
+        + " of the server.";
+
+    @Test
+    void theRestartForTheButtonOfAnAddedCategoryIsNamedOnlyWhenTheButtonIsAdded() {
+        ultimate();
+        assertThat(run().warnings()).doesNotContain(RESTART);
+
+        categories.text = SHIPPED;
+        source.set("Categories.Ultimate.Slot", 14);
+        assertThat(run().warnings()).doesNotContain(RESTART);
+
+        categories.text = SHIPPED;
+        source.set("Categories.Ultimate.Item", "NETHER_STAR");
+        source.set("Categories.Ultimate.Slot", 20);
+        ImportReport taken = run();
+        assertThat(taken.skipped()).singleElement().asString().startsWith("menus/shop.yml: categories.ultimate.slot"
+            + " and categories.ultimate.material 19 and NETHER_STAR is not imported.");
+        assertThat(taken.warnings()).doesNotContain(RESTART);
+
+        categories.text = SHIPPED;
+        source.set("Categories.Ultimate.Slot", 14);
+        source.set("Categories.Ultimate.InGUI", false);
+        ImportReport hidden = run();
+        assertThat(hidden.imported()).containsExactly(ADDED);
+        assertThat(hidden.warnings()).doesNotContain(RESTART);
+        assertThat(shop.text).isEqualTo(CeConfigFixture.shipped("/menus/shop.yml"));
+
+        categories.text = SHIPPED;
+        source.set("Categories.Ultimate.InGUI", true);
+        ImportReport shown = run();
+        assertThat(shown.imported()).contains("menus/shop.yml: categories.ultimate added with slot 13 and material"
+            + " NETHER_STAR");
+        assertThat(shown.warnings()).containsOnlyOnce(RESTART);
+    }
+
+    @Test
+    void aDefaultCategoryOfCrazyEnchantmentsThatTheFileLacksIsNotAdded() {
+        String without = SHIPPED.substring(0, SHIPPED.indexOf("  mythical:"));
+        categories.text = without;
+        assertThat(CeConfigFixture.parse(without).contains("categories.legendary")).isTrue();
+        assertThat(CeConfigFixture.parse(without).contains("categories.mythical")).isFalse();
+
+        ImportReport untouched = run();
+
+        assertThat(untouched.imported()).isEmpty();
+        assertThat(untouched.skipped()).isEmpty();
+        assertThat(untouched.warnings()).containsOnlyOnce("CrazyEnchantments has the category mythical, which"
+            + " categories.yml does not have. The server did not change it in CrazyEnchantments, so it is not"
+            + " added.").doesNotContain(MONEY).noneMatch(line -> line.contains("is new"));
+        assertThat(categories.text).isEqualTo(without);
+        assertThat(categories.writes + shop.reads + lang.reads).isZero();
+
+        source.set("Categories.Mythical.Cost", 300);
+        source.set("Categories.Mythical.Slot", 14);
+        ImportReport edited = run();
+
+        assertThat(edited.imported()).isEmpty();
+        assertThat(edited.skipped()).containsExactly("Categories.Mythical: categories.yml has no category mythical,"
+            + " so nothing of it is imported. Add it there, then import again.");
+        assertThat(categories.text).isEqualTo(without);
+        assertThat(categories.writes + shop.reads + lang.reads).isZero();
+    }
+
+    @Test
+    void anAddedCategoryTakesItsShopButtonFromItsSlotAndItem() {
+        ultimate();
+        source.set("Categories.Ultimate.Slot", 14);
+        source.set("Categories.Ultimate.Item", "nether_star");
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).containsExactly(ADDED,
+            "menus/shop.yml: categories.ultimate added with slot 13 and material NETHER_STAR",
+            "lang/en.yml: category.ultimate.name none to Ultimate");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(shop.text).contains("    material: KNOWLEDGE_BOOK\n  ultimate:\n    slot: 13\n"
+            + "    material: NETHER_STAR\n");
+    }
+
+    @Test
+    void anAddedCategoryWithoutAnItemGetsALineForItsSlot() {
+        ultimate();
+        source.set("Categories.Ultimate.Slot", 14);
+
+        ImportReport report = run();
+
+        assertThat(report.skipped()).containsExactly("menus/shop.yml has no categories.ultimate, so"
+            + " Categories.Ultimate.Slot 14 is not imported. Add categories.ultimate there with slot and material by"
+            + " hand.");
+        assertThat(shop.writes).isZero();
+    }
+
+    @Test
+    void aSecondRunAfterAnAddedCategoryImportsNothing() {
+        ultimate();
+        source.set("Categories.Ultimate.Slot", 14);
+        source.set("Categories.Ultimate.Item", "NETHER_STAR");
+        source.set("Categories.Ultimate.Name", "&5&lUltimate Tier");
+
+        ImportReport first = run();
+        String after = categories.text;
+        String shopAfter = shop.text;
+        String langAfter = lang.text;
+        ImportReport second = run();
+
+        assertThat(first.imported()).hasSize(3).last().isEqualTo("lang/en.yml: category.ultimate.name none to"
+            + " Ultimate Tier");
+        assertThat(first.skipped()).isEmpty();
+        assertThat(second.imported()).isEmpty();
+        assertThat(second.skipped()).isEmpty();
+        assertThat(categories.text).isEqualTo(after);
+        assertThat(shop.text).isEqualTo(shopAfter);
+        assertThat(lang.text).isEqualTo(langAfter);
+        assertThat(categories.writes + shop.writes + lang.writes).isEqualTo(3);
     }
 }

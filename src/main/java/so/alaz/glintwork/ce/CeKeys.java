@@ -29,7 +29,6 @@ final class CeKeys {
     private static final String SETTINGS = "Settings.";
     private static final String OPTIONS = SETTINGS + "EnchantmentOptions.";
     private static final String CATEGORY = "Categories.*.";
-    private static final String SHOP = "menus/shop.yml";
     private static final String NONE = "Glintwork has no such setting.";
     private static final String FIXED = "The item is fixed in Glintwork.";
     private static final String MODEL = "Glintwork has no item model setting.";
@@ -228,7 +227,7 @@ final class CeKeys {
         table.noted(NONE, SETTINGS + "Reset-Players-Max-Health", SETTINGS + "Refresh-Potion-Effects-On-World-Change");
         table.importedText(SETTINGS + "InvName", SETTINGS + "EnchantmentBookLore");
         table.noted(BOOK, SETTINGS + "Enchantment-Book-Item", SETTINGS + "Enchantment-Book-Glowing");
-        table.noted(hand("rows", SHOP) + " It is GUISize divided by 9.", SETTINGS + "GUISize");
+        table.imported("54", SETTINGS + "GUISize");
         table.text("Glintwork fills empty slots with filler in menus/shop.yml.", SETTINGS + "GUICustomization");
         table.noted(override("success"), SETTINGS + "CESuccessOverride");
         table.noted(override("destroy"), SETTINGS + "CEFailureOverride");
@@ -267,16 +266,11 @@ final class CeKeys {
     }
 
     private static void buttons(Table table) {
-        Map<String, String> buttons = Map.of("Scrambler", "scrambler", "BlackSmith", "blacksmith", "Tinker",
-            "tinkerer", "Info", "info");
         for (String item : List.of("Scrambler", "BlackSmith", "Tinker", "Info")) {
-            String button = "buttons." + buttons.get(item);
-            table.noted(hand(button + ".material", SHOP), SETTINGS + item + ".Item");
-            table.noted(hand(button + ".slot", SHOP) + " CrazyEnchantments counts slots from 1, Glintwork from 0.",
-                SETTINGS + item + ".Slot");
+            table.imported("CHEST", SETTINGS + item + ".Item");
+            table.imported("-1", SETTINGS + item + ".Slot");
             if (!item.equals("Scrambler")) {
-                table.absent("true", "To hide the button, remove " + button + " from menus/shop.yml.",
-                    SETTINGS + item + ".InGUI");
+                table.imported("true", SETTINGS + item + ".InGUI");
             }
         }
         Map<String, String> pages = Map.of("Slot_Crystal", "crystals", "ProtectionCrystal", "crystals",
@@ -386,9 +380,9 @@ final class CeKeys {
 
     private static void categories(Table table) {
         table.importedText(CATEGORY + "Name");
-        table.noted(hand("categories." + ID, SHOP), CATEGORY + "Slot", CATEGORY + "Item");
-        table.absent("true", "To hide the category, remove categories." + ID + " from menus/shop.yml.",
-            CATEGORY + "InGUI");
+        table.imported("-1", CATEGORY + "Slot");
+        table.read(CATEGORY + "Item");
+        table.imported("true", CATEGORY + "InGUI");
         table.text("Glintwork writes the lore of a category button itself, from gui.shop.category in the lang file.",
             CATEGORY + "Lore");
         table.absent("false", BUTTON, CATEGORY + "Glowing");

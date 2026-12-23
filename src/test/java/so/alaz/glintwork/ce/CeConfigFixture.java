@@ -5,9 +5,13 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.Predicate;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.taffy.platform.ImportReport;
 
 /** The default {@code config.yml} of CrazyEnchantments as the table of the jar describes it, and runs on it. */
@@ -32,6 +36,11 @@ final class CeConfigFixture {
         + " mythical). Glintwork has lost-books.sound true in config.yml.";
 
     static final String MONEY_WARNING = CeConfigImport.MONEY;
+    static final String SHOP = "menus/shop.yml";
+    static final String LANG = "lang/en.yml";
+    private static final Set<String> ITEMS = new TestMaterials().items();
+    /** Whether a name is that of a material of the test classpath, in any case. */
+    static final Predicate<String> MATERIAL = name -> ITEMS.contains(name.toLowerCase(Locale.ROOT));
 
     private CeConfigFixture() {
     }
@@ -117,23 +126,34 @@ final class CeConfigFixture {
         return new MemoryFile(FILE, shipped("/config.yml"));
     }
 
+    static MemoryFile shop() {
+        return new MemoryFile(SHOP, shipped("/" + SHOP));
+    }
+
     /** The language file of the plugin jar as the file of the default locale. */
     static MemoryFile lang() {
-        return new MemoryFile("lang/en.yml", shipped("/lang/en.yml"));
+        return new MemoryFile(LANG, shipped("/" + LANG));
     }
 
-    /** Runs the import of {@code source} on the two files and a language file of its own. */
+    /** Runs the import of {@code source} on the two files, without a shop file and on a language file of its own. */
     static ImportReport run(YamlConfiguration source, MemoryFile categories, MemoryFile config, boolean dryRun) {
-        return run(source, categories, config, lang(), dryRun);
+        return run(source, categories, config, new MemoryFile(SHOP, null), lang(), dryRun);
     }
 
-    /** Runs the import of {@code source} on the three files, with the lines of the texts in the one report. */
+    /** Runs the import of {@code source} on the two files and {@code lang}, without a shop file. */
     static ImportReport run(YamlConfiguration source, MemoryFile categories, MemoryFile config, MemoryFile lang,
                             boolean dryRun) {
+        return run(source, categories, config, new MemoryFile(SHOP, null), lang, dryRun);
+    }
+
+    /** Runs the import of {@code source} on the four files, with the lines of the texts in the one report. */
+    static ImportReport run(YamlConfiguration source, MemoryFile categories, MemoryFile config, MemoryFile shop,
+                            MemoryFile lang, boolean dryRun) {
         ImportReport.Builder report = ImportReport.builder();
         try {
-            new CeConfigImport(DEFAULTS).run(source, false, categories, config,
-                new CeLangImport.Lang(lang, false, report), dryRun, report);
+            new CeConfigImport(DEFAULTS, MATERIAL).run(source, false,
+                new CeConfigImport.Targets(categories, config, shop), new CeLangImport.Lang(lang, false, report),
+                dryRun, report);
         } catch (IOException failure) {
             throw new AssertionError(failure);
         }

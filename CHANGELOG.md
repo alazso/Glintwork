@@ -140,7 +140,7 @@ All notable changes to Glintwork are documented here. The format follows
   `categories.yml`: `Cost` with `Currency`, `Rarity`, the `SuccessPercent`, `DestroyPercent` and `LvlRange` ranges
   with `MaxLvlToggle`, and the lost book (`LostBook.InGUI`, `Cost` and `Currency`, written as `lost-book`). `Vault`
   becomes `money`, `XP_Level` becomes `xp_levels` and `XP_Total` becomes `xp_points`. A category is matched by its
-  name in lower case, and a category `categories.yml` lacks is reported, not added.
+  name in lower case.
 - The import carries over these edited settings of that file to the `config.yml` of Glintwork: `Default-Limit` and
   `Default-Base-Limit` (`enchanting.limit`, `enchanting.base-limit`), `Change-On-Fail`
   (`books.fail-takes-slot`), `IncludeVanillaEnchantments` (`enchanting.count-vanilla`), `Armor-Upgrade.Toggle` and
@@ -160,6 +160,20 @@ All notable changes to Glintwork are documented here. The format follows
   of the `config.yml` of Glintwork: `InGUI`, `Costs.<item>.Cost` and `Costs.<item>.Currency` of the scrambler, the
   two crystals, the three scrolls, success dust and destroy dust, written as `enabled`, `cost` and `currency`. The
   three are read as one: when one of them is edited, the item gets all three as CrazyEnchantments had them.
+- The import carries over the shop layout a server edited in the `config.yml` of CrazyEnchantments to
+  `menus/shop.yml`: `GUISize` as `rows`, and the `Slot` and `Item` of each category, of the blacksmith, the
+  tinkerer and the info as `slot` and `material`. Slots are counted from 0 there, so slot 11 becomes 10. One of
+  these buttons with `InGUI: false` loses its entry. The `Slot` and `Item` of the scrambler are carried over only
+  while CrazyEnchantments sold the scrambler in its shop (`Settings.Scrambler.InGUI: true`), and its button keeps
+  its entry. A button whose slot is taken or outside the rows is not moved and gets a line that says why, and the
+  other buttons are still written.
+- The import adds a category that a server made in the `config.yml` of CrazyEnchantments to `categories.yml`, with
+  its cost, currency, rarity, ranges and lost book, gives it a button in `menus/shop.yml` from its `Slot` and
+  `Item` and its name in the language file of `locale.default`, and accepts it in the `Categories` of an
+  enchantment in the same import. Its id is the name in lower case. A name that cannot be an id, or a value
+  Glintwork does not take, is reported and the category is not added. Set `color` for a new category by hand, and
+  restart the server to see its button. One of the four categories CrazyEnchantments ships with that
+  `categories.yml` no longer has is not added again.
 - The import carries over an edited `SuccessChance` and `DestroyChance` of the black scroll
   (`scrolls.black.success`, `scrolls.black.destroy`) and an edited `Dust-Toggle` of the mystery dust: under
   `dust.mystery`, a dust that is switched off gets the share 0 and the others get equal shares. An edited

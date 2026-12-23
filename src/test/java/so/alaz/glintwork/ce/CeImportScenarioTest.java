@@ -49,6 +49,8 @@ import so.alaz.glintwork.enchanter.ShopFixtures;
 import so.alaz.glintwork.enchanter.ShopOffer;
 import so.alaz.glintwork.enchanter.ShopOffers;
 import so.alaz.glintwork.enchanter.TinkererPayout;
+import so.alaz.glintwork.gui.ShopFile;
+import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.info.InfoDetail;
 import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.item.Applicant;
@@ -112,6 +114,8 @@ class CeImportScenarioTest {
         Files.writeString(data.resolve("categories.yml"), CeConfigFixture.shipped("/categories.yml"));
         Files.writeString(data.resolve("config.yml"), CeConfigFixture.shipped("/config.yml"));
         Files.writeString(data.resolve("tinkerer.yml"), CeConfigFixture.shipped("/tinkerer.yml"));
+        Files.createDirectories(data.resolve("menus"));
+        Files.writeString(data.resolve("menus/shop.yml"), CeConfigFixture.shipped("/menus/shop.yml"));
         Files.writeString(data.resolve("enchantments/blast.yml"), CeConfigFixture.shipped("/enchantments/blast.yml"));
         try (InputStream stream = getClass().getResourceAsStream("/categories.yml")) {
             categories = Categories.read(
@@ -123,8 +127,8 @@ class CeImportScenarioTest {
     private ImportReport apply(String locale) {
         return new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, Set::of, Set::of),
             new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()),
-            new CeConfigImport(CeConfigFixture.DEFAULTS), CeFilesFixture.files(), () -> locale,
-            mock(Scheduler.class)).work(false);
+            new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(),
+            () -> locale, mock(Scheduler.class)).work(false);
     }
 
     private void types(Consumer<Map<String, List<String>>> edit) throws IOException {
@@ -1051,6 +1055,193 @@ class CeImportScenarioTest {
         assertThat(report.skipped()).isEmpty();
         assertThat(report.imported()).isEmpty();
         assertThat(report.warnings()).noneMatch(line -> line.contains("lang/en.yml"));
+        assertThat(dataFiles()).isEqualTo(before);
+    }
+
+    private static final Set<String> SHIPPED_CATEGORIES = Set.of("common", "rare", "legendary", "mythical");
+
+    /** Runs the import on a server whose categories in effect are the shipped ones. */
+    private ImportReport work(boolean dryRun) {
+        return new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, () -> Set.of("sword"),
+            () -> SHIPPED_CATEGORIES), new CeTextImport(aliases, defaults),
+            new CeGroupImport(defaults, new TestMaterials()),
+            new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
+            mock(Scheduler.class)).work(dryRun);
+    }
+
+    /** The shop file of the data folder as a server reads it whose categories in effect are {@code current}. */
+    private ShopFile shopOnDisk(Set<String> current) throws Exception {
+        return ShopFile.read(StrictYaml.parse(Files.readString(data.resolve("menus/shop.yml")), ShopFile.NAME),
+            ShopFile.NAME, SHIPPED_CATEGORIES, current, CeConfigFixture.MATERIAL);
+    }
+
+    private List<String> copies(String name) throws IOException {
+        Path folder = data.resolve("backups/import");
+        if (!Files.isDirectory(folder)) {
+            return List.of();
+        }
+        try (Stream<Path> files = Files.walk(folder)) {
+            return files.filter(Files::isRegularFile).map(file -> file.getFileName().toString())
+                .filter(file -> file.contains(name)).toList();
+        }
+    }
+
+    /** A category of its own in the settings, and Viper found in it alone. */
+    private void ultimate(String name) throws IOException {
+        settings(yaml -> {
+            String category = "Categories." + name + ".";
+            yaml.set(category + "Name", "&5&lUltimate");
+            yaml.set(category + "Slot", 14);
+            yaml.set(category + "Item", "NETHER_STAR");
+            yaml.set(category + "Cost", 80);
+            yaml.set(category + "Currency", "XP_Level");
+            yaml.set(category + "Rarity", 5);
+            yaml.set(category + "EnchOptions.SuccessPercent.Min", 20);
+            yaml.set(category + "EnchOptions.SuccessPercent.Max", 60);
+            yaml.set(category + "EnchOptions.DestroyPercent.Min", 5);
+            yaml.set(category + "EnchOptions.DestroyPercent.Max", 30);
+            yaml.set(category + "EnchOptions.MaxLvlToggle", true);
+            yaml.set(category + "EnchOptions.LvlRange.Min", 2);
+            yaml.set(category + "EnchOptions.LvlRange.Max", 6);
+            yaml.set(category + "LostBook.InGUI", true);
+            yaml.set(category + "LostBook.Cost", 150);
+            yaml.set(category + "LostBook.Currency", "XP_Level");
+        });
+        Files.writeString(source.resolve("Enchantments.yml"), "Enchantments:\n  Viper:\n    Categories:\n      - '"
+            + name + "'\n");
+    }
+
+    @Test
+    void aServerThatMovedItsButtonsFindsThemInTheSameSlots() throws Exception {
+        settings(yaml -> {
+            yaml.set("Categories.Common.Slot", 11);
+            yaml.set("Settings.Info.Item", "BOOK");
+            yaml.set("Settings.Tinker.Slot", 5);
+        });
+        String before = Files.readString(data.resolve("menus/shop.yml"));
+
+        ImportReport report = work(false);
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).containsExactly("menus/shop.yml: categories.common.slot 19 to 10",
+            "menus/shop.yml: buttons.tinkerer.slot 43 to 4", "menus/shop.yml: buttons.info.material COMPASS to BOOK");
+        ShopFile shop = shopOnDisk(SHIPPED_CATEGORIES);
+        assertThat(shop.warnings()).isEmpty();
+        assertThat(shop.buttons()).hasSize(12).contains(new ShopFile.Button(ShopKind.action("common"), 10, "BOOK"),
+            new ShopFile.Button("info", 49, "BOOK"), new ShopFile.Button("tinkerer", 4, "GRINDSTONE"),
+            new ShopFile.Button("blacksmith", 42, "ANVIL"));
+        assertThat(comments(Files.readString(data.resolve("menus/shop.yml")))).isEqualTo(comments(before));
+        assertThat(copies("shop.yml")).hasSize(1);
+    }
+
+    @Test
+    void aServerWithItsOwnCategoryGetsItEverywhere() throws Exception {
+        ultimate("Ultimate");
+
+        ImportReport report = work(false);
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).containsExactly("categories.yml: ultimate added with rarity 5, cost 80 xp_levels,"
+            + " success {min: 20, max: 60}, destroy {min: 5, max: 30}, levels {min: 2, max: 6}, lost-book {enabled:"
+            + " true, cost: 150, currency: xp_levels}",
+            "menus/shop.yml: categories.ultimate added with slot 13 and material NETHER_STAR",
+            "viper: categories [common, legendary, rare] to [ultimate]",
+            "lang/en.yml: category.ultimate.name none to Ultimate");
+        Categories read = categoriesOnDisk();
+        assertThat(read.ids()).containsExactly("common", "rare", "legendary", "mythical", "ultimate");
+        assertThat(read.find("ultimate").orElseThrow().cost()).isEqualTo(80);
+        assertThat(read.find("ultimate").orElseThrow().rarity()).isEqualTo(5);
+        assertThat(read.find("ultimate").orElseThrow().color()).isEqualTo(NamedTextColor.WHITE);
+        assertThat(read.find("ultimate").orElseThrow().levels()).isEqualTo(new IntRange(2, 6));
+        assertThat(read.lostBook("ultimate")).contains(new Price(true, 150, "xp_levels"));
+        assertThat(read.find("common").orElseThrow().cost()).isEqualTo(20);
+        ShopFile shop = shopOnDisk(read.ids());
+        assertThat(shop.warnings()).containsExactly("categories.ultimate names a category that is new since the server"
+            + " started; restart the server to show its button.");
+        assertThat(shop.buttons()).hasSize(12);
+        assertThat(PLAIN.serialize(messages("en").render((Locale) null, "category.ultimate.name")))
+            .isEqualTo("Ultimate");
+        assertThat(PLAIN.serialize(messages("en").render((Locale) null, "category.common.name"))).isEqualTo("Common");
+        assertThat(StrictYaml.parse(Files.readString(data.resolve("enchantments/viper.yml")), "viper.yml")
+            .getStringList("categories")).containsExactly("ultimate");
+        assertThat(report.warnings()).contains("The category ultimate is new. The shop shows its button after a"
+            + " restart of the server.", "categories.yml: ultimate has no color, so its books and enchantment lines"
+            + " are white. Set categories.ultimate.color to change that.");
+    }
+
+    @Test
+    void thePreviewOfAnAddedCategoryListsWhatApplyDoes() throws Exception {
+        ultimate("Ultimate");
+        TreeMap<String, String> before = dataFiles();
+
+        ImportReport preview = work(true);
+
+        assertThat(dataFiles()).isEqualTo(before);
+        ImportReport applied = work(false);
+        assertThat(preview.imported()).hasSize(4).isEqualTo(applied.imported());
+        assertThat(preview.skipped()).isEqualTo(applied.skipped());
+        assertThat(preview.warnings()).isEqualTo(applied.warnings());
+        assertThat(dataFiles()).isNotEqualTo(before);
+    }
+
+    @Test
+    void aSecondImportAfterAnAddedCategoryChangesNothing() throws Exception {
+        ultimate("Ultimate");
+        work(false);
+        TreeMap<String, String> after = dataFiles();
+
+        ImportReport again = work(false);
+
+        assertThat(again.imported()).isEmpty();
+        assertThat(again.skipped()).isEmpty();
+        assertThat(dataFiles()).isEqualTo(after);
+    }
+
+    @Test
+    void aButtonOnATakenSlotIsReportedAndTheShopStillLoads() throws Exception {
+        settings(yaml -> {
+            yaml.set("Settings.Tinker.Slot", 38);
+            yaml.set("Settings.BlackSmith.Slot", 5);
+        });
+
+        ImportReport report = work(false);
+
+        assertThat(report.imported()).containsExactly("menus/shop.yml: buttons.blacksmith.slot 42 to 4");
+        assertThat(report.skipped()).singleElement().asString().startsWith("menus/shop.yml: buttons.tinkerer.slot 37 is"
+            + " not imported. The file would not load with it: ").contains("buttons.lost-books");
+        ShopFile shop = shopOnDisk(SHIPPED_CATEGORIES);
+        assertThat(shop.buttons()).hasSize(12).contains(new ShopFile.Button("tinkerer", 43, "GRINDSTONE"),
+            new ShopFile.Button("lost-books", 37, "BOOKSHELF"), new ShopFile.Button("blacksmith", 4, "ANVIL"));
+    }
+
+    @Test
+    void aButtonCrazyEnchantmentsHidIsGone() throws Exception {
+        settings(yaml -> yaml.set("Settings.BlackSmith.InGUI", false));
+        String before = Files.readString(data.resolve("menus/shop.yml"));
+
+        ImportReport report = work(false);
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).containsExactly("menus/shop.yml: buttons.blacksmith removed. CrazyEnchantments"
+            + " did not show it.");
+        ShopFile shop = shopOnDisk(SHIPPED_CATEGORIES);
+        assertThat(shop.buttons()).hasSize(11).extracting(ShopFile.Button::action).doesNotContain("blacksmith")
+            .contains("tinkerer", "info");
+        assertThat(comments(Files.readString(data.resolve("menus/shop.yml")))).isEqualTo(comments(before));
+        assertThat(work(false).imported()).isEmpty();
+    }
+
+    @Test
+    void aCategoryWithANameThatIsNoIdIsReported() throws Exception {
+        ultimate("Epic Tier");
+        TreeMap<String, String> before = dataFiles();
+
+        ImportReport report = work(false);
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).containsExactly("Categories.Epic Tier: the name is not a category id of Glintwork"
+            + " (lower case letters, digits and underscores, starting with a letter), so nothing of it is imported.",
+            "Viper: Categories names epic tier, which categories.yml does not have. Add it there, then import again.");
         assertThat(dataFiles()).isEqualTo(before);
     }
 }

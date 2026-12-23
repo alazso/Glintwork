@@ -86,6 +86,13 @@ public final class CeSettingsDefaults {
             .map(Map.Entry::getValue).findFirst();
     }
 
+    /** Whether the default file {@code file} has the category {@code name}, without regard to letter case. */
+    boolean category(String file, String name) {
+        String start = CATEGORIES + name + ".";
+        return files.getOrDefault(file, Map.of()).keySet().stream()
+            .anyMatch(key -> key.regionMatches(true, 0, start, 0, start.length()));
+    }
+
     /**
      * Whether a server changed the key {@code path} of {@code file}. A missing key has the value CrazyEnchantments
      * uses for it, and is unchanged when {@code rule} names none. A key the default file lacks is changed when it
