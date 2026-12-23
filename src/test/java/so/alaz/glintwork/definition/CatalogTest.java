@@ -138,6 +138,35 @@ class CatalogTest {
     }
 
     @Test
+    void aCheckGivesTheEnchantmentsAndTheGroupsAReloadWouldLeaveInEffect() throws Exception {
+        enchantment("stormguard", Fixtures.VALID);
+        enchantment("steady", Fixtures.minimal(""));
+        Catalog catalog = catalog();
+        int inEffect = catalog.enchantments().find("stormguard").orElseThrow().maxLevel();
+
+        replaceIn(folder.resolve("enchantments").resolve("stormguard.yml"), "max-level: " + inEffect,
+            "max-level: " + (inEffect + 4));
+        replaceIn(folder.resolve("enchantments").resolve("steady.yml"), "max-level: 1", "max-level: none");
+        enchantment("fresh", Fixtures.minimal(""));
+        replaceIn(folder.resolve("groups.yml"), "groups:", "groups:\n  quivers: {materials: [bow]}");
+        Catalog.Checked checked = catalog.check();
+
+        assertThat(checked.lines()).isEqualTo(catalog.validate()).singleElement().asString()
+            .startsWith("steady.yml: max-level");
+        assertThat(checked.enchantments().ids()).containsExactlyInAnyOrder("stormguard", "steady", "fresh");
+        assertThat(checked.enchantments().find("stormguard").orElseThrow().maxLevel()).isEqualTo(inEffect + 4);
+        assertThat(checked.enchantments().find("steady").orElseThrow().maxLevel()).isEqualTo(1);
+        assertThat(checked.groups().ids()).contains("quivers");
+        assertThat(catalog.enchantments().ids()).containsExactlyInAnyOrder("stormguard", "steady");
+        assertThat(catalog.enchantments().find("stormguard").orElseThrow().maxLevel()).isEqualTo(inEffect);
+        assertThat(catalog.groups().ids()).doesNotContain("quivers");
+
+        assertThat(catalog.reload()).isFalse();
+        assertThat(catalog.enchantments().ids()).isEqualTo(checked.enchantments().ids());
+        assertThat(catalog.groups().ids()).isEqualTo(checked.groups().ids());
+    }
+
+    @Test
     void validateChecksTheEnchantmentsAgainstTheGroupsAsTheFileNowHoldsThem() throws Exception {
         enchantment("stormguard", Fixtures.VALID);
         Catalog catalog = catalog();

@@ -368,6 +368,14 @@ class SettingsTest {
     }
 
     @Test
+    void theKitsSwitchIsRead() throws Exception {
+        assertThat(read("config-version: 1\n").kits()).isTrue();
+        assertThat(read("kits: {enabled: false}\n").kits()).isFalse();
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("kits: {enabled: maybe}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("kits.enabled");
+    }
+
+    @Test
     void theMetricsSwitchIsRead() throws Exception {
         assertThat(read("config-version: 1\n").metrics()).isTrue();
         assertThat(read("metrics: {enabled: false}\n").metrics()).isFalse();

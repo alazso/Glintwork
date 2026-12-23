@@ -216,6 +216,7 @@ public final class GlintworkCommand {
      * @param ceFinalize ends the fallback to CrazyEnchantments
      * @param console the server console, which gets the later answers of a remote console
      * @param zone the time zone of the server, in which the transactions are shown
+     * @param withdrawnKits gives the ids of the kits the last reload withdrew, because their file has an error
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
@@ -223,7 +224,7 @@ public final class GlintworkCommand {
                         Consumer<Player> info, Consumer<Player> blacksmith, Importers importers,
                         ImportRunner imports, CePermissions permissions,
                         Optional<Supplier<CompletableFuture<List<String>>>> grants, CeFinalize ceFinalize,
-                        Supplier<CommandSender> console, ZoneId zone) {
+                        Supplier<CommandSender> console, ZoneId zone, Supplier<List<String>> withdrawnKits) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -474,7 +475,12 @@ public final class GlintworkCommand {
 
     private int reload(CommandContext<CommandSourceStack> context) {
         boolean loaded = reload.get();
-        send(context.getSource().getSender(), loaded ? "command.reload.done" : "command.reload.failed", Map.of());
+        CommandSender sender = context.getSource().getSender();
+        send(sender, loaded ? "command.reload.done" : "command.reload.failed", Map.of());
+        List<String> withdrawn = tools.withdrawnKits().get();
+        if (!withdrawn.isEmpty()) {
+            send(sender, "command.reload.kit-withdrawn", Map.of("kits", String.join(", ", withdrawn)));
+        }
         return loaded ? Command.SINGLE_SUCCESS : 0;
     }
 

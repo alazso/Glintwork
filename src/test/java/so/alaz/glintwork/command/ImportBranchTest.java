@@ -112,7 +112,7 @@ class ImportBranchTest {
         GlintworkCommand command = new GlintworkCommand(null, null, null, null, null, null, null, null, null, null,
             null, null, messages, scheduler, null, null, null, new GlintworkCommand.Tools(null, null, null, null, null,
                 null, null, null, null, null, importers, (importer, dryRun) -> outcome, null,
-                Optional.of(() -> grants), finalize, () -> console, ZoneOffset.UTC));
+                Optional.of(() -> grants), finalize, () -> console, ZoneOffset.UTC, List::of));
         branch = command.importBranch().build();
         dispatcher = new CommandDispatcher<>();
         dispatcher.getRoot().addChild(branch);

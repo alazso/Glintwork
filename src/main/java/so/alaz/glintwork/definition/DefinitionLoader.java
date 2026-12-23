@@ -70,43 +70,12 @@ public final class DefinitionLoader {
          * gives its one summary line.
          */
         public List<String> lines() {
-            return select(null);
+            return ProblemLines.select(problems, summaries, null, "");
         }
 
         /** One line for each problem of {@code severity}, as {@link #lines()} gives it but without a label. */
         public List<String> lines(ConfigProblem.Severity severity) {
-            return select(severity);
-        }
-
-        /**
-         * The lines of the problems of {@code severity}, or of every problem with warnings labelled when it is
-         * {@code null}.
-         */
-        private List<String> select(@Nullable ConfigProblem.Severity severity) {
-            Set<String> detailed = new TreeSet<>();
-            for (ConfigProblem problem : problems) {
-                if (problem.file() != null && !summary(problem)) {
-                    detailed.add(problem.file());
-                }
-            }
-            List<String> lines = new ArrayList<>();
-            for (ConfigProblem problem : problems) {
-                if (severity != null && problem.severity() != severity) {
-                    continue;
-                }
-                if (!summary(problem)) {
-                    String message = severity == null && problem.severity() == ConfigProblem.Severity.WARNING
-                        ? "warning: " + problem.message() : problem.message();
-                    lines.add(problem.file() == null ? message : problem.file() + ": " + message);
-                } else if (!detailed.contains(problem.file())) {
-                    lines.add(problem.message());
-                }
-            }
-            return lines;
-        }
-
-        private boolean summary(ConfigProblem problem) {
-            return problem.path() == null && problem.file() != null && summaries.contains(problem.message());
+            return ProblemLines.select(problems, summaries, severity, "");
         }
     }
 

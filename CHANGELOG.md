@@ -11,6 +11,18 @@ All notable changes to Glintwork are documented here. The format follows
   Nothing is downloaded for it. A database that cannot be opened is named in one line of the
   server log, and the rest of the plugin runs as before. `/glintwork diagnostics` shows its
   state under Kits.
+- Kit files. Each file of the new `kits` folder is one kit: the items it gives, with
+  enchantments at one level or at a level drawn anew for each claim, a cooldown, an icon for
+  the menu and commands to run. `kits/example.yml` is written once, switched off, as an example
+  to copy: a deleted example stays deleted. `/glintwork validate` names each mistake in a kit
+  file with the file and the key, and checks the kits against the enchantment files as they
+  now read, so its answer holds for the reload that follows. A kit file with a mistake gives
+  no kit until it is fixed, also when the mistake comes in with a `/glintwork reload`, which
+  then names the kits it withdrew, and the other kits still load. An item whose enchantments
+  break a rule of Glintwork, such as a level above the highest level, is a mistake unless the
+  item has `bypass-policy: true`. A name or lore line with an old colour code (the section
+  sign) is a mistake too. `/glintwork diagnostics` counts the kits and holds the kit files.
+  New in `config.yml`: `kits.enabled`. Kits cannot be claimed yet.
 
 ## [0.4.0] - 2026-12-23
 
