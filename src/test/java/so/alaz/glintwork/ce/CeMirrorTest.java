@@ -66,4 +66,77 @@ class CeMirrorTest {
         assertThat(detect().active()).isTrue();
         assertThat(failures).hasSize(1);
     }
+
+    @Test
+    void finishStoresFinalizedAndEndsMirroring() throws IOException {
+        Files.createDirectories(plugins.resolve("CrazyEnchantments"));
+        CeMirror mirror = detect();
+
+        assertThat(mirror.finalized()).isFalse();
+        assertThat(mirror.finish(failures::add)).isTrue();
+
+        assertThat(mirror.active()).isFalse();
+        assertThat(mirror.finalized()).isTrue();
+        assertThat(plugins.resolve("Glintwork").resolve(CeMirror.FILE)).hasContent("finalized\n");
+        assertThat(plugins.resolve("Glintwork").resolve(CeMirror.FILE + ".tmp")).doesNotExist();
+        assertThat(failures).isEmpty();
+    }
+
+    @Test
+    void aFinalizedServerStaysFinalizedAfterARestart() throws IOException {
+        Files.createDirectories(plugins.resolve("CrazyEnchantments"));
+        detect().finish(failures::add);
+        Files.delete(plugins.resolve("CrazyEnchantments"));
+
+        CeMirror restarted = detect();
+
+        assertThat(restarted.finalized()).isTrue();
+        assertThat(restarted.active()).isFalse();
+    }
+
+    @Test
+    void aFinalizedServerStaysFinalizedWhenTheCrazyEnchantmentsFolderIsBack() throws IOException {
+        detect().finish(failures::add);
+        Files.createDirectories(plugins.resolve("CrazyEnchantments"));
+
+        CeMirror restarted = detect();
+
+        assertThat(restarted.finalized()).isTrue();
+        assertThat(restarted.active()).isFalse();
+        assertThat(plugins.resolve("Glintwork").resolve(CeMirror.FILE)).hasContent("finalized\n");
+    }
+
+    @Test
+    void finishOnAServerThatNeverMirroredWorks() {
+        CeMirror mirror = detect();
+
+        assertThat(mirror.active()).isFalse();
+        assertThat(mirror.finish(failures::add)).isTrue();
+
+        assertThat(mirror.finalized()).isTrue();
+        assertThat(plugins.resolve("Glintwork").resolve(CeMirror.FILE)).hasContent("finalized\n");
+    }
+
+    @Test
+    void aMirroringServerIsNotFinalized() throws IOException {
+        Files.createDirectories(plugins.resolve("CrazyEnchantments"));
+
+        assertThat(detect().finalized()).isFalse();
+        assertThat(detect().finalized()).isFalse();
+    }
+
+    @Test
+    void aStateFileThatCannotBeWrittenChangesNothingAndIsReported() throws IOException {
+        CeMirror mirror = detect();
+        Path state = Files.createDirectories(plugins.resolve("Glintwork").resolve(CeMirror.FILE));
+        Files.writeString(state.resolve("kept.txt"), "kept");
+
+        assertThat(mirror.finish(failures::add)).isFalse();
+
+        assertThat(mirror.finalized()).isFalse();
+        assertThat(mirror.active()).isFalse();
+        assertThat(failures).hasSize(1);
+        assertThat(state.resolve("kept.txt")).hasContent("kept");
+        assertThat(plugins.resolve("Glintwork").resolve(CeMirror.FILE + ".tmp")).doesNotExist();
+    }
 }

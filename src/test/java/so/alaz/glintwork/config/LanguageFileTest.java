@@ -25,6 +25,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import so.alaz.glintwork.ce.CeFinalize;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
@@ -164,6 +165,13 @@ class LanguageFileTest {
         GlintworkCommand.ADMIN_COMMANDS.forEach(name -> wanted.add("command.describe." + name));
         GlintworkCommand.PLAYER_COMMANDS.forEach(name -> wanted.add("command.describe." + name));
         wanted.add("command.describe.help");
+        for (CeFinalize.Result result : CeFinalize.Result.values()) {
+            wanted.add("command.import.finalize." + result.name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        }
+        wanted.remove("command.import.finalize.asked");
+        wanted.addAll(List.of("command.import.finalize.warning-1", "command.import.finalize.warning-2",
+            "command.import.finalize.warning-3", "command.import.finalize.confirm",
+            "command.import.finalize.sender"));
         for (String file : lines("/enchantments/index.txt")) {
             String id = file.substring(0, file.length() - ".yml".length());
             wanted.add("enchant." + id + ".name");
@@ -247,6 +255,22 @@ class LanguageFileTest {
             .forEach(id -> wanted.add("category." + id + ".name"));
 
         assertThat(wanted).hasSizeGreaterThan(130).allSatisfy(key -> assertThat(english).contains(key));
+    }
+
+    @Test
+    void theTwelveFinalizeMessagesExistAndTheConfirmLineNamesTheCodeAndTheSeconds() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        List<String> keys = List.of("warning-1", "warning-2", "warning-3", "confirm", "done", "already", "standby",
+            "no-code", "wrong-code", "expired", "sender", "failed");
+
+        assertThat(keys).hasSize(12).allSatisfy(key ->
+            assertThat(english.get("command.import.finalize." + key)).as(key).asString().isNotBlank());
+        assertThat(english.keySet().stream().filter(key -> key.startsWith("command.import.finalize.")))
+            .hasSize(12);
+        assertThat(english.get("command.import.finalize.confirm")).asString()
+            .contains("/glintwork import finalize <code>", "<seconds>");
+        assertThat(english.get("command.import.finalize.warning-3")).asString().contains("cannot be undone");
+        assertThat(english.get("command.describe.import")).asString().contains("finalize");
     }
 
     @Test

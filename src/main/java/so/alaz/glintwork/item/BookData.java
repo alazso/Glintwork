@@ -17,7 +17,8 @@ import so.alaz.glintwork.engine.Ids;
  */
 public final class BookData {
 
-    static final NamespacedKey BOOK = new NamespacedKey(ItemData.NAMESPACE, "book");
+    /** The key of the data that makes an item the book it is in Glintwork's own format. */
+    public static final NamespacedKey BOOK = new NamespacedKey(ItemData.NAMESPACE, "book");
     private static final NamespacedKey ENCHANT = new NamespacedKey(ItemData.NAMESPACE, "enchant");
     private static final NamespacedKey LEVEL = new NamespacedKey(ItemData.NAMESPACE, "level");
     private static final NamespacedKey SUCCESS = new NamespacedKey(ItemData.NAMESPACE, "success");

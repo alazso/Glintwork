@@ -61,6 +61,7 @@ permissions:
       glintwork.admin.status: true
       glintwork.admin.transactions: true
       glintwork.admin.import: true
+      glintwork.admin.import.finalize: true
       glintwork.admin.tinkerer: true
       glintwork.admin.blacksmith: true
   glintwork.admin.status:
@@ -128,6 +129,9 @@ permissions:
     default: op
   glintwork.admin.blacksmith:
     description: Lets /glintwork blacksmith open the blacksmith for another player.
+    default: op
+  glintwork.admin.import.finalize:
+    description: Lets /glintwork import finalize end the fallback to CrazyEnchantments. Needs glintwork.admin.import too.
     default: op
   glintwork.player.*:
     description: Everything a player may use.

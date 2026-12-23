@@ -52,7 +52,10 @@ import so.alaz.glintwork.ce.CeAliases;
 import so.alaz.glintwork.ce.CeNames;
 import so.alaz.glintwork.ce.CePermissions;
 import so.alaz.glintwork.ce.CeConfigImport;
+import so.alaz.glintwork.ce.CeConversion;
 import so.alaz.glintwork.ce.CeFilesImport;
+import so.alaz.glintwork.ce.CeFinalize;
+import so.alaz.glintwork.ce.CeFinalizeListener;
 import so.alaz.glintwork.ce.CeSettingsDefaults;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
@@ -187,7 +190,10 @@ import so.alaz.glintwork.item.BookInfoListener;
 import so.alaz.glintwork.item.BookData;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.ce.CeStandby;
+import so.alaz.glintwork.ce.CeSweepStats;
+import so.alaz.glintwork.ce.CeSweeps;
 import so.alaz.glintwork.ce.CeTextImport;
+import so.alaz.glintwork.ce.FinalizeConfirm;
 import so.alaz.glintwork.item.BookListener;
 import so.alaz.glintwork.item.LostBookData;
 import so.alaz.glintwork.item.LostBookEffects;
@@ -312,6 +318,8 @@ public final class GlintworkPlugin extends JavaPlugin {
     private Metrics metrics;
     private final CeStandby standby = new CeStandby();
     private @Nullable CeMirror mirror;
+    private @Nullable CeSweeps ceSweeps;
+    private final CeSweepStats ceSweepStats = new CeSweepStats();
     private RecipeGuard recipeGuard;
 
     private final ErrorReports errors = new ErrorReports();
@@ -434,6 +442,11 @@ public final class GlintworkPlugin extends JavaPlugin {
     private void detectStandby() {
         if (standby.detect(name -> getServer().getPluginManager().getPlugin(name) != null)) {
             CeStandby.warning().forEach(getLogger()::warning);
+            if (mirror != null && mirror.finalized()) {
+                getLogger().warning("The CrazyEnchantments import was finalized on this server. Items Glintwork has"
+                    + " seen since then hold no CrazyEnchantments data, so CrazyEnchantments reads them as plain"
+                    + " items.");
+            }
             wornSweep.run();
             BukkitAllies summons = allyServer;
             if (summons != null) {
@@ -605,7 +618,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             getServer().getPluginManager().getPlugin("LuckPerms") == null ? Optional.empty()
                 : Optional.of(new LuckPermsGrants(permissions, aliases)::lines);
         CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
-            CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), error -> errors.report("ce:lore", error)));
+            CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), folder.resolve(CeLore.FILE),
+                error -> errors.report("ce:lore", error)));
         ItemData itemData = new ItemData(ceFormat);
         CeReportRun ceRun = new CeReportRun(ceSwitch::detailed, new CeReportFiles(folder, InstantSource.system()),
             () -> ceItems(ceFormat, itemData), InstantSource.system(), getPluginMeta().getVersion());
@@ -653,6 +667,19 @@ public final class GlintworkPlugin extends JavaPlugin {
             catalog::categories, infoFile, infoText);
         shopMenus.register(infoMenu);
         PurchaseGuard shopGuard = new PurchaseGuard();
+        CeMirror ceMirror = mirror;
+        CeConversion conversion = new CeConversion(ceFormat, itemData, items, ceMirror::finalized, errors::report);
+        CeSweeps sweeps = ceSweeps = new CeSweeps(scheduler, getServer(), conversion, ceMirror::finalized,
+            standby::active, shopGuard::held, ceSweepStats);
+        CeFinalize ceFinalize = new CeFinalize(ceMirror, standby::active,
+            new FinalizeConfirm(InstantSource.system(), new SecureRandom()), () -> {
+                getLogger().warning("The CrazyEnchantments import is finalized. Glintwork no longer keeps"
+                    + " CrazyEnchantments item data in step and removes it from items as they are seen.");
+                sweeps.start();
+                sweeps.all();
+            }, error -> errors.report("ce:mirror", error));
+        getServer().getPluginManager().registerEvents(
+            new CeFinalizeListener(sweeps, conversion, ceMirror::finalized), this);
         ShopMessenger messenger = new ShopMessenger(entity, messages);
         ShopOpener shop = new ShopOpener(shopMenus, standby::active, messages);
         getServer().getPluginManager().registerEvents(
@@ -951,7 +978,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                     && headsLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
-                blacksmith::open, importers, imports, permissions, grants));
+                blacksmith::open, importers, imports, permissions, grants, ceFinalize));
         command.register(this);
         new CeCommands(command.targets(), new CeNames(aliases)).register(this,
             () -> settings.get().imports().ceAliases() && !standby.active(), getLogger()::info);
@@ -965,6 +992,10 @@ public final class GlintworkPlugin extends JavaPlugin {
         pipeline.standDown(standby::active);
         items.standDown(standby::active);
         detectStandby();
+        if (ceMirror.finalized()) {
+            sweeps.start();
+            sweeps.all();
+        }
         getServer().getPluginManager().registerEvents(new Listener() {
             @EventHandler
             public void onPlugin(PluginEnableEvent event) {
@@ -1078,13 +1109,19 @@ public final class GlintworkPlugin extends JavaPlugin {
                 return problems.isEmpty() ? List.of(DiagnosticReport.Line.of("None"))
                     : problems.stream().limit(DiagnosticReport.MAX_LINES).map(DiagnosticReport.Line::of).toList();
             })
-            .section("Hooks", () -> List.of(new DiagnosticReport.Line(CeStandby.PLUGIN,
-                    getServer().getPluginManager().getPlugin(CeStandby.PLUGIN) == null ? "absent" : "present"),
-                new DiagnosticReport.Line("Standby", standby.active() ? "yes" : "no"),
-                new DiagnosticReport.Line("CrazyEnchantments item data kept in step",
-                    mirror != null && mirror.active() ? "yes" : "no"),
-                new DiagnosticReport.Line("Economy", economy.status().line()),
-                new DiagnosticReport.Line("Transactions to review", Integer.toString(reviews.open().size()))))
+            .section("Hooks", () -> {
+                List<DiagnosticReport.Line> hooks = new ArrayList<>();
+                hooks.add(new DiagnosticReport.Line(CeStandby.PLUGIN,
+                    getServer().getPluginManager().getPlugin(CeStandby.PLUGIN) == null ? "absent" : "present"));
+                hooks.add(new DiagnosticReport.Line("Standby", standby.active() ? "yes" : "no"));
+                hooks.add(new DiagnosticReport.Line("CrazyEnchantments item data kept in step",
+                    mirror != null && mirror.active() ? "yes" : "no"));
+                hooks.addAll(ceSweepStats.lines(mirror != null && mirror.finalized()));
+                hooks.add(new DiagnosticReport.Line("Economy", economy.status().line()));
+                hooks.add(new DiagnosticReport.Line("Transactions to review",
+                    Integer.toString(reviews.open().size())));
+                return hooks;
+            })
             .section("Protection", protection::lines)
             .section("Relations", relationProvider::lines)
             .section("Mining", mining::lines)
@@ -1171,6 +1208,10 @@ public final class GlintworkPlugin extends JavaPlugin {
         IntervalTasks tasks = intervalTasks;
         if (tasks != null) {
             tasks.close();
+        }
+        CeSweeps sweeps = ceSweeps;
+        if (sweeps != null) {
+            sweeps.close();
         }
         if (webs != null) {
             Shutdown.closeQuietly("remove the webs", webs::close, getLogger(), errors);

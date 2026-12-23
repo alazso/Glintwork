@@ -20,6 +20,13 @@ public final class MemoryData implements PersistentDataContainer {
         return copy;
     }
 
+    /** A container with the same values, with nested containers copied. */
+    public MemoryData copy() {
+        MemoryData copy = new MemoryData();
+        values.forEach((key, value) -> copy.values.put(key, value instanceof MemoryData inner ? inner.copy() : value));
+        return copy;
+    }
+
     @Override
     public <P, C> void set(NamespacedKey key, PersistentDataType<P, C> type, C value) {
         values.put(key, type.toPrimitive(value, getAdapterContext()));

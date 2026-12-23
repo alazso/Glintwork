@@ -16,7 +16,8 @@ import org.bukkit.persistence.PersistentDataType;
  */
 public final class DustData {
 
-    static final NamespacedKey DUST = new NamespacedKey(ItemData.NAMESPACE, "dust");
+    /** The key of the data that makes an item the dust it is in Glintwork's own format. */
+    public static final NamespacedKey DUST = new NamespacedKey(ItemData.NAMESPACE, "dust");
     private static final NamespacedKey KIND = new NamespacedKey(ItemData.NAMESPACE, "kind");
     private static final NamespacedKey PERCENT = new NamespacedKey(ItemData.NAMESPACE, "percent");
 

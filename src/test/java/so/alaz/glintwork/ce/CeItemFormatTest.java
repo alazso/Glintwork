@@ -770,6 +770,49 @@ class CeItemFormatTest {
         assertThat(lore.enchantLine("Viper III", "viper", 3)).isTrue();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"items/enchanted-item", "items/white-scroll-protected-item", "items/crystal-protected-item",
+        "items/limit-reducer-item", "built/negative-limit-reducer-item"})
+    void eachStateFixtureIsRedundant(String name) throws IOException {
+        assertThat(format.redundant(fixture(name))).isTrue();
+    }
+
+    @Test
+    void onlyStateGlintworkReadsInFullIsRedundant() throws IOException {
+        assertThat(format.redundant(new MemoryData())).isFalse();
+        assertThat(format.redundant(fixture("items/book"))).isFalse();
+        assertThat(format.redundant(enchants("{\"enchants\":{\"ServerOwnersOwn\":7}}"))).isFalse();
+        assertThat(format.redundant(enchants("not json {"))).isFalse();
+        assertThat(format.redundant(enchants("{\"enchants\":{\"Viper\":0}}"))).isFalse();
+        assertThat(format.redundant(enchants("{\"enchants\":{\"Viper\":3,\"Hulk\":\"two\"}}"))).isFalse();
+        assertThat(format.redundant(enchants("{\"enchants\":{\"Viper\":2.5}}"))).isFalse();
+        assertThat(format.redundant(enchants("{\"enchants\":{}}"))).isTrue();
+        assertThat(format.redundant(enchants("{\"enchants\":{\"Viper\":3,\"ServerOwnersOwn\":7}}"))).isTrue();
+    }
+
+    @Test
+    void aLimitReducerOfAnotherTypeIsNotRedundant() {
+        MemoryData text = enchants("{\"enchants\":{\"Viper\":3}}");
+        text.set(CeItemFormat.SLOTS, PersistentDataType.STRING, "1");
+        MemoryData whole = new MemoryData();
+        whole.set(CeItemFormat.SLOTS, PersistentDataType.INTEGER, 1);
+        MemoryData flags = enchants("{\"enchants\":{\"ServerOwnersOwn\":7}}");
+        flags.set(CeItemFormat.WHITE_SCROLL, PersistentDataType.BYTE, (byte) 1);
+        MemoryData unreadable = enchants("not json {");
+        unreadable.set(CeItemFormat.CRYSTAL, PersistentDataType.BYTE, (byte) 1);
+
+        assertThat(format.redundant(text)).isFalse();
+        assertThat(format.redundant(whole)).isTrue();
+        assertThat(format.redundant(flags)).isTrue();
+        assertThat(format.redundant(unreadable)).isFalse();
+    }
+
+    private static MemoryData enchants(String stored) {
+        MemoryData item = new MemoryData();
+        item.set(CeItemFormat.ENCHANTS, PersistentDataType.STRING, stored);
+        return item;
+    }
+
     private void agree(MemoryData item, ItemState next) {
         assertThat(data.write(item, next)).isTrue();
         assertThat(data.read(item).state()).isEqualTo(next);

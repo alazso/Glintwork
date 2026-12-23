@@ -82,6 +82,24 @@ public final class ItemAccess {
         return presentation.arrange(item, view.state()) ? Edit.CHANGED : Edit.UNCHANGED;
     }
 
+    /**
+     * Writes the state in effect of {@code item} as Glintwork data when {@link ItemData#settles} holds. The lore
+     * and the glint follow as after any write.
+     *
+     * @return {@link Edit#UNCHANGED} when nothing settles, {@link Edit#REFUSED} for an empty item and on standby
+     */
+    public Edit settle(@Nullable ItemStack item) {
+        if (item == null || item.isEmpty() || standby.getAsBoolean()) {
+            return Edit.REFUSED;
+        }
+        if (!data.settles(item.getPersistentDataContainer())) {
+            return Edit.UNCHANGED;
+        }
+        ItemView view = data.read(item.getPersistentDataContainer());
+        write(item, view, view.state());
+        return Edit.CHANGED;
+    }
+
     private void write(ItemStack item, ItemView view, ItemState next) {
         ItemState held = data.foreignLeads(item.getPersistentDataContainer())
             ? data.foreign().read(item.getPersistentDataContainer()).state() : null;

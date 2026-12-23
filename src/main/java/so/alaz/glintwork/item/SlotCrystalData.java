@@ -14,7 +14,8 @@ import org.bukkit.persistence.PersistentDataType;
  */
 public final class SlotCrystalData {
 
-    static final NamespacedKey SLOT_CRYSTAL = new NamespacedKey(ItemData.NAMESPACE, "slot_crystal");
+    /** The key of the data that makes an item a slot crystal in Glintwork's own format. */
+    public static final NamespacedKey SLOT_CRYSTAL = new NamespacedKey(ItemData.NAMESPACE, "slot_crystal");
 
     private final ForeignFormat foreign;
 

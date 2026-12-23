@@ -128,8 +128,9 @@ All notable changes to Glintwork are documented here. The format follows
   `enchant.<id>.name` and `enchant.<id>.description` in the language file of `locale.default`. Each text is written
   as plain text on one line: colours are not imported, since Glintwork colours a name by its category, and the
   "Found in" lines of a description are left out. `Info.Name` is not imported and is reported when it differs from
-  the name. Keep `plugins/CrazyEnchantments/Enchantments.yml` in place after a name is imported: Glintwork reads the
-  names in it to recognise the lore of items CrazyEnchantments enchanted.
+  the name. Glintwork recognises the lore of items CrazyEnchantments enchanted by the names of
+  `plugins/CrazyEnchantments/Enchantments.yml`, which it remembers at each start: keep that file until Glintwork has
+  started with it once.
 - The import carries over the items a server added to a type in `Enchantment-Types.yml`, or took out of one, to the
   `materials` and `exclude` lists of the item group of that type in `groups.yml`. A group keeps every item
   CrazyEnchantments never listed, such as copper tools, and a group that includes a changed group gets a line that
@@ -170,10 +171,10 @@ All notable changes to Glintwork are documented here. The format follows
 - The import adds a category that a server made in the `config.yml` of CrazyEnchantments to `categories.yml`, with
   its cost, currency, rarity, ranges and lost book, gives it a button in `menus/shop.yml` from its `Slot` and
   `Item` and its name in the language file of `locale.default`, and accepts it in the `Categories` of an
-  enchantment in the same import. Its id is the name in lower case. A name that cannot be an id, or a value
-  Glintwork does not take, is reported and the category is not added. Set `color` for a new category by hand, and
-  restart the server to see its button. One of the four categories CrazyEnchantments ships with that
-  `categories.yml` no longer has is not added again.
+  enchantment in the same import. A later import carries over a changed `Name` as well. Its id is the name in
+  lower case. A name that cannot be an id, or a value Glintwork does not take, is reported and the category is not
+  added. Set `color` for a new category by hand, and restart the server to see its button. One of the four
+  categories CrazyEnchantments ships with that `categories.yml` no longer has is not added again.
 - The import carries over an edited `SuccessChance` and `DestroyChance` of the black scroll
   (`scrolls.black.success`, `scrolls.black.destroy`) and an edited `Dust-Toggle` of the mystery dust: under
   `dust.mystery`, a dust that is switched off gets the share 0 and the others get equal shares. An edited
@@ -236,6 +237,27 @@ All notable changes to Glintwork are documented here. The format follows
   a `crazyenchantments.*` permission gives nothing in Glintwork.
 - `/glintwork tinkerer <player>` and `/glintwork blacksmith <player>` open the menu for another player, with
   `glintwork.admin.tinkerer` and `glintwork.admin.blacksmith`, both for operators.
+- `/glintwork import finalize` ends the fallback to CrazyEnchantments. It first explains what it does and shows a
+  code; `/glintwork import finalize <code>` within 60 seconds, by the same player or the console, makes it final. A
+  wrong or late code changes nothing and needs a new one. It needs the new permission
+  `glintwork.admin.import.finalize`, for operators, and `glintwork.admin.import`. Until then a server that had
+  CrazyEnchantments keeps the CrazyEnchantments data of every item Glintwork changes in step, so CrazyEnchantments
+  can be put back. It is refused while CrazyEnchantments is on the server.
+- After the finalize Glintwork writes no CrazyEnchantments data and removes it from items a few at a time: the
+  inventory and ender chest of a player who joins, chests, barrels, shulker boxes, hoppers, dispensers and droppers
+  a player opens, and items a player picks up, selects or uses. The item keeps every enchantment, level, slot and
+  protection, and every lore line that is not a CrazyEnchantments enchantment or protection line. Books, dust,
+  scrolls, crystals and the other items keep their name and lore. Data of an enchantment Glintwork does not know
+  stays on the item, as does every value Glintwork cannot read. Only a restore of a server backup brings the
+  CrazyEnchantments data back.
+- Glintwork remembers the enchantment names of `Enchantments.yml` and the two protection texts of `config.yml` of
+  CrazyEnchantments in `crazyenchantments.lore.yml` of its own folder, at each start that finds those files. The
+  CrazyEnchantments folder can be deleted: the old lore lines are still recognised and removed from items.
+- Items inside shulker boxes that lie in an inventory, inside bundles, in containers nobody opens, in item frames,
+  on armor stands and mobs, on the ground and of players who are offline are not searched. They keep working, since
+  Glintwork still reads CrazyEnchantments data, and are converted once a player holds them.
+- `/glintwork diagnostics` says whether the import is finalized, how many items were converted and how many were
+  left as they were.
 
 ### Changed
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment

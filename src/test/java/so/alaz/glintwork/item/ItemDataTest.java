@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
@@ -224,5 +225,83 @@ class ItemDataTest {
         assertThat(ItemState.EMPTY.withSlots(1).isEmpty()).isFalse();
         assertThat(ItemState.EMPTY.withWhiteScroll(true).isEmpty()).isFalse();
         assertThat(ItemState.EMPTY.withCrystal(true).isEmpty()).isFalse();
+    }
+
+    @Test
+    void anItemWithOnlyCrazyEnchantmentsStateSettles() {
+        item.set(CE_ENCHANTS, PersistentDataType.STRING, "{\"enchants\":{\"Viper\":3}}");
+        item.set(CE_SLOTS, PersistentDataType.INTEGER, 1);
+
+        assertThat(data.settles(item)).isTrue();
+        ItemState held = state();
+        data.write(item, held);
+
+        assertThat(data.settles(item)).isFalse();
+        assertThat(state()).isEqualTo(held).isEqualTo(ItemState.EMPTY.with("viper", 3).withSlots(-1));
+        assertThat(item.has(CE_ENCHANTS)).isFalse();
+        assertThat(item.has(CE_SLOTS)).isFalse();
+    }
+
+    @Test
+    void anItemWrittenWhileMirroringSettlesOnceMirroringEnded() {
+        AtomicBoolean mirrored = new AtomicBoolean(true);
+        ItemData mirroring = new ItemData(new CeItemFormat(CeAliases.load(), mirrored::get,
+            CeLore.of(CeAliases.load())));
+        ItemState sword = ItemState.EMPTY.with("viper", 3).with("my_custom", 2).withCrystal(true);
+        mirroring.write(item, sword);
+        assertThat(item.has(ItemData.FOREIGN_KEY)).isTrue();
+        assertThat(item.has(CE_CRYSTAL)).isTrue();
+
+        mirrored.set(false);
+        assertThat(mirroring.settles(item)).isTrue();
+        mirroring.write(item, mirroring.read(item).state());
+
+        assertThat(mirroring.settles(item)).isFalse();
+        assertThat(mirroring.read(item).state()).isEqualTo(sword);
+        assertThat(item.has(ItemData.FOREIGN_KEY)).isFalse();
+        assertThat(item.has(CE_ENCHANTS)).isFalse();
+        assertThat(item.has(CE_CRYSTAL)).isFalse();
+    }
+
+    @Test
+    void aStampWhoseCrazyEnchantmentsDataIsGoneSettles() {
+        data.write(item, ItemState.EMPTY.with("my_custom", 2));
+        item.set(ItemData.FOREIGN_KEY, PersistentDataType.LONG, 42L);
+
+        assertThat(data.settles(item)).isTrue();
+        ItemState held = state();
+        data.write(item, held);
+
+        assertThat(data.settles(item)).isFalse();
+        assertThat(state()).isEqualTo(held).isEqualTo(ItemState.EMPTY.with("my_custom", 2));
+    }
+
+    @Test
+    void anItemWithoutCrazyEnchantmentsDataDoesNotSettle() {
+        assertThat(data.settles(item)).isFalse();
+        item.set(OTHER, PersistentDataType.STRING, "someone");
+        item.set(CE_BOOK, PersistentDataType.STRING, "{\"name\":\"Viper\",\"success\":90,\"destroy\":10,\"level\":3}");
+        assertThat(data.settles(item)).isFalse();
+
+        data.write(item, ItemState.EMPTY.with("lifesteal", 2).withWhiteScroll(true));
+
+        assertThat(data.settles(item)).isFalse();
+    }
+
+    @Test
+    void anItemOfANewerSchemaNeverSettles() {
+        item.set(CE_ENCHANTS, PersistentDataType.STRING, "{\"enchants\":{\"Viper\":3}}");
+        item.set(ItemData.SCHEMA_KEY, PersistentDataType.INTEGER, ItemData.SCHEMA + 1);
+
+        assertThat(data.settles(item)).isFalse();
+    }
+
+    @Test
+    void aFormatThatReadsNothingNeverSettlesWithoutAStamp() {
+        ItemData plain = new ItemData(ForeignFormat.NONE);
+        item.set(CE_ENCHANTS, PersistentDataType.STRING, "{\"enchants\":{\"Viper\":3}}");
+
+        assertThat(ForeignFormat.NONE.redundant(item)).isFalse();
+        assertThat(plain.settles(item)).isFalse();
     }
 }

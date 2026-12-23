@@ -14,7 +14,8 @@ import org.bukkit.persistence.PersistentDataType;
  */
 public final class ScramblerData {
 
-    static final NamespacedKey SCRAMBLER = new NamespacedKey(ItemData.NAMESPACE, "scrambler");
+    /** The key of the data that makes an item a scrambler in Glintwork's own format. */
+    public static final NamespacedKey SCRAMBLER = new NamespacedKey(ItemData.NAMESPACE, "scrambler");
 
     private final ForeignFormat foreign;
 

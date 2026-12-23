@@ -15,7 +15,8 @@ import org.bukkit.persistence.PersistentDataType;
  */
 public final class XpBottleData {
 
-    static final NamespacedKey EXPERIENCE = new NamespacedKey(ItemData.NAMESPACE, "experience");
+    /** The key of the data that makes an item the bottle of experience it is in Glintwork's own format. */
+    public static final NamespacedKey EXPERIENCE = new NamespacedKey(ItemData.NAMESPACE, "experience");
 
     private final ForeignFormat foreign;
 

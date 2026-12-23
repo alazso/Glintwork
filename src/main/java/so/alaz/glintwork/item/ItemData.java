@@ -134,6 +134,17 @@ public final class ItemData {
         return foreign.present(data) && !foreign.read(data).state().isEmpty();
     }
 
+    /**
+     * Whether writing the state in effect back would remove foreign state all of which Glintwork reads, or the
+     * stamp of a mirrored write that no foreign state belongs to any more.
+     */
+    public boolean settles(PersistentDataContainerView data) {
+        if (!read(data).writable()) {
+            return false;
+        }
+        return foreign.present(data) ? foreign.redundant(data) : data.has(FOREIGN_KEY);
+    }
+
     /** {@link #read} with every note the foreign data gives, for the inspect command. */
     public ItemView describe(PersistentDataContainerView data) {
         ItemView view = read(data);

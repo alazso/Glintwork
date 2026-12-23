@@ -15,7 +15,8 @@ import org.bukkit.persistence.PersistentDataType;
  */
 public final class ScrollData {
 
-    static final NamespacedKey SCROLL = new NamespacedKey(ItemData.NAMESPACE, "scroll");
+    /** The key of the data that makes an item the scroll it is in Glintwork's own format. */
+    public static final NamespacedKey SCROLL = new NamespacedKey(ItemData.NAMESPACE, "scroll");
 
     private final ForeignFormat foreign;
 

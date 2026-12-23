@@ -16,7 +16,8 @@ import so.alaz.glintwork.engine.Ids;
  */
 public final class LostBookData {
 
-    static final NamespacedKey LOST_BOOK = new NamespacedKey(ItemData.NAMESPACE, "lost_book");
+    /** The key of the data that makes an item the lost book it is in Glintwork's own format. */
+    public static final NamespacedKey LOST_BOOK = new NamespacedKey(ItemData.NAMESPACE, "lost_book");
     private static final NamespacedKey CATEGORY = new NamespacedKey(ItemData.NAMESPACE, "category");
 
     private final ForeignFormat foreign;
