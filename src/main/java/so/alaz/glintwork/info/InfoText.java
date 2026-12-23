@@ -128,7 +128,7 @@ public final class InfoText {
         if (detail.chances().isEmpty() || detail.passive()) {
             details.add(messages.render(locale, "info.always"));
         }
-        for (InfoDetail.Chance chance : detail.chances()) {
+        for (InfoDetail.Chance chance : detail.chances().stream().distinct().toList()) {
             details.add(messages.render(locale, "info.chance",
                 Placeholder.component("trigger", text(locale, "info.trigger." + chance.trigger(),
                     chance.trigger().replace('_', ' '))),

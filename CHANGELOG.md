@@ -340,6 +340,8 @@ All notable changes to Glintwork are documented here. The format follows
   its `apply` and `permissions`, `/glintwork diagnostics` and the commands that give items or change a held item,
   answers at once that the result shows in the server console, and the result goes there. Players and the console
   get the answer as before.
+- `/glintwork info` and the info menu show the chance of an enchantment in one line when two of its triggers
+  are the same and have the same chance, and no longer show that line twice.
 
 ## [0.2.0] - 2026-12-20
 

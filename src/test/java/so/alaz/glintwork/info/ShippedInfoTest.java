@@ -196,6 +196,20 @@ class ShippedInfoTest {
     }
 
     @Test
+    void twoTriggersOfAFileWithTheSameChanceShowAsOneLine() throws Exception {
+        Catalog catalog = catalog();
+        InfoText text = new InfoText(messages());
+        InfoDetail frenzy = InfoDetail.of(catalog.enchantments().find("frenzy").orElseThrow(),
+            catalog.enchantments(), catalog.groups(), catalog.categories());
+
+        List<String> lines = text.chat(Locale.ENGLISH, frenzy).stream().map(PLAIN::serialize).toList();
+
+        assertThat(frenzy.chances()).hasSize(2);
+        assertThat(lines).filteredOn(line -> line.startsWith("Chance on")).containsExactly(
+            "Chance on a hit: 100%, 100%");
+    }
+
+    @Test
     void anEnchantmentWithTriggersAndPassivesShowsBoth() throws Exception {
         Catalog catalog = catalog();
         InfoText text = new InfoText(messages());
