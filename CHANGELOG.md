@@ -181,6 +181,27 @@ All notable changes to Glintwork are documented here. The format follows
 - `HeadMap.yml` is not imported: CrazyEnchantments 2.9.0 never used its numbers. An edited file is reported with
   the key of `heads.yml` to set. `Messages.yml` is not imported, and the import says so.
 - The permission `glintwork.admin.import`, for operators.
+- `/glintwork import finalize` ends the fallback to CrazyEnchantments. It first explains what it does and shows a
+  code; `/glintwork import finalize <code>` within 60 seconds, by the same player or the console, makes it final. A
+  wrong or late code changes nothing and needs a new one. It needs the new permission
+  `glintwork.admin.import.finalize`, for operators, and `glintwork.admin.import`. Until then a server that had
+  CrazyEnchantments keeps the CrazyEnchantments data of every item Glintwork changes in step, so CrazyEnchantments
+  can be put back. It is refused while CrazyEnchantments is on the server.
+- After the finalize Glintwork writes no CrazyEnchantments data and removes it from items a few at a time: the
+  inventory and ender chest of a player who joins, chests, barrels, shulker boxes, hoppers, dispensers and droppers
+  a player opens, and items a player picks up, selects or uses. The item keeps every enchantment, level, slot and
+  protection, and every lore line that is not a CrazyEnchantments enchantment or protection line. Books, dust,
+  scrolls, crystals and the other items keep their name and lore. Data of an enchantment Glintwork does not know
+  stays on the item, as does every value Glintwork cannot read. Only a restore of a server backup brings the
+  CrazyEnchantments data back.
+- Glintwork remembers the enchantment names of `Enchantments.yml` and the two protection texts of `config.yml` of
+  CrazyEnchantments in `crazyenchantments.lore.yml` of its own folder, at each start that finds those files. The
+  CrazyEnchantments folder can be deleted: the old lore lines are still recognised and removed from items.
+- Items inside shulker boxes that lie in an inventory, inside bundles, in containers nobody opens, in item frames,
+  on armor stands and mobs, on the ground and of players who are offline are not searched. They keep working, since
+  Glintwork still reads CrazyEnchantments data, and are converted once a player holds them.
+- `/glintwork diagnostics` says whether the import is finalized, how many items were converted and how many were
+  left as they were.
 
 ### Changed
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment
