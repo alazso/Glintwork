@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -55,6 +56,9 @@ import so.alaz.glintwork.ce.CeDefaults;
 import so.alaz.glintwork.ce.CeEnchantmentImport;
 import so.alaz.glintwork.ce.CeGroupImport;
 import so.alaz.glintwork.ce.CeImporter;
+import so.alaz.glintwork.ce.CeItemSample;
+import so.alaz.glintwork.ce.CeReportFiles;
+import so.alaz.glintwork.ce.CeReportRun;
 import so.alaz.glintwork.ce.CeMirror;
 import so.alaz.glintwork.config.EconomySettings;
 import so.alaz.glintwork.config.HeadsFile;
@@ -128,6 +132,8 @@ import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.engine.bukkit.WornSweep;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.command.ImportOutcome;
+import so.alaz.glintwork.command.ImportRunner;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.BlacksmithListener;
 import so.alaz.glintwork.gui.BlacksmithMenu;
@@ -576,16 +582,24 @@ public final class GlintworkPlugin extends JavaPlugin {
         CeSettingsDefaults settingsDefaults = CeSettingsDefaults.load();
         Set<String> serverEnchantments = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT)
             .keyStream().map(NamespacedKey::asString).collect(Collectors.toSet());
-        Importers importers = Importers.create(getLogger(), errors).register(new CeImporter(
+        CeImporter ceImporter = new CeImporter(
             folder.resolveSibling(CeStandby.PLUGIN), folder, new CeEnchantmentImport(aliases, defaults,
                 () -> catalog.groups().ids(), () -> catalog.categories().ids()), new CeTextImport(aliases, defaults),
             new CeGroupImport(defaults, materials), new CeConfigImport(settingsDefaults, ShopLayouts.ITEM),
             new CeFilesImport(settingsDefaults, aliases, materials, () -> catalog.enchantments().ids(),
                 serverEnchantments),
-            () -> settings.get().locale().fallback(), scheduler));
+            () -> settings.get().locale().fallback(), scheduler);
+        Importers importers = Importers.create(getLogger(), errors).register(ceImporter);
         CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
             CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), error -> errors.report("ce:lore", error)));
-        items = new ItemAccess(new ItemData(ceFormat),
+        ItemData itemData = new ItemData(ceFormat);
+        CeReportRun ceRun = new CeReportRun(ceImporter, new CeReportFiles(folder, InstantSource.system()),
+            () -> ceItems(ceFormat, itemData), InstantSource.system(), getPluginMeta().getVersion());
+        ImportRunner imports = (importer, dryRun) -> importer == ceImporter
+            ? ceRun.run(dryRun).thenApply(result -> new ImportOutcome(result.report(), List.of(result.items()),
+                result.file(), result.problem(), result.open()))
+            : importer.run(dryRun).thenApply(report -> new ImportOutcome(report, List.of(), null, null, false));
+        items = new ItemAccess(itemData,
             new ItemPresenter(lines, () -> settings.get().lore()));
 
         eligibility = new Eligibility(catalog::enchantments, catalog::groups, () -> settings.get().enchant(),
@@ -923,7 +937,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                     && headsLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
-                blacksmith::open, importers));
+                blacksmith::open, importers, imports));
         command.register(this);
         intervalStats = new IntervalStats();
         IntervalTasks tasks = intervalTasks = new IntervalTasks(scheduler, equipment, pipeline, standby::active,
@@ -1000,6 +1014,38 @@ public final class GlintworkPlugin extends JavaPlugin {
 
     private static boolean denied(Player player, String id) {
         return player.isPermissionSet("glintwork.deny." + id) && player.hasPermission("glintwork.deny." + id);
+    }
+
+    /**
+     * Counts the CrazyEnchantments items of the players online, each on the thread that owns the player. Players
+     * not counted within two seconds are left out of the count.
+     */
+    private CompletableFuture<CeItemSample> ceItems(CeItemFormat format, ItemData data) {
+        List<Player> players = List.copyOf(getServer().getOnlinePlayers());
+        CeItemSample.Counter counter = new CeItemSample.Counter(players.size());
+        for (Player player : players) {
+            scheduler.entity(player, () -> {
+                int enchanted = 0;
+                int tokens = 0;
+                try {
+                    for (ItemStack item : player.getInventory().getContents()) {
+                        if (item == null || item.isEmpty()) {
+                            continue;
+                        }
+                        switch (CeItemSample.kind(format, data, item.getPersistentDataContainer())) {
+                            case ENCHANTED -> enchanted++;
+                            case TOKEN -> tokens++;
+                            case NONE -> { }
+                        }
+                    }
+                } catch (RuntimeException failure) {
+                    counter.gone();
+                    return;
+                }
+                counter.player(enchanted, tokens);
+            }, counter::gone);
+        }
+        return counter.result().orTimeout(2, TimeUnit.SECONDS).exceptionally(late -> counter.partial());
     }
 
     private CompletableFuture<Path> writeDiagnostics() {

@@ -5,6 +5,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +37,7 @@ import so.alaz.taffy.platform.Scheduler;
  * apart and in that order, so that one of them missing or broken does not keep the others from being imported.
  * {@code groups.yml} is written once for {@code Enchantment-Types.yml} and {@code BlockList.yml} together, and the
  * language file once for the texts of {@code config.yml}, {@code Enchantments.yml} and {@code Tinker.yml}.
+ * {@code GKitz.yml} and {@code Data.yml} are read and reported, and nothing of them is imported.
  */
 public final class CeImporter implements Importer {
 
@@ -107,10 +109,19 @@ public final class CeImporter implements Importer {
 
     @Override
     public CompletableFuture<ImportReport> run(boolean dryRun) {
-        CompletableFuture<ImportReport> result = new CompletableFuture<>();
+        return detailed(dryRun).thenApply(CeReport::flat);
+    }
+
+    /**
+     * Runs the import off the server threads and gives its report file by file.
+     *
+     * @param dryRun whether nothing is written
+     */
+    public CompletableFuture<CeReport> detailed(boolean dryRun) {
+        CompletableFuture<CeReport> result = new CompletableFuture<>();
         boolean started = scheduler.async(() -> {
             try {
-                result.complete(work(dryRun));
+                result.complete(sections(dryRun));
             } catch (Throwable failure) {
                 result.completeExceptionally(failure);
             }
@@ -129,13 +140,31 @@ public final class CeImporter implements Importer {
     private record Parsed(YamlConfiguration yaml, boolean latin1) {
     }
 
+    /**
+     * Whether a staged file holds what the import staged.
+     *
+     * @param written whether the file was written, or would be on a dry run
+     * @param failed the skipped line of a file that was not written though it changed, or {@code null}
+     */
+    private record Committed(boolean written, @Nullable String failed) {
+    }
+
     /** Runs the import on the calling thread, which may block on files. */
     ImportReport work(boolean dryRun) {
-        ImportReport.Builder report = ImportReport.builder();
+        return sections(dryRun).flat();
+    }
+
+    /** Runs the import on the calling thread, which may block on files, and gives its report file by file. */
+    CeReport sections(boolean dryRun) {
         Path backups = dataFolder.resolve(BACKUPS);
-        ImportReport.Builder texts = ImportReport.builder();
+        ImportReport.Builder settings = ImportReport.builder();
+        ImportReport.Builder settingsTexts = ImportReport.builder();
+        ImportReport.Builder definitions = ImportReport.builder();
+        ImportReport.Builder definitionTexts = ImportReport.builder();
+        ImportReport.Builder tinker = ImportReport.builder();
+        ImportReport.Builder tinkerTexts = ImportReport.builder();
         StagedFile language = null;
-        CeLangImport.Lang lang = null;
+        boolean others = false;
         String code = Messages.normalizeLocale(locale.get());
         try {
             List<Path> files = languages();
@@ -143,80 +172,121 @@ public final class CeImporter implements Importer {
             String name = LANG + "/" + (matches.size() == 1 ? matches.getFirst().getFileName() : code + ".yml");
             language = new StagedFile(matches.size() == 1 ? file(matches.getFirst(), name, backups)
                 : absent(name, matches.isEmpty() ? null : code));
-            lang = new CeLangImport.Lang(language, files.size() > matches.size(), texts);
+            others = files.size() > matches.size();
         } catch (IOException failure) {
-            report.skipped(LANG + " could not be read: " + failure.getMessage());
+            settings.skipped(LANG + " could not be read: " + failure.getMessage());
         }
-        Set<String> onDisk = config(lang, dryRun, backups, report);
-        enchantments(lang, dryRun, onDisk, backups, report);
+        Set<String> onDisk = config(lang(language, others, settingsTexts), dryRun, backups, settings);
+        enchantments(lang(language, others, definitionTexts), dryRun, onDisk, backups, definitions);
         StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
+        ImportReport.Builder types = ImportReport.builder();
+        types(staged, types);
+        ImportReport.Builder blocks = ImportReport.builder();
+        blocks(staged, backups, blocks);
+        Committed committed = commit(staged, dryRun);
+        tinker(lang(language, others, tinkerTexts), dryRun, backups, tinker);
+        Committed texts = language == null ? new Committed(false, null) : commit(language, dryRun);
+        Set<String> shown = new LinkedHashSet<>();
+        List<CeSection> sections = new ArrayList<>();
+        sections.add(section(CONFIG, texts(settings.build(), settingsTexts.build(), texts.written(), null, shown)));
+        sections.add(section(FILE, texts(definitions.build(), definitionTexts.build(), texts.written(), null,
+            shown)));
+        sections.add(section(TYPES, kept(types.build(), committed.written(), null)));
+        sections.add(section(CeKeys.BLOCKS, kept(blocks.build(), committed.written(), committed.failed())));
+        sections.add(section(CeKeys.TINKER, texts(tinker.build(), tinkerTexts.build(), texts.written(),
+            texts.failed(), shown)));
         ImportReport.Builder part = ImportReport.builder();
-        types(staged, part);
-        blocks(staged, backups, part);
-        commit(staged, part, dryRun, report);
-        tinker(lang, dryRun, backups, report);
-        heads(report);
-        if (language != null) {
-            texts(language, texts, dryRun, report);
+        heads(part);
+        sections.add(section(CeKeys.HEADS, part.build()));
+        part = ImportReport.builder();
+        Parsed kits = optional(CeKits.KITS, "no kit", part);
+        if (kits != null) {
+            CeKits.kits(kits.yaml(), part);
         }
+        sections.add(section(CeKits.KITS, part.build()));
+        part = ImportReport.builder();
+        Parsed data = optional(CeKits.DATA, "no kit cooldown", part);
+        if (data != null) {
+            CeKits.cooldowns(data.yaml(), part);
+        }
+        sections.add(section(CeKits.DATA, part.build()));
+        part = ImportReport.builder();
         if (Files.isRegularFile(source.resolve(MESSAGES))) {
-            report.warning(MESSAGES + " of CrazyEnchantments is not imported. Glintwork words its messages in the"
+            part.warning(MESSAGES + " of CrazyEnchantments is not imported. Glintwork words its messages in the"
                 + " files of its lang folder.");
         }
+        sections.add(section(MESSAGES, part.build()));
+        return new CeReport(sections);
+    }
+
+    /** Where a step puts its texts, or {@code null} when there is no language file to stage them in. */
+    private static CeLangImport.@Nullable Lang lang(@Nullable StagedFile language, boolean others,
+                                                   ImportReport.Builder texts) {
+        return language == null ? null : new CeLangImport.Lang(language, others, texts);
+    }
+
+    private CeSection section(String name, ImportReport lines) {
+        return new CeSection(name, Files.isRegularFile(source.resolve(name)), lines,
+            name.equals(CeKits.DATA) ? CeKits.NO_COOLDOWNS : CeSection.NOTHING);
+    }
+
+    /** Writes the staged file {@code staged} unless the run is a dry run. */
+    private static Committed commit(StagedFile staged, boolean dryRun) {
+        boolean written = dryRun;
+        String failed = staged.name() + " changed while the import ran, so nothing was written to it. Import again.";
+        try {
+            written = dryRun || staged.commit();
+        } catch (IOException failure) {
+            failed = staged.name() + " could not be read or written: " + failure.getMessage();
+        }
+        return new Committed(written, !written && staged.changed() ? failed : null);
+    }
+
+    /**
+     * The lines of a step that staged {@code groups.yml}. The imported lines and the warnings that name the groups
+     * that follow a change are left out when the file was not written.
+     *
+     * @param failed a skipped line to add after those of the step, or {@code null}
+     */
+    private static ImportReport kept(ImportReport lines, boolean written, @Nullable String failed) {
+        ImportReport.Builder report = ImportReport.builder().read(lines.read());
+        if (written) {
+            lines.imported().forEach(report::imported);
+        }
+        lines.skipped().forEach(report::skipped);
+        if (failed != null) {
+            report.skipped(failed);
+        }
+        lines.warnings().stream().filter(warning -> written || !(warning.startsWith(CeGroupImport.FOLLOWING)
+            || warning.startsWith(CeBlockImport.FOLLOWING))).forEach(report::warning);
         return report.build();
     }
 
     /**
-     * Writes the staged {@code groups.yml} unless the run is a dry run, and adds the lines of {@code part} to
-     * {@code report}. The imported lines and the warnings that name the groups that follow a change are left out
-     * when the file was not written.
+     * The lines of a step with the lines it staged for the language file. The imported lines and the warnings of
+     * the language file are left out when the file was not written.
+     *
+     * @param texts the lines the step staged for the language file
+     * @param failed a skipped line to add after those of the step, or {@code null}
+     * @param shown the warnings of the language file the sections before this one hold, which are not repeated
      */
-    private static void commit(StagedFile groups, ImportReport.Builder part, boolean dryRun,
-                               ImportReport.Builder report) {
-        ImportReport lines = part.build();
-        boolean written = dryRun;
-        String failed = GROUPS + " changed while the import ran, so nothing was written to it. Import again.";
-        try {
-            written = dryRun || groups.commit();
-        } catch (IOException failure) {
-            failed = GROUPS + " could not be read or written: " + failure.getMessage();
-        }
-        report.read(lines.read());
-        if (written) {
-            lines.imported().forEach(report::imported);
-        }
+    private static ImportReport texts(ImportReport lines, ImportReport texts, boolean written,
+                                      @Nullable String failed, Set<String> shown) {
+        ImportReport.Builder report = ImportReport.builder().read(lines.read() + texts.read());
+        lines.imported().forEach(report::imported);
+        report.imported(lines.importedCount() - lines.imported().size());
         lines.skipped().forEach(report::skipped);
-        if (!written && groups.changed()) {
+        report.skipped(lines.skippedCount() - lines.skipped().size());
+        texts.skipped().forEach(report::skipped);
+        lines.warnings().forEach(report::warning);
+        if (written) {
+            texts.imported().forEach(report::imported);
+            texts.warnings().stream().filter(shown::add).forEach(report::warning);
+        }
+        if (failed != null) {
             report.skipped(failed);
         }
-        boolean kept = written;
-        lines.warnings().stream().filter(warning -> kept || !(warning.startsWith(CeGroupImport.FOLLOWING)
-            || warning.startsWith(CeBlockImport.FOLLOWING))).forEach(report::warning);
-    }
-
-    /**
-     * Writes the staged language file unless the run is a dry run, and adds the lines of {@code part} to
-     * {@code report}. The imported lines and the warnings are left out when the file was not written.
-     */
-    private static void texts(StagedFile language, ImportReport.Builder part, boolean dryRun,
-                              ImportReport.Builder report) {
-        ImportReport lines = part.build();
-        boolean written = dryRun;
-        String failed = language.name() + " changed while the import ran, so nothing was written to it. Import"
-            + " again.";
-        try {
-            written = dryRun || language.commit();
-        } catch (IOException failure) {
-            failed = language.name() + " could not be read or written: " + failure.getMessage();
-        }
-        report.read(lines.read());
-        lines.skipped().forEach(report::skipped);
-        if (written) {
-            lines.imported().forEach(report::imported);
-            new LinkedHashSet<>(lines.warnings()).forEach(report::warning);
-        } else {
-            report.skipped(failed);
-        }
+        return report.build();
     }
 
     /**

@@ -206,6 +206,18 @@ All notable changes to Glintwork are documented here. The format follows
   `Enchantments.yml` change it in the same import.
 - `HeadMap.yml` is not imported: CrazyEnchantments 2.9.0 never used its numbers. An edited file is reported with
   the key of `heads.yml` to set. `Messages.yml` is not imported, and the import says so.
+- Every `/glintwork import crazyenchantments`, preview or apply, also writes its full report to a new file in
+  `plugins/Glintwork/imports` and names that file. The report is grouped by the file of CrazyEnchantments: what is
+  imported, what to set by hand, what needs a fix before another import, and what is not imported. The newest 10
+  previews and the newest 20 applies are kept. A preview writes that one file and changes nothing else.
+- The import reads `GKitz.yml` and `Data.yml` and says how many kits and kit cooldowns they hold, with the names of
+  the kits. Kits are not imported in this version. The three kits CrazyEnchantments ships with are a note, and
+  edited or added kits count as not imported.
+- The import counts the items in the CrazyEnchantments format on the players who are online, as a sample.
+  Glintwork reads such an item when it is next used, wherever it is. An item Glintwork has written is not counted.
+- Chat shows at most 12 lines of each kind of an import and points to the file for the rest. It shows every line
+  when the file cannot be written.
+- An import that changes nothing because a file has errors says to fix them and import again.
 - The permission `glintwork.admin.import`, for operators.
 
 ### Changed

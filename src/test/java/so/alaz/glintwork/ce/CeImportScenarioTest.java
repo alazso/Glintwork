@@ -1145,8 +1145,8 @@ class CeImportScenarioTest {
             + " success {min: 20, max: 60}, destroy {min: 5, max: 30}, levels {min: 2, max: 6}, lost-book {enabled:"
             + " true, cost: 150, currency: xp_levels}",
             "menus/shop.yml: categories.ultimate added with slot 13 and material NETHER_STAR",
-            "viper: categories [common, legendary, rare] to [ultimate]",
-            "lang/en.yml: category.ultimate.name none to Ultimate");
+            "lang/en.yml: category.ultimate.name none to Ultimate",
+            "viper: categories [common, legendary, rare] to [ultimate]");
         Categories read = categoriesOnDisk();
         assertThat(read.ids()).containsExactly("common", "rare", "legendary", "mythical", "ultimate");
         assertThat(read.find("ultimate").orElseThrow().cost()).isEqualTo(80);

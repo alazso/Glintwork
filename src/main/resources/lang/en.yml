@@ -795,6 +795,12 @@ command:
     warning: "<yellow>! <gray><line>"
     apply: "<yellow>Run /glintwork import <source> apply to make these changes. Each changed file is copied to backups/import first."
     reload: "<yellow>Run /glintwork reload to put the changed files in effect."
+    more: "<gray>... and <count> more of these lines in the report file."
+    note: "<gray><line>"
+    file: "<yellow>The full report is in <white><file></white> of the plugin folder."
+    file-failed: "<red>The report file could not be written: <reason>"
+    nothing: "<green>Nothing to change: the files of Glintwork already hold what this import writes."
+    open: "<yellow>Nothing is changed. Fix what the report names, then import again."
 
 # What combat enchantments show. rage.bar shows above the hotbar after each hit that builds rage, or is the title of
 # the boss bar under display: boss_bar: <multiplier> is what the next hit is multiplied by, <hits> the hits that
