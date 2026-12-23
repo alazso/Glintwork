@@ -152,10 +152,10 @@ All notable changes to Glintwork are documented here. The format follows
 - A value is written on the line of its key, so comments and the order of both files stay, and only when it differs
   from what the file of Glintwork holds: a second import changes nothing. A value Glintwork does not take, such as
   a negative cost or an unknown currency, is reported and left out, and the other values are still written.
-- Every other setting of that `config.yml` that a server edited gets one line that names the key of Glintwork to
-  set by hand, or says that Glintwork has no such setting. A file at its defaults gives no such line. The import
-  also says where the defaults of the two plugins differ: the lost books in the shop, the limits, and the firework
-  and sound of a lost book.
+- Every other setting of that `config.yml` that a server edited and the import does not carry over gets one line
+  that names the key of Glintwork to set by hand, or says that Glintwork has no such setting. A file at its
+  defaults gives no such line. The import also says where the defaults of the two plugins differ: the lost books in
+  the shop, the limits, and the firework and sound of a lost book.
 - The import carries over the shop items a server edited in the `config.yml` of CrazyEnchantments to `shop.items`
   of the `config.yml` of Glintwork: `InGUI`, `Costs.<item>.Cost` and `Costs.<item>.Currency` of the scrambler, the
   two crystals, the three scrolls, success dust and destroy dust, written as `enabled`, `cost` and `currency`. The
@@ -192,6 +192,18 @@ All notable changes to Glintwork are documented here. The format follows
 - The import carries over an edited `BlockList.yml`: the block group `blast_blocks` of `groups.yml` then holds
   exactly the blocks of the list. A name that is no block is reported and left out. `groups.yml` is written once
   and copied once, also when the item types change it in the same import.
+- The import carries over the texts a server edited in the `config.yml` and the `Tinker.yml` of CrazyEnchantments
+  to the language file of `locale.default`: the category names, the shop title, the lore of a book, the names and
+  lore of the lost book, the scrambler, the crystals, the dusts, the scrolls and the bottle of experience, the two
+  protected lines, the count after a name, the Blacksmith, Tinkerer and Info buttons, the price line of the
+  blacksmith, and the titles and the trade button of the tinkerer. Each text is written as plain text and keeps the
+  style its line has in the language file: colours are not imported. `%category%`, `%percent%`, `%amount%`,
+  `%cost%`, `%total%`, `%success_rate%`, `%destroy_rate%` and `%description%` become the placeholders of
+  Glintwork, each in the text that has it by default. `%total%` is carried over only while `Settings.Currency` of
+  `Tinker.yml` is `XP_Total`, and `%percent%` only in the lore of success, destroy and mystery dust: Glintwork has
+  no such number in a dust name or in the lore of failed dust. A text with a placeholder that has no equal is
+  reported with the key to set by hand. The language file is written once and copied once, also when the names of
+  `Enchantments.yml` change it in the same import.
 - `HeadMap.yml` is not imported: CrazyEnchantments 2.9.0 never used its numbers. An edited file is reported with
   the key of `heads.yml` to set. `Messages.yml` is not imported, and the import says so.
 - The permission `glintwork.admin.import`, for operators.

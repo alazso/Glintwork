@@ -17,11 +17,12 @@ import so.alaz.taffy.platform.ImportReport;
 
 /**
  * Imports the {@code config.yml} of CrazyEnchantments. The values a server edited under {@code Categories} go to
- * {@code categories.yml}, and the edited settings that mean the same in Glintwork go to its {@code config.yml}.
- * The edited layout of the shop goes to {@code menus/shop.yml}, and the name of a category the server added to the
- * language file. Every other key CrazyEnchantments 2.9.0 reads has a rule: an edited one gets a skipped line that
- * names what to set by hand. A key CrazyEnchantments does not read is listed in one warning. Each file of Glintwork
- * is written once, and its imported lines are reported only when it was written or the run is a dry run.
+ * {@code categories.yml}, the edited settings that mean the same in Glintwork go to its {@code config.yml}, and
+ * the edited layout of the shop goes to {@code menus/shop.yml}. The edited texts that Glintwork shows in the same
+ * place go to a language file, and so does the name of a category the server added. Every other key
+ * CrazyEnchantments 2.9.0 reads has a rule: an edited one gets a skipped line that names what to set by hand. A key
+ * CrazyEnchantments does not read is listed in one warning. Each file of Glintwork is written once, and its
+ * imported lines are reported only when it was written or the run is a dry run.
  */
 public final class CeConfigImport {
 
@@ -38,6 +39,7 @@ public final class CeConfigImport {
     private final CeCategoryImport categoryImport;
     private final CeSettingsImport settingsImport;
     private final CeRatesImport ratesImport;
+    private final CeLangImport langImport;
     private final CeLayoutImport layoutImport;
 
     /**
@@ -49,18 +51,18 @@ public final class CeConfigImport {
         this.categoryImport = new CeCategoryImport(defaults);
         this.settingsImport = new CeSettingsImport(defaults);
         this.ratesImport = new CeRatesImport(defaults);
+        this.langImport = new CeLangImport(defaults);
         this.layoutImport = new CeLayoutImport(defaults, material);
     }
 
     /**
-     * The files of Glintwork one run may change.
+     * The files of Glintwork one run may change, besides the language file.
      *
      * @param categories {@code categories.yml}
      * @param config {@code config.yml}
      * @param shop {@code menus/shop.yml}
-     * @param lang the language file of the default locale
      */
-    public record Targets(ImportFile categories, ImportFile config, ImportFile shop, ImportFile lang) {
+    public record Targets(ImportFile categories, ImportFile config, ImportFile shop) {
     }
 
     /** The lines of a run that wait until their file is written, and the warnings of the run. */
@@ -88,21 +90,24 @@ public final class CeConfigImport {
 
     /**
      * Imports the parsed file {@code source}. {@code menus/shop.yml} is read only when a key of the layout is edited,
-     * and the language file only when the file has a category that the default file of CrazyEnchantments lacks.
+     * and the language file only when a text is edited or the file has a category that the default file of
+     * CrazyEnchantments lacks.
      *
-     * @param latin1 whether the source was read as Latin-1
+     * @param latin1 whether the file was read as Latin-1, so that a letter outside ASCII may be wrong
      * @param targets the files of Glintwork
+     * @param lang where the texts and the names of the added categories go, or {@code null} when none is imported
      * @param dryRun whether nothing is written
-     * @param texts receives the lines about the language file
      * @param report receives one read for each value of the file, one imported line for each value or group of
-     *     values set or to set, and a skipped line or a warning for what is not carried over
+     *     values set or to set, and a skipped line or a warning for what is not carried over. The imported lines
+     *     about the language file go to the report of {@code lang}
      * @return the ids of the categories {@code categories.yml} holds once the run is over: those of the file with its
      *     changes when it was written or the run is a dry run, those of the file as it was opened when it was not
      *     written, and none when it could not be opened or the source has no {@code Categories} section
      * @throws IOException when a file of Glintwork cannot be read or written
      */
-    public Set<String> run(YamlConfiguration source, boolean latin1, Targets targets, boolean dryRun,
-                           ImportReport.Builder texts, ImportReport.Builder report) throws IOException {
+    public Set<String> run(YamlConfiguration source, boolean latin1, Targets targets,
+                           CeLangImport.@Nullable Lang lang, boolean dryRun, ImportReport.Builder report)
+        throws IOException {
         ConfigurationSection settings = source.getConfigurationSection(SETTINGS);
         ConfigurationSection listed = source.getConfigurationSection(CATEGORIES);
         if (settings == null) {
@@ -125,17 +130,20 @@ public final class CeConfigImport {
             categoryImport.switches(listed, whole, CeSettingsImport.settings(configTarget.yaml()).lostBooks(), notes);
         }
         Map<String, ConfigurationSection> added = new LinkedHashMap<>();
-        Set<String> named = new LinkedHashSet<>();
         if (listed != null) {
             for (String name : listed.getKeys(false)) {
                 ConfigurationSection category = listed.getConfigurationSection(name);
                 if (category != null && !whole.contains(name) && !defaults.category(FILE, name)) {
                     added.put(name, category);
-                    named.add(CATEGORIES + "." + name + ".Name");
                 }
             }
         }
-        List<String> unread = walk(source, whole, named, report);
+        if (lang != null) {
+            Set<String> unnamed = new LinkedHashSet<>(whole);
+            unnamed.addAll(added.keySet());
+            langImport.config(source, unnamed, latin1, lang, dryRun, report);
+        }
+        List<String> unread = walk(source, whole, report);
         missing(source, settings != null, listed, whole, report);
         Set<String> warnings = new LinkedHashSet<>();
         Set<String> ids = Set.of();
@@ -169,7 +177,9 @@ public final class CeConfigImport {
             }
         }
         added.keySet().retainAll(kept);
-        CeCategoryNames.run(added, latin1, targets.lang(), dryRun, texts);
+        if (lang != null) {
+            CeCategoryNames.run(added, latin1, lang.file(), dryRun, lang.report());
+        }
         warnings.addAll(notes.warnings);
         if (!unread.isEmpty()) {
             warnings.add("CrazyEnchantments 2.9.0 does not read these keys of " + FILE + ": "
@@ -215,11 +225,9 @@ public final class CeConfigImport {
      * Counts every value of {@code source} as read and reports the edited ones that are not imported.
      *
      * @param whole the names of the categories that are not looked at
-     * @param named the paths of the names of the categories whose name goes to the language file
      * @return the keys CrazyEnchantments does not read that are edited or have no rule
      */
-    private List<String> walk(YamlConfiguration source, Set<String> whole, Set<String> named,
-                              ImportReport.Builder report) {
+    private List<String> walk(YamlConfiguration source, Set<String> whole, ImportReport.Builder report) {
         List<String> unread = new ArrayList<>();
         for (Map.Entry<String, Object> entry : source.getValues(true).entrySet()) {
             Object value = entry.getValue();
@@ -229,7 +237,7 @@ public final class CeConfigImport {
             report.read(1);
             String path = entry.getKey();
             String[] keys = path.split("\\.");
-            if (keys.length > 1 && keys[0].equals(CATEGORIES) && whole.contains(keys[1]) || named.contains(path)) {
+            if (keys.length > 1 && keys[0].equals(CATEGORIES) && whole.contains(keys[1])) {
                 continue;
             }
             CeKeys.Rule rule = CeKeys.rule(FILE, path).orElse(null);

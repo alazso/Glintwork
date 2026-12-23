@@ -83,7 +83,7 @@ final class CeConfigFixture {
             switch (CeKeys.rule(file, path).orElseThrow().shape()) {
                 case VALUE -> yaml.set(path, typed(stored));
                 case IDS -> yaml.set(path, List.of(stored.split(",")));
-                case TEXT -> { }
+                case TEXT, SPACED -> { }
             }
         }
         return yaml;
@@ -130,22 +130,30 @@ final class CeConfigFixture {
         return new MemoryFile(SHOP, shipped("/" + SHOP));
     }
 
+    /** The language file of the plugin jar as the file of the default locale. */
     static MemoryFile lang() {
         return new MemoryFile(LANG, shipped("/" + LANG));
     }
 
-    /** Runs the import of {@code source} on the two files, without a shop file and a language file. */
+    /** Runs the import of {@code source} on the two files, without a shop file and on a language file of its own. */
     static ImportReport run(YamlConfiguration source, MemoryFile categories, MemoryFile config, boolean dryRun) {
-        return run(source, categories, config, new MemoryFile(SHOP, null), new MemoryFile(LANG, null), dryRun);
+        return run(source, categories, config, new MemoryFile(SHOP, null), lang(), dryRun);
     }
 
-    /** Runs the import of {@code source} on the four files. */
+    /** Runs the import of {@code source} on the two files and {@code lang}, without a shop file. */
+    static ImportReport run(YamlConfiguration source, MemoryFile categories, MemoryFile config, MemoryFile lang,
+                            boolean dryRun) {
+        return run(source, categories, config, new MemoryFile(SHOP, null), lang, dryRun);
+    }
+
+    /** Runs the import of {@code source} on the four files, with the lines of the texts in the one report. */
     static ImportReport run(YamlConfiguration source, MemoryFile categories, MemoryFile config, MemoryFile shop,
                             MemoryFile lang, boolean dryRun) {
         ImportReport.Builder report = ImportReport.builder();
         try {
             new CeConfigImport(DEFAULTS, MATERIAL).run(source, false,
-                new CeConfigImport.Targets(categories, config, shop, lang), dryRun, report, report);
+                new CeConfigImport.Targets(categories, config, shop), new CeLangImport.Lang(lang, false, report),
+                dryRun, report);
         } catch (IOException failure) {
             throw new AssertionError(failure);
         }
