@@ -468,6 +468,33 @@ class BuiltInTypesTest {
     }
 
     @Test
+    void fallenHoldsFromTheNumberOfBlocksTheTargetFell() throws Exception {
+        assertThat(condition("{type: fallen, blocks: 3}", activation -> { })).isEqualTo(Attempt.Outcome.CONDITION);
+
+        host.falls.put("self", 2.99);
+        assertThat(condition("{type: fallen, blocks: 3}", activation -> { })).isEqualTo(Attempt.Outcome.CONDITION);
+        host.falls.put("self", 3.0);
+        assertThat(condition("{type: fallen, blocks: 3}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: fallen, blocks: 0.1}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        host.falls.put("self", 40.0);
+        assertThat(condition("{type: fallen, blocks: 3}", activation -> { })).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: fallen, blocks: 40.5}", activation -> { })).isEqualTo(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void fallenReadsTheNamedTargetAndFailsWithoutOne() throws Exception {
+        host.falls.put("self", 10.0);
+        host.falls.put("victim", 5.0);
+        String victimFell = "{type: fallen, target: victim, blocks: 4}";
+
+        assertThat(condition(victimFell, activation -> activation.set(Keys.VICTIM, victim)))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: fallen, target: victim, blocks: 6}",
+            activation -> activation.set(Keys.VICTIM, victim))).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition(victimFell, activation -> { })).isEqualTo(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
     void foodBelowHoldsUnderTheNumber() throws Exception {
         host.food.put("self", 12);
 
@@ -703,6 +730,11 @@ class BuiltInTypesTest {
         "{type: food_below, food: 0} | triggers[0].conditions[0].food",
         "{type: food_below, food: 21} | triggers[0].conditions[0].food",
         "{type: food_below, food: 2.5} | triggers[0].conditions[0].food",
+        "{type: fallen} | triggers[0].conditions[0].blocks",
+        "{type: fallen, blocks: 0} | triggers[0].conditions[0].blocks",
+        "{type: fallen, blocks: 1025} | triggers[0].conditions[0].blocks",
+        "{type: fallen, blocks: far} | triggers[0].conditions[0].blocks",
+        "{type: fallen, blocks: 3, target: bystander} | triggers[0].conditions[0].target",
     })
     void aMistakeInAConditionIsALoadError(String condition, String path) throws Exception {
         assertThat(problems(condition, "{type: extinguish}")).extracting(ConfigProblem::path).containsExactly(path);
@@ -715,7 +747,7 @@ class BuiltInTypesTest {
             "damage_add", "damage_cancel", "damage_multiply", "damage_per_friend", "damage_reduce", "extinguish",
             "feed", "friends_potion", "heal", "ignite", "launch", "lightning", "message", "particle", "potion", "pull",
             "push", "sound");
-        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "food_below",
+        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "fallen", "food_below",
             "friendly", "health_at_most", "health_below", "item_group", "lethal", "moving", "sneaking", "target_type",
             "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());

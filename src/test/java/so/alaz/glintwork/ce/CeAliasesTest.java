@@ -33,7 +33,8 @@ class CeAliasesTest {
                 continue;
             }
             try (Reader reader = Files.newBufferedReader(folder.resolve(file.strip()))) {
-                if (YamlConfiguration.loadConfiguration(reader).getBoolean("enabled", true)) {
+                YamlConfiguration yaml = YamlConfiguration.loadConfiguration(reader);
+                if (yaml.getBoolean("enabled", true) && !yaml.getStringList("categories").contains("glintwork")) {
                     shipped.add(file.strip().replaceFirst("\\.yml$", ""));
                 }
             }

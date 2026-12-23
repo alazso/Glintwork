@@ -51,7 +51,7 @@ class CategoriesTest {
     void theShippedFileHoldsTheFourCrazyEnchantmentsTiersWithTheirNumbers() throws Exception {
         Categories categories = read(shipped());
 
-        assertThat(categories.ids()).containsExactly("common", "rare", "legendary", "mythical");
+        assertThat(categories.ids()).containsExactly("common", "rare", "legendary", "mythical", "glintwork");
         assertThat(categories.find("common")).contains(new Category("common", 1, 20, "xp_levels",
             new IntRange(40, 90), new IntRange(0, 10), new IntRange(1, 2), NamedTextColor.GRAY));
         assertThat(categories.find("rare")).contains(new Category("rare", 2, 40, "xp_levels",
@@ -60,8 +60,100 @@ class CategoriesTest {
             new IntRange(25, 50), new IntRange(15, 35), new IntRange(3, 5), NamedTextColor.GOLD));
         assertThat(categories.find("mythical")).contains(new Category("mythical", 10, 120, "xp_levels",
             new IntRange(1, 15), new IntRange(20, 95), new IntRange(1, 10), NamedTextColor.LIGHT_PURPLE));
-        assertThat(categories.all()).hasSize(4);
+        assertThat(categories.all()).hasSize(5);
         assertThat(categories.find("epic")).isEmpty();
+    }
+
+    @Test
+    void theShippedCategoryOfTheOriginalsIsPricedAsLegendaryAndSellsNoLostBook() throws Exception {
+        Categories categories = read(shipped());
+        Category legendary = categories.find("legendary").orElseThrow();
+
+        assertThat(categories.find(Originals.CATEGORY)).contains(new Category("glintwork", 4, legendary.cost(),
+            legendary.currency(), legendary.success(), legendary.destroy(), new IntRange(1, 3),
+            NamedTextColor.GREEN));
+        assertThat(categories.lostBook(Originals.CATEGORY)).contains(new Price(false, 60, "xp_levels"));
+    }
+
+    /** The shipped file as a server from before the category of the originals holds it. */
+    static String withoutTheOriginals() throws Exception {
+        String text = shipped();
+        int block = text.indexOf("  # The enchantments that are Glintwork's own.");
+        assertThat(block).isPositive();
+        assertThat(text.substring(block)).contains("  " + Originals.CATEGORY + ":\n").doesNotContain("mythical");
+        return text.substring(0, block);
+    }
+
+    private static Categories read(String text, String defaults) throws ConfigLoadException {
+        return Categories.read(StrictYaml.parse(text, "categories.yml"), "categories.yml",
+            defaults == null ? null : StrictYaml.parse(defaults, "categories.yml"));
+    }
+
+    @Test
+    void aFileWithoutTheCategoryOfTheOriginalsTakesItFromThePluginAfterItsOwn() throws Exception {
+        Categories shipped = read(shipped());
+
+        Categories filled = read(withoutTheOriginals(), shipped());
+
+        assertThat(filled.ids()).containsExactly("common", "rare", "legendary", "mythical", "glintwork");
+        assertThat(filled.find(Originals.CATEGORY)).isEqualTo(shipped.find(Originals.CATEGORY));
+        assertThat(filled.lostBook(Originals.CATEGORY)).isEqualTo(shipped.lostBook(Originals.CATEGORY));
+        assertThat(filled.find("mythical")).isEqualTo(shipped.find("mythical"));
+    }
+
+    @Test
+    void aFileWithItsOwnCategoryOfTheOriginalsKeepsIt() throws Exception {
+        String own = withoutTheOriginals() + """
+              glintwork:
+                rarity: 1
+                cost: 5
+                currency: money
+                success: 100
+                destroy: 0
+                levels: 1
+            """;
+
+        Categories kept = read(own, shipped());
+
+        assertThat(kept.find(Originals.CATEGORY)).contains(new Category("glintwork", 1, 5, "money",
+            new IntRange(100, 100), new IntRange(0, 0), new IntRange(1, 1), NamedTextColor.WHITE));
+        assertThat(kept.lostBook(Originals.CATEGORY)).contains(new Price(true, 5, "money"));
+    }
+
+    @Test
+    void onlyTheCategoryOfTheOriginalsIsTakenFromThePlugin() throws Exception {
+        Categories one = read(ONE, shipped());
+
+        assertThat(one.ids()).containsExactly("common", "glintwork");
+        assertThat(one.find("common").orElseThrow().cost()).isEqualTo(20);
+        assertThat(read(ONE, null).ids()).containsExactly("common");
+        assertThat(read(ONE, withoutTheOriginals()).ids()).containsExactly("common");
+        assertThat(read(ONE).ids()).containsExactly("common");
+    }
+
+    @Test
+    void aFileWithNoCategoryIsAnErrorAlsoWhenThePluginHasTheCategoryOfTheOriginals() throws Exception {
+        String shipped = shipped();
+
+        for (String empty : List.of("categories: {}\n", "config-version: 1\n")) {
+            ConfigLoadException failure = catchThrowableOfType(ConfigLoadException.class,
+                () -> read(empty, shipped));
+            assertThat(failure).as(empty).isNotNull();
+            assertThat(failure.problems()).extracting(ConfigProblem::message).as(empty)
+                .anyMatch(line -> line.contains("categories holds no category; add at least one category."));
+        }
+    }
+
+    @Test
+    void aMistakeInTheFileIsStillAnErrorWhenTheCategoryOfTheOriginalsIsFilled() throws Exception {
+        String shipped = shipped();
+
+        ConfigLoadException failure = catchThrowableOfType(ConfigLoadException.class,
+            () -> read(withoutTheOriginals().replace("rarity: 10", "rarity: ten"), shipped));
+
+        assertThat(failure).isNotNull();
+        assertThat(failure.problems()).extracting(ConfigProblem::message).singleElement().asString()
+            .startsWith("categories.mythical.rarity is \"ten\"");
     }
 
     @Test
@@ -156,11 +248,14 @@ class CategoriesTest {
         Categories repriced = read(shipped().replace("cost: 40", "cost: 100")
             .replace("    currency: xp_levels", "    currency: money"));
 
-        assertThat(shipped.all()).allSatisfy(category -> assertThat(shipped.lostBook(category.id()))
-            .contains(new Price(true, category.cost(), category.currency())));
+        assertThat(shipped.all()).filteredOn(category -> !category.id().equals(Originals.CATEGORY)).hasSize(4)
+            .allSatisfy(category -> assertThat(shipped.lostBook(category.id()))
+                .contains(new Price(true, category.cost(), category.currency())));
         assertThat(repriced.lostBook("rare")).contains(new Price(true, 100, "money"));
-        assertThat(repriced.all()).allSatisfy(category -> assertThat(repriced.lostBook(category.id()))
-            .contains(new Price(true, category.cost(), "money")));
+        assertThat(repriced.all()).filteredOn(category -> !category.id().equals(Originals.CATEGORY)).hasSize(4)
+            .allSatisfy(category -> assertThat(repriced.lostBook(category.id()))
+                .contains(new Price(true, category.cost(), "money")));
+        assertThat(repriced.lostBook(Originals.CATEGORY)).contains(new Price(false, 60, "money"));
     }
 
     @Test

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import so.alaz.glintwork.definition.Originals;
 import so.alaz.glintwork.definition.ShippedYaml;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
@@ -29,7 +30,9 @@ class ShopFileTest {
     private static final Set<String> NAMES = Arrays.stream(Material.values()).map(Material::name)
         .filter(name -> !name.startsWith("LEGACY_")).collect(Collectors.toUnmodifiableSet());
     private static final Predicate<String> MATERIAL = NAMES::contains;
-    private static final Set<String> SHIPPED = ordered("common", "rare", "legendary", "mythical");
+    private static final Set<String> SHIPPED = ordered("common", "rare", "legendary", "mythical", "glintwork");
+    /** The button of the shipped file that sells the category of the originals. */
+    private static final String ORIGINALS_BUTTON = "  glintwork:\n    slot: 31\n    material: WRITTEN_BOOK\n";
     private static final String HEAD = """
         config-version: 1
         rows: 3
@@ -79,9 +82,11 @@ class ShopFileTest {
         assertThat(file.buttons()).startsWith(new ShopFile.Button("category-common", 19, "BOOK"),
             new ShopFile.Button("category-rare", 21, "WRITABLE_BOOK"),
             new ShopFile.Button("category-legendary", 23, "ENCHANTED_BOOK"),
-            new ShopFile.Button("category-mythical", 25, "KNOWLEDGE_BOOK"));
+            new ShopFile.Button("category-mythical", 25, "KNOWLEDGE_BOOK"),
+            new ShopFile.Button("category-glintwork", 31, "WRITTEN_BOOK"));
         assertThat(file.buttons()).extracting(ShopFile.Button::action).endsWith(ShopKind.FEATURES.toArray(String[]::new))
-            .hasSize(4 + ShopKind.FEATURES.size());
+            .hasSize(5 + ShopKind.FEATURES.size());
+        assertThat(file.sells(Originals.CATEGORY)).isTrue();
         assertThat(file.buttons()).extracting(ShopFile.Button::slot).doesNotHaveDuplicates()
             .allSatisfy(slot -> assertThat(slot).isBetween(0, 53));
         assertThat(shipped().lines().filter(line -> !line.strip().startsWith("#")))
@@ -185,6 +190,46 @@ class ShopFileTest {
     }
 
     @Test
+    void aFileFromBeforeTheOriginalsIsNotWarnedAndDoesNotSellThem() throws Exception {
+        assertThat(shipped()).contains(ORIGINALS_BUTTON);
+
+        ShopFile file = read(shipped().replace(ORIGINALS_BUTTON, ""), SHIPPED, SHIPPED);
+
+        assertThat(file.warnings()).isEmpty();
+        assertThat(file.sells(Originals.CATEGORY)).isFalse();
+        assertThat(file.sells("common")).isTrue();
+        assertThat(file.sells("mythical")).isTrue();
+        assertThat(file.sells("epic")).isFalse();
+        assertThat(file.buttons()).hasSize(4 + ShopKind.FEATURES.size())
+            .noneMatch(button -> button.slot() == 31);
+    }
+
+    @Test
+    void aFileFromBeforeTheOriginalsSellsThemOnceItHasTheirButton() throws Exception {
+        String before = shipped().replace(ORIGINALS_BUTTON, "");
+
+        ShopFile file = read(before.replace("\ncategories:\n", "\ncategories:\n  glintwork:\n    slot: 13\n"
+            + "    material: NETHER_STAR\n"), SHIPPED, SHIPPED);
+
+        assertThat(file.warnings()).isEmpty();
+        assertThat(file.sells(Originals.CATEGORY)).isTrue();
+        assertThat(file.buttons()).contains(new ShopFile.Button("category-glintwork", 13, "NETHER_STAR"));
+    }
+
+    @Test
+    void aMissingButtonOfAnyOtherCategoryIsStillWarned() throws Exception {
+        Set<String> categories = ordered("common", "rare", "glintwork");
+
+        ShopFile file = read(COMMON, categories, categories);
+
+        assertThat(file.warnings()).containsExactly(
+            "categories.rare is missing, so the shop does not sell the category rare.");
+        assertThat(file.sells("rare")).isFalse();
+        assertThat(file.sells(Originals.CATEGORY)).isFalse();
+        assertThat(read(HEAD, Set.of(Originals.CATEGORY), Set.of(Originals.CATEGORY)).warnings()).isEmpty();
+    }
+
+    @Test
     void aNewerConfigVersionIsRefused() throws Exception {
         Logger logger = Logger.getAnonymousLogger();
         logger.setUseParentHandlers(false);
@@ -195,7 +240,7 @@ class ShopFileTest {
         ShopFile written = ShopFile.read(yaml.load(), ShopFile.NAME, SHIPPED, SHIPPED, MATERIAL);
 
         assertThat(folder.resolve("menus/shop.yml")).hasContent(shipped());
-        assertThat(written.buttons()).hasSize(12);
+        assertThat(written.buttons()).hasSize(13);
         Files.writeString(folder.resolve("menus/shop.yml"), shipped().replace("config-version: 1", "config-version: 2"),
             StandardCharsets.UTF_8);
         assertThatThrownBy(yaml::load).isInstanceOf(ConfigLoadException.class)

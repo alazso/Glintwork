@@ -6,10 +6,12 @@ autosmelt.yml
 battlecry.yml
 beekeeper.yml
 berserk.yml
+blackout.yml
 blast.yml
 blessed.yml
 blindness.yml
 blizzard.yml
+blood_pact.yml
 boom.yml
 burnshield.yml
 cactus.yml
@@ -36,6 +38,7 @@ fastturn.yml
 feedme.yml
 fortify.yml
 freeze.yml
+frenzy.yml
 furnace.yml
 gears.yml
 glowing.yml
@@ -52,10 +55,12 @@ infestation.yml
 inquisitive.yml
 insomnia.yml
 intimidate.yml
+last_stand.yml
 leadership.yml
 lifesteal.yml
 lightning.yml
 lightweight.yml
+lucky_catch.yml
 maneuver.yml
 mermaid.yml
 molten.yml
@@ -87,6 +92,7 @@ slowmo.yml
 smokebomb.yml
 snare.yml
 sniper.yml
+spiked_hook.yml
 springs.yml
 sticky_shot.yml
 stormcaller.yml
@@ -96,6 +102,8 @@ telepathy.yml
 tiller.yml
 trap.yml
 treefeller.yml
+tremor.yml
+updraft.yml
 valor.yml
 vampire.yml
 veinminer.yml

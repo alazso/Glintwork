@@ -1,0 +1,14 @@
+# Reeling in the line gives the holder Luck for 30 seconds, at most once every 2 minutes. Luck has the level of the
+# enchantment and raises the odds of treasure for the catches that follow. Any reel counts, with or without a catch,
+# and so does a bite the holder misses. The 2 minutes end when the holder leaves the server. A rod in either hand
+# counts, whichever of the two is cast.
+config-version: 1
+max-level: 3
+groups: [fishing_rod]
+slots: [main_hand, off_hand]
+categories: [glintwork]
+triggers:
+  - trigger: fish
+    cooldown: 120s
+    effects:
+      - {type: potion, target: self, potion: luck, duration: 30s}

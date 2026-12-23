@@ -444,6 +444,11 @@ public final class BukkitHost implements Host {
     }
 
     @Override
+    public double fallDistance(LivingEntity entity) {
+        return entity.getFallDistance();
+    }
+
+    @Override
     public int food(LivingEntity entity) {
         return entity instanceof Player player ? player.getFoodLevel() : -1;
     }

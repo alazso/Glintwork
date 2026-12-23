@@ -3,6 +3,7 @@ package so.alaz.glintwork.definition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.Option;
@@ -48,6 +50,21 @@ class CatalogTest {
                 through: canopy
                 max-blocks: {base: 5, per-level: 5, max: 25}
                 durability: per_block
+        """;
+
+    /** The ids of the enchantments of the plugin jar in the category of the originals, sorted. */
+    private static final List<String> ORIGINALS = List.of("blackout", "blood_pact", "frenzy", "last_stand",
+        "lucky_catch", "spiked_hook", "tremor", "updraft");
+
+    /** A category of the originals as an owner may write one. */
+    private static final String OWN_ORIGINALS_CATEGORY = """
+          glintwork:
+            rarity: 1
+            cost: 5
+            currency: xp_levels
+            success: 100
+            destroy: 0
+            levels: 1
         """;
 
     @TempDir
@@ -157,8 +174,8 @@ class CatalogTest {
             ? new java.io.ByteArrayInputStream("viper.yml\n\n  rekt.yml \nnotes.txt\n".getBytes()) : null))
             .containsExactly("rekt", "viper");
         assertThat(Catalog.shippedIds(name -> null)).isEmpty();
-        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(106)
-            .contains("example", "viper");
+        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(114)
+            .contains("example", "viper").containsAll(ORIGINALS);
         assertThat(Catalog.shippedIds(name -> new InputStream() {
             @Override
             public int read() throws java.io.IOException {
@@ -177,8 +194,10 @@ class CatalogTest {
         }
         assertThat(folder.resolve("enchantments")).isDirectory();
         assertThat(catalog.groups().ids()).contains("sword", "mace", "damaged_items");
-        assertThat(catalog.categories().ids()).containsExactly("common", "rare", "legendary", "mythical");
+        assertThat(catalog.categories().ids()).containsExactly("common", "rare", "legendary", "mythical",
+            "glintwork");
         assertThat(catalog.enchantments().size()).isZero();
+        assertThat(catalog.arrivedOriginals()).isEmpty();
         assertThat(log).contains("INFO Wrote the default groups.yml.", "INFO Wrote the default categories.yml.");
     }
 
@@ -494,5 +513,349 @@ class CatalogTest {
         assertThat(catalog.reload()).isTrue();
         assertThat(catalog.enchantments().ids()).containsExactly("digger");
         assertThat(catalog.groups().blocks("gems")).containsExactly("stone");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "last_stand | diamond_chestplate | diamond_leggings",
+        "blood_pact | iron_helmet, turtle_helmet | iron_leggings",
+        "frenzy | diamond_sword, netherite_axe | mace",
+        "blackout | iron_axe | iron_sword",
+        "tremor | mace | diamond_sword",
+        "updraft | crossbow, trident | bow",
+        "lucky_catch | fishing_rod | bow",
+        "spiked_hook | fishing_rod | trident",
+    })
+    void anOriginalOfTheJarLoadsEnabledInItsCategoryAndGoesOnItsItems(String id, String on, String off)
+        throws Exception {
+        Catalog catalog = jar();
+
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+        EnchantmentDefinition definition = catalog.enchantments().find(id).orElseThrow();
+        assertThat(definition.enabled()).isTrue();
+        assertThat(definition.categories()).containsExactly(Originals.CATEGORY);
+        assertThat(catalog.categories().find(Originals.CATEGORY)).isPresent();
+        assertThat(on.split(", ")).allMatch(item -> catalog.applies(id, item));
+        assertThat(off.split(", ")).noneMatch(item -> catalog.applies(id, item));
+    }
+
+    private static String jarText(String name) throws Exception {
+        try (InputStream stream = CatalogTest.class.getResourceAsStream("/" + name)) {
+            assertThat(stream).as(name).isNotNull();
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** The plugin jar as it was before the originals: none of their files, and no category for them. */
+    private static InputStream jarBeforeTheOriginals(String name) {
+        try {
+            if (name.equals("categories.yml")) {
+                return new ByteArrayInputStream(
+                    CategoriesTest.withoutTheOriginals().getBytes(StandardCharsets.UTF_8));
+            }
+            if (name.equals("enchantments/index.txt")) {
+                return new ByteArrayInputStream(jarText(name).lines()
+                    .filter(line -> !ORIGINALS.contains(line.strip().replace(".yml", "")))
+                    .collect(java.util.stream.Collectors.joining("\n", "", "\n")).getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+        return CatalogTest.class.getResourceAsStream("/" + name);
+    }
+
+    /**
+     * Leaves in the data folder what a server that ran the plugin before the originals holds after a start that
+     * finished: its {@code categories.yml} without their category, every other enchantment file of the jar, and the
+     * record of the files received without theirs.
+     *
+     * @return how many enchantments that server had
+     */
+    private int installedBeforeTheOriginals() throws Exception {
+        Catalog before = Catalog.load(folder, CatalogTest::jarBeforeTheOriginals,
+            ShippedTypes.of(ItemGroups.read(StrictYaml.parse(ItemGroupsTest.shipped(), "groups.yml"), "groups.yml",
+                new TestMaterials()).ids()), new TestMaterials(), logger);
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+        assertThat(before.categories().ids()).containsExactly("common", "rare", "legendary", "mythical");
+        assertThat(before.enchantments().ids()).doesNotContainAnyElementsOf(ORIGINALS);
+        assertThat(before.arrivedOriginals()).isEmpty();
+        assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED))).contains("viper.yml")
+            .noneMatch(line -> ORIGINALS.contains(line.replace(".yml", "")));
+        before.announced();
+        log.clear();
+        return before.enchantments().size();
+    }
+
+    @Test
+    void aServerFromBeforeTheOriginalsReceivesThemEnabledAndKeepsItsCategoriesFile() throws Exception {
+        int before = installedBeforeTheOriginals();
+        byte[] categories = Files.readAllBytes(folder.resolve("categories.yml"));
+        assertThat(new String(categories, StandardCharsets.UTF_8)).doesNotContain(Originals.CATEGORY);
+        Categories shipped = CategoriesTest.read(CategoriesTest.shipped());
+
+        Catalog catalog = jar();
+
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+        assertThat(log).containsOnlyOnce("INFO Wrote 8 default enchantment files.");
+        assertThat(catalog.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+        assertThat(catalog.enchantments().size()).isEqualTo(before + 8);
+        assertThat(ORIGINALS).allSatisfy(id -> {
+            EnchantmentDefinition definition = catalog.enchantments().find(id).orElseThrow();
+            assertThat(definition.enabled()).as(id).isTrue();
+            assertThat(definition.categories()).as(id).containsExactly(Originals.CATEGORY);
+            assertThat(folder.resolve("enchantments").resolve(id + ".yml"))
+                .hasContent(jarText("enchantments/" + id + ".yml"));
+        });
+        assertThat(catalog.categories().ids()).containsExactly("common", "rare", "legendary", "mythical",
+            "glintwork");
+        assertThat(catalog.categories().find(Originals.CATEGORY)).isEqualTo(shipped.find(Originals.CATEGORY));
+        assertThat(catalog.categories().lostBook(Originals.CATEGORY)).contains(new Price(false, 60, "xp_levels"));
+        assertThat(catalog.categories().find("mythical")).isEqualTo(shipped.find("mythical"));
+        assertThat(Files.readAllBytes(folder.resolve("categories.yml"))).isEqualTo(categories);
+        assertThat(catalog.categoryIdsOnDisk()).containsExactlyElementsOf(catalog.categories().ids());
+        assertThat(catalog.validate()).isEmpty();
+        assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED)))
+            .containsAll(ORIGINALS.stream().map(id -> id + ".yml").toList());
+    }
+
+    @Test
+    void theStartAfterTheOriginalsArrivedWritesNothingAndKeepsADeletedAndAnEditedFile() throws Exception {
+        installedBeforeTheOriginals();
+        jar().announced();
+        Path tremor = folder.resolve("enchantments").resolve("tremor.yml");
+        Files.delete(tremor);
+        replaceIn(folder.resolve("enchantments").resolve("frenzy.yml"), "max-level: 2", "max-level: 1");
+        replaceIn(folder.resolve("enchantments").resolve("blackout.yml"), "max-level: 3\n",
+            "enabled: false\nmax-level: 3\n");
+        log.clear();
+
+        Catalog catalog = jar();
+
+        assertThat(catalog.arrivedOriginals()).isEmpty();
+        assertThat(tremor).doesNotExist();
+        assertThat(catalog.enchantments().find("tremor")).isEmpty();
+        assertThat(catalog.enchantments().find("frenzy").orElseThrow().maxLevel()).isEqualTo(1);
+        assertThat(catalog.enchantments().find("blackout").orElseThrow().enabled()).isFalse();
+        assertThat(catalog.categories().find(Originals.CATEGORY)).isPresent();
+        assertThat(log).noneMatch(line -> line.contains("default enchantment file"));
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+    }
+
+    @Test
+    void theOriginalsOfAStartThatDidNotFinishArriveAtTheNextStartAndNotAfterOneThatFinished() throws Exception {
+        installedBeforeTheOriginals();
+        Path unannounced = folder.resolve(Catalog.UNANNOUNCED);
+        assertThat(unannounced).doesNotExist();
+
+        assertThat(jar().arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+
+        assertThat(Files.readAllLines(unannounced)).filteredOn(line -> !line.startsWith("#"))
+            .containsExactlyElementsOf(ORIGINALS.stream().map(id -> id + ".yml").toList());
+        log.clear();
+        Catalog second = jar();
+        assertThat(second.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+        assertThat(log).noneMatch(line -> line.contains("default enchantment file"));
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+
+        second.announced();
+
+        assertThat(unannounced).doesNotExist();
+        assertThat(second.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+        assertThat(jar().arrivedOriginals()).isEmpty();
+        assertThat(unannounced).doesNotExist();
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+    }
+
+    @Test
+    void anOriginalDeletedOrSwitchedOffAfterAStartThatDidNotFinishDoesNotArrive() throws Exception {
+        installedBeforeTheOriginals();
+        jar();
+        Files.delete(folder.resolve("enchantments").resolve("tremor.yml"));
+        replaceIn(folder.resolve("enchantments").resolve("blackout.yml"), "max-level: 3\n",
+            "enabled: false\nmax-level: 3\n");
+
+        Catalog second = jar();
+
+        assertThat(second.arrivedOriginals()).containsExactly("blood_pact", "frenzy", "last_stand", "lucky_catch",
+            "spiked_hook", "updraft");
+        assertThat(folder.resolve("enchantments").resolve("tremor.yml")).doesNotExist();
+    }
+
+    @Test
+    void aFileWrittenAtALaterStartJoinsThoseOfAStartThatDidNotFinish() throws Exception {
+        Catalog.load(folder, CatalogTest::withStormguard, Fixtures.types(), new TestMaterials(), logger);
+        Path unannounced = folder.resolve(Catalog.UNANNOUNCED);
+        assertThat(Files.readAllLines(unannounced)).filteredOn(line -> !line.startsWith("#"))
+            .containsExactly("stormguard.yml");
+
+        Catalog catalog = Catalog.load(folder, name -> name.equals("enchantments/index.txt")
+            ? new ByteArrayInputStream("stormguard.yml\nbash.yml\n".getBytes(StandardCharsets.UTF_8))
+            : name.equals("enchantments/bash.yml")
+                ? new ByteArrayInputStream(Fixtures.minimal("").getBytes(StandardCharsets.UTF_8))
+                : withStormguard(name), Fixtures.types(), new TestMaterials(), logger);
+
+        assertThat(Files.readAllLines(unannounced)).filteredOn(line -> !line.startsWith("#"))
+            .containsExactly("bash.yml", "stormguard.yml");
+        assertThat(catalog.arrivedOriginals()).isEmpty();
+        catalog.announced();
+        catalog.announced();
+        assertThat(unannounced).doesNotExist();
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+    }
+
+    @Test
+    void aStartThatWritesNoFileLeavesNoListOfUnannouncedFiles() throws Exception {
+        enchantment("stormguard", Fixtures.VALID);
+
+        Catalog catalog = catalog();
+
+        assertThat(catalog.enchantments().ids()).containsExactly("stormguard");
+        assertThat(folder.resolve(Catalog.UNANNOUNCED)).doesNotExist();
+        catalog.announced();
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+    }
+
+    @Test
+    void aListOfUnannouncedFilesThatCannotBeReadOrWrittenDoesNotStopTheStart() throws Exception {
+        installedBeforeTheOriginals();
+        Path unannounced = folder.resolve(Catalog.UNANNOUNCED);
+        Files.write(unannounced, new byte[] {(byte) 0xC3, (byte) 0x28, '\n'});
+
+        Catalog unread = jar();
+
+        assertThat(unread.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+        assertThat(log).filteredOn(line -> line.startsWith("WARNING")).singleElement().asString()
+            .startsWith("WARNING " + Catalog.UNANNOUNCED + " could not be read, so it counts as empty: ");
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE"));
+        assertThat(Files.readAllLines(unannounced)).contains("tremor.yml");
+    }
+
+    @Test
+    void aListOfUnannouncedFilesThatCannotBeWrittenLeavesTheOriginalsArrivedAtThatStart() throws Exception {
+        installedBeforeTheOriginals();
+        Files.createDirectories(folder.resolve(Catalog.UNANNOUNCED));
+
+        Catalog catalog = jar();
+
+        assertThat(catalog.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+        assertThat(log).filteredOn(line -> line.startsWith("WARNING")).singleElement().asString()
+            .startsWith("WARNING " + Catalog.UNANNOUNCED + " could not be written, so a start that does not finish"
+                + " forgets the enchantment files it wrote: ");
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE"));
+        assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED))).contains("tremor.yml");
+    }
+
+    @Test
+    void aListOfUnannouncedFilesThatCannotBeDeletedIsNamedInAWarning() throws Exception {
+        Catalog catalog = catalog();
+        Path unannounced = folder.resolve(Catalog.UNANNOUNCED);
+        Files.createDirectories(unannounced.resolve("kept"));
+        log.clear();
+
+        catalog.announced();
+
+        assertThat(log).singleElement().asString().startsWith("WARNING " + Catalog.UNANNOUNCED
+            + " could not be deleted, so the next start names the new enchantments again: ");
+    }
+
+    @Test
+    void anOwnFileWithTheNameOfAnOriginalIsKeptAndDidNotArrive() throws Exception {
+        installedBeforeTheOriginals();
+        String own = jarText("enchantments/viper.yml");
+        enchantment("tremor", own);
+
+        Catalog catalog = jar();
+
+        assertThat(folder.resolve("enchantments").resolve("tremor.yml")).hasContent(own);
+        assertThat(catalog.enchantments().find("tremor").orElseThrow().categories())
+            .doesNotContain(Originals.CATEGORY);
+        assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED))).contains("tremor.yml");
+        assertThat(catalog.arrivedOriginals()).containsExactly("blackout", "blood_pact", "frenzy", "last_stand",
+            "lucky_catch", "spiked_hook", "updraft");
+        assertThat(log).contains("INFO Wrote 7 default enchantment files.");
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+    }
+
+    @Test
+    void anOwnCategoryWithTheIdOfThatOfTheOriginalsIsUsedAsWritten() throws Exception {
+        installedBeforeTheOriginals();
+        String own = CategoriesTest.withoutTheOriginals() + OWN_ORIGINALS_CATEGORY;
+        Files.writeString(folder.resolve("categories.yml"), own);
+
+        Catalog catalog = jar();
+
+        assertThat(catalog.categories().find(Originals.CATEGORY).orElseThrow().cost()).isEqualTo(5);
+        assertThat(catalog.categories().lostBook(Originals.CATEGORY)).contains(new Price(true, 5, "xp_levels"));
+        assertThat(catalog.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+        assertThat(folder.resolve("categories.yml")).hasContent(own);
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+    }
+
+    @Test
+    void aReloadOfAServerFromBeforeTheOriginalsKeepsTheirCategoryUntilTheFileHasItsOwn() throws Exception {
+        installedBeforeTheOriginals();
+        Catalog catalog = jar();
+        Category filled = catalog.categories().find(Originals.CATEGORY).orElseThrow();
+        log.clear();
+
+        assertThat(catalog.reload()).isTrue();
+
+        assertThat(catalog.categories().find(Originals.CATEGORY)).contains(filled);
+        assertThat(catalog.enchantments().ids()).containsAll(ORIGINALS);
+        assertThat(catalog.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+
+        Files.writeString(folder.resolve("categories.yml"),
+            CategoriesTest.withoutTheOriginals() + OWN_ORIGINALS_CATEGORY);
+        assertThat(catalog.categoryIdsOnDisk()).containsExactly("common", "rare", "legendary", "mythical",
+            "glintwork");
+        assertThat(catalog.reload()).isTrue();
+        assertThat(catalog.categories().find(Originals.CATEGORY).orElseThrow().cost()).isEqualTo(5);
+        assertThat(catalog.enchantments().ids()).containsAll(ORIGINALS);
+    }
+
+    @Test
+    void aCategoriesFileWithNoCategoryStillStopsTheLoadOfTheJar() throws Exception {
+        installedBeforeTheOriginals();
+        Files.writeString(folder.resolve("categories.yml"), "config-version: 1\ncategories: {}\n");
+
+        assertThatThrownBy(this::jar).isInstanceOf(ConfigLoadException.class)
+            .hasMessageContaining("categories.yml has errors");
+        assertThat(log).singleElement().asString()
+            .startsWith("SEVERE categories.yml: categories holds no category");
+    }
+
+    @Test
+    void aServerWhoseCategoriesFileNamesNoneOfTheTiersStillLoadsTheOriginals() throws Exception {
+        installedBeforeTheOriginals();
+        Files.writeString(folder.resolve("categories.yml"), """
+            config-version: 1
+            categories:
+              basic:
+                rarity: 1
+                cost: 10
+                currency: xp_levels
+                success: 100
+                destroy: 0
+                levels: 1
+            """);
+
+        Catalog catalog = jar();
+
+        assertThat(catalog.categories().ids()).containsExactly("basic", "glintwork");
+        assertThat(catalog.enchantments().ids()).containsExactlyInAnyOrderElementsOf(ORIGINALS);
+        assertThat(catalog.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+    }
+
+    @Test
+    void aFreshInstallReceivesTheOriginalsAndACategoriesFileThatHoldsTheirCategory() throws Exception {
+        Catalog catalog = jar();
+
+        assertThat(catalog.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
+        assertThat(Files.readString(folder.resolve("categories.yml"))).contains("\n  glintwork:\n");
+        assertThat(catalog.enchantments().ids()).containsAll(ORIGINALS);
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+        assertThatThrownBy(() -> catalog.arrivedOriginals().add("other"))
+            .isInstanceOf(UnsupportedOperationException.class);
     }
 }

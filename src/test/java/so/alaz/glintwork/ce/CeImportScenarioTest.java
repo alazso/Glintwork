@@ -1058,7 +1058,8 @@ class CeImportScenarioTest {
         assertThat(dataFiles()).isEqualTo(before);
     }
 
-    private static final Set<String> SHIPPED_CATEGORIES = Set.of("common", "rare", "legendary", "mythical");
+    private static final Set<String> SHIPPED_CATEGORIES = Set.of("common", "rare", "legendary", "mythical",
+        "glintwork");
 
     /** Runs the import on a server whose categories in effect are the shipped ones. */
     private ImportReport work(boolean dryRun) {
@@ -1127,7 +1128,7 @@ class CeImportScenarioTest {
             "menus/shop.yml: buttons.tinkerer.slot 43 to 4", "menus/shop.yml: buttons.info.material COMPASS to BOOK");
         ShopFile shop = shopOnDisk(SHIPPED_CATEGORIES);
         assertThat(shop.warnings()).isEmpty();
-        assertThat(shop.buttons()).hasSize(12).contains(new ShopFile.Button(ShopKind.action("common"), 10, "BOOK"),
+        assertThat(shop.buttons()).hasSize(13).contains(new ShopFile.Button(ShopKind.action("common"), 10, "BOOK"),
             new ShopFile.Button("info", 49, "BOOK"), new ShopFile.Button("tinkerer", 4, "GRINDSTONE"),
             new ShopFile.Button("blacksmith", 42, "ANVIL"));
         assertThat(comments(Files.readString(data.resolve("menus/shop.yml")))).isEqualTo(comments(before));
@@ -1148,7 +1149,7 @@ class CeImportScenarioTest {
             "lang/en.yml: category.ultimate.name none to Ultimate",
             "viper: categories [common, legendary, rare] to [ultimate]");
         Categories read = categoriesOnDisk();
-        assertThat(read.ids()).containsExactly("common", "rare", "legendary", "mythical", "ultimate");
+        assertThat(read.ids()).containsExactly("common", "rare", "legendary", "mythical", "glintwork", "ultimate");
         assertThat(read.find("ultimate").orElseThrow().cost()).isEqualTo(80);
         assertThat(read.find("ultimate").orElseThrow().rarity()).isEqualTo(5);
         assertThat(read.find("ultimate").orElseThrow().color()).isEqualTo(NamedTextColor.WHITE);
@@ -1158,7 +1159,7 @@ class CeImportScenarioTest {
         ShopFile shop = shopOnDisk(read.ids());
         assertThat(shop.warnings()).containsExactly("categories.ultimate names a category that is new since the server"
             + " started; restart the server to show its button.");
-        assertThat(shop.buttons()).hasSize(12);
+        assertThat(shop.buttons()).hasSize(13);
         assertThat(PLAIN.serialize(messages("en").render((Locale) null, "category.ultimate.name")))
             .isEqualTo("Ultimate");
         assertThat(PLAIN.serialize(messages("en").render((Locale) null, "category.common.name"))).isEqualTo("Common");
@@ -1210,7 +1211,7 @@ class CeImportScenarioTest {
         assertThat(report.skipped()).singleElement().asString().startsWith("menus/shop.yml: buttons.tinkerer.slot 37 is"
             + " not imported. The file would not load with it: ").contains("buttons.lost-books");
         ShopFile shop = shopOnDisk(SHIPPED_CATEGORIES);
-        assertThat(shop.buttons()).hasSize(12).contains(new ShopFile.Button("tinkerer", 43, "GRINDSTONE"),
+        assertThat(shop.buttons()).hasSize(13).contains(new ShopFile.Button("tinkerer", 43, "GRINDSTONE"),
             new ShopFile.Button("lost-books", 37, "BOOKSHELF"), new ShopFile.Button("blacksmith", 4, "ANVIL"));
     }
 
@@ -1225,7 +1226,7 @@ class CeImportScenarioTest {
         assertThat(report.imported()).containsExactly("menus/shop.yml: buttons.blacksmith removed. CrazyEnchantments"
             + " did not show it.");
         ShopFile shop = shopOnDisk(SHIPPED_CATEGORIES);
-        assertThat(shop.buttons()).hasSize(11).extracting(ShopFile.Button::action).doesNotContain("blacksmith")
+        assertThat(shop.buttons()).hasSize(12).extracting(ShopFile.Button::action).doesNotContain("blacksmith")
             .contains("tinkerer", "info");
         assertThat(comments(Files.readString(data.resolve("menus/shop.yml")))).isEqualTo(comments(before));
         assertThat(work(false).imported()).isEmpty();

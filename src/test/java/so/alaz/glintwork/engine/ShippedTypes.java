@@ -55,10 +55,12 @@ public final class ShippedTypes {
     /** The potion effects the shipped files may name. */
     public static final List<String> POTIONS = List.of("night_vision", "health_boost", "poison", "water_breathing",
         "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
-        "blindness", "nausea", "wither", "hunger", "weakness", "regeneration", "absorption");
+        "blindness", "nausea", "wither", "hunger", "weakness", "regeneration", "absorption", "darkness",
+        "levitation", "luck");
     /** The potion effects of {@link #POTIONS} the server counts as beneficial. */
     public static final Set<String> BENEFICIAL = Set.of("night_vision", "health_boost", "water_breathing",
-        "fire_resistance", "speed", "strength", "resistance", "jump_boost", "haste", "regeneration", "absorption");
+        "fire_resistance", "speed", "strength", "resistance", "jump_boost", "haste", "regeneration", "absorption",
+        "luck");
 
     private ShippedTypes() {
     }

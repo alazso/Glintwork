@@ -1,0 +1,11 @@
+# An arrow or trident may give who it hits Levitation II for 1 second, a quarter of a second longer with each
+# level. That lifts less than 3 blocks, so the fall back to level ground does no damage.
+config-version: 1
+max-level: 3
+groups: [crossbow, trident]
+categories: [glintwork]
+triggers:
+  - trigger: projectile_hit
+    chance: {base: 10, per-level: 5}
+    effects:
+      - {type: potion, potion: levitation, level: 2, duration: 1s, duration-per-level: 250ms}

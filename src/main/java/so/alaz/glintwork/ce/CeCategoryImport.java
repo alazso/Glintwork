@@ -17,6 +17,7 @@ import so.alaz.glintwork.config.LostBookSettings;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.definition.IntRange;
+import so.alaz.glintwork.definition.Originals;
 import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.engine.Ids;
 import so.alaz.taffy.config.ConfigLoadException;
@@ -127,7 +128,7 @@ final class CeCategoryImport {
             whole.add(name);
         }
         for (String id : categories(target).ids()) {
-            if (!first.containsKey(id)) {
+            if (!first.containsKey(id) && !id.equals(Originals.CATEGORY)) {
                 notes.warning(FILE + " has the category " + id + ", which CrazyEnchantments does not have. It is"
                     + " kept.");
             }

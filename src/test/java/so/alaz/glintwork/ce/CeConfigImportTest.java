@@ -307,16 +307,19 @@ class CeConfigImportTest {
 
     @Test
     void theRunReturnsTheCategoriesOfTheFile() throws Exception {
-        assertThat(ids(true)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical");
+        assertThat(ids(true)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "glintwork");
         ultimate();
 
-        assertThat(ids(true)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "ultimate");
+        assertThat(ids(true)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "glintwork",
+            "ultimate");
         assertThat(categories.text).isEqualTo(CeConfigFixture.shipped("/categories.yml"));
         categories.stale = true;
-        assertThat(ids(false)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical");
+        assertThat(ids(false)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "glintwork");
         categories.stale = false;
-        assertThat(ids(false)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "ultimate");
-        assertThat(ids(false)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "ultimate");
+        assertThat(ids(false)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "glintwork",
+            "ultimate");
+        assertThat(ids(false)).containsExactlyInAnyOrder("common", "rare", "legendary", "mythical", "glintwork",
+            "ultimate");
         categories.text = null;
         assertThat(ids(false)).isEmpty();
         categories.text = CeConfigFixture.shipped("/categories.yml");

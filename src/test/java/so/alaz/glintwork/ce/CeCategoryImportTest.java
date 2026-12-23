@@ -115,7 +115,7 @@ class CeCategoryImportTest {
         run();
 
         assertThat(categories.text).contains("    cost : 35\n    lost-book : {enabled: true, ")
-            .doesNotContain("    cost: 35").doesNotContain("    lost-book: {");
+            .doesNotContain("    cost: 35").doesNotContain("    lost-book: {enabled: true");
     }
 
     @Test
@@ -487,7 +487,7 @@ class CeCategoryImportTest {
             """);
         assertThat(categories.writes).isEqualTo(1);
         Categories read = read();
-        assertThat(read.ids()).containsExactly("common", "rare", "legendary", "mythical", "ultimate");
+        assertThat(read.ids()).containsExactly("common", "rare", "legendary", "mythical", "glintwork", "ultimate");
         assertThat(read.find("ultimate").orElseThrow().success()).isEqualTo(new IntRange(20, 60));
         assertThat(read.find("ultimate").orElseThrow().levels()).isEqualTo(new IntRange(2, 6));
         assertThat(read.lostBook("ultimate")).contains(new Price(true, 150, "xp_levels"));
@@ -654,7 +654,7 @@ class CeCategoryImportTest {
             "menus/shop.yml: categories.ultimate added with slot 13 and material NETHER_STAR",
             "lang/en.yml: category.ultimate.name none to Ultimate");
         assertThat(report.skipped()).isEmpty();
-        assertThat(shop.text).contains("    material: KNOWLEDGE_BOOK\n  ultimate:\n    slot: 13\n"
+        assertThat(shop.text).contains("    material: WRITTEN_BOOK\n  ultimate:\n    slot: 13\n"
             + "    material: NETHER_STAR\n");
     }
 

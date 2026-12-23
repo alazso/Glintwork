@@ -130,7 +130,8 @@ class CeLayoutImportTest {
     @Test
     void aSmallerGuiAndItsMovedButtonsAreWrittenTogether() {
         shop.text = SHIPPED.replace("slot: 37", "slot: 0").replace("slot: 38", "slot: 1")
-            .replace("slot: 39", "slot: 2").replace("slot: 40", "slot: 3").replace("slot: 41", "slot: 4");
+            .replace("slot: 39", "slot: 2").replace("slot: 40", "slot: 3").replace("slot: 41", "slot: 4")
+            .replace("slot: 31", "slot: 5");
         source.set("Settings.GUISize", 27);
         source.set("Settings.BlackSmith.Slot", 10);
         source.set("Settings.Tinker.Slot", 11);
@@ -312,7 +313,7 @@ class CeLayoutImportTest {
         assertThat(both.imported()).containsExactly(
             "menus/shop.yml: categories.common added with slot 10 and material EMERALD",
             "menus/shop.yml: buttons.blacksmith added with slot 4 and material SMITHING_TABLE");
-        assertThat(shop.text).contains("    material: KNOWLEDGE_BOOK\n  common:\n    slot: 10\n    material: EMERALD\n")
+        assertThat(shop.text).contains("    material: WRITTEN_BOOK\n  common:\n    slot: 10\n    material: EMERALD\n")
             .endsWith("  info:\n    slot: 49\n    material: COMPASS\n  blacksmith:\n    slot: 4\n"
                 + "    material: SMITHING_TABLE\n");
         assertThat(read().buttons()).contains(new ShopFile.Button("blacksmith", 4, "SMITHING_TABLE"));

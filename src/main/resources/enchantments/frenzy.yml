@@ -1,0 +1,18 @@
+# A hit within 3 seconds of the one before gives the attacker Haste for 3 seconds: Haste I at level I and Haste II
+# at level II. Every hit that stands starts the 3 seconds again, whatever it hits. A cancelled hit counts for
+# nothing.
+config-version: 1
+max-level: 2
+groups: [sword, axe]
+categories: [glintwork]
+triggers:
+  # A hit while the mark lasts gives Haste.
+  - trigger: melee_hit
+    conditions:
+      - {type: marked, name: frenzy}
+    effects:
+      - {type: potion, target: self, potion: haste, duration: 3s}
+  # Every hit sets the mark for 3 seconds.
+  - trigger: melee_hit
+    effects:
+      - {type: mark, name: frenzy, duration: 3s}

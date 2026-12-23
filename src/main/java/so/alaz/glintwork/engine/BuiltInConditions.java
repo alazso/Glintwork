@@ -13,6 +13,8 @@ public final class BuiltInConditions {
         "The share of the maximum health, in percent.");
     private static final Option<Double> HEALTH = Option.required("health",
         OptionTypes.decimal(0, BuiltInEffects.MOST_HEALTH), "The health, in half hearts.");
+    private static final Option<Double> FALL = Option.required("blocks", OptionTypes.decimal(0.1, 1024),
+        "The least distance the target must have fallen, in blocks.");
     private static final Option<List<String>> WORLDS = Option.required("worlds", OptionTypes.texts(),
         "The names of the worlds.");
     private static final Option<Integer> FOOD = Option.required("food", OptionTypes.integer(1, 20),
@@ -54,6 +56,11 @@ public final class BuiltInConditions {
             "Holds when the health is at or under a number of half hearts.",
             OptionSchema.of(self, HEALTH), on(host, targets, self, (target, options) ->
                 host.health(target) <= options.get(HEALTH))));
+
+        conditions.register(Types.condition("fallen",
+            "Holds when the target has fallen at least a number of blocks since it last stood on the ground.",
+            OptionSchema.of(self, FALL), on(host, targets, self, (target, options) ->
+                host.fallDistance(target) >= options.get(FALL))));
 
         conditions.register(Types.condition("lethal",
             "Holds when the hit, as it stands, would take the last health of the wearer.", OptionSchema.NONE,

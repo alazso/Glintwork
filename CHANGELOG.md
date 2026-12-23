@@ -258,6 +258,39 @@ All notable changes to Glintwork are documented here. The format follows
   Glintwork still reads CrazyEnchantments data, and are converted once a player holds them.
 - `/glintwork diagnostics` says whether the import is finalized, how many items were converted and how many were
   left as they were.
+- Eight enchantments of Glintwork's own, which CrazyEnchantments does not have, in the new category `glintwork`.
+  Last Stand (chestplate) gives its wearer Resistance II and Regeneration II for 4 seconds, 1 second more with each
+  level, when a melee hit or any projectile, such as an arrow, a trident, a fireball or a shulker bullet, hits them
+  at 3 hearts or less, at most once a minute. Blood Pact (helmet) makes its wearer deal 5% more melee damage with
+  each level and take as much more from melee hits and from the damage an enchantment deals to them, such as the
+  blast of Boom. Frenzy (sword, axe) gives Haste for 3 seconds on a hit within 3 seconds of the one before, Haste II
+  at level II. Blackout (axe) may give a player it hits Darkness for 5 seconds. Tremor (mace), on a hit made after a
+  fall of 3 blocks or more, deals 3 damage, 1 more with each level, to the hostile mobs and players within 3 blocks
+  of the victim and adds as much to the hit when the victim is a hostile mob or a player, at most once every 5
+  seconds; friends are spared and protection plugins decide for each entity around the victim. Updraft (crossbow,
+  trident) may give who an arrow or trident hits Levitation II for 1 second, a quarter of a second more with each
+  level. Lucky Catch (fishing rod) gives Luck of its level for 30 seconds on reeling in, and on a bite that is
+  missed, at most once every 2 minutes. Spiked Hook (fishing rod) poisons a mob or a player the hook reels in for 3
+  seconds, 1 second more with each level, where protection plugins allow it. A rod with Lucky Catch or Spiked Hook
+  counts in either hand. Each is a file in `enchantments/` that can be edited, switched off with `enabled: false` or
+  deleted like any other.
+- The waits of Last Stand and Lucky Catch end when the player leaves the server, as every `cooldown` of a definition
+  file does.
+- The category `glintwork` in `categories.yml` holds these enchantments. Its books cost what legendary books cost
+  and have the same success and destroy ranges, with levels 1 to 3, and it sells no lost book. Its button is on slot
+  31 of `menus/shop.yml`, and its name is `category.glintwork.name` in the lang files.
+- A server that wants none of them sold removes `glintwork` under `categories` in `menus/shop.yml`: the enchantments
+  stay loaded and work on items that hold them. Setting `enabled: false` in their files, or deleting the files,
+  switches them off. Taking the `glintwork` block out of `categories.yml` does neither: the category then has the
+  plugin's numbers.
+- A server that updates receives the eight files once, enabled, so they work on items that hold them. Its shop does
+  not sell them until `menus/shop.yml` has `glintwork` with a slot and a material under `categories` and
+  `/glintwork reload` runs; the log says so once, at the first start that finishes after the files were written. Its
+  `categories.yml` is not changed: the category has the plugin's numbers until the file has a category named
+  `glintwork`. A file that was deleted does not come back, and a file that exists is not replaced.
+- The CrazyEnchantments import leaves the category `glintwork`, its button and its enchantments as they are.
+- The `fallen` condition for definition files holds when the holder, or the `target` it names, has fallen at
+  least `blocks` blocks since it last stood on the ground.
 
 ### Changed
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment

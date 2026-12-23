@@ -648,6 +648,72 @@ class ShippedDocsTest {
         }
     }
 
+    @Test
+    void theLuckyCatchTextsSayAMissedBiteCountsAndThatTheWaitEndsWhenTheHolderLeaves() throws IOException {
+        assertThat(comments("src/main/resources/enchantments/lucky_catch.yml"))
+            .contains("Any reel counts, with or without a catch, and so does a bite the holder misses.")
+            .contains("The 2 minutes end when the holder leaves the server.");
+        assertThat(description("lucky_catch")).startsWith("A reel or a missed bite gives Luck for 30 seconds, ");
+    }
+
+    @Test
+    void theLastStandTextsNameAnyProjectileAndSayTheMinuteEndsWhenTheWearerLeaves() throws IOException {
+        assertThat(entries("last_stand", "conditions")).first().asString().contains("projectile");
+        assertThat(comments("src/main/resources/enchantments/last_stand.yml"))
+            .contains("A melee hit, a sweep and a hit by any projectile count, be it an arrow, a trident, a fireball"
+                + " or a shulker bullet.")
+            .contains("the minute ends when the wearer leaves the server.")
+            .doesNotContain("an arrow or trident count");
+    }
+
+    @Test
+    void theBloodPactTextsSayItGoesOnAHelmetAndThatTheDamageOfAnEnchantmentCounts() throws IOException {
+        assertThat(Files.readAllLines(ENCHANTMENTS.resolve("blood_pact.yml"))).contains("groups: [helmet]");
+        assertThat(comments("src/main/resources/enchantments/blood_pact.yml"))
+            .contains("takes as much more from melee hits and sweeps and from the damage an enchantment deals to"
+                + " them, such as what Cactus deals back or the blast of Boom.")
+            .contains("Worn items answer a hit from the head down, and the enchantments of one item in the order of"
+                + " their ids, so SystemReboot on any armor piece tests the hit as Blood Pact raised it.");
+        assertThat(description("blood_pact")).endsWith(" takes as much more from melee hits and enchantments.");
+    }
+
+    @Test
+    void theFishingRodOriginalsListBothHandsAndTheirTextsSayARodInEitherHandCounts() throws IOException {
+        for (String id : List.of("lucky_catch", "spiked_hook")) {
+            assertThat(Files.readAllLines(ENCHANTMENTS.resolve(id + ".yml"))).as(id)
+                .contains("slots: [main_hand, off_hand]");
+            assertThat(comments("src/main/resources/enchantments/" + id + ".yml")).as(id)
+                .contains("A rod in either hand counts, whichever of the two is cast.");
+        }
+    }
+
+    @Test
+    void theCategoriesFileSaysHowToStopSellingTheOriginalsAndHowToSwitchThemOff() throws IOException {
+        assertThat(comments("src/main/resources/categories.yml"))
+            .contains("Taking this block out does not take the category away: it then has the numbers the plugin"
+                + " ships.")
+            .contains("To stop selling its books, remove glintwork under categories in menus/shop.yml.")
+            .contains("To switch its enchantments off, set enabled: false in their files or delete the files.");
+    }
+
+    @Test
+    void thePluginAnnouncesTheNewFilesRightAfterTheHintAndAfterTheLoadsThatCanStopTheStart() throws IOException {
+        String plugin = read("src/main/java/so/alaz/glintwork/GlintworkPlugin.java");
+        int stopped = plugin.indexOf("\"The settings could not be read, so the plugin is disabled: \"");
+        int hint = plugin.indexOf("Originals.hint(catalog.arrivedOriginals(), ");
+        int announced = plugin.indexOf("catalog.announced();");
+        assertThat(stopped).isNotNegative();
+        assertThat(hint).isGreaterThan(stopped);
+        assertThat(announced).isGreaterThan(hint).isEqualTo(plugin.lastIndexOf("catalog.announced();"));
+        assertThat(plugin.substring(hint, announced)).containsOnlyOnce(";").doesNotContain("return");
+    }
+
+    /** The description of the enchantment {@code id} in the shipped English language file. */
+    private static String description(String id) {
+        return YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml").toFile())
+            .getString("enchant." + id + ".description");
+    }
+
     /** The text of {@code file} with each comment line joined to the line before it by one space. */
     private static String comments(String file) throws IOException {
         return read(file).replaceAll("\\R[ \\t]*# ", " ");
