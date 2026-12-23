@@ -16,6 +16,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.taffy.config.AtomicWriter;
 import so.alaz.taffy.platform.ImportReport;
 import so.alaz.taffy.platform.Importer;
@@ -23,12 +24,13 @@ import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * The import from the folder of CrazyEnchantments, which it only reads. It changes five targets in the data folder
+ * The import from the folder of CrazyEnchantments, which it only reads. It changes six targets in the data folder
  * of Glintwork: {@code categories.yml}, {@code config.yml}, the definition files in the {@code enchantments} folder,
- * the language file of the default locale in the {@code lang} folder, and {@code groups.yml}. It keeps a copy of
- * each file it changes in {@code backups/import}. {@code config.yml}, {@code Enchantments.yml} and
- * {@code Enchantment-Types.yml} are imported apart and in that order, so that one of them missing or broken does
- * not keep the others from being imported.
+ * the language file of the default locale in the {@code lang} folder, {@code groups.yml} and {@code tinkerer.yml}.
+ * It keeps a copy of each file it changes in {@code backups/import}. {@code config.yml}, {@code Enchantments.yml},
+ * {@code Enchantment-Types.yml}, {@code BlockList.yml}, {@code Tinker.yml} and {@code HeadMap.yml} are imported
+ * apart and in that order, so that one of them missing or broken does not keep the others from being imported.
+ * {@code groups.yml} is written once for {@code Enchantment-Types.yml} and {@code BlockList.yml} together.
  */
 public final class CeImporter implements Importer {
 
@@ -42,6 +44,8 @@ public final class CeImporter implements Importer {
     private static final String CONFIG = "config.yml";
     private static final String CATEGORIES = "categories.yml";
     private static final String GROUPS = "groups.yml";
+    private static final String BLAST = "enchantments/blast.yml";
+    private static final String MESSAGES = "Messages.yml";
     private static final String LANG = "lang";
     private static final int KEPT = 20;
 
@@ -51,6 +55,7 @@ public final class CeImporter implements Importer {
     private final CeTextImport text;
     private final CeGroupImport groups;
     private final CeConfigImport config;
+    private final CeFilesImport files;
     private final Supplier<String> locale;
     private final Scheduler scheduler;
 
@@ -61,17 +66,20 @@ public final class CeImporter implements Importer {
      * @param text imports the names and descriptions of {@code Enchantments.yml}
      * @param groups imports {@code Enchantment-Types.yml}
      * @param config imports {@code config.yml}
+     * @param files imports {@code Tinker.yml}, {@code BlockList.yml} and {@code HeadMap.yml}
      * @param locale gives the default locale as the settings write it
      * @param scheduler runs the file work off the server threads
      */
     public CeImporter(Path source, Path dataFolder, CeEnchantmentImport enchantments, CeTextImport text,
-                      CeGroupImport groups, CeConfigImport config, Supplier<String> locale, Scheduler scheduler) {
+                      CeGroupImport groups, CeConfigImport config, CeFilesImport files, Supplier<String> locale,
+                      Scheduler scheduler) {
         this.source = Objects.requireNonNull(source, "source");
         this.dataFolder = Objects.requireNonNull(dataFolder, "dataFolder");
         this.enchantments = Objects.requireNonNull(enchantments, "enchantments");
         this.text = Objects.requireNonNull(text, "text");
         this.groups = Objects.requireNonNull(groups, "groups");
         this.config = Objects.requireNonNull(config, "config");
+        this.files = Objects.requireNonNull(files, "files");
         this.locale = Objects.requireNonNull(locale, "locale");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
     }
@@ -117,8 +125,102 @@ public final class CeImporter implements Importer {
         Path backups = dataFolder.resolve(BACKUPS);
         config(dryRun, backups, report);
         enchantments(dryRun, backups, report);
-        types(dryRun, backups, report);
+        StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
+        ImportReport.Builder part = ImportReport.builder();
+        types(staged, part);
+        blocks(staged, backups, part);
+        commit(staged, part, dryRun, report);
+        tinker(dryRun, backups, report);
+        heads(report);
+        if (Files.isRegularFile(source.resolve(MESSAGES))) {
+            report.warning(MESSAGES + " of CrazyEnchantments is not imported. Glintwork words its messages in the"
+                + " files of its lang folder.");
+        }
         return report.build();
+    }
+
+    /**
+     * Writes the staged {@code groups.yml} unless the run is a dry run, and adds the lines of {@code part} to
+     * {@code report}. The imported lines and the warnings that name the groups that follow a change are left out
+     * when the file was not written.
+     */
+    private static void commit(StagedFile groups, ImportReport.Builder part, boolean dryRun,
+                               ImportReport.Builder report) {
+        ImportReport lines = part.build();
+        boolean written = dryRun;
+        String failed = GROUPS + " changed while the import ran, so nothing was written to it. Import again.";
+        try {
+            written = dryRun || groups.commit();
+        } catch (IOException failure) {
+            failed = GROUPS + " could not be read or written: " + failure.getMessage();
+        }
+        report.read(lines.read());
+        if (written) {
+            lines.imported().forEach(report::imported);
+        }
+        lines.skipped().forEach(report::skipped);
+        if (!written && groups.changed()) {
+            report.skipped(failed);
+        }
+        boolean kept = written;
+        lines.warnings().stream().filter(warning -> kept || !(warning.startsWith(CeGroupImport.FOLLOWING)
+            || warning.startsWith(CeBlockImport.FOLLOWING))).forEach(report::warning);
+    }
+
+    /**
+     * The parsed file {@code name} of CrazyEnchantments, or {@code null} when there is none or it cannot be read. A
+     * file with errors gets a warning, and a missing file no line.
+     *
+     * @param nothing what is not imported without the file, such as {@code no block list}
+     */
+    private @Nullable YamlConfiguration optional(String name, String nothing, ImportReport.Builder report) {
+        Path file = source.resolve(name);
+        if (!Files.isRegularFile(file)) {
+            return null;
+        }
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.loadFromString(text(file, name, report).text());
+            return yaml;
+        } catch (InvalidConfigurationException failure) {
+            report.warning(name + " of CrazyEnchantments has errors, so " + nothing + " is imported: "
+                + failure.getMessage());
+        } catch (IOException failure) {
+            report.skipped(name + " of CrazyEnchantments could not be read: " + failure.getMessage());
+        }
+        return null;
+    }
+
+    private void blocks(ImportFile groups, Path backups, ImportReport.Builder report) {
+        YamlConfiguration yaml = optional(CeKeys.BLOCKS, "no block list", report);
+        if (yaml == null) {
+            return;
+        }
+        try {
+            files.blocks(yaml, groups, file(dataFolder.resolve(BLAST), BLAST, backups), report);
+        } catch (IOException failure) {
+            report.skipped(GROUPS + " could not be read or written: " + failure.getMessage());
+        }
+    }
+
+    private void tinker(boolean dryRun, Path backups, ImportReport.Builder report) {
+        YamlConfiguration yaml = optional(CeKeys.TINKER, "no tinkerer amount", report);
+        if (yaml == null) {
+            return;
+        }
+        try {
+            files.tinker(yaml, file(dataFolder.resolve(TinkererFile.NAME), TinkererFile.NAME, backups), dryRun,
+                report);
+        } catch (IOException failure) {
+            report.skipped(TinkererFile.NAME + " could not be read or written: " + failure.getMessage());
+        }
+    }
+
+    private void heads(ImportReport.Builder report) {
+        YamlConfiguration yaml = optional(CeKeys.HEADS, "no head", report);
+        if (yaml != null) {
+            files.heads(yaml, report);
+        }
     }
 
     private void config(boolean dryRun, Path backups, ImportReport.Builder report) {
@@ -228,7 +330,7 @@ public final class CeImporter implements Importer {
         };
     }
 
-    private void types(boolean dryRun, Path backups, ImportReport.Builder report) {
+    private void types(ImportFile staged, ImportReport.Builder report) {
         Path file = source.resolve(TYPES);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no item type is imported.");
@@ -252,7 +354,7 @@ public final class CeImporter implements Importer {
             return;
         }
         try {
-            groups.run(section, file(dataFolder.resolve(GROUPS), GROUPS, backups), dryRun, report);
+            groups.run(section, staged, false, report);
         } catch (IOException failure) {
             report.skipped(GROUPS + " could not be read or written: " + failure.getMessage());
         }

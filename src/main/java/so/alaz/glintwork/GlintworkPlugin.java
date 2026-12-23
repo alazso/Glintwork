@@ -47,6 +47,7 @@ import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.api.Glintwork;
 import so.alaz.glintwork.ce.CeAliases;
 import so.alaz.glintwork.ce.CeConfigImport;
+import so.alaz.glintwork.ce.CeFilesImport;
 import so.alaz.glintwork.ce.CeSettingsDefaults;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
@@ -572,10 +573,15 @@ public final class GlintworkPlugin extends JavaPlugin {
             error -> errors.report("ce:mirror", error));
         CeAliases aliases = CeAliases.load();
         CeDefaults defaults = CeDefaults.load();
+        CeSettingsDefaults settingsDefaults = CeSettingsDefaults.load();
+        Set<String> serverEnchantments = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT)
+            .keyStream().map(NamespacedKey::asString).collect(Collectors.toSet());
         Importers importers = Importers.create(getLogger(), errors).register(new CeImporter(
             folder.resolveSibling(CeStandby.PLUGIN), folder, new CeEnchantmentImport(aliases, defaults,
                 () -> catalog.groups().ids(), () -> catalog.categories().ids()), new CeTextImport(aliases, defaults),
-            new CeGroupImport(defaults, materials), new CeConfigImport(CeSettingsDefaults.load()),
+            new CeGroupImport(defaults, materials), new CeConfigImport(settingsDefaults),
+            new CeFilesImport(settingsDefaults, aliases, materials, () -> catalog.enchantments().ids(),
+                serverEnchantments),
             () -> settings.get().locale().fallback(), scheduler));
         CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
             CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), error -> errors.report("ce:lore", error)));

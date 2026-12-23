@@ -161,8 +161,8 @@ public final class TinkererPayout {
     /**
      * What {@code item} pays under {@code rates}. A token other than a book and an item of a newer Glintwork cannot
      * be sold, nor can an item without an enchantment. A book pays by the rates of books and any other item by the
-     * rates of items: the base, plus the amount per level of each enchantment times its level, all times the size
-     * of the stack. A stack that pays nothing, or more than one sale pays, cannot be sold.
+     * rates of items: the base, plus for each enchantment its own base and its amount per level times its level, all
+     * times the size of the stack. A stack that pays nothing, or more than one sale pays, cannot be sold.
      */
     public static Appraisal appraise(Item item, TinkererFile rates) {
         switch (item.kind()) {
@@ -183,8 +183,9 @@ public final class TinkererPayout {
         try {
             long each = kind.base();
             for (Map.Entry<String, Integer> enchantment : item.enchantments().entrySet()) {
-                each = Math.addExact(each, Math.multiplyExact((long) kind.perLevel(enchantment.getKey()),
-                    enchantment.getValue()));
+                String id = enchantment.getKey();
+                each = Math.addExact(each, Math.addExact(kind.baseOf(id),
+                    Math.multiplyExact((long) kind.perLevel(id), enchantment.getValue())));
             }
             amount = Math.multiplyExact(each, Math.max(1, item.amount()));
             if (amount > 0 && !Totals.of(kind.reward(), amount).payable(rates.currency())) {

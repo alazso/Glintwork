@@ -155,7 +155,19 @@ All notable changes to Glintwork are documented here. The format follows
 - Every other setting of that `config.yml` that a server edited gets one line that names the key of Glintwork to
   set by hand, or says that Glintwork has no such setting. A file at its defaults gives no such line. The import
   also says where the defaults of the two plugins differ: the lost books in the shop, the limits, and the firework
-  and sound of a lost book. `Tinker.yml`, `BlockList.yml`, `HeadMap.yml` and `Messages.yml` are not imported.
+  and sound of a lost book.
+- The import carries over the tinkerer amounts a server edited in `Tinker.yml` to `items.enchantments` of
+  `tinkerer.yml`: the amounts under `Vanilla-Enchantments`, by their old names such as `DAMAGE_ALL`, and the
+  `Items` amount of each CrazyEnchantments enchantment. `Currency` `Vault` or `XP_Level` sets `currency` and
+  `items.reward`. The `Book` amounts are not imported and are reported, since a book of Glintwork is paid by
+  `books`. A key CrazyEnchantments never read, such as `SHARPNESS`, is reported with the key to set.
+- An entry under `enchantments` of `tinkerer.yml` is an amount per level, or `{base: 20, per-level: 1}`: 20 for
+  holding the enchantment and 1 more for each of its levels.
+- The import carries over an edited `BlockList.yml`: the block group `blast_blocks` of `groups.yml` then holds
+  exactly the blocks of the list. A name that is no block is reported and left out. `groups.yml` is written once
+  and copied once, also when the item types change it in the same import.
+- `HeadMap.yml` is not imported: CrazyEnchantments 2.9.0 never used its numbers. An edited file is reported with
+  the key of `heads.yml` to set. `Messages.yml` is not imported, and the import says so.
 - The permission `glintwork.admin.import`, for operators.
 
 ### Changed

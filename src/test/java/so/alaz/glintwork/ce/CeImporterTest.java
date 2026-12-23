@@ -5,17 +5,21 @@ import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import so.alaz.glintwork.definition.MaterialSource;
 import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.taffy.platform.ImportReport;
 import so.alaz.taffy.platform.Scheduler;
@@ -39,6 +43,8 @@ class CeImporterTest {
         """;
     private static final String NO_TYPES = "Enchantment-Types.yml does not exist, so no item type is imported.";
     private static final String NO_ENCHANTMENTS = "Enchantments.yml does not exist, so no enchantment is imported.";
+    private static final String MESSAGES = "Messages.yml of CrazyEnchantments is not imported. Glintwork words its"
+        + " messages in the files of its lang folder.";
     private static final String NO_CONFIG = "config.yml does not exist, so no setting or category is imported.";
 
     @TempDir
@@ -47,6 +53,43 @@ class CeImporterTest {
     private Path data;
     private String locale = "en";
     private CeImporter importer;
+    private Action beforeBlocks = () -> { };
+
+    /** A step of a test that works on files. */
+    private interface Action {
+        void run() throws IOException;
+    }
+
+    /** The types of {@link TestBlocks}, which runs {@link #beforeBlocks} before it gives the block types. */
+    private final class Blocks implements MaterialSource {
+
+        private final TestBlocks types = new TestBlocks();
+
+        @Override
+        public Set<String> items() {
+            return types.items();
+        }
+
+        @Override
+        public Optional<Set<String>> tag(String name) {
+            return types.tag(name);
+        }
+
+        @Override
+        public Set<String> blocks() {
+            try {
+                beforeBlocks.run();
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+            return types.blocks();
+        }
+
+        @Override
+        public Optional<Set<String>> blockTag(String name) {
+            return types.blockTag(name);
+        }
+    }
 
     @BeforeEach
     void folders() throws IOException {
@@ -61,12 +104,14 @@ class CeImporterTest {
         Files.writeString(data.resolve("groups.yml"), GroupsEditTest.shipped());
         Files.writeString(data.resolve("categories.yml"), CeConfigFixture.shipped("/categories.yml"));
         Files.writeString(data.resolve("config.yml"), CeConfigFixture.shipped("/config.yml"));
+        Files.writeString(data.resolve("tinkerer.yml"), CeConfigFixture.shipped("/tinkerer.yml"));
+        Files.writeString(data.resolve("enchantments/blast.yml"), CeConfigFixture.shipped("/enchantments/blast.yml"));
         CeAliases aliases = CeAliases.load();
         CeDefaults defaults = CeDefaults.load();
         importer = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, () -> Set.of("sword"),
             () -> Set.of("common", "rare", "legendary")), new CeTextImport(aliases, defaults),
             new CeGroupImport(defaults, new TestMaterials()), new CeConfigImport(CeConfigFixture.DEFAULTS),
-            () -> locale, mock(Scheduler.class));
+            CeFilesFixture.files(new Blocks()), () -> locale, mock(Scheduler.class));
     }
 
     private void write(String text) throws IOException {
@@ -367,5 +412,274 @@ class CeImporterTest {
             "config.yml has errors or is not UTF-8, so no setting is imported. Fix it, then import again.");
         assertThat(report.imported()).isEmpty();
         assertThat(copies()).isEmpty();
+    }
+
+    private void tinker(Consumer<YamlConfiguration> edit) throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source(CeKeys.TINKER);
+        edit.accept(yaml);
+        Files.createDirectories(source);
+        Files.writeString(source.resolve("Tinker.yml"), yaml.saveToString());
+    }
+
+    private void blocks(String... names) throws IOException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("Block-List", List.of(names));
+        Files.createDirectories(source);
+        Files.writeString(source.resolve("BlockList.yml"), yaml.saveToString());
+    }
+
+    private void heads(Consumer<YamlConfiguration> edit) throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source(CeKeys.HEADS);
+        edit.accept(yaml);
+        Files.createDirectories(source);
+        Files.writeString(source.resolve("HeadMap.yml"), yaml.saveToString());
+    }
+
+    /** Writes every file of CrazyEnchantments the import reads, each with an edit. */
+    private void everything() throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Categories.Common.Cost", 35);
+        config(yaml);
+        write(SOURCE);
+        types("CARVED_PUMPKIN");
+        blocks("STONE", "GOLD_BLOCK", "DIAMOND_SWORD");
+        tinker(file -> {
+            file.set("Settings.Currency", "Vault");
+            file.set("Tinker.Vanilla-Enchantments.DAMAGE_ALL", "50, 2");
+            file.set("Tinker.Crazy-Enchantments.Viper.Book", "9, 9");
+        });
+        heads(file -> file.set("HeadOdds.ZOMBIE_HEAD", 0.5));
+        Files.writeString(source.resolve("Messages.yml"), "Messages:\n  Prefix: 'x'\n");
+    }
+
+    @Test
+    void groupsFileIsWrittenOnceAndCopiedOnceWhenTypesAndBlocksChangeIt() throws IOException {
+        types("CARVED_PUMPKIN");
+        blocks("STONE", "GOLD_BLOCK");
+        TreeMap<String, String> before = tree();
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.imported()).containsExactly("groups.yml: helmet materials + carved_pumpkin",
+            "groups.yml: armor exclude + carved_pumpkin, which Armor does not list",
+            "groups.yml: block-groups.blast_blocks is now the 2 blocks of Block-List");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.read()).isEqualTo(11);
+        TreeMap<String, String> after = tree();
+        assertThat(copies()).singleElement().satisfies(copy -> {
+            assertThat(copy).contains("groups.yml");
+            assertThat(after.get(copy)).isEqualTo(before.get("Glintwork/groups.yml"));
+        });
+        assertThat(after.get("Glintwork/groups.yml")).contains("turtle_helmet, carved_pumpkin]")
+            .contains("  blast_blocks:\n    materials: [stone, gold_block]\n  # The crops");
+        assertThat(after.get("Glintwork/enchantments/blast.yml")).isEqualTo(
+            before.get("Glintwork/enchantments/blast.yml"));
+        assertThat(after).hasSize(before.size() + 1);
+    }
+
+    /** Edits the types and the block list so that a group that includes a changed group follows each change. */
+    private void followed() throws IOException {
+        Files.writeString(data.resolve("groups.yml"), GroupsEditTest.shipped()
+            .replace("  bow:\n", "  ranged:\n    include: [bow, crossbow]\n  bow:\n")
+            + "  quarry:\n    include: [blast_blocks]\n    materials: [dirt]\n");
+        Files.createDirectories(source);
+        Files.writeString(source.resolve("Enchantment-Types.yml"), CeGroupImportTest.types(CeDefaults.load(),
+            lists -> lists.get("Bow").add("ARROW")).saveToString());
+        blocks("STONE", "GOLD_BLOCK");
+    }
+
+    @Test
+    void theGroupsThatFollowAChangeAreNamedWhenTheGroupsFileIsWritten() throws IOException {
+        followed();
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.imported()).contains("groups.yml: bow materials + arrow",
+            "groups.yml: block-groups.blast_blocks is now the 2 blocks of Block-List");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.warnings()).filteredOn(warning -> warning.startsWith("These ")).containsExactly(
+            "These groups include a changed group and follow the change: ranged.",
+            "These block groups include blast_blocks and follow the change: quarry.");
+    }
+
+    @Test
+    void aGroupsFileThatChangedMeanwhileIsNotWrittenAndNoChangeIsReported() throws IOException {
+        followed();
+        String edited = Files.readString(data.resolve("groups.yml")) + "# edited\n";
+        beforeBlocks = () -> Files.writeString(data.resolve("groups.yml"), edited);
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).containsExactly(
+            "groups.yml changed while the import ran, so nothing was written to it. Import again.");
+        assertThat(report.warnings()).allSatisfy(warning -> assertThat(warning).endsWith(" is imported."))
+            .hasSize(2);
+        assertThat(Files.readString(data.resolve("groups.yml"))).isEqualTo(edited);
+        assertThat(copies()).isEmpty();
+    }
+
+    @Test
+    void aGroupsFileThatCannotBeWrittenIsSkippedAndNoChangeIsReported() throws IOException {
+        followed();
+        String before = Files.readString(data.resolve("groups.yml"));
+        Files.writeString(data.resolve("backups"), "");
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).singleElement().asString()
+            .startsWith("groups.yml could not be read or written: ");
+        assertThat(report.warnings()).allSatisfy(warning -> assertThat(warning).endsWith(" is imported."))
+            .hasSize(2);
+        assertThat(Files.readString(data.resolve("groups.yml"))).isEqualTo(before);
+    }
+
+    @Test
+    void aDryRunWithEveryFileEditedLeavesEveryFileAsItWas() throws IOException {
+        everything();
+        TreeMap<String, String> before = tree();
+
+        ImportReport report = importer.work(true);
+
+        assertThat(report.imported()).containsExactly("categories.yml: common cost 20 xp_levels to 35 xp_levels",
+            "viper: max-level 3 to 7", "groups.yml: helmet materials + carved_pumpkin",
+            "groups.yml: armor exclude + carved_pumpkin, which Armor does not list",
+            "groups.yml: block-groups.blast_blocks is now the 2 blocks of Block-List",
+            "tinkerer.yml: items.reward xp-bottle to currency",
+            "tinkerer.yml: items.enchantments.minecraft:sharpness none to {base: 50, per-level: 2}");
+        assertThat(tree()).isEqualTo(before);
+    }
+
+    @Test
+    void thePreviewOfEveryFileEqualsTheApply() throws IOException {
+        everything();
+
+        ImportReport preview = importer.work(true);
+        ImportReport apply = importer.work(false);
+
+        assertThat(preview).isEqualTo(apply);
+        assertThat(apply.imported()).hasSize(7);
+        assertThat(apply.skipped()).hasSize(3).first().asString()
+            .startsWith("BlockList.yml of CrazyEnchantments: DIAMOND_SWORD is an item and no block");
+        assertThat(apply.skipped()).element(1).asString().contains("the Book amounts of Viper");
+        assertThat(apply.skipped()).last().asString().startsWith("HeadMap.yml of CrazyEnchantments is not imported.");
+        assertThat(apply.warnings()).contains(CeTinkerImport.MONEY).last().isEqualTo(MESSAGES);
+        assertThat(copies()).hasSize(4);
+    }
+
+    @Test
+    void aSecondApplyChangesNoFileAndImportsNothing() throws IOException {
+        everything();
+        ImportReport first = importer.work(false);
+        TreeMap<String, String> after = tree();
+
+        ImportReport again = importer.work(false);
+
+        assertThat(again.imported()).isEmpty();
+        assertThat(again.skipped()).isEqualTo(first.skipped());
+        assertThat(again.read()).isEqualTo(first.read());
+        assertThat(tree()).isEqualTo(after);
+    }
+
+    @Test
+    void theOptionalFilesMayBeMissingWithoutALine() throws IOException {
+        write(SOURCE);
+
+        ImportReport missing = importer.work(true);
+        tinker(file -> { });
+        blocks(CeConfigFixture.DEFAULTS.of(CeKeys.BLOCKS, "Block-List").orElseThrow().split(","));
+        heads(file -> { });
+        ImportReport unedited = importer.work(true);
+
+        assertThat(missing.warnings()).hasSize(2).first().asString().endsWith(NO_CONFIG);
+        assertThat(missing.warnings()).last().asString().endsWith(NO_TYPES);
+        assertThat(missing.skipped()).isEmpty();
+        assertThat(unedited.warnings()).isEqualTo(missing.warnings());
+        assertThat(unedited.skipped()).isEmpty();
+        assertThat(unedited.imported()).isEqualTo(missing.imported());
+        assertThat(unedited.read()).isEqualTo(missing.read() + 253 + 1 + 6);
+    }
+
+    @Test
+    void aBrokenTinkerFileIsAWarningAndTheOtherFilesAreImported() throws IOException {
+        blocks("STONE", "GOLD_BLOCK");
+        Files.writeString(source.resolve("Tinker.yml"), "Tinker: [");
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.warnings()).last().asString()
+            .startsWith("Tinker.yml of CrazyEnchantments has errors, so no tinkerer amount is imported: ");
+        assertThat(report.imported())
+            .containsExactly("groups.yml: block-groups.blast_blocks is now the 2 blocks of Block-List");
+        assertThat(report.skipped()).isEmpty();
+        Files.writeString(source.resolve("BlockList.yml"), "Block-List: [");
+        Files.writeString(source.resolve("HeadMap.yml"), "HeadOdds: [");
+        assertThat(importer.work(false).warnings())
+            .anyMatch(line -> line.startsWith("BlockList.yml of CrazyEnchantments has errors, so no block list is"
+                + " imported: "))
+            .anyMatch(line -> line.startsWith("HeadMap.yml of CrazyEnchantments has errors, so no head is imported:"
+                + " "));
+    }
+
+    @Test
+    void aTinkerFileThatIsNotUtf8IsReadWithAWarning() throws IOException {
+        Files.createDirectories(source);
+        Files.write(source.resolve("Tinker.yml"), ("Settings:\n  GUIName: 'Vip\u00e8re'\nTinker:\n"
+            + "  Vanilla-Enchantments:\n    DAMAGE_ALL: '50, 2'\n").getBytes(StandardCharsets.ISO_8859_1));
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.warnings()).contains("Tinker.yml of CrazyEnchantments is not UTF-8 text. It is read as"
+            + " Latin-1, so check the letters outside English.");
+        assertThat(report.imported())
+            .containsExactly("tinkerer.yml: items.enchantments.minecraft:sharpness none to {base: 50, per-level: 2}");
+    }
+
+    @Test
+    void aMessagesFileGivesItsOneWarning() throws IOException {
+        write(SOURCE);
+        Files.writeString(source.resolve("Messages.yml"), "Messages: [");
+
+        ImportReport report = importer.work(true);
+
+        assertThat(report.warnings()).hasSize(3).last().isEqualTo(MESSAGES);
+        assertThat(report.skipped()).isEmpty();
+    }
+
+    @Test
+    void theTinkererFileIsCopiedBeforeItChanges() throws IOException {
+        tinker(file -> file.set("Tinker.Vanilla-Enchantments.DAMAGE_ALL", "50, 2"));
+        TreeMap<String, String> before = tree();
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.imported())
+            .containsExactly("tinkerer.yml: items.enchantments.minecraft:sharpness none to {base: 50, per-level: 2}");
+        TreeMap<String, String> after = tree();
+        assertThat(copies()).singleElement().satisfies(copy -> {
+            assertThat(copy).contains("tinkerer.yml").endsWith(".bak");
+            assertThat(after.get(copy)).isEqualTo(before.get("Glintwork/tinkerer.yml"));
+        });
+        assertThat(after.get("Glintwork/tinkerer.yml")).isEqualTo(before.get("Glintwork/tinkerer.yml")
+            + "    minecraft:sharpness: {base: 50, per-level: 2}\n");
+        assertThat(after.get("CrazyEnchantments/Tinker.yml")).isEqualTo(before.get("CrazyEnchantments/Tinker.yml"));
+    }
+
+    @Test
+    void aMissingTinkererFileAndAMissingBlastFileKeepOnlyTheirValuesFromBeingImported() throws IOException {
+        tinker(file -> file.set("Tinker.Vanilla-Enchantments.DAMAGE_ALL", "50, 2"));
+        blocks("STONE", "GOLD_BLOCK");
+        types("CARVED_PUMPKIN");
+        Files.delete(data.resolve("tinkerer.yml"));
+        Files.delete(data.resolve("enchantments/blast.yml"));
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.skipped()).containsExactly("enchantments/blast.yml does not break the block group"
+            + " blast_blocks alone, so the block list is not imported. Set the blocks of the group it breaks in"
+            + " groups.yml by hand.", "tinkerer.yml does not exist, so no tinkerer amount is imported.");
+        assertThat(report.imported()).hasSize(2).allMatch(line -> line.startsWith("groups.yml: "));
+        assertThat(copies()).singleElement().asString().contains("groups.yml");
     }
 }

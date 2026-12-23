@@ -68,6 +68,48 @@ class TinkererFileTest {
     }
 
     @Test
+    void anEntryMayHoldABaseAndAnAmountPerLevel() throws Exception {
+        TinkererFile.Rates items = read(VALID.replace("minecraft:mending: 40",
+            "minecraft:mending: 40\n    minecraft:sharpness: {base: 50, per-level: 2}\n    viper:\n"
+                + "      base: 100\n      per-level: 0")).items();
+
+        assertThat(items.enchantments()).containsExactly(Map.entry("minecraft:mending", 40),
+            Map.entry("minecraft:sharpness", 2), Map.entry("viper", 0));
+        assertThat(items.bases()).containsExactly(Map.entry("minecraft:sharpness", 50), Map.entry("viper", 100));
+        assertThat(items.baseOf("minecraft:sharpness")).isEqualTo(50);
+        assertThat(items.perLevel("minecraft:sharpness")).isEqualTo(2);
+        assertThat(items.baseOf("minecraft:mending")).isZero();
+        assertThat(items.baseOf("minecraft:looting")).isZero();
+        assertThat(items.perLevel("viper")).isZero();
+    }
+
+    @Test
+    void anEntryWithABaseOfZeroEqualsTheNumber() throws Exception {
+        assertThat(read(VALID.replace("viper: 5", "viper: {base: 0, per-level: 5}"))).isEqualTo(read(VALID));
+        assertThat(new TinkererFile.Rates(TinkererFile.Reward.CURRENCY, 0, 1, Map.of("viper", 5), Map.of("viper", 0)))
+            .isEqualTo(new TinkererFile.Rates(TinkererFile.Reward.CURRENCY, 0, 1, Map.of("viper", 5)));
+    }
+
+    @Test
+    void anEntryInBracesNeedsBothKeys() {
+        assertThat(failure(VALID.replace("viper: 5", "viper: {base: 5}")).problems())
+            .extracting(ConfigProblem::path).containsExactly("books.enchantments.viper.per-level");
+        assertThat(failure(VALID.replace("viper: 5", "viper: {per-level: 5}")).problems())
+            .extracting(ConfigProblem::path).containsExactly("books.enchantments.viper.base");
+        assertThat(failure(VALID.replace("viper: 5", "viper: {base: -1, per-level: 1000000001}")).problems())
+            .extracting(ConfigProblem::path)
+            .containsExactlyInAnyOrder("books.enchantments.viper.base", "books.enchantments.viper.per-level");
+    }
+
+    @Test
+    void anEntryInBracesTakesNoOtherKey() {
+        assertThat(failure(VALID.replace("viper: 5", "viper: {base: 5, per-level: 1, bonus: 2}")).problems())
+            .extracting(ConfigProblem::path).containsExactly("books.enchantments.viper.bonus");
+        assertThat(failure(VALID.replace("viper: 5", "viper: [5, 1]")).problems())
+            .extracting(ConfigProblem::path).containsExactly("books.enchantments.viper");
+    }
+
+    @Test
     void aNegativeAmountIsAnErrorNamingItsPath() {
         assertThat(failure(VALID.replace("base: 1", "base: -1").replace("viper: 5", "viper: -5")).problems())
             .extracting(ConfigProblem::path)

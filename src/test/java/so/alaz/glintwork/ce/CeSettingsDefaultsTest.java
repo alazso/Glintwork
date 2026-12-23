@@ -12,11 +12,12 @@ import org.junit.jupiter.api.Test;
 
 class CeSettingsDefaultsTest {
 
-    /** The environment variable that names a folder with a default {@code config.yml} of CrazyEnchantments. */
+    /** The environment variable that names a folder with the default files of CrazyEnchantments. */
     static final String SOURCE = "GLINTWORK_CE_CONFIG_DEFAULTS";
 
     private static final String FILE = CeConfigFixture.FILE;
     private static final String COST = "Categories.Common.Cost";
+    private static final int TINKER_SIZE = 258;
 
     private final CeSettingsDefaults defaults = CeConfigFixture.DEFAULTS;
 
@@ -34,7 +35,25 @@ class CeSettingsDefaultsTest {
         assertThat(defaults.of(FILE, "Settings.InvName").orElseThrow()).matches("#[0-9a-f]{16}");
         assertThat(defaults.of(FILE, "Settings.Nothing")).isEmpty();
         assertThat(defaults.of("Tinker.yml", COST)).isEmpty();
-        assertThat(defaults.paths("Tinker.yml")).isEmpty();
+        assertThat(defaults.paths("Other.yml")).isEmpty();
+    }
+
+    @Test
+    void theTableHoldsEveryValueOfTheOtherDefaultFiles() {
+        assertThat(defaults.paths(CeKeys.TINKER)).hasSize(TINKER_SIZE).startsWith("Settings.GUIName");
+        assertThat(defaults.paths(CeKeys.TINKER)).filteredOn(path -> path.startsWith("Tinker.Vanilla-Enchantments."))
+            .hasSize(42);
+        assertThat(defaults.paths(CeKeys.TINKER)).filteredOn(path -> path.endsWith(".Book")).hasSize(102);
+        assertThat(defaults.of(CeKeys.TINKER, "Tinker.Vanilla-Enchantments.MENDING")).contains("25, 1");
+        assertThat(defaults.of(CeKeys.TINKER, "Tinker.Crazy-Enchantments.Viper.Items")).contains("20, 1");
+        assertThat(defaults.of(CeKeys.TINKER, "Settings.Currency")).contains("XP_Total");
+        assertThat(defaults.of(CeKeys.TINKER, "Settings.GUIName").orElseThrow()).matches("#[0-9a-f]{16}");
+        assertThat(defaults.paths(CeKeys.BLOCKS)).containsExactly("Block-List");
+        assertThat(defaults.of(CeKeys.BLOCKS, "Block-List").orElseThrow().split(",")).hasSize(111)
+            .startsWith("STONE", "DEEPSLATE");
+        assertThat(defaults.paths(CeKeys.HEADS)).hasSize(6);
+        assertThat(defaults.of(CeKeys.HEADS, "HeadOdds.ZOMBIE_HEAD")).contains("1.0");
+        assertThat(defaults.of(CeKeys.HEADS, "HeadOdds.PIGLIN_HEAD")).contains("0.0");
     }
 
     @Test
@@ -105,16 +124,18 @@ class CeSettingsDefaultsTest {
     }
 
     @Test
-    void theTableMatchesTheDefaultFile() throws Exception {
+    void theTableMatchesTheDefaultFiles() throws Exception {
         String source = System.getenv(SOURCE);
         assumeTrue(source != null && !source.isBlank(), SOURCE + " names no folder");
-        YamlConfiguration yaml = new YamlConfiguration();
-        yaml.loadFromString(Files.readString(Path.of(source, FILE)));
         List<String> header = CeConfigFixture.shipped("/ce-settings-defaults.properties").lines()
             .filter(line -> line.startsWith("#")).toList();
 
         List<String> corrected = new ArrayList<>(header);
-        corrected.addAll(CeConfigFixture.table(yaml));
+        for (String file : List.of(FILE, CeKeys.TINKER, CeKeys.BLOCKS, CeKeys.HEADS)) {
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.loadFromString(Files.readString(Path.of(source, file)));
+            corrected.addAll(CeConfigFixture.table(file, yaml));
+        }
 
         assertThat(CeConfigFixture.shipped("/ce-settings-defaults.properties").lines().toList())
             .as("ce-settings-defaults.properties as it has to be:\n" + String.join("\n", corrected))
