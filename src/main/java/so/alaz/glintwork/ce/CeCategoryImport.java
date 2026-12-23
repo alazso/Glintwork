@@ -34,7 +34,8 @@ final class CeCategoryImport {
     private static final String FILE = "categories.yml";
     private static final int MOST = 1_000_000_000;
     private static final int HIGHEST_LEVEL = 255;
-    private static final String TOP = "CrazyEnchantments never drew the top number of a range. Glintwork does.";
+    /** The warning for an imported range of percents. */
+    static final String TOP = "CrazyEnchantments never drew the top number of a range. Glintwork does.";
     private static final String LEVELS = "CrazyEnchantments drew low levels more often. Glintwork draws every level"
         + " of the range equally.";
     private static final String RARITY = "Rarity also orders and colours the enchantment lines of items in"

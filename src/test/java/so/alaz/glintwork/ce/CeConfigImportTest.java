@@ -34,7 +34,7 @@ class CeConfigImportTest {
         assertThat(applied.imported()).isEmpty();
         assertThat(applied.skipped()).isEmpty();
         assertThat(applied.warnings()).containsExactly(CeConfigFixture.UNSOLD, CeConfigFixture.LIMITS,
-            CeConfigFixture.FIREWORK, CeConfigFixture.SOUND);
+            CeConfigFixture.UNSOLD_ITEMS, CeConfigFixture.PRICES, CeConfigFixture.FIREWORK, CeConfigFixture.SOUND);
         assertThat(preview).isEqualTo(applied);
         assertThat(categories.writes + config.writes).isZero();
         assertThat(categories.text).isEqualTo(categoriesBefore);
@@ -89,7 +89,7 @@ class CeConfigImportTest {
         source.set("Settings.InvName", "&4My Shop");
         source.set("Settings.EnchantmentOptions.Wings.Regions", List.of("Spawn"));
         source.set("Settings.Scrambler.Player", "Notch");
-        source.set("Settings.Costs.Scrambler.Currency", "XP_Level");
+        source.set("Settings.BlackSmith.Transaction.Costs.Power-Up", 7);
         source.set("Settings.EnchantmentOptions.Ally-Mobs.Wolf", "&bDog");
 
         ImportReport report = run(false);
@@ -103,8 +103,8 @@ class CeConfigImportTest {
             SOURCE + "Settings.EnchantmentOptions.Wings.Regions is not imported. Set regions in"
                 + " enchantments/wings.yml by hand.",
             SOURCE + "Settings.Scrambler.Player Notch is not imported. Glintwork has no skull owner setting.",
-            SOURCE + "Settings.Costs.Scrambler.Currency XP_Level is not imported. Set shop.items.scrambler.currency"
-                + " in config.yml by hand.",
+            SOURCE + "Settings.BlackSmith.Transaction.Costs.Power-Up 7 is not imported. Set blacksmith.cost in"
+                + " config.yml by hand. Glintwork charges per level.",
             SOURCE + "Settings.EnchantmentOptions.Ally-Mobs.Wolf is not imported. Glintwork has no such setting.");
         assertThat(report.read()).isEqualTo(CeConfigFixture.leaves(source));
         assertThat(categories.writes + config.writes).isZero();
@@ -121,7 +121,7 @@ class CeConfigImportTest {
         ImportReport report = run(false);
 
         assertThat(report.skipped()).isEmpty();
-        assertThat(report.warnings()).hasSize(4);
+        assertThat(report.warnings()).hasSize(6);
     }
 
     @Test
@@ -136,12 +136,11 @@ class CeConfigImportTest {
         ImportReport report = run(false);
 
         assertThat(report.skipped()).containsExactlyInAnyOrder(
-            SOURCE + "Settings.Scrambler.InGUI true is not imported. Set shop.items.scrambler.enabled in config.yml by"
-                + " hand.",
-            SOURCE + "Settings.Costs.Scrambler.Cost 100 is not imported. Set shop.items.scrambler.cost in config.yml"
-                + " by hand.",
             SOURCE + "Categories.Rare.Glowing false is not imported. Glintwork has no such setting for a shop"
                 + " button.");
+        assertThat(report.imported()).containsExactly("config.yml: shop.items.scrambler {enabled: true, cost: 25,"
+            + " currency: xp_levels} to {enabled: true, cost: 100, currency: money}");
+        assertThat(config.writes).isEqualTo(1);
         assertThat(report.read()).isEqualTo(CeConfigFixture.leaves(source));
     }
 
@@ -155,7 +154,7 @@ class CeConfigImportTest {
         ImportReport report = run(false);
 
         assertThat(report.skipped()).isEmpty();
-        assertThat(report.warnings()).hasSize(5).last().isEqualTo("CrazyEnchantments 2.9.0 does not read these keys of"
+        assertThat(report.warnings()).hasSize(7).last().isEqualTo("CrazyEnchantments 2.9.0 does not read these keys of"
             + " config.yml: Settings.EnchantmentOptions.EXP-Bug, Settings.Made-Up, Categories.Common.Made-Up,"
             + " Other.key.");
         assertThat(report.read()).isEqualTo(CeConfigFixture.leaves(source));
@@ -179,7 +178,8 @@ class CeConfigImportTest {
         ImportReport other = CeConfigFixture.run(settings, categories, config, false);
 
         assertThat(other.warnings()).containsExactly("config.yml of CrazyEnchantments has no Categories section.",
-            CeConfigFixture.LIMITS, "CrazyEnchantments 2.9.0 does not read these keys of config.yml: Categories.");
+            CeConfigFixture.LIMITS, CeConfigFixture.UNSOLD_ITEMS, CeConfigFixture.PRICES,
+            "CrazyEnchantments 2.9.0 does not read these keys of config.yml: Categories.");
         assertThat(other.imported()).containsExactly("config.yml: books.fail-takes-slot true to false");
     }
 

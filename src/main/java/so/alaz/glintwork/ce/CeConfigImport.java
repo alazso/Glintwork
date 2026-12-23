@@ -35,12 +35,14 @@ public final class CeConfigImport {
     private final CeSettingsDefaults defaults;
     private final CeCategoryImport categoryImport;
     private final CeSettingsImport settingsImport;
+    private final CeRatesImport ratesImport;
 
     /** @param defaults the default values of CrazyEnchantments */
     public CeConfigImport(CeSettingsDefaults defaults) {
         this.defaults = Objects.requireNonNull(defaults, "defaults");
         this.categoryImport = new CeCategoryImport(defaults);
         this.settingsImport = new CeSettingsImport(defaults);
+        this.ratesImport = new CeRatesImport(defaults);
     }
 
     /** The lines of a run that wait until their file is written, and the warnings of the run. */
@@ -94,6 +96,7 @@ public final class CeConfigImport {
         Set<String> whole = listed == null ? Set.of() : categoryImport.run(listed, categoryTarget, notes, report);
         if (settings != null && configTarget != null) {
             settingsImport.run(settings, configTarget, notes, report);
+            ratesImport.run(settings, configTarget, notes, report);
         }
         if (listed != null && configTarget != null) {
             categoryImport.switches(listed, whole, CeSettingsImport.settings(configTarget.yaml()).lostBooks(), notes);
