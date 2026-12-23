@@ -5,6 +5,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -30,7 +31,8 @@ import so.alaz.taffy.platform.Scheduler;
  * It keeps a copy of each file it changes in {@code backups/import}. {@code config.yml}, {@code Enchantments.yml},
  * {@code Enchantment-Types.yml}, {@code BlockList.yml}, {@code Tinker.yml} and {@code HeadMap.yml} are imported
  * apart and in that order, so that one of them missing or broken does not keep the others from being imported.
- * {@code groups.yml} is written once for {@code Enchantment-Types.yml} and {@code BlockList.yml} together.
+ * {@code groups.yml} is written once for {@code Enchantment-Types.yml} and {@code BlockList.yml} together, and the
+ * language file once for the texts of {@code config.yml}, {@code Enchantments.yml} and {@code Tinker.yml}.
  */
 public final class CeImporter implements Importer {
 
@@ -119,19 +121,40 @@ public final class CeImporter implements Importer {
     private record Source(String text, boolean latin1) {
     }
 
+    /** A parsed file of CrazyEnchantments, and whether it was read as Latin-1 because it is not UTF-8. */
+    private record Parsed(YamlConfiguration yaml, boolean latin1) {
+    }
+
     /** Runs the import on the calling thread, which may block on files. */
     ImportReport work(boolean dryRun) {
         ImportReport.Builder report = ImportReport.builder();
         Path backups = dataFolder.resolve(BACKUPS);
-        config(dryRun, backups, report);
-        enchantments(dryRun, backups, report);
+        ImportReport.Builder texts = ImportReport.builder();
+        StagedFile language = null;
+        CeLangImport.Lang lang = null;
+        String code = Messages.normalizeLocale(locale.get());
+        try {
+            List<Path> files = languages();
+            List<Path> matches = files.stream().filter(path -> code(path).equals(code)).toList();
+            String name = LANG + "/" + (matches.size() == 1 ? matches.getFirst().getFileName() : code + ".yml");
+            language = new StagedFile(matches.size() == 1 ? file(matches.getFirst(), name, backups)
+                : absent(name, matches.isEmpty() ? null : code));
+            lang = new CeLangImport.Lang(language, files.size() > matches.size(), texts);
+        } catch (IOException failure) {
+            report.skipped(LANG + " could not be read: " + failure.getMessage());
+        }
+        config(lang, dryRun, backups, report);
+        enchantments(lang, dryRun, backups, report);
         StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
         ImportReport.Builder part = ImportReport.builder();
         types(staged, part);
         blocks(staged, backups, part);
         commit(staged, part, dryRun, report);
-        tinker(dryRun, backups, report);
+        tinker(lang, dryRun, backups, report);
         heads(report);
+        if (language != null) {
+            texts(language, texts, dryRun, report);
+        }
         if (Files.isRegularFile(source.resolve(MESSAGES))) {
             report.warning(MESSAGES + " of CrazyEnchantments is not imported. Glintwork words its messages in the"
                 + " files of its lang folder.");
@@ -168,20 +191,46 @@ public final class CeImporter implements Importer {
     }
 
     /**
+     * Writes the staged language file unless the run is a dry run, and adds the lines of {@code part} to
+     * {@code report}. The imported lines and the warnings are left out when the file was not written.
+     */
+    private static void texts(StagedFile language, ImportReport.Builder part, boolean dryRun,
+                              ImportReport.Builder report) {
+        ImportReport lines = part.build();
+        boolean written = dryRun;
+        String failed = language.name() + " changed while the import ran, so nothing was written to it. Import"
+            + " again.";
+        try {
+            written = dryRun || language.commit();
+        } catch (IOException failure) {
+            failed = language.name() + " could not be read or written: " + failure.getMessage();
+        }
+        report.read(lines.read());
+        lines.skipped().forEach(report::skipped);
+        if (written) {
+            lines.imported().forEach(report::imported);
+            new LinkedHashSet<>(lines.warnings()).forEach(report::warning);
+        } else {
+            report.skipped(failed);
+        }
+    }
+
+    /**
      * The parsed file {@code name} of CrazyEnchantments, or {@code null} when there is none or it cannot be read. A
      * file with errors gets a warning, and a missing file no line.
      *
      * @param nothing what is not imported without the file, such as {@code no block list}
      */
-    private @Nullable YamlConfiguration optional(String name, String nothing, ImportReport.Builder report) {
+    private @Nullable Parsed optional(String name, String nothing, ImportReport.Builder report) {
         Path file = source.resolve(name);
         if (!Files.isRegularFile(file)) {
             return null;
         }
         YamlConfiguration yaml = new YamlConfiguration();
         try {
-            yaml.loadFromString(text(file, name, report).text());
-            return yaml;
+            Source read = text(file, name, report);
+            yaml.loadFromString(read.text());
+            return new Parsed(yaml, read.latin1());
         } catch (InvalidConfigurationException failure) {
             report.warning(name + " of CrazyEnchantments has errors, so " + nothing + " is imported: "
                 + failure.getMessage());
@@ -192,46 +241,51 @@ public final class CeImporter implements Importer {
     }
 
     private void blocks(ImportFile groups, Path backups, ImportReport.Builder report) {
-        YamlConfiguration yaml = optional(CeKeys.BLOCKS, "no block list", report);
-        if (yaml == null) {
+        Parsed parsed = optional(CeKeys.BLOCKS, "no block list", report);
+        if (parsed == null) {
             return;
         }
         try {
-            files.blocks(yaml, groups, file(dataFolder.resolve(BLAST), BLAST, backups), report);
+            files.blocks(parsed.yaml(), groups, file(dataFolder.resolve(BLAST), BLAST, backups), report);
         } catch (IOException failure) {
             report.skipped(GROUPS + " could not be read or written: " + failure.getMessage());
         }
     }
 
-    private void tinker(boolean dryRun, Path backups, ImportReport.Builder report) {
-        YamlConfiguration yaml = optional(CeKeys.TINKER, "no tinkerer amount", report);
-        if (yaml == null) {
+    private void tinker(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
+                        ImportReport.Builder report) {
+        Parsed parsed = optional(CeKeys.TINKER, "no tinkerer amount", report);
+        if (parsed == null) {
             return;
         }
         try {
-            files.tinker(yaml, file(dataFolder.resolve(TinkererFile.NAME), TinkererFile.NAME, backups), dryRun,
-                report);
+            files.tinker(parsed.yaml(), parsed.latin1(),
+                file(dataFolder.resolve(TinkererFile.NAME), TinkererFile.NAME, backups), lang, dryRun, report);
         } catch (IOException failure) {
             report.skipped(TinkererFile.NAME + " could not be read or written: " + failure.getMessage());
         }
     }
 
     private void heads(ImportReport.Builder report) {
-        YamlConfiguration yaml = optional(CeKeys.HEADS, "no head", report);
-        if (yaml != null) {
-            files.heads(yaml, report);
+        Parsed parsed = optional(CeKeys.HEADS, "no head", report);
+        if (parsed != null) {
+            files.heads(parsed.yaml(), report);
         }
     }
 
-    private void config(boolean dryRun, Path backups, ImportReport.Builder report) {
+    private void config(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
+                        ImportReport.Builder report) {
         Path file = source.resolve(CONFIG);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no setting or category is imported.");
             return;
         }
         YamlConfiguration yaml = new YamlConfiguration();
+        boolean latin1;
         try {
-            yaml.loadFromString(text(file, CONFIG, report).text());
+            Source read = text(file, CONFIG, report);
+            latin1 = read.latin1();
+            yaml.loadFromString(read.text());
         } catch (InvalidConfigurationException failure) {
             report.warning(CONFIG + " of CrazyEnchantments has errors, so no setting or category is imported: "
                 + failure.getMessage());
@@ -241,14 +295,15 @@ public final class CeImporter implements Importer {
             return;
         }
         try {
-            config.run(yaml, file(dataFolder.resolve(CATEGORIES), CATEGORIES, backups),
-                file(dataFolder.resolve(CONFIG), CONFIG, backups), dryRun, report);
+            config.run(yaml, latin1, file(dataFolder.resolve(CATEGORIES), CATEGORIES, backups),
+                file(dataFolder.resolve(CONFIG), CONFIG, backups), lang, dryRun, report);
         } catch (IOException failure) {
             report.skipped(CATEGORIES + " or " + CONFIG + " could not be read or written: " + failure.getMessage());
         }
     }
 
-    private void enchantments(boolean dryRun, Path backups, ImportReport.Builder report) {
+    private void enchantments(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
+                              ImportReport.Builder report) {
         Path file = source.resolve(FILE);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no enchantment is imported.");
@@ -287,19 +342,13 @@ public final class CeImporter implements Importer {
                 return replace(folder.resolve(id + ".yml"), before, after, backups);
             }
         }, dryRun, report);
-        String code = Messages.normalizeLocale(locale.get());
-        String name = LANG + "/" + code + ".yml";
+        if (lang == null) {
+            return;
+        }
         try {
-            List<Path> files = languages();
-            List<Path> matches = files.stream().filter(path -> code(path).equals(code)).toList();
-            if (matches.size() == 1) {
-                name = LANG + "/" + matches.getFirst().getFileName();
-            }
-            ImportFile lang = matches.size() == 1 ? file(matches.getFirst(), name, backups)
-                : absent(name, matches.isEmpty() ? null : code);
-            text.run(section, latin1, lang, files.size() > matches.size(), dryRun, report);
+            text.run(section, latin1, lang.file(), lang.others(), dryRun, lang.report());
         } catch (IOException failure) {
-            report.skipped(name + " could not be read or written: " + failure.getMessage());
+            report.skipped(lang.file().name() + " could not be read or written: " + failure.getMessage());
         }
     }
 

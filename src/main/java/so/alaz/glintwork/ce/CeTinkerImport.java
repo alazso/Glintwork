@@ -25,9 +25,10 @@ import so.alaz.taffy.platform.ImportReport;
  * Carries the tinkerer amounts a server edited in the {@code Tinker.yml} of CrazyEnchantments over to
  * {@code items.enchantments} of {@code tinkerer.yml}: the amounts under {@code Vanilla-Enchantments} and the
  * {@code Items} amount of each enchantment under {@code Crazy-Enchantments}. An edited {@code Settings.Currency} of
- * {@code Vault} or {@code XP_Level} sets {@code currency} and {@code items.reward}. The {@code Book} amounts and
- * the other settings are not imported, and an edited one gets a skipped line. The file is written once, and its
- * imported lines are reported only when it was written or the run is a dry run.
+ * {@code Vault} or {@code XP_Level} sets {@code currency} and {@code items.reward}. The edited texts that Glintwork
+ * shows in the same place go to a language file. The {@code Book} amounts and the other settings are not imported,
+ * and an edited one gets a skipped line. {@code tinkerer.yml} is written once, and its imported lines are reported
+ * only when it was written or the run is a dry run.
  */
 final class CeTinkerImport {
 
@@ -67,6 +68,7 @@ final class CeTinkerImport {
     private final CeAliases aliases;
     private final Supplier<Set<String>> catalog;
     private final Set<String> server;
+    private final CeLangImport langImport;
 
     /**
      * @param defaults the default values of CrazyEnchantments
@@ -80,6 +82,7 @@ final class CeTinkerImport {
         this.aliases = Objects.requireNonNull(aliases, "aliases");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.server = Set.copyOf(server);
+        this.langImport = new CeLangImport(defaults);
     }
 
     /**
@@ -151,14 +154,17 @@ final class CeTinkerImport {
     /**
      * Imports the parsed {@code Tinker.yml} {@code source}.
      *
+     * @param latin1 whether the file was read as Latin-1, so that a letter outside ASCII may be wrong
      * @param tinkerer the {@code tinkerer.yml} of Glintwork
+     * @param lang where the texts go, or {@code null} when no text is imported
      * @param dryRun whether nothing is written
      * @param report receives one read for each value of the file, one imported line for each value set or to set,
-     *     and a skipped line or a warning for what is not carried over
+     *     and a skipped line or a warning for what is not carried over. The imported lines of the texts go to the
+     *     report of {@code lang}
      * @throws IOException when {@code tinkerer} cannot be read or written
      */
-    void run(YamlConfiguration source, ImportFile tinkerer, boolean dryRun, ImportReport.Builder report)
-        throws IOException {
+    void run(YamlConfiguration source, boolean latin1, ImportFile tinkerer, CeLangImport.@Nullable Lang lang,
+             boolean dryRun, ImportReport.Builder report) throws IOException {
         YamlTarget target = YamlTarget.open(tinkerer, CeTinkerImport::problem, "no tinkerer amount", report);
         Draft draft = new Draft();
         ConfigurationSection settings = source.getConfigurationSection("Settings");
@@ -184,6 +190,9 @@ final class CeTinkerImport {
             warnings.add("Tinker.yml of CrazyEnchantments has no " + SECTION + " section.");
         } else if (target != null) {
             missing(source, rates(target), warnings);
+        }
+        if (lang != null) {
+            langImport.tinker(source, latin1, lang, dryRun, report);
         }
         List<String> unread = walk(source, report);
         if (target != null && target.changed()) {

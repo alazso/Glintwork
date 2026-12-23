@@ -2,6 +2,7 @@ package so.alaz.glintwork.ce;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,33 @@ class LangEditTest {
             description: "A hit may poison."
         other: 1
         """;
+
+    private static final String LIST = "book.lore";
+
+    private static final String DEEP = """
+        # The menus.
+        gui:
+          shop:
+            title: "Shop" # at the top
+            blacksmith:
+              name: "Smith"
+        book:
+          name: "Book"
+          # What a book shows.
+          lore:
+            - "one" # the rates
+            # between
+
+            - 'two'
+            - three
+          added: "Added."
+        """;
+
+    private static List<String> list(String text, String key) throws InvalidConfigurationException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(text);
+        return yaml.getStringList(key);
+    }
 
     private static String read(String text, String key) throws InvalidConfigurationException {
         YamlConfiguration yaml = new YamlConfiguration();
@@ -141,5 +169,136 @@ class LangEditTest {
     void aQuotedValueReadsBackAsItWas(String value) throws InvalidConfigurationException {
         assertThat(LangEdit.quoted(value)).startsWith("\"").endsWith("\"").doesNotContain("\n").doesNotContain("\t");
         assertThat(read(LangEdit.set(NESTED, KEY, value).orElseThrow(), KEY)).isEqualTo(value);
+    }
+
+    @Test
+    void aTextTwoAndFourLevelsDeepIsSetAndEveryOtherByteStays() {
+        assertThat(LangEdit.set(DEEP, "book.name", "Tome")).contains(DEEP.replace("\"Book\"", "\"Tome\""));
+        assertThat(LangEdit.set(DEEP, "gui.shop.blacksmith.name", "Forge"))
+            .contains(DEEP.replace("\"Smith\"", "\"Forge\""));
+        assertThat(LangEdit.set(DEEP, "gui.shop.title", "Store"))
+            .contains(DEEP.replace("\"Shop\" # at", "\"Store\" # at"));
+    }
+
+    @Test
+    void aDeepKeyWrittenWithAllItsDotsIsSet() {
+        String dotted = "other: 1\ngui.shop.blacksmith.name: Smith # old\n";
+
+        assertThat(LangEdit.set(dotted, "gui.shop.blacksmith.name", "Forge"))
+            .contains("other: 1\ngui.shop.blacksmith.name: \"Forge\" # old\n");
+    }
+
+    @Test
+    void aDeepKeyTheTextLacksIsAddedWithItsDots() throws InvalidConfigurationException {
+        String changed = LangEdit.set(DEEP, "gui.shop.info.name", "Info").orElseThrow();
+
+        assertThat(changed).isEqualTo(DEEP + "gui.shop.info.name: \"Info\"\n");
+        assertThat(read(changed, "gui.shop.info.name")).isEqualTo("Info");
+        assertThat(read(changed, "gui.shop.title")).isEqualTo("Shop");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "gui:\n  shop.blacksmith:\n    name: Smith\n",
+        "gui.shop:\n  blacksmith:\n    name: Smith\n",
+        "gui:\n  shop: {blacksmith: {name: Smith}}\n",
+        "gui:\n  shop:\n    blacksmith:\n\t      name: Smith\n"})
+    void aDeepKeyWrittenPartlyWithDotsOrInBracesIsNotAddedASecondTime(String text) {
+        assertThat(LangEdit.set(text, "gui.shop.blacksmith.name", "Forge")).isEmpty();
+        assertThat(LangEdit.setLines(text, "gui.shop.blacksmith.name", List.of("Forge"))).isEmpty();
+    }
+
+    @Test
+    void aListOfTheSameLengthKeepsItsItemCommentsCommentLinesAndBlankLines() throws InvalidConfigurationException {
+        String changed = LangEdit.setLines(DEEP, LIST, List.of("1", "2 # two", "3")).orElseThrow();
+
+        assertThat(changed).isEqualTo(DEEP.replace("- \"one\" # the", "- \"1\" # the")
+            .replace("- 'two'", "- \"2 # two\"").replace("- three", "- \"3\""));
+        assertThat(list(changed, LIST)).containsExactly("1", "2 # two", "3");
+    }
+
+    @Test
+    void aLongerListAddsItsLinesBehindTheLastItemWithItsIndent() throws InvalidConfigurationException {
+        String changed = LangEdit.setLines(DEEP, LIST, List.of("1", "2", "3", "4", "5")).orElseThrow();
+
+        assertThat(changed).isEqualTo(DEEP.replace("- \"one\" # the", "- \"1\" # the")
+            .replace("- 'two'", "- \"2\"").replace("- three\n", "- \"3\"\n    - \"4\"\n    - \"5\"\n"));
+        assertThat(list(changed, LIST)).containsExactly("1", "2", "3", "4", "5");
+        assertThat(read(changed, "book.added")).isEqualTo("Added.");
+    }
+
+    @Test
+    void aShorterListDropsTheItemsBeyondItAndKeepsTheComments() throws InvalidConfigurationException {
+        String changed = LangEdit.setLines(DEEP, LIST, List.of("only")).orElseThrow();
+
+        assertThat(changed).isEqualTo(DEEP.replace("- \"one\" # the", "- \"only\" # the")
+            .replace("    - 'two'\n", "").replace("    - three\n", ""));
+        assertThat(changed).contains("    # between\n\n  added:");
+        assertThat(list(changed, LIST)).containsExactly("only");
+    }
+
+    @Test
+    void aListAtTheEndOfATextWithoutALineEndGrowsAndShrinks() throws InvalidConfigurationException {
+        String open = "book:\n  lore:\n    - a\n    - b";
+
+        assertThat(LangEdit.setLines(open, LIST, List.of("1", "2", "3")))
+            .contains("book:\n  lore:\n    - \"1\"\n    - \"2\"\n    - \"3\"");
+        assertThat(LangEdit.setLines(open, LIST, List.of("1"))).contains("book:\n  lore:\n    - \"1\"");
+        assertThat(LangEdit.setLines("book.lore:\n- a\n", LIST, List.of("1"))).isEmpty();
+        assertThat(list(LangEdit.setLines("book.lore: # shown\n  - a\n", LIST, List.of("1", "2")).orElseThrow(),
+            LIST)).containsExactly("1", "2");
+    }
+
+    @Test
+    void aListTheTextLacksIsAddedAtTheEndWithItsDots() throws InvalidConfigurationException {
+        String changed = LangEdit.setLines(DEEP, "gui.shop.info.lore", List.of("a \"b\"", "")).orElseThrow();
+
+        assertThat(changed).isEqualTo(DEEP + "gui.shop.info.lore:\n  - \"a \\\"b\\\"\"\n  - \"\"\n");
+        assertThat(list(changed, "gui.shop.info.lore")).containsExactly("a \"b\"", "");
+        assertThat(list(changed, LIST)).containsExactly("one", "two", "three");
+        assertThat(LangEdit.setLines("", LIST, List.of("a"))).contains("book.lore:\n  - \"a\"\n");
+        assertThat(LangEdit.setLines("other: 1\n...\n", LIST, List.of("a"))).isEmpty();
+        assertThat(LangEdit.setLines("other: [\n", LIST, List.of("a"))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "book:\n  lore: [a, b]\n",
+        "book:\n  lore: []\n",
+        "book:\n  lore: a\n",
+        "book:\n  lore:\n    - |\n      a\n",
+        "book:\n  lore:\n    - - a\n",
+        "book:\n  lore:\n    - a: b\n",
+        "book:\n  lore:\n    - a:\n",
+        "book:\n  lore:\n    -\n",
+        "book:\n  lore:\n    - &anchor a\n",
+        "book:\n  lore:\n    - \"a\n      b\"\n",
+        "book:\n  lore:\n    - a\n      b\n",
+        "book:\n  lore:\n    - a\n     - b\n",
+        "book:\n  lore:\n\t  - a\n",
+        "book:\n  lore:\n  \t- a\n",
+        "book:\n  lore:\n    - a\nbook.lore:\n  - b\n",
+        "book:\n  lore:\n  other: 1\n",
+        "book:\n  lore:\n    name: a\n"})
+    void aListInAFormItDoesNotChangeGivesNothing(String text) {
+        assertThat(LangEdit.setLines(text, LIST, List.of("x", "y"))).isEmpty();
+    }
+
+    @Test
+    void anEmptyListOfValuesGivesNothing() {
+        assertThat(LangEdit.setLines(DEEP, LIST, List.of())).isEmpty();
+    }
+
+    @Test
+    void lineEndingsAndAByteOrderMarkStayForAList() {
+        String windows = "\uFEFF" + DEEP.replace("\n", "\r\n");
+
+        assertThat(LangEdit.setLines(windows, LIST, List.of("1", "2", "3", "4"))).contains("\uFEFF"
+            + DEEP.replace("- \"one\" # the", "- \"1\" # the").replace("- 'two'", "- \"2\"")
+                .replace("- three\n", "- \"3\"\n    - \"4\"\n").replace("\n", "\r\n"));
+        assertThat(LangEdit.setLines(windows, "gui.shop.info.lore", List.of("a")))
+            .contains(windows + "gui.shop.info.lore:\r\n  - \"a\"\r\n");
+        assertThat(LangEdit.set(windows, "gui.shop.blacksmith.name", "Forge"))
+            .contains(windows.replace("\"Smith\"", "\"Forge\""));
     }
 }

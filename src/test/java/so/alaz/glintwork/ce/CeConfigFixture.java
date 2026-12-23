@@ -74,7 +74,7 @@ final class CeConfigFixture {
             switch (CeKeys.rule(file, path).orElseThrow().shape()) {
                 case VALUE -> yaml.set(path, typed(stored));
                 case IDS -> yaml.set(path, List.of(stored.split(",")));
-                case TEXT -> { }
+                case TEXT, SPACED -> { }
             }
         }
         return yaml;
@@ -117,11 +117,23 @@ final class CeConfigFixture {
         return new MemoryFile(FILE, shipped("/config.yml"));
     }
 
-    /** Runs the import of {@code source} on the two files. */
+    /** The language file of the plugin jar as the file of the default locale. */
+    static MemoryFile lang() {
+        return new MemoryFile("lang/en.yml", shipped("/lang/en.yml"));
+    }
+
+    /** Runs the import of {@code source} on the two files and a language file of its own. */
     static ImportReport run(YamlConfiguration source, MemoryFile categories, MemoryFile config, boolean dryRun) {
+        return run(source, categories, config, lang(), dryRun);
+    }
+
+    /** Runs the import of {@code source} on the three files, with the lines of the texts in the one report. */
+    static ImportReport run(YamlConfiguration source, MemoryFile categories, MemoryFile config, MemoryFile lang,
+                            boolean dryRun) {
         ImportReport.Builder report = ImportReport.builder();
         try {
-            new CeConfigImport(DEFAULTS).run(source, categories, config, dryRun, report);
+            new CeConfigImport(DEFAULTS).run(source, false, categories, config,
+                new CeLangImport.Lang(lang, false, report), dryRun, report);
         } catch (IOException failure) {
             throw new AssertionError(failure);
         }

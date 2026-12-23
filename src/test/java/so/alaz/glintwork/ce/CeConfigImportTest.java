@@ -18,17 +18,18 @@ class CeConfigImportTest {
     private final YamlConfiguration source = CeConfigFixture.source();
     private final MemoryFile categories = CeConfigFixture.categories();
     private final MemoryFile config = CeConfigFixture.config();
+    private final MemoryFile lang = CeConfigFixture.lang();
 
     private ImportReport run(boolean dryRun) {
-        return CeConfigFixture.run(source, categories, config, dryRun);
+        return CeConfigFixture.run(source, categories, config, lang, dryRun);
     }
 
     private void untouched(YamlConfiguration defaults, int read) {
         String categoriesBefore = categories.text;
         String configBefore = config.text;
 
-        ImportReport preview = CeConfigFixture.run(defaults, categories, config, true);
-        ImportReport applied = CeConfigFixture.run(defaults, categories, config, false);
+        ImportReport preview = CeConfigFixture.run(defaults, categories, config, lang, true);
+        ImportReport applied = CeConfigFixture.run(defaults, categories, config, lang, false);
 
         assertThat(applied.read()).isEqualTo(read);
         assertThat(applied.imported()).isEmpty();
@@ -36,7 +37,8 @@ class CeConfigImportTest {
         assertThat(applied.warnings()).containsExactly(CeConfigFixture.UNSOLD, CeConfigFixture.LIMITS,
             CeConfigFixture.UNSOLD_ITEMS, CeConfigFixture.PRICES, CeConfigFixture.FIREWORK, CeConfigFixture.SOUND);
         assertThat(preview).isEqualTo(applied);
-        assertThat(categories.writes + config.writes).isZero();
+        assertThat(categories.writes + config.writes + lang.writes).isZero();
+        assertThat(lang.reads).isZero();
         assertThat(categories.text).isEqualTo(categoriesBefore);
         assertThat(config.text).isEqualTo(configBefore);
     }
@@ -44,7 +46,8 @@ class CeConfigImportTest {
     @Test
     void theDefaultFileGivesNoSkippedLineAndChangesNothing() {
         int texts = (int) CeConfigFixture.DEFAULTS.paths(CeConfigFixture.FILE).stream().filter(path ->
-            CeKeys.rule(CeConfigFixture.FILE, path).orElseThrow().shape() == CeKeys.Shape.TEXT).count();
+            List.of(CeKeys.Shape.TEXT, CeKeys.Shape.SPACED)
+                .contains(CeKeys.rule(CeConfigFixture.FILE, path).orElseThrow().shape())).count();
 
         assertThat(texts).isEqualTo(83);
         untouched(source, 364 - texts);
@@ -86,7 +89,7 @@ class CeConfigImportTest {
     void anEditedKeyThatIsNotImportedNamesWhatToSetByHand() {
         source.set("Settings.GUISize", 45);
         source.set("Categories.Common.Slot", 5);
-        source.set("Settings.InvName", "&4My Shop");
+        source.set("Settings.Prefix", "&8[&bShop&8] ");
         source.set("Settings.EnchantmentOptions.Wings.Regions", List.of("Spawn"));
         source.set("Settings.Scrambler.Player", "Notch");
         source.set("Settings.BlackSmith.Transaction.Costs.Power-Up", 7);
@@ -99,7 +102,7 @@ class CeConfigImportTest {
             SOURCE + "Settings.GUISize 45 is not imported. Set rows in menus/shop.yml by hand. It is GUISize divided"
                 + " by 9.",
             SOURCE + "Categories.Common.Slot 5 is not imported. Set categories.common in menus/shop.yml by hand.",
-            SOURCE + "Settings.InvName is not imported. Set gui.shop.title in the lang file by hand.",
+            SOURCE + "Settings.Prefix is not imported. Glintwork has no prefix.",
             SOURCE + "Settings.EnchantmentOptions.Wings.Regions is not imported. Set regions in"
                 + " enchantments/wings.yml by hand.",
             SOURCE + "Settings.Scrambler.Player Notch is not imported. Glintwork has no skull owner setting.",
@@ -108,6 +111,50 @@ class CeConfigImportTest {
             SOURCE + "Settings.EnchantmentOptions.Ally-Mobs.Wolf is not imported. Glintwork has no such setting.");
         assertThat(report.read()).isEqualTo(CeConfigFixture.leaves(source));
         assertThat(categories.writes + config.writes).isZero();
+        assertThat(lang.reads).isZero();
+    }
+
+    @Test
+    void anEditedTextGoesToTheLanguageFileWithTheOtherEdits() {
+        source.set("Categories.Common.Cost", 35);
+        source.set("Categories.Common.Name", "&aBasic");
+        source.set("Categories.Heroic.Name", "&dHeroic");
+        source.set("Settings.InvName", "&4My Shop");
+        source.set("Settings.Scrambler.GUI.Pointer.Name", "&cHere");
+        source.set("Categories.Common.Lore", List.of("&7Cheap books"));
+
+        ImportReport preview = run(true);
+        ImportReport report = run(false);
+
+        assertThat(preview).isEqualTo(report);
+        assertThat(report.imported()).containsExactly("lang/en.yml: category.common.name Common to Basic",
+            "lang/en.yml: gui.shop.title Enchantment shop to My Shop",
+            "categories.yml: common cost 20 xp_levels to 35 xp_levels");
+        assertThat(report.skipped()).containsExactly("Categories.Heroic: categories.yml has no category heroic, so"
+            + " nothing of it is imported. Add it there, then import again.",
+            SOURCE + "Settings.Scrambler.GUI.Pointer.Name is not imported. The scrambler menu of Glintwork has no"
+                + " pointer.",
+            SOURCE + "Categories.Common.Lore is not imported. Glintwork writes the lore of a category button itself,"
+                + " from gui.shop.category in the lang file.");
+        assertThat(report.warnings()).contains("The colours of the texts of config.yml are not imported. Each text"
+            + " keeps the style its line has in lang/en.yml.");
+        assertThat(lang.writes).isEqualTo(1);
+        assertThat(CeConfigFixture.parse(String.valueOf(lang.text)).getString("gui.shop.title"))
+            .isEqualTo("My Shop");
+        assertThat(run(false).imported()).isEmpty();
+    }
+
+    @Test
+    void withoutALanguageFileToWriteNoTextIsImportedAndTheOtherEditsAre() throws Exception {
+        source.set("Categories.Common.Cost", 35);
+        source.set("Settings.InvName", "&4My Shop");
+        ImportReport.Builder report = ImportReport.builder();
+
+        new CeConfigImport(CeConfigFixture.DEFAULTS).run(source, false, categories, config, null, false, report);
+
+        assertThat(report.build().imported()).containsExactly("categories.yml: common cost 20 xp_levels to 35"
+            + " xp_levels");
+        assertThat(report.build().skipped()).isEmpty();
     }
 
     @Test

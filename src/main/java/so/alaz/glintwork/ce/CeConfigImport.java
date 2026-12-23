@@ -16,10 +16,11 @@ import so.alaz.taffy.platform.ImportReport;
 
 /**
  * Imports the {@code config.yml} of CrazyEnchantments. The values a server edited under {@code Categories} go to
- * {@code categories.yml}, and the edited settings that mean the same in Glintwork go to its {@code config.yml}.
- * Every other key CrazyEnchantments 2.9.0 reads has a rule: an edited one gets a skipped line that names what to
- * set by hand. A key CrazyEnchantments does not read is listed in one warning. Each file of Glintwork is written
- * once, and its imported lines are reported only when it was written or the run is a dry run.
+ * {@code categories.yml}, the edited settings that mean the same in Glintwork go to its {@code config.yml}, and
+ * the edited texts that Glintwork shows in the same place go to a language file. Every other key CrazyEnchantments
+ * 2.9.0 reads has a rule: an edited one gets a skipped line that names what to set by hand. A key CrazyEnchantments
+ * does not read is listed in one warning. {@code categories.yml} and {@code config.yml} are written once each, and
+ * their imported lines are reported only when the file was written or the run is a dry run.
  */
 public final class CeConfigImport {
 
@@ -36,6 +37,7 @@ public final class CeConfigImport {
     private final CeCategoryImport categoryImport;
     private final CeSettingsImport settingsImport;
     private final CeRatesImport ratesImport;
+    private final CeLangImport langImport;
 
     /** @param defaults the default values of CrazyEnchantments */
     public CeConfigImport(CeSettingsDefaults defaults) {
@@ -43,6 +45,7 @@ public final class CeConfigImport {
         this.categoryImport = new CeCategoryImport(defaults);
         this.settingsImport = new CeSettingsImport(defaults);
         this.ratesImport = new CeRatesImport(defaults);
+        this.langImport = new CeLangImport(defaults);
     }
 
     /** The lines of a run that wait until their file is written, and the warnings of the run. */
@@ -71,15 +74,19 @@ public final class CeConfigImport {
     /**
      * Imports the parsed file {@code source}.
      *
+     * @param latin1 whether the file was read as Latin-1, so that a letter outside ASCII may be wrong
      * @param categories the {@code categories.yml} of Glintwork
      * @param config the {@code config.yml} of Glintwork
+     * @param lang where the texts go, or {@code null} when no text is imported
      * @param dryRun whether nothing is written
      * @param report receives one read for each value of the file, one imported line for each value or group of
-     *     values set or to set, and a skipped line or a warning for what is not carried over
-     * @throws IOException when a file of Glintwork cannot be read or written
+     *     values set or to set, and a skipped line or a warning for what is not carried over. The imported lines
+     *     of the texts go to the report of {@code lang}
+     * @throws IOException when {@code categories} or {@code config} cannot be read or written
      */
-    public void run(YamlConfiguration source, ImportFile categories, ImportFile config, boolean dryRun,
-                    ImportReport.Builder report) throws IOException {
+    public void run(YamlConfiguration source, boolean latin1, ImportFile categories, ImportFile config,
+                    CeLangImport.@Nullable Lang lang, boolean dryRun, ImportReport.Builder report)
+        throws IOException {
         ConfigurationSection settings = source.getConfigurationSection(SETTINGS);
         ConfigurationSection listed = source.getConfigurationSection(CATEGORIES);
         if (settings == null) {
@@ -100,6 +107,9 @@ public final class CeConfigImport {
         }
         if (listed != null && configTarget != null) {
             categoryImport.switches(listed, whole, CeSettingsImport.settings(configTarget.yaml()).lostBooks(), notes);
+        }
+        if (lang != null) {
+            langImport.config(source, whole, latin1, lang, dryRun, report);
         }
         List<String> unread = walk(source, whole, report);
         missing(source, settings != null, listed, whole, report);

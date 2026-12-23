@@ -43,7 +43,7 @@ final class CeText {
     /**
      * A text without its colour codes.
      *
-     * @param text the text, with each run of whitespace as one space and none at its ends
+     * @param text the text
      * @param coloured whether the text held a code other than one {@code &7} at its start
      */
     record Plain(String text, boolean coloured) {
@@ -60,11 +60,21 @@ final class CeText {
     }
 
     /**
-     * {@code raw} without its colour codes.
+     * {@code raw} without its colour codes, with each run of whitespace as one space and none at its ends.
      *
      * @param bareHex whether {@code #} and six hex digits is a code without a lead as well
      */
     static Plain plain(String raw, boolean bareHex) {
+        Plain bare = bare(raw, bareHex);
+        return new Plain(SPACES.matcher(bare.text()).replaceAll(" ").strip(), bare.coloured());
+    }
+
+    /**
+     * {@code raw} without its colour codes and with every other character as it is.
+     *
+     * @param bareHex whether {@code #} and six hex digits is a code without a lead as well
+     */
+    static Plain bare(String raw, boolean bareHex) {
         Matcher codes = (bareHex ? CODE_OR_HEX : CODE).matcher(raw);
         StringBuilder text = new StringBuilder();
         int lead = 0;
@@ -77,7 +87,7 @@ final class CeText {
             codes.appendReplacement(text, "");
         }
         codes.appendTail(text);
-        return new Plain(SPACES.matcher(text).replaceAll(" ").strip(), coloured);
+        return new Plain(text.toString(), coloured);
     }
 
     /** Whether {@code raw} is the name the default file gives {@code key}, or no name at all. */

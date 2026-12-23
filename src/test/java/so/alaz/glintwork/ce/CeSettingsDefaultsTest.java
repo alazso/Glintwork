@@ -113,6 +113,27 @@ class CeSettingsDefaultsTest {
     }
 
     @Test
+    void aBareHexColourIsACodeOnlyWhereTheCallerSaysSo() {
+        CeKeys.Rule rule = CeKeys.rule(FILE, "Settings.InvName").orElseThrow();
+
+        assertThat(defaults.edited(rule, FILE, "Settings.InvName", "#ff0000Crazy Enchanter", true)).isFalse();
+        assertThat(defaults.edited(rule, FILE, "Settings.InvName", "#ff0000Crazy Enchanter", false)).isTrue();
+        assertThat(defaults.edited(rule, FILE, "Settings.InvName", "#ff0000Crazy Shop", true)).isTrue();
+        assertThat(defaults.edited(rule, FILE, "Settings.InvName", "&4&l&nCrazy Enchanter", true)).isFalse();
+    }
+
+    @Test
+    void theSuffixOfATransmogScrollIsComparedWithItsSpaces() {
+        String suffix = "Settings.TransmogScroll.Amount-of-Enchantments";
+
+        assertThat(edited(suffix, " &7[&6&n%amount%&7]")).isFalse();
+        assertThat(edited(suffix, " &c[%amount%]")).isFalse();
+        assertThat(edited(suffix, "&7[&6&n%amount%&7]")).isTrue();
+        assertThat(edited(suffix, " &7[&6&n%amount%&7] ")).isTrue();
+        assertThat(edited(suffix, "  &7[&6&n%amount%&7]")).isTrue();
+    }
+
+    @Test
     void aListOfNamesIsComparedAsASet() {
         String regions = "Settings.EnchantmentOptions.Wings.Regions";
 
