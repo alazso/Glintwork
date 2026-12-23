@@ -18,6 +18,8 @@ category:
     name: "Legendary"
   mythical:
     name: "Mythical"
+  glintwork:
+    name: "Glintwork"
 
 # The item groups of groups.yml, as the enchantment info names them. A group without a name here shows its id.
 group:
@@ -872,6 +874,9 @@ enchant:
   berserk:
     name: "Berserk"
     description: "A hit may give the attacker Strength and Mining Fatigue II, longer with each level."
+  blackout:
+    name: "Blackout"
+    description: "A hit on a player may give them Darkness for 5 seconds."
   blast:
     name: "Blast"
     description: "Mining a block also breaks the blocks around it, 3 by 3 and one layer deeper with each level."
@@ -884,6 +889,9 @@ enchant:
   blizzard:
     name: "Blizzard"
     description: "Players within 3 blocks who are not friends get Slowness for 3 seconds, at most every 5 seconds."
+  blood_pact:
+    name: "Blood Pact"
+    description: "The wearer deals 5% more melee damage per level and takes as much more from melee hits and enchantments."
   boom:
     name: "Boom"
     description: "An arrow or trident that lands may hurt the hostile mobs and players within 3 blocks for 2.5 hearts."
@@ -962,6 +970,9 @@ enchant:
   freeze:
     name: "Freeze"
     description: "Being hit may slow the attacker for 3 seconds."
+  frenzy:
+    name: "Frenzy"
+    description: "A hit within 3 seconds of the one before gives the attacker Haste for 3 seconds, Haste II at level II."
   furnace:
     name: "Furnace"
     description: "Mining an ore smelts its drops as a furnace would."
@@ -1010,6 +1021,9 @@ enchant:
   intimidate:
     name: "Intimidate"
     description: "Players within 3 blocks who are not friends get Weakness for 3 seconds, longer at level II."
+  last_stand:
+    name: "Last Stand"
+    description: "Being hit at 3 hearts or less gives Resistance II and Regeneration II, at most once a minute."
   leadership:
     name: "Leadership"
     description: "A hit by the wearer may deal a quarter heart more for each friend within 8 blocks, up to 2 hearts more."
@@ -1022,6 +1036,9 @@ enchant:
   lightweight:
     name: "LightWeight"
     description: "A hit may give the attacker Haste for 5 seconds."
+  lucky_catch:
+    name: "Lucky Catch"
+    description: "A reel or a missed bite gives Luck for 30 seconds, at most every 2 minutes, stronger with each level."
   maneuver:
     name: "Maneuver"
     description: "A hit may miss."
@@ -1115,6 +1132,9 @@ enchant:
   sniper:
     name: "Sniper"
     description: "An arrow or trident may give who it hits Poison II for 5 seconds."
+  spiked_hook:
+    name: "Spiked Hook"
+    description: "Reeling in a mob or a player the hook caught poisons it for 3 seconds, longer with each level."
   springs:
     name: "Springs"
     description: "Jump Boost while worn."
@@ -1142,6 +1162,12 @@ enchant:
   treefeller:
     name: "TreeFeller"
     description: "Chopping a log fells the logs of the tree above it, up to 5 logs a level with the chopped one."
+  tremor:
+    name: "Tremor"
+    description: "A mace hit after a 3 block fall hurts hostile mobs and players within 3 blocks, at most every 5 seconds."
+  updraft:
+    name: "Updraft"
+    description: "An arrow or trident may give who it hits Levitation II for about a second, longer with each level."
   valor:
     name: "Valor"
     description: "Resistance while worn."

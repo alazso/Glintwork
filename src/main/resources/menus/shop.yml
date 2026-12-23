@@ -32,6 +32,9 @@ categories:
   mythical:
     slot: 25
     material: KNOWLEDGE_BOOK
+  glintwork:
+    slot: 31
+    material: WRITTEN_BOOK
 
 # The buttons of the other features. lost-books, dust, scrolls and crystals each open a page with one button for
 # each item they sell: a lost book of each category, success, destroy and mystery dust, white, black and transmog

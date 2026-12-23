@@ -237,6 +237,9 @@ public interface Host {
     /** Whether {@code entity} sneaks. */
     boolean sneaking(LivingEntity entity);
 
+    /** How far {@code entity} has fallen since it last stood on the ground, in blocks. */
+    double fallDistance(LivingEntity entity);
+
     /** The food level of {@code entity}, 20 for a full food bar, or -1 for an entity that has no hunger. */
     int food(LivingEntity entity);
 

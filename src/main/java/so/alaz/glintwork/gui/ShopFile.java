@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.definition.Originals;
 import so.alaz.glintwork.definition.Strict;
 import so.alaz.glintwork.engine.OptionType;
 import so.alaz.glintwork.engine.OptionTypes;
@@ -23,7 +24,8 @@ import so.alaz.taffy.config.ConfigReader;
  * @param filler the material of every slot without a button
  * @param unavailable the material of the button of a category that sells nothing
  * @param buttons the buttons the menu can show, each on its own slot
- * @param warnings one line for each entry that was left out and each category the file does not place
+ * @param warnings one line for each entry that was left out and each category the file does not place, apart
+ *     from the category {@link Originals#CATEGORY}, which a file may leave out
  */
 public record ShopFile(int rows, String filler, String unavailable, List<Button> buttons, List<String> warnings) {
 
@@ -53,6 +55,12 @@ public record ShopFile(int rows, String filler, String unavailable, List<Button>
     public ShopFile {
         buttons = List.copyOf(buttons);
         warnings = List.copyOf(warnings);
+    }
+
+    /** Whether the file places a button that sells the category {@code id}. */
+    public boolean sells(String id) {
+        String action = ShopKind.action(id);
+        return buttons.stream().anyMatch(button -> button.action().equals(action));
     }
 
     /**
@@ -91,7 +99,7 @@ public record ShopFile(int rows, String filler, String unavailable, List<Button>
             }
         }
         for (String id : current) {
-            if (!placed.contains(id)) {
+            if (!placed.contains(id) && !id.equals(Originals.CATEGORY)) {
                 warnings.add("categories." + id + " is missing, so the shop does not sell the category " + id + ".");
             }
         }

@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.engine.Ids;
@@ -71,6 +72,23 @@ public final class Categories {
      * @throws ConfigLoadException when the file has an error, with every error as a problem that names its path
      */
     public static Categories read(YamlConfiguration yaml, String fileName) throws ConfigLoadException {
+        return read(yaml, fileName, null);
+    }
+
+    /**
+     * Reads the categories as {@link #read(YamlConfiguration, String)} does, after copying the category
+     * {@link Originals#CATEGORY} of {@code defaults} into {@code yaml} when {@code yaml} holds at least one category
+     * and not that one. The file on disk is not changed; {@code yaml} is.
+     *
+     * @param fileName the name of the file, for the problems
+     * @param defaults the parsed {@code categories.yml} of the plugin jar, or {@code null} to copy nothing
+     * @throws ConfigLoadException when the file has an error, with every error as a problem that names its path
+     */
+    public static Categories read(YamlConfiguration yaml, String fileName, @Nullable YamlConfiguration defaults)
+        throws ConfigLoadException {
+        if (defaults != null) {
+            fill(yaml, defaults);
+        }
         ConfigReader reader = new ConfigReader(yaml, fileName, line -> { });
         reader.value(VERSION_KEY);
         Set<String> names = reader.children("categories");
@@ -107,6 +125,24 @@ public final class Categories {
         Strict.rejectUnreadKeys(reader, KEYS);
         Strict.requireClean(reader);
         return new Categories(categories, lostBooks);
+    }
+
+    /**
+     * Copies the category {@link Originals#CATEGORY} of {@code defaults} into {@code yaml}, after the categories
+     * {@code yaml} holds, when {@code yaml} holds at least one category and not that one.
+     */
+    private static void fill(YamlConfiguration yaml, YamlConfiguration defaults) {
+        String path = "categories." + Originals.CATEGORY;
+        ConfigurationSection shipped = defaults.getConfigurationSection(path);
+        ConfigurationSection own = yaml.getConfigurationSection("categories");
+        if (shipped == null || own == null || own.getKeys(false).isEmpty() || yaml.contains(path)) {
+            return;
+        }
+        for (Map.Entry<String, Object> entry : shipped.getValues(true).entrySet()) {
+            if (!(entry.getValue() instanceof ConfigurationSection)) {
+                yaml.set(path + "." + entry.getKey(), entry.getValue());
+            }
+        }
     }
 
     /** The ids of the categories, in file order. */

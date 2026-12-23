@@ -1,0 +1,16 @@
+# A hit after a fall of 3 blocks or more hurts the hostile mobs and players within 3 blocks of the victim for 1.5
+# hearts, half a heart more with each level, at most once every 5 seconds. A victim of a kind it reaches takes that
+# with the hit. Around the victim, the holder, friends, the holder's pets and mount, statues, whatever stands behind
+# a block, and villagers, animals, other players' pets and named or leashed mobs that do not attack the holder are
+# spared, and protection plugins decide for every other entity. To reach villagers and animals too, set foes: all.
+config-version: 1
+max-level: 3
+groups: [mace]
+categories: [glintwork]
+triggers:
+  - trigger: melee_hit
+    cooldown: 5s
+    conditions:
+      - {type: fallen, blocks: 3}
+    effects:
+      - {type: area_damage, amount: {base: 3, per-level: 1}, radius: 3, foes: hostile}

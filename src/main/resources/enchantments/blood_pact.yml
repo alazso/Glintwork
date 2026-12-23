@@ -1,0 +1,18 @@
+# The wearer deals 5% more damage with a melee hit, 5% more with each level, and takes as much more from melee hits
+# and sweeps and from the damage an enchantment deals to them, such as what Cactus deals back or the blast of Boom.
+# Arrows, tridents and other damage are not changed. Worn items answer a hit from the head down, and the
+# enchantments of one item in the order of their ids, so SystemReboot on any armor piece tests the hit as Blood Pact
+# raised it.
+config-version: 1
+max-level: 3
+groups: [helmet]
+categories: [glintwork]
+triggers:
+  - trigger: melee_hit
+    effects:
+      - {type: damage_multiply, factor: {base: 1.05, per-level: 0.05}}
+  - trigger: damage_taken
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack]}
+    effects:
+      - {type: damage_multiply, factor: {base: 1.05, per-level: 0.05}}

@@ -1,0 +1,17 @@
+# Being hit at 3 hearts or less gives the wearer Resistance II and Regeneration II for 4 seconds, a second longer
+# with each level, at most once a minute. A melee hit, a sweep and a hit by any projectile count, be it an arrow, a
+# trident, a fireball or a shulker bullet. Fall, fire and other damage do not. A hit above 3 hearts does not start
+# the minute, and the minute ends when the wearer leaves the server.
+config-version: 1
+max-level: 3
+groups: [chestplate]
+categories: [glintwork]
+triggers:
+  - trigger: damage_taken
+    cooldown: 60s
+    conditions:
+      - {type: damage_cause, causes: [entity_attack, entity_sweep_attack, projectile]}
+      - {type: health_at_most, health: 6}
+    effects:
+      - {type: potion, target: self, potion: resistance, level: 2, duration: 4s, duration-per-level: 1s}
+      - {type: potion, target: self, potion: regeneration, level: 2, duration: 4s, duration-per-level: 1s}

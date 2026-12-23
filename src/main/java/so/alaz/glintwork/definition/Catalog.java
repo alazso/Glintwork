@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -26,7 +27,8 @@ import so.alaz.taffy.config.StrictYaml;
  * {@code categories.yml} and the {@code enchantments} folder of the data folder.
  *
  * <p>A block group the server's {@code groups.yml} does not define keeps the default of the plugin jar, and the
- * logger is told which ones.
+ * logger is told which ones. The category {@link Originals#CATEGORY} is that of the plugin jar while the server's
+ * {@code categories.yml} holds categories and not that one.
  *
  * <p>The getters may be called from any thread. {@link #load} and {@link #reload()} block the calling thread on
  * file reads, and need the thread the {@link MaterialSource} asks for.
@@ -36,7 +38,14 @@ public final class Catalog {
     /** The file in the data folder that lists the default enchantment files the server received. */
     public static final String RECEIVED = "received-enchantments.txt";
 
+    /**
+     * The file in the data folder that lists the default enchantment files written at a start that did not reach
+     * {@link #announced()}.
+     */
+    public static final String UNANNOUNCED = "unannounced-enchantments.txt";
+
     private static final String SHIPPED_FOLDER = "enchantments/";
+    private static final String YML = ".yml";
     private static final int VERSION = 1;
 
     private final ConfigHolder<ItemGroups> groups;
@@ -44,14 +53,21 @@ public final class Catalog {
     private final DefinitionStore definitions;
     private final Validator validator;
     private final Read<Categories> categoriesOnDisk;
+    private final Set<String> arrivedOriginals;
+    private final Path unannounced;
+    private final Logger logger;
 
     private Catalog(ConfigHolder<ItemGroups> groups, ConfigHolder<Categories> categories,
-                    DefinitionStore definitions, Validator validator, Read<Categories> categoriesOnDisk) {
+                    DefinitionStore definitions, Validator validator, Read<Categories> categoriesOnDisk,
+                    Set<String> arrivedOriginals, Path unannounced, Logger logger) {
         this.categoriesOnDisk = categoriesOnDisk;
         this.groups = groups;
         this.categories = categories;
         this.definitions = definitions;
         this.validator = validator;
+        this.arrivedOriginals = arrivedOriginals;
+        this.unannounced = unannounced;
+        this.logger = logger;
     }
 
     private interface Validator {
@@ -60,7 +76,8 @@ public final class Catalog {
 
     /**
      * Runs the first load. The {@code enchantments} folder gets each enchantment file of the plugin jar once: a
-     * file the server received before is not written again, so a deleted file stays deleted.
+     * file the server received before is not written again, so a deleted file stays deleted. The files written are
+     * listed in {@link #UNANNOUNCED} until {@link #announced()} is called.
      * A default {@code groups.yml} or {@code categories.yml} is written when there is none,
      * and the {@code enchantments} folder is created.
      *
@@ -93,16 +110,18 @@ public final class Catalog {
         AtomicReference<Set<String>> announced = new AtomicReference<>(Set.of());
         ConfigHolder<ItemGroups> groups = ConfigHolder.load(
             () -> logged(groupsFile, logger, () -> announce(ItemGroups.read(groupsFile.load(), groupsFile.name(),
-                materials, defaults(shipped)), groupsFile.name(), announced, logger)),
+                materials, defaults(shipped, groupsFile.name())), groupsFile.name(), announced, logger)),
             logger::warning);
         groupsLoaded.accept(groups::get);
+        Read<Categories> readCategories = () -> Categories.read(categoriesFile.load(), categoriesFile.name(),
+            defaults(shipped, categoriesFile.name()));
         ConfigHolder<Categories> categories = ConfigHolder.load(
-            () -> logged(categoriesFile, logger, () -> Categories.read(categoriesFile.load(), categoriesFile.name())),
-            logger::warning);
+            () -> logged(categoriesFile, logger, readCategories), logger::warning);
         Path folder = dataFolder.resolve("enchantments");
+        Set<String> unannounced;
         try {
             Files.createDirectories(folder);
-            writeShipped(dataFolder, folder, shipped, logger);
+            unannounced = writeShipped(dataFolder, folder, shipped, logger);
         } catch (IOException failure) {
             throw new ConfigLoadException("cannot create the enchantments folder: "
                 + failure.getClass().getSimpleName() + " " + failure.getMessage(), failure);
@@ -113,18 +132,19 @@ public final class Catalog {
         Validator validator = () -> {
             List<String> lines = new ArrayList<>();
             ItemGroups readGroups = groups.get();
-            Categories readCategories = categories.get();
+            Categories nowCategories = categories.get();
             try {
-                readGroups = ItemGroups.read(groupsFile.load(), groupsFile.name(), materials, defaults(shipped));
+                readGroups = ItemGroups.read(groupsFile.load(), groupsFile.name(), materials,
+                    defaults(shipped, groupsFile.name()));
             } catch (ConfigLoadException failure) {
                 Strict.lines(failure, groupsFile.name(), lines::add);
             }
             try {
-                readCategories = Categories.read(categoriesFile.load(), categoriesFile.name());
+                nowCategories = readCategories.read();
             } catch (ConfigLoadException failure) {
                 Strict.lines(failure, categoriesFile.name(), lines::add);
             }
-            Vocabulary vocabulary = Vocabulary.of(readGroups, readCategories);
+            Vocabulary vocabulary = Vocabulary.of(readGroups, nowCategories);
             try {
                 lines.addAll(new DefinitionLoader(folder, new DefinitionParser(types, () -> vocabulary), logger)
                     .load(definitions.get()).lines());
@@ -133,29 +153,47 @@ public final class Catalog {
             }
             return lines;
         };
-        return new Catalog(groups, categories, definitions, validator,
-            () -> Categories.read(categoriesFile.load(), categoriesFile.name()));
+        Set<String> arrived = new TreeSet<>();
+        for (String name : unannounced) {
+            if (name.endsWith(YML)) {
+                String id = name.substring(0, name.length() - YML.length());
+                if (definitions.get().find(id).filter(definition -> definition.enabled()
+                    && definition.categories().contains(Originals.CATEGORY)).isPresent()) {
+                    arrived.add(id);
+                }
+            }
+        }
+        return new Catalog(groups, categories, definitions, validator, readCategories,
+            Collections.unmodifiableSet(arrived), dataFolder.resolve(UNANNOUNCED), logger);
     }
 
     /**
      * Writes the enchantment files of the plugin jar that this server did not receive yet into {@code folder}.
      * {@code enchantments/index.txt} in the jar names them, one file name a line. {@link #RECEIVED} in the data
      * folder lists the names already received; a name listed there is never written again, and a file that exists
-     * is never replaced.
+     * is never replaced. The names of the files written are added to {@link #UNANNOUNCED} in the data folder; when
+     * that file cannot be read or written, the logger is warned and the write goes on.
+     *
+     * @return the names {@link #UNANNOUNCED} listed before the write and those of the files written, sorted
      */
-    private static void writeShipped(Path dataFolder, Path folder, Function<String, @Nullable InputStream> shipped,
-                                     Logger logger) throws IOException {
+    private static Set<String> writeShipped(Path dataFolder, Path folder,
+                                            Function<String, @Nullable InputStream> shipped, Logger logger)
+        throws IOException {
         Path record = dataFolder.resolve(RECEIVED);
-        Set<String> received = new TreeSet<>();
-        if (Files.isRegularFile(record)) {
-            Files.readAllLines(record, StandardCharsets.UTF_8).stream().map(String::strip)
-                .filter(line -> !line.isEmpty() && !line.startsWith("#")).forEach(received::add);
+        Set<String> received = names(record);
+        Path waiting = dataFolder.resolve(UNANNOUNCED);
+        Set<String> unannounced = new TreeSet<>();
+        try {
+            unannounced.addAll(names(waiting));
+        } catch (IOException failure) {
+            logger.warning(UNANNOUNCED + " could not be read, so it counts as empty: "
+                + failure.getClass().getSimpleName() + " " + failure.getMessage());
         }
         int before = received.size();
-        int written = 0;
+        List<String> written = new ArrayList<>();
         try (InputStream index = shipped.apply(SHIPPED_FOLDER + "index.txt")) {
             if (index == null) {
-                return;
+                return unannounced;
             }
             for (String line : new String(index.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
                 String name = line.strip();
@@ -168,10 +206,24 @@ public final class Catalog {
                     }
                     if (!Files.exists(folder.resolve(name))) {
                         Files.write(folder.resolve(name), file.readAllBytes());
-                        written++;
+                        written.add(name);
                     }
                     received.add(name);
                 }
+            }
+        }
+        if (!written.isEmpty()) {
+            unannounced.addAll(written);
+            List<String> lines = new ArrayList<>(List.of(
+                "# The default enchantment files Glintwork wrote at a start that did not finish. The next start that",
+                "# finishes deletes this file."));
+            lines.addAll(unannounced);
+            try {
+                Files.write(waiting, lines, StandardCharsets.UTF_8);
+            } catch (IOException failure) {
+                logger.warning(UNANNOUNCED + " could not be written, so a start that does not finish forgets the"
+                    + " enchantment files it wrote: " + failure.getClass().getSimpleName() + " "
+                    + failure.getMessage());
             }
         }
         if (received.size() != before) {
@@ -181,16 +233,29 @@ public final class Catalog {
             lines.addAll(received);
             Files.write(record, lines, StandardCharsets.UTF_8);
         }
-        if (written > 0) {
-            logger.info("Wrote " + written + " default enchantment " + (written == 1 ? "file." : "files."));
+        if (!written.isEmpty()) {
+            logger.info("Wrote " + written.size() + " default enchantment "
+                + (written.size() == 1 ? "file." : "files."));
         }
+        return unannounced;
     }
 
-    /** The {@code groups.yml} of the plugin jar, or {@code null} when the jar holds none that reads. */
-    private static @Nullable YamlConfiguration defaults(Function<String, @Nullable InputStream> shipped) {
-        try (InputStream stream = shipped.apply("groups.yml")) {
+    /** The lines of {@code file} that are neither empty nor a comment, stripped and sorted; none when it is no file. */
+    private static Set<String> names(Path file) throws IOException {
+        Set<String> names = new TreeSet<>();
+        if (Files.isRegularFile(file)) {
+            Files.readAllLines(file, StandardCharsets.UTF_8).stream().map(String::strip)
+                .filter(line -> !line.isEmpty() && !line.startsWith("#")).forEach(names::add);
+        }
+        return names;
+    }
+
+    /** The file {@code name} of the plugin jar, parsed, or {@code null} when the jar holds none that reads. */
+    private static @Nullable YamlConfiguration defaults(Function<String, @Nullable InputStream> shipped,
+                                                        String name) {
+        try (InputStream stream = shipped.apply(name)) {
             return stream == null ? null
-                : StrictYaml.parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8), "groups.yml");
+                : StrictYaml.parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8), name);
         } catch (IOException | ConfigLoadException unreadable) {
             return null;
         }
@@ -239,6 +304,29 @@ public final class Catalog {
     }
 
     /**
+     * The ids of the enabled enchantments of the category {@link Originals#CATEGORY} whose default file was written
+     * into the data folder and not announced when this catalog was loaded, sorted: the files that load wrote and those
+     * of earlier starts that did not reach {@link #announced()}. Empty when there are none.
+     */
+    public Set<String> arrivedOriginals() {
+        return arrivedOriginals;
+    }
+
+    /**
+     * Records that the default files written so far were announced: deletes {@link #UNANNOUNCED}, so the next load
+     * counts none of them in {@link #arrivedOriginals()}. A file that cannot be deleted is named in a warning. Blocks
+     * the calling thread on the delete.
+     */
+    public void announced() {
+        try {
+            Files.deleteIfExists(unannounced);
+        } catch (IOException failure) {
+            logger.warning(UNANNOUNCED + " could not be deleted, so the next start names the new enchantments again: "
+                + failure.getClass().getSimpleName() + " " + failure.getMessage());
+        }
+    }
+
+    /**
      * Reads the three sources again, in the order groups, categories, enchantments. A source with an error keeps
      * what it had in effect and the sources after it are still read.
      *
@@ -262,8 +350,8 @@ public final class Catalog {
             if (index != null) {
                 for (String line : new String(index.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
                     String name = line.strip();
-                    if (name.endsWith(".yml")) {
-                        ids.add(name.substring(0, name.length() - ".yml".length()));
+                    if (name.endsWith(YML)) {
+                        ids.add(name.substring(0, name.length() - YML.length()));
                     }
                 }
             }

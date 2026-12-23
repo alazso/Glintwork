@@ -1,0 +1,12 @@
+# Reeling in a mob or a player the hook caught gives it Poison for 3 seconds, a second longer with each level.
+# Poison never kills. Friends are spared, and protection plugins decide for every other entity. A reel that caught
+# no mob and no player does nothing. A rod in either hand counts, whichever of the two is cast.
+config-version: 1
+max-level: 3
+groups: [fishing_rod]
+slots: [main_hand, off_hand]
+categories: [glintwork]
+triggers:
+  - trigger: fish
+    effects:
+      - {type: potion, potion: poison, level: 1, duration: 3s, duration-per-level: 1s}

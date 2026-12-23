@@ -286,7 +286,7 @@ class LanguageFileTest {
             .allSatisfy(key -> assertThat(english).containsKey(key));
         assertThat(english).containsKeys(texts.toArray(String[]::new))
             .containsKeys(ShopNotices.BOUGHT, ShopNotices.EMPTY, ShopNotices.CHANGED);
-        assertThat(categories.all()).hasSize(4).allSatisfy(category -> {
+        assertThat(categories.all()).hasSize(5).allSatisfy(category -> {
             ShopButtonView view = ShopButtonView.of(category, 1);
             Set<String> offered = new TreeSet<>(view.tags().keySet());
             offered.addAll(view.named().keySet());

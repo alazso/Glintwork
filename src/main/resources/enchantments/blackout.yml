@@ -1,0 +1,13 @@
+# A hit on a player may give them Darkness for 5 seconds. Darkness changes nothing for a mob, so a hit on a mob does
+# nothing.
+config-version: 1
+max-level: 3
+groups: [axe]
+categories: [glintwork]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 5, per-level: 2}
+    conditions:
+      - {type: target_type, types: [player]}
+    effects:
+      - {type: potion, potion: darkness, level: 1, duration: 5s}

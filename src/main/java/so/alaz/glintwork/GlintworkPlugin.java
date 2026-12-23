@@ -75,6 +75,7 @@ import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.definition.Originals;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
 import so.alaz.glintwork.definition.Vocabulary;
@@ -654,6 +655,9 @@ public final class GlintworkPlugin extends JavaPlugin {
         books = new BookItems(items, new BookData(ceFormat), eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
         shopFile.get().warnings().forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
+        Originals.hint(catalog.arrivedOriginals(), shopFile.get().sells(Originals.CATEGORY))
+            .ifPresent(getLogger()::info);
+        catalog.announced();
         tinkererWarnings(tinkererFile.get())
             .forEach(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
         infoFile.get().warnings().forEach(warning -> getLogger().warning(InfoFile.NAME + ": " + warning));

@@ -46,3 +46,16 @@ categories:
     destroy: {min: 20, max: 95}
     levels: {min: 1, max: 10}
     color: light_purple
+  # The enchantments that are Glintwork's own. CrazyEnchantments does not have them. Taking this block out does not
+  # take the category away: it then has the numbers the plugin ships. To stop selling its books, remove glintwork
+  # under categories in menus/shop.yml. To switch its enchantments off, set enabled: false in their files or delete
+  # the files.
+  glintwork:
+    rarity: 4
+    cost: 60
+    currency: xp_levels
+    success: {min: 25, max: 50}
+    destroy: {min: 15, max: 35}
+    levels: {min: 1, max: 3}
+    color: green
+    lost-book: {enabled: false}
