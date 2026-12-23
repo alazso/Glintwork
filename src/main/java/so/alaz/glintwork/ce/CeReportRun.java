@@ -3,6 +3,7 @@ package so.alaz.glintwork.ce;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.InstantSource;
+import java.time.ZoneId;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -16,6 +17,7 @@ public final class CeReportRun {
     private final CeReportFiles files;
     private final Supplier<CompletableFuture<CeItemSample>> sample;
     private final InstantSource clock;
+    private final ZoneId zone;
     private final String version;
 
     /** Runs the import and gives its report file by file. */
@@ -43,27 +45,30 @@ public final class CeReportRun {
      * @param importer the import
      * @param files writes the report file
      * @param sample counts the items on the players online
-     * @param clock gives the time the report names
+     * @param clock gives the time the report names, read once for its file name and its head
+     * @param zone the time zone the report gives the time in
      * @param version the version of Glintwork
      */
     public CeReportRun(CeImporter importer, CeReportFiles files, Supplier<CompletableFuture<CeItemSample>> sample,
-                       InstantSource clock, String version) {
-        this(Objects.requireNonNull(importer, "importer")::detailed, files, sample, clock, version);
+                       InstantSource clock, ZoneId zone, String version) {
+        this(Objects.requireNonNull(importer, "importer")::detailed, files, sample, clock, zone, version);
     }
 
     /**
      * @param importer runs the import
      * @param files writes the report file
      * @param sample counts the items on the players online
-     * @param clock gives the time the report names
+     * @param clock gives the time the report names, read once for its file name and its head
+     * @param zone the time zone the report gives the time in
      * @param version the version of Glintwork
      */
     public CeReportRun(Source importer, CeReportFiles files, Supplier<CompletableFuture<CeItemSample>> sample,
-                       InstantSource clock, String version) {
+                       InstantSource clock, ZoneId zone, String version) {
         this.importer = Objects.requireNonNull(importer, "importer");
         this.files = Objects.requireNonNull(files, "files");
         this.sample = Objects.requireNonNull(sample, "sample");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.zone = Objects.requireNonNull(zone, "zone");
         this.version = Objects.requireNonNull(version, "version");
     }
 
@@ -88,8 +93,9 @@ public final class CeReportRun {
     private Result finish(boolean dryRun, CeReport report, CeItemSample items) {
         ImportReport flat = report.flat();
         try {
-            String text = CeReportText.file(new CeReportText.Head(dryRun, clock.instant(), version), report, items);
-            Path written = files.write(dryRun, text);
+            CeReportText.Head head = new CeReportText.Head(dryRun, clock.instant(), zone, version);
+            String text = CeReportText.file(head, report, items);
+            Path written = files.write(dryRun, head.time(), text);
             return new Result(flat, items.sentence(), CeReportFiles.FOLDER + "/" + written.getFileName(), null,
                 report.open());
         } catch (IOException | RuntimeException failure) {

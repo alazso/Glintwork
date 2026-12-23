@@ -10,8 +10,9 @@ import so.alaz.glintwork.config.TinkererFile;
 
 /**
  * What the import does with each key CrazyEnchantments 2.9.0 reads or ships in {@code config.yml},
- * {@code Tinker.yml}, {@code BlockList.yml} and {@code HeadMap.yml}. A key is a dotted path, and {@code *} in a
- * pattern stands for one key of any name.
+ * {@code Tinker.yml}, {@code BlockList.yml} and {@code HeadMap.yml}, and with the version marker CrazyEnchantments
+ * 2.8.1 writes in {@code Tinker.yml}. A key is a dotted path, and {@code *} in a pattern stands for one key of any
+ * name.
  */
 final class CeKeys {
 
@@ -55,7 +56,12 @@ final class CeKeys {
         /** The key is not imported, and an edited value gets a skipped line with the note of the rule. */
         NOTED,
         /** CrazyEnchantments 2.9.0 ships the key and does not read it. */
-        UNREAD
+        UNREAD,
+        /**
+         * A key CrazyEnchantments writes to mark the version of its file. It means nothing to Glintwork: it is never
+         * edited and gets no line.
+         */
+        MARKER
     }
 
     /** How the value of a key is compared with its default. */
@@ -143,6 +149,10 @@ final class CeKeys {
         void unread(String... patterns) {
             add(Kind.UNREAD, Shape.VALUE, null, null, patterns);
         }
+
+        void marker(String... patterns) {
+            add(Kind.MARKER, Shape.VALUE, null, null, patterns);
+        }
     }
 
     /** The rule of the key {@code path} of the file {@code file}, or empty for a key without one. */
@@ -205,6 +215,7 @@ final class CeKeys {
         table.importedText(SETTINGS + "BottleOptions.Name", SETTINGS + "BottleOptions.Lore");
         table.read("Tinker.Vanilla-Enchantments.*", "Tinker.Crazy-Enchantments.*.Items",
             "Tinker.Crazy-Enchantments.*.Book");
+        table.marker(SETTINGS + "Tinker-Version");
         return table;
     }
 

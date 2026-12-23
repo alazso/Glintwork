@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -14,6 +15,10 @@ class CeSettingsDefaultsTest {
 
     /** The environment variable that names a folder with the default files of CrazyEnchantments. */
     static final String SOURCE = "GLINTWORK_CE_CONFIG_DEFAULTS";
+    /** The environment variable that names a folder with the default files of CrazyEnchantments 2.8.1. */
+    static final String SOURCE_281 = "GLINTWORK_CE_281_CONFIG_DEFAULTS";
+    /** The table of the values CrazyEnchantments 2.8.1 has otherwise or in addition. */
+    static final String TABLE_281 = "/ce-settings-defaults-2.8.1.properties";
 
     private static final String FILE = CeConfigFixture.FILE;
     private static final String COST = "Categories.Common.Cost";
@@ -145,6 +150,28 @@ class CeSettingsDefaultsTest {
     }
 
     @Test
+    void aDefaultOfCrazyEnchantments281IsNoEdit() {
+        assertThat(edited("Settings.Prefix", "&8[&aCrazyEnchantments&8]: ")).isFalse();
+        assertThat(edited("Settings.Prefix", "<dark_gray>[<green>CrazyEnchantments<dark_gray>]: ")).isFalse();
+        assertThat(edited("Settings.Prefix", "&8[&aMyServer&8]: ")).isTrue();
+        assertThat(defaults.defaults(FILE, "Settings.Prefix")).containsExactly("#6e101685c5597006",
+            "#9fdad47510ef12ba");
+        assertThat(defaults.defaults(FILE, COST)).containsExactly("20");
+        assertThat(defaults.of(CeKeys.TINKER, "Settings.Tinker-Version")).isEmpty();
+        assertThat(defaults.paths(CeKeys.TINKER)).doesNotContain("Settings.Tinker-Version");
+    }
+
+    @Test
+    void aMarkerIsNeverAnEdit() {
+        CeKeys.Rule rule = CeKeys.rule(CeKeys.TINKER, "Settings.Tinker-Version").orElseThrow();
+
+        assertThat(defaults.edited(rule, CeKeys.TINKER, "Settings.Tinker-Version", 1.1)).isFalse();
+        assertThat(defaults.edited(rule, CeKeys.TINKER, "Settings.Tinker-Version", "1.0")).isFalse();
+        assertThat(defaults.edited(rule, CeKeys.TINKER, "Settings.Tinker-Version", "7")).isFalse();
+        assertThat(defaults.edited(rule, CeKeys.TINKER, "Settings.Tinker-Version", null)).isFalse();
+    }
+
+    @Test
     void theTableMatchesTheDefaultFiles() throws Exception {
         String source = System.getenv(SOURCE);
         assumeTrue(source != null && !source.isBlank(), SOURCE + " names no folder");
@@ -160,6 +187,25 @@ class CeSettingsDefaultsTest {
 
         assertThat(CeConfigFixture.shipped("/ce-settings-defaults.properties").lines().toList())
             .as("ce-settings-defaults.properties as it has to be:\n" + String.join("\n", corrected))
+            .isEqualTo(corrected);
+    }
+
+    @Test
+    void theTableOf281MatchesItsDefaultFiles() throws Exception {
+        String source = System.getenv(SOURCE_281);
+        assumeTrue(source != null && !source.isBlank(), SOURCE_281 + " names no folder");
+        Set<String> newest = Set.copyOf(CeConfigFixture.shipped("/ce-settings-defaults.properties").lines().toList());
+
+        List<String> corrected = new ArrayList<>(CeConfigFixture.shipped(TABLE_281).lines()
+            .filter(line -> line.startsWith("#")).toList());
+        for (String file : List.of(FILE, CeKeys.TINKER, CeKeys.BLOCKS, CeKeys.HEADS)) {
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.loadFromString(Files.readString(Path.of(source, file)));
+            CeConfigFixture.table(file, yaml).stream().filter(line -> !newest.contains(line)).forEach(corrected::add);
+        }
+
+        assertThat(CeConfigFixture.shipped(TABLE_281).lines().toList())
+            .as(TABLE_281.substring(1) + " as it has to be:\n" + String.join("\n", corrected))
             .isEqualTo(corrected);
     }
 }

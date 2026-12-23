@@ -142,12 +142,27 @@ class ImportChatTest {
     }
 
     @Test
-    void anApplyThatOnlyTurnedTheAliasesOnNamesNoReload() {
+    void anApplyThatOnlyTurnedTheAliasesOnNamesTheRestartAndNoReload() {
         ImportReport report = ImportReport.builder().imported("config.yml: import.ce-aliases false to true").build();
         ImportOutcome outcome = new ImportOutcome(report, List.of(), FILE, null, false);
 
         assertThat(keys(ImportChat.lines(outcome, "CrazyEnchantments", "crazyenchantments", false)))
-            .containsExactly("command.import.done", "command.import.imported", "command.import.file");
+            .containsExactly("command.import.done", "command.import.imported", "command.import.file",
+                "command.import.restart");
+        assertThat(ImportChat.lines(outcome, "CrazyEnchantments", "crazyenchantments", false).getLast().details())
+            .isEmpty();
+        assertThat(keys(ImportChat.lines(outcome, "CrazyEnchantments", "crazyenchantments", true)))
+            .endsWith("command.import.file", "command.import.apply").doesNotContain("command.import.restart");
+    }
+
+    @Test
+    void anApplyThatChangedFilesAndTurnedTheAliasesOnNamesTheReloadAndTheRestart() {
+        ImportReport report = ImportReport.builder().imported("categories.yml: common cost 20 xp_levels to 35"
+            + " xp_levels").imported("config.yml: import.ce-aliases false to true").build();
+        ImportOutcome outcome = new ImportOutcome(report, List.of(), FILE, null, false);
+
+        assertThat(keys(ImportChat.lines(outcome, "CrazyEnchantments", "crazyenchantments", false)))
+            .endsWith("command.import.file", "command.import.reload", "command.import.restart");
         assertThat(keys(ImportChat.lines(outcome, "CrazyEnchantments", "crazyenchantments", true)))
             .endsWith("command.import.file", "command.import.apply");
     }

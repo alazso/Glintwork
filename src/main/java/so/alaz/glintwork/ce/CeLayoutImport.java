@@ -2,6 +2,7 @@ package so.alaz.glintwork.ce;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -23,7 +24,8 @@ import so.alaz.taffy.platform.ImportReport;
  * {@code menus/shop.yml}: the rows, and the slot and material of the button of each category, of the scrambler, the
  * blacksmith, the tinkerer and the info. A button CrazyEnchantments did not show loses its entry; the button of the
  * scrambler keeps its entry, and its slot and material are carried over only while CrazyEnchantments sold the
- * scrambler in its shop. Each change is kept only when the file still loads with it.
+ * scrambler in its shop. Each change is kept only when the file still loads with it. The button of a category the
+ * file lacks takes the next free slot when its own is held.
  */
 final class CeLayoutImport {
 
@@ -31,6 +33,7 @@ final class CeLayoutImport {
     private static final String SOURCE = CeConfigImport.SOURCE;
     private static final int ROW = 9;
     private static final int LARGEST = 54;
+    private static final String CATEGORIES = "categories.";
     private static final String SIZE = "GUISize";
     private static final String SCRAMBLER = "Scrambler";
     private static final Map<String, String> FEATURES = Map.of(SCRAMBLER, "scrambler", "BlackSmith", "blacksmith",
@@ -71,8 +74,20 @@ final class CeLayoutImport {
      *
      * @param line the imported line once they are made
      * @param warning the warning that holds once they are made, or {@code null}
+     * @param added the entry the changes add for a category the file lacks, or {@code null}
      */
-    private record Unit(List<YamlTarget.Change> changes, String line, @Nullable String warning) {
+    private record Unit(List<YamlTarget.Change> changes, String line, @Nullable String warning,
+                        @Nullable Added added) {
+    }
+
+    /**
+     * An entry of a category the file lacks, which takes another free slot when its slot is held.
+     *
+     * @param key the key of the entry, such as {@code categories.godly}
+     * @param slot the slot of Glintwork it asks for
+     * @param material the material it shows
+     */
+    private record Added(String key, int slot, String material) {
     }
 
     /** What a run gathers before it changes the file. */
@@ -144,7 +159,7 @@ final class CeLayoutImport {
                     + ROW + " to " + LARGEST + ", so it is not imported. Set rows in " + FILE + " by hand.");
             } else if (read.edited() && size / ROW != rows) {
                 plan.units.add(new Unit(List.of(new YamlTarget.Change("rows", Integer.toString(size / ROW))),
-                    FILE + ": rows " + rows + " to " + size / ROW, null));
+                    FILE + ": rows " + rows + " to " + size / ROW, null, null));
             }
         }
         for (Button button : buttons(settings, listed, categories, fresh)) {
@@ -225,19 +240,19 @@ final class CeLayoutImport {
             if (place.isPresent() && place.getAsInt() != held) {
                 plan.units.add(new Unit(List.of(new YamlTarget.Change(key + ".slot",
                     Integer.toString(place.getAsInt()))), FILE + ": " + key + ".slot " + held + " to "
-                    + place.getAsInt(), null));
+                    + place.getAsInt(), null, null));
             }
             String shown = shop.yaml().getString(key + ".material");
             if (name.isPresent() && !name.get().equalsIgnoreCase(shown)) {
                 plan.units.add(new Unit(List.of(new YamlTarget.Change(key + ".material", name.get())),
-                    FILE + ": " + key + ".material " + shown + " to " + name.get(), warning));
+                    FILE + ": " + key + ".material " + shown + " to " + name.get(), warning, null));
             }
         } else if (place.isPresent() && name.isPresent()) {
             plan.units.add(new Unit(List.of(
                 new YamlTarget.Change(key + ".slot", Integer.toString(place.getAsInt())),
                 new YamlTarget.Change(key + ".material", name.get())),
                 FILE + ": " + key + " added with slot " + place.getAsInt() + " and material " + name.get(),
-                warning));
+                warning, key.startsWith(CATEGORIES) ? new Added(key, place.getAsInt(), name.get()) : null));
         } else {
             for (CeSettingsDefaults.Read read : List.of(slot, item)) {
                 if (read == slot ? place.isPresent() : name.isPresent()) {
@@ -281,7 +296,9 @@ final class CeLayoutImport {
     /**
      * Makes the changes of {@code plan}: each removal alone, then every unit at once. When the file does not take
      * them together, one unit after the other is tried for as long as one more is taken, and when none is, two of
-     * the rest at once, so that two buttons can swap their slots beside a button that cannot move.
+     * the rest at once, so that two buttons can swap their slots beside a button that cannot move. An entry of a
+     * category the file lacks that the file still does not take while another entry holds its slot is then added on
+     * another free slot.
      */
     private static void settle(Plan plan, YamlTarget shop, CeConfigImport.Notes notes, ImportReport.Builder report) {
         for (String key : plan.removals) {
@@ -312,16 +329,95 @@ final class CeLayoutImport {
             }
             taken = taken || pair(open, shop);
         }
+        Map<Unit, String> moved = new HashMap<>();
+        Set<Unit> reported = new HashSet<>();
+        for (Unit unit : List.copyOf(open)) {
+            Added added = unit.added();
+            if (added != null && last.get(unit) instanceof YamlTarget.Rejected rejected) {
+                Optional<String> line = move(unit, added, rejected, shop, report);
+                if (line.isPresent()) {
+                    open.remove(unit);
+                    moved.put(unit, line.get());
+                } else {
+                    reported.add(unit);
+                }
+            }
+        }
         for (Unit unit : plan.units) {
             if (!open.contains(unit)) {
-                notes.imported(shop, unit.line());
+                notes.imported(shop, moved.getOrDefault(unit, unit.line()));
                 if (unit.warning() != null) {
                     notes.warning(shop, unit.warning());
                 }
-            } else {
+            } else if (!reported.contains(unit)) {
                 report.skipped(CeConfigImport.failed(shop, unit.changes(), last.get(unit)));
             }
         }
+    }
+
+    /**
+     * Adds the entry {@code added}, which the file did not take on its own slot, on the first free slot after it up
+     * to the last slot of the shop, and then from slot 0 on. A slot is free when no entry of {@code categories} or
+     * {@code buttons} holds it and the file loads with the entry on it.
+     *
+     * @param unit the changes that add the entry on its own slot
+     * @param refused what became of {@code unit}
+     * @return the imported line, or empty when the entry is not added, with a skipped line reported
+     */
+    private static Optional<String> move(Unit unit, Added added, YamlTarget.Outcome refused, YamlTarget shop,
+                                         ImportReport.Builder report) {
+        String holder = holder(shop.yaml(), added.slot());
+        if (holder == null) {
+            report.skipped(CeConfigImport.failed(shop, unit.changes(), refused));
+            return Optional.empty();
+        }
+        int last = shop.yaml().getInt("rows") * ROW - 1;
+        List<Integer> free = new ArrayList<>();
+        for (int slot = added.slot() + 1; slot <= last; slot++) {
+            if (holder(shop.yaml(), slot) == null) {
+                free.add(slot);
+            }
+        }
+        for (int slot = 0; slot < Math.min(added.slot(), last + 1); slot++) {
+            if (holder(shop.yaml(), slot) == null) {
+                free.add(slot);
+            }
+        }
+        String id = added.key().substring(CATEGORIES.length());
+        if (free.isEmpty()) {
+            report.skipped(FILE + ": " + added.key() + " is not added, as slot " + added.slot() + " holds " + holder
+                + " and every other slot of the shop holds a button. The shop does not sell the category " + id
+                + " until " + added.key() + " has a slot and material in " + FILE + ": add them by hand.");
+            return Optional.empty();
+        }
+        YamlTarget.Outcome outcome = refused;
+        for (int slot : free) {
+            outcome = shop.apply(List.of(new YamlTarget.Change(added.key() + ".slot", Integer.toString(slot)),
+                new YamlTarget.Change(added.key() + ".material", added.material())));
+            if (outcome instanceof YamlTarget.Done) {
+                return Optional.of(FILE + ": " + added.key() + " added with slot " + slot + " and material "
+                    + added.material() + ". Slot " + added.slot() + " (" + (added.slot() + 1) + " in"
+                    + " CrazyEnchantments, which counts from 1) holds " + holder + ".");
+            }
+        }
+        report.skipped(CeConfigImport.failed(shop, unit.changes(), outcome));
+        return Optional.empty();
+    }
+
+    /** The key of the entry of {@code categories} or {@code buttons} of {@code yaml} on {@code slot}, or null. */
+    private static @Nullable String holder(YamlConfiguration yaml, int slot) {
+        for (String group : List.of("categories", "buttons")) {
+            ConfigurationSection section = yaml.getConfigurationSection(group);
+            if (section == null) {
+                continue;
+            }
+            for (String name : section.getKeys(false)) {
+                if (section.isInt(name + ".slot") && section.getInt(name + ".slot") == slot) {
+                    return group + "." + name;
+                }
+            }
+        }
+        return null;
     }
 
     /**

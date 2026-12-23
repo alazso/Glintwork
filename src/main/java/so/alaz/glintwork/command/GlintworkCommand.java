@@ -16,6 +16,7 @@ import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.nio.file.Path;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -37,6 +38,7 @@ import org.bukkit.Registry;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.command.RemoteConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
@@ -94,7 +96,9 @@ import so.alaz.taffy.platform.Scheduler;
  * player who runs them, or with {@code [player]} for another player. {@code import <source> permissions} lists the
  * permissions that stand for those of the other plugin. {@code import finalize} shows a code, and with that code
  * ends the fallback to CrazyEnchantments for good.
- * A subcommand that changes a player's items runs on that player's thread.
+ * A subcommand that changes a player's items runs on that player's thread. A remote console, which hears only what
+ * is said while a command runs, is told at once that the answer a subcommand gives after it ends shows in the server
+ * console, and the server console gets that answer.
  */
 public final class GlintworkCommand {
 
@@ -210,13 +214,16 @@ public final class GlintworkCommand {
      * @param grants gives the lines for the permissions of CrazyEnchantments the permission plugin of the server
      *     holds, or empty on a server without one Glintwork reads
      * @param ceFinalize ends the fallback to CrazyEnchantments
+     * @param console the server console, which gets the later answers of a remote console
+     * @param zone the time zone of the server, in which the transactions are shown
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
                         ReviewList transactions, Consumer<Player> shop, Consumer<Player> tinkerer,
                         Consumer<Player> info, Consumer<Player> blacksmith, Importers importers,
                         ImportRunner imports, CePermissions permissions,
-                        Optional<Supplier<CompletableFuture<List<String>>>> grants, CeFinalize ceFinalize) {
+                        Optional<Supplier<CompletableFuture<List<String>>>> grants, CeFinalize ceFinalize,
+                        Supplier<CommandSender> console, ZoneId zone) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -326,7 +333,7 @@ public final class GlintworkCommand {
         root.then(admin("inspect").executes(this::inspect).then(player().executes(this::inspect)));
         root.then(admin("explain").then(player().then(word("enchantment", ids).executes(this::explain))));
         root.then(admin("diagnostics").executes(context -> {
-            CommandSender sender = context.getSource().getSender();
+            CommandSender sender = later(context.getSource().getSender(), "command.later");
             tools.diagnostics().get().whenComplete((path, failure) -> send(sender,
                 failure == null ? "command.diagnostics.done" : "command.diagnostics.failed",
                 Map.of("file", failure == null ? path.toString() : String.valueOf(failure.getMessage()))));
@@ -565,19 +572,20 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             ItemStack item = target.getInventory().getItemInMainHand();
             if (item.isEmpty()) {
-                send(sender, "command.no-item", Map.of("player", target.getName()));
+                send(reply, "command.no-item", Map.of("player", target.getName()));
                 return;
             }
             ItemEnchanter.Outcome outcome = enchanter.add(item, id, level, Applicant.of(sender, target), true);
             if (!outcome.written()) {
-                refuse(sender, outcome.verdict());
+                refuse(reply, outcome.verdict());
                 return;
             }
             target.getInventory().setItemInMainHand(item);
-            send(sender, "command.add.done", Map.of("enchantment", id, "level", Integer.toString(level),
+            send(reply, "command.add.done", Map.of("enchantment", id, "level", Integer.toString(level),
                 "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
@@ -593,16 +601,17 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             ItemStack item = target.getInventory().getItemInMainHand();
             Map<String, String> details = Map.of("enchantment", id, "player", target.getName());
             if (item.isEmpty()) {
-                send(sender, "command.no-item", details);
+                send(reply, "command.no-item", details);
             } else if (items.edit(item, state -> state.without(id)) != ItemAccess.Edit.CHANGED) {
-                send(sender, "command.remove.not-held", details);
+                send(reply, "command.remove.not-held", details);
             } else {
                 target.getInventory().setItemInMainHand(item);
-                send(sender, "command.remove.done", details);
+                send(reply, "command.remove.done", details);
             }
         });
         return Command.SINGLE_SUCCESS;
@@ -630,12 +639,13 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             for (int given = 0; given < amount; given++) {
                 Book book = BookRates.draw(definition, level, catalog.categories(), success, destroy, random);
                 hand(target, books.create(book));
             }
-            send(sender, "command.book.done", Map.of("enchantment", definition.id(), "level", Integer.toString(level),
+            send(reply, "command.book.done", Map.of("enchantment", definition.id(), "level", Integer.toString(level),
                 "amount", Integer.toString(amount), "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
@@ -656,9 +666,10 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             hand(target, lostBooks.create(category, amount));
-            send(sender, "command.lostbook.done", Map.of("category", category,
+            send(reply, "command.lostbook.done", Map.of("category", category,
                 "amount", Integer.toString(amount), "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
@@ -682,9 +693,10 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             hand(target, dusts.create(dust, amount));
-            send(sender, dust.kind() == Dust.Kind.FAILED ? "command.dust.done-failed" : "command.dust.done",
+            send(reply, dust.kind() == Dust.Kind.FAILED ? "command.dust.done-failed" : "command.dust.done",
                 Map.of("kind", id, "percent", Integer.toString(dust.percent()), "amount", Integer.toString(amount),
                     "player", target.getName()));
         });
@@ -707,9 +719,10 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             hand(target, scrolls.create(scroll.get(), amount));
-            send(sender, "command.scroll.done", Map.of("kind", id, "amount", Integer.toString(amount),
+            send(reply, "command.scroll.done", Map.of("kind", id, "amount", Integer.toString(amount),
                 "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
@@ -725,9 +738,10 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             hand(target, scramblers.create(amount));
-            send(sender, "command.scrambler.done", Map.of("amount", Integer.toString(amount),
+            send(reply, "command.scrambler.done", Map.of("amount", Integer.toString(amount),
                 "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
@@ -743,9 +757,10 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             hand(target, crystals.create(amount));
-            send(sender, "command.slotcrystal.done", Map.of("amount", Integer.toString(amount),
+            send(reply, "command.slotcrystal.done", Map.of("amount", Integer.toString(amount),
                 "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
@@ -761,9 +776,10 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             hand(target, protectionCrystals.create(amount));
-            send(sender, "command.protectioncrystal.done", Map.of("amount", Integer.toString(amount),
+            send(reply, "command.protectioncrystal.done", Map.of("amount", Integer.toString(amount),
                 "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
@@ -780,9 +796,10 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             hand(target, bottles.create(amount, count));
-            send(sender, "command.xpbottle.done", Map.of("amount", Integer.toString(amount),
+            send(reply, "command.xpbottle.done", Map.of("amount", Integer.toString(amount),
                 "count", Integer.toString(count), "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
@@ -794,15 +811,16 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             ItemStack item = target.getInventory().getItemInMainHand();
             if (item.isEmpty()) {
-                send(sender, "command.no-item", Map.of("player", target.getName()));
+                send(reply, "command.no-item", Map.of("player", target.getName()));
                 return;
             }
             ItemView view = items.view(item);
             if (!view.writable()) {
-                send(sender, "command.limit.newer", Map.of("player", target.getName(),
+                send(reply, "command.limit.newer", Map.of("player", target.getName(),
                     "item", item.getType().getKey().getKey()));
                 return;
             }
@@ -810,7 +828,7 @@ public final class GlintworkCommand {
             SlotLimit slots = eligibility.slots(state, Applicant.of(target));
             Reports.limit(target.getName(), item.getType().getKey().getKey(), slots,
                 eligibility.used(state, item.getEnchantments().size()))
-                .forEach(line -> send(sender, line.key(), line.tags()));
+                .forEach(line -> send(reply, line.key(), line.tags()));
         });
         return Command.SINGLE_SUCCESS;
     }
@@ -833,15 +851,16 @@ public final class GlintworkCommand {
         if (target == null) {
             return 0;
         }
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             ItemStack item = new ItemStack(material);
             ItemEnchanter.Outcome outcome = enchanter.add(item, id, level, Applicant.of(sender, target), true);
             if (!outcome.written()) {
-                refuse(sender, outcome.verdict());
+                refuse(reply, outcome.verdict());
                 return;
             }
             hand(target, item);
-            send(sender, "command.give.done", Map.of("enchantment", id, "level", Integer.toString(level),
+            send(reply, "command.give.done", Map.of("enchantment", id, "level", Integer.toString(level),
                 "item", name, "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
@@ -854,8 +873,9 @@ public final class GlintworkCommand {
             return 0;
         }
         standby(sender);
+        CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
-            send(sender, "command.inspect.header", Map.of("player", target.getName()));
+            send(reply, "command.inspect.header", Map.of("player", target.getName()));
             boolean any = false;
             for (Slot slot : Slot.values()) {
                 ItemStack item = target.getInventory().getItem(EquipmentReader.bukkit(slot));
@@ -868,22 +888,22 @@ public final class GlintworkCommand {
                     continue;
                 }
                 any = true;
-                send(sender, "command.inspect.item", Map.of("slot", slot.id(),
+                send(reply, "command.inspect.item", Map.of("slot", slot.id(),
                     "item", item.getType().getKey().getKey(),
                     "source", view.source().name().toLowerCase(Locale.ROOT)));
                 for (StoredEnchant enchant : stored) {
                     Reports.Standing standing = Reports.standing(enchant, slot, EquipmentReader.natural(item),
                         tools.denied().test(target, enchant.id()));
-                    sender.sendMessage(messages.render(locale(sender), "command.inspect.enchant",
+                    reply.sendMessage(messages.render(locale(reply), "command.inspect.enchant",
                         Placeholder.unparsed("enchantment", enchant.id()),
                         Placeholder.unparsed("level", Integer.toString(enchant.level())),
                         Placeholder.component("status",
-                            messages.render(locale(sender), "command.inspect.status." + standing.key()))));
+                            messages.render(locale(reply), "command.inspect.status." + standing.key()))));
                 }
-                view.notes().forEach(note -> send(sender, "command.inspect.note", Map.of("note", note)));
+                view.notes().forEach(note -> send(reply, "command.inspect.note", Map.of("note", note)));
             }
             if (!any) {
-                send(sender, "command.inspect.empty", Map.of("player", target.getName()));
+                send(reply, "command.inspect.empty", Map.of("player", target.getName()));
             }
         });
         return Command.SINGLE_SUCCESS;
@@ -922,7 +942,7 @@ public final class GlintworkCommand {
 
     private int transactions(CommandContext<CommandSourceStack> context) {
         CommandSender sender = context.getSource().getSender();
-        List<Map<String, String>> lines = Reports.transactions(tools.transactions().open());
+        List<Map<String, String>> lines = Reports.transactions(tools.transactions().open(), tools.zone());
         send(sender, lines.isEmpty() ? "command.transactions.empty" : "command.transactions.header",
             Map.of("count", Integer.toString(lines.size())));
         lines.forEach(line -> send(sender, "command.transactions.line", line));
@@ -999,8 +1019,26 @@ public final class GlintworkCommand {
         return sender instanceof Player player ? player.locale() : null;
     }
 
+    /** {@code sender}, or for a remote console, which hears only what is said while a command runs, the console. */
+    static CommandSender answers(CommandSender sender, Supplier<CommandSender> console) {
+        return sender instanceof RemoteConsoleCommandSender ? console.get() : sender;
+    }
+
     /**
-     * Runs the import the sender named, and shows its report to the sender on the global thread once it ends.
+     * The sender that gets what a command says after it returns. A remote console is first told with the message
+     * {@code key} that the answer shows in the server console.
+     */
+    private CommandSender later(CommandSender sender, String key) {
+        if (!(sender instanceof RemoteConsoleCommandSender)) {
+            return sender;
+        }
+        send(sender, key, Map.of());
+        return answers(sender, tools.console());
+    }
+
+    /**
+     * Runs the import the sender named, and shows its report to the sender, or to the server console for a remote
+     * console, on the global thread once it ends.
      *
      * @param dryRun whether nothing is written
      */
@@ -1012,13 +1050,14 @@ public final class GlintworkCommand {
             send(sender, "command.import.unknown", Map.of("source", source));
             return 0;
         }
+        CommandSender reply = later(sender, "command.import.later");
         tools.imports().run(importer, dryRun).whenComplete((outcome, failure) -> scheduler.global(() -> {
             if (failure != null) {
-                send(sender, "command.import.failed", Map.of("reason", String.valueOf(failure.getMessage())));
+                send(reply, "command.import.failed", Map.of("reason", String.valueOf(failure.getMessage())));
                 return;
             }
             ImportChat.lines(outcome, importer.displayName(), source, dryRun)
-                .forEach(line -> send(sender, line.key(), line.details()));
+                .forEach(line -> send(reply, line.key(), line.details()));
         }));
         return Command.SINGLE_SUCCESS;
     }
@@ -1042,15 +1081,16 @@ public final class GlintworkCommand {
                 .forEach(line -> send(sender, "command.import.permissions.line", Map.of("line", line)));
             return Command.SINGLE_SUCCESS;
         }
+        CommandSender reply = later(sender, "command.later");
         tools.grants().get().get().whenComplete((lines, failure) -> scheduler.global(() -> {
             if (failure != null) {
-                send(sender, "command.import.permissions.failed",
+                send(reply, "command.import.permissions.failed",
                     Map.of("reason", String.valueOf(failure.getMessage())));
             } else if (lines.isEmpty()) {
-                send(sender, "command.import.permissions.none-held", Map.of());
+                send(reply, "command.import.permissions.none-held", Map.of());
             } else {
-                send(sender, "command.import.permissions.grants", Map.of());
-                lines.forEach(line -> send(sender, "command.import.permissions.line", Map.of("line", line)));
+                send(reply, "command.import.permissions.grants", Map.of());
+                lines.forEach(line -> send(reply, "command.import.permissions.line", Map.of("line", line)));
             }
         }));
         return Command.SINGLE_SUCCESS;

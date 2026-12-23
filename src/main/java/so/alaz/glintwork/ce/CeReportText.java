@@ -1,13 +1,13 @@
 package so.alaz.glintwork.ce;
 
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import so.alaz.glintwork.ServerTime;
 import so.alaz.taffy.platform.ImportReport;
 
 /** Writes the text of the report file of an import. */
@@ -22,9 +22,6 @@ final class CeReportText {
 
     static final String OPEN = "Fix what the lines above name, then run the import again.";
 
-    private static final DateTimeFormatter TIME =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC);
-
     private CeReportText() {
     }
 
@@ -33,9 +30,10 @@ final class CeReportText {
      *
      * @param dryRun whether nothing was written
      * @param time when the import ran
+     * @param zone the time zone the file gives the time in
      * @param version the version of Glintwork
      */
-    record Head(boolean dryRun, Instant time, String version) {
+    record Head(boolean dryRun, Instant time, ZoneId zone, String version) {
     }
 
     /** The text of the report file: LF line ends, a line feed at the end. */
@@ -46,7 +44,7 @@ final class CeReportText {
         lines.add("Glintwork import report");
         lines.add("Source: CrazyEnchantments");
         lines.add("Run: " + (head.dryRun() ? "preview, nothing was written" : "apply"));
-        lines.add("Time: " + TIME.format(head.time()) + " UTC");
+        lines.add("Time: " + ServerTime.text(head.time(), head.zone()));
         lines.add("Glintwork: " + head.version());
         lines.add("Totals: " + flat.read() + " read, " + flat.importedCount()
             + (head.dryRun() ? " to change, " : " changed, ") + flat.skippedCount() + " not imported, "
@@ -69,10 +67,13 @@ final class CeReportText {
         } else if (head.dryRun()) {
             lines.add("Run /glintwork import " + CeImporter.ID + " apply to make these changes. Each changed file is"
                 + " copied to " + CeImporter.BACKUPS + " first.");
-        } else if (CeAliasSwitch.reloads(flat)) {
-            lines.add("Run /glintwork reload to put the changed files in effect.");
         } else {
-            lines.add(RESTART);
+            if (CeAliasSwitch.reloads(flat)) {
+                lines.add("Run /glintwork reload to put the changed files in effect.");
+            }
+            if (CeAliasSwitch.restarts(flat)) {
+                lines.add(RESTART);
+            }
         }
         return String.join("\n", lines) + "\n";
     }

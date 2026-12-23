@@ -15,6 +15,7 @@ class CeLayoutImportTest {
     private static final String SOURCE = "config.yml of CrazyEnchantments: ";
     private static final String FROM_ONE = " CrazyEnchantments counts slots from 1, Glintwork from 0.";
     private static final String BLACKSMITH = "  blacksmith:\n    slot: 42\n    material: ANVIL\n";
+    private static final String COMMON = "  common:\n    slot: 19\n    material: BOOK\n";
 
     private final YamlConfiguration source = CeConfigFixture.source();
     private final MemoryFile categories = CeConfigFixture.categories();
@@ -316,6 +317,73 @@ class CeLayoutImportTest {
             .endsWith("  info:\n    slot: 49\n    material: COMPASS\n  blacksmith:\n    slot: 4\n"
                 + "    material: SMITHING_TABLE\n");
         assertThat(read().buttons()).contains(new ShopFile.Button("blacksmith", 4, "SMITHING_TABLE"));
+    }
+
+    @Test
+    void aCategoryTheFileLacksOnAHeldSlotGetsTheNextFreeSlot() {
+        shop.text = SHIPPED.replace(COMMON, "");
+        source.set("Categories.Common.Slot", 40);
+        source.set("Categories.Common.Item", "EMERALD");
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).containsExactly("menus/shop.yml: categories.common added with slot 44 and"
+            + " material EMERALD. Slot 39 (40 in CrazyEnchantments, which counts from 1) holds buttons.scrolls.");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(CeConfigFixture.parse(shop.text).getInt("categories.common.slot")).isEqualTo(44);
+        assertThat(CeConfigFixture.parse(shop.text).getString("categories.common.material")).isEqualTo("EMERALD");
+        assertThat(read().rows()).isEqualTo(6);
+    }
+
+    @Test
+    void theSearchForAFreeSlotGoesOnFromTheTop() {
+        shop.text = SHIPPED.replace(COMMON, "").replace("slot: 49", "slot: 53");
+        source.set("Categories.Common.Slot", 54);
+        source.set("Categories.Common.Item", "EMERALD");
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).containsExactly("menus/shop.yml: categories.common added with slot 0 and"
+            + " material EMERALD. Slot 53 (54 in CrazyEnchantments, which counts from 1) holds buttons.info.");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(CeConfigFixture.parse(shop.text).getInt("categories.common.slot")).isZero();
+    }
+
+    @Test
+    void aCategoryWithNoFreeSlotIsNotAddedAndSaysWhy() {
+        StringBuilder full = new StringBuilder("config-version: 1\nrows: 1\nfiller: GRAY_STAINED_GLASS_PANE\n"
+            + "unavailable: BARRIER\ncategories:\n  rare:\n    slot: 8\n    material: WRITABLE_BOOK\nbuttons:\n");
+        List<String> names = List.of("lost-books", "dust", "scrolls", "crystals", "scrambler", "blacksmith", "tinkerer",
+            "info");
+        for (int slot = 0; slot < names.size(); slot++) {
+            full.append("  ").append(names.get(slot)).append(":\n    slot: ").append(slot)
+                .append("\n    material: STONE\n");
+        }
+        shop.text = full.toString();
+        source.set("Categories.Common.Slot", 1);
+        source.set("Categories.Common.Item", "EMERALD");
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).containsExactly("menus/shop.yml: categories.common is not added, as slot 0 holds"
+            + " buttons.lost-books and every other slot of the shop holds a button. The shop does not sell the category"
+            + " common until categories.common has a slot and material in menus/shop.yml: add them by hand.");
+        assertThat(CeLineKind.of(true, report.skipped().getFirst())).isEqualTo(CeLineKind.BY_HAND);
+        assertThat(shop.writes).isZero();
+    }
+
+    @Test
+    void aCategoryTheFileHasKeepsItsSlotWhenTheNewOneIsHeld() {
+        source.set("Categories.Common.Slot", 40);
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).singleElement().asString().startsWith("menus/shop.yml: categories.common.slot 39"
+            + " is not imported. The file would not load with it:");
+        assertThat(CeConfigFixture.parse(shop.text).getInt("categories.common.slot")).isEqualTo(19);
+        assertThat(shop.writes).isZero();
     }
 
     @Test

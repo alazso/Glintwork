@@ -187,6 +187,11 @@ public final class CeAliasSwitch implements Importer {
         return report.importedCount() > switched;
     }
 
+    /** Whether an apply run with {@code report} turned {@code import.ce-aliases} on, which a restart puts in effect. */
+    public static boolean restarts(ImportReport report) {
+        return report.imported().stream().anyMatch(line -> line.startsWith(LINE));
+    }
+
     @Override
     public String id() {
         return importer.id();

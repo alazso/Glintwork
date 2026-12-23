@@ -3,6 +3,8 @@ package so.alaz.glintwork.ce;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import so.alaz.taffy.platform.ImportReport;
@@ -39,7 +41,7 @@ class CeReportTextTest {
     }
 
     private static String text(boolean dryRun, CeReport report, CeItemSample sample) {
-        return CeReportText.file(new CeReportText.Head(dryRun, TIME, "0.3.0"), report, sample);
+        return CeReportText.file(new CeReportText.Head(dryRun, TIME, ZoneOffset.UTC, "0.3.0"), report, sample);
     }
 
     private static String body(String text) {
@@ -52,7 +54,7 @@ class CeReportTextTest {
             Glintwork import report
             Source: CrazyEnchantments
             Run: preview, nothing was written
-            Time: 2026-12-22 15:30:00 UTC
+            Time: 2026-12-22 15:30:00 +00:00
             Glintwork: 0.3.0
             Totals: 412 read, 2 to change, 2 not imported, 1 notes
 
@@ -103,10 +105,18 @@ class CeReportTextTest {
 
         assertThat(body(apply)).isEqualTo(body(preview));
         assertThat(apply).startsWith("Glintwork import report\nSource: CrazyEnchantments\nRun: apply\n"
-            + "Time: 2026-12-22 15:30:00 UTC\nGlintwork: 0.3.0\n"
+            + "Time: 2026-12-22 15:30:00 +00:00\nGlintwork: 0.3.0\n"
             + "Totals: 412 read, 2 changed, 2 not imported, 1 notes\n\n== config.yml ==\n");
         assertThat(apply).endsWith("\n== Next ==\nRun /glintwork reload to put the changed files in effect.\n");
         assertThat(preview).contains("Run: preview, nothing was written\n");
+    }
+
+    @Test
+    void theTimeIsGivenInTheZoneOfTheServerWithItsOffset() {
+        String text = CeReportText.file(new CeReportText.Head(true, Instant.parse("2026-12-23T05:26:32Z"),
+            ZoneId.of("America/Los_Angeles"), "0.3.0"), small(), SAMPLE);
+
+        assertThat(text).contains("\nTime: 2026-12-22 21:26:32 -08:00\n");
     }
 
     @Test
@@ -224,5 +234,17 @@ class CeReportTextTest {
         assertThat(text(false, report, SAMPLE)).endsWith("\n== Next ==\nRestart the server without CrazyEnchantments"
             + " to put import.ce-aliases in effect.\n");
         assertThat(text(true, report, SAMPLE)).contains("\n== Next ==\nRun /glintwork import crazyenchantments apply");
+    }
+
+    @Test
+    void anApplyThatChangedFilesAndTurnedTheAliasesOnNamesTheReloadAndTheRestart() {
+        CeReport report = new CeReport(List.of(section("config.yml", true, ImportReport.builder()
+            .imported("categories.yml: common cost 20 xp_levels to 35 xp_levels")
+            .imported("config.yml: import.ce-aliases false to true"))));
+
+        assertThat(text(false, report, SAMPLE)).endsWith("\n== Next ==\nRun /glintwork reload to put the changed files"
+            + " in effect.\nRestart the server without CrazyEnchantments to put import.ce-aliases in effect.\n");
+        assertThat(text(true, report, SAMPLE)).endsWith("\n== Next ==\nRun /glintwork import crazyenchantments apply"
+            + " to make these changes. Each changed file is copied to backups/import first.\n");
     }
 }

@@ -1,7 +1,6 @@
 package so.alaz.glintwork.hook;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -12,6 +11,7 @@ import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
 import org.bukkit.entity.LivingEntity;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.ServerTime;
 import so.alaz.glintwork.engine.Relations;
 import so.alaz.taffy.hooks.HookState;
 import so.alaz.taffy.hooks.HookStatus;
@@ -38,7 +38,7 @@ public final class RelationProvider implements Relations {
      * @param sources the sources, asked in this order
      * @param errors receives the first throw and the first unknown answer of each source, under
      *     {@code relations.<name>}
-     * @param clock dates the last failure of a source
+     * @param clock dates the last failure of a source, in its zone
      */
     public RelationProvider(List<RelationSource> sources, BiConsumer<String, Throwable> errors, Clock clock) {
         this.sources = List.copyOf(sources);
@@ -181,7 +181,7 @@ public final class RelationProvider implements Relations {
 
         void thrown(Throwable failure) {
             count.incrementAndGet();
-            last = failure.getClass().getSimpleName() + " at " + Instant.now(clock);
+            last = failure.getClass().getSimpleName() + " at " + ServerTime.text(clock.instant(), clock.getZone());
             if (thrownReported.compareAndSet(false, true)) {
                 errors.accept(source, failure);
             }
@@ -189,7 +189,7 @@ public final class RelationProvider implements Relations {
 
         void unknown(String word) {
             count.incrementAndGet();
-            last = "an unknown answer at " + Instant.now(clock);
+            last = "an unknown answer at " + ServerTime.text(clock.instant(), clock.getZone());
             if (unknownReported.compareAndSet(false, true)) {
                 errors.accept(source, new IllegalStateException(name + " answered " + word));
             }

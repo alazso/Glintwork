@@ -66,6 +66,32 @@ class CeConfigImportTest {
     }
 
     @Test
+    void theDefaultFileOf281GivesNoSkippedLineAndChangesNothing() throws Exception {
+        String folder = System.getenv(CeSettingsDefaultsTest.SOURCE_281);
+        assumeTrue(folder != null && !folder.isBlank(), CeSettingsDefaultsTest.SOURCE_281 + " names no folder");
+        YamlConfiguration defaults = new YamlConfiguration();
+        defaults.loadFromString(Files.readString(Path.of(folder, CeConfigFixture.FILE)));
+
+        untouched(defaults, 364);
+    }
+
+    @Test
+    void thePrefixOfCrazyEnchantments281GivesNoLine() {
+        source.set("Settings.Prefix", "&8[&aCrazyEnchantments&8]: ");
+
+        ImportReport report = run(false);
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).isEmpty();
+        assertThat(categories.writes + config.writes + shop.writes + lang.writes).isZero();
+
+        source.set("Settings.Prefix", "&8[&aMyServer&8]: ");
+
+        assertThat(run(false).skipped()).containsExactly(SOURCE + "Settings.Prefix is not imported. Glintwork has no"
+            + " prefix.");
+    }
+
+    @Test
     void aPreviewReportsWhatARealRunDoesAndWritesNothing() {
         source.set("Categories.Common.Cost", 35);
         source.set("Settings.EnchantmentOptions.Limit.Default-Limit", 5);
@@ -201,7 +227,8 @@ class CeConfigImportTest {
             SOURCE + "Categories.Rare.Glowing false is not imported. Glintwork has no such setting for a shop"
                 + " button.");
         assertThat(report.imported()).containsExactly("config.yml: shop.items.scrambler {enabled: true, cost: 25,"
-            + " currency: xp_levels} to {enabled: true, cost: 100, currency: money}");
+            + " currency: xp_levels} to {enabled: true, cost: 100, currency: money}. The cost comes with money, the"
+            + " currency CrazyEnchantments charged it in.");
         assertThat(config.writes).isEqualTo(1);
         assertThat(report.read()).isEqualTo(CeConfigFixture.leaves(source));
     }
@@ -282,10 +309,29 @@ class CeConfigImportTest {
         assertThat(CeConfigImport.apply(target, List.of(new YamlTarget.Change("categories.common.cost", "30")), null,
             report)).isTrue();
 
-        assertThat(report.build().skipped()).containsExactly("categories.yml: categories.common.cost and"
-            + " categories.common.rarity 60 and 2 is not imported. The file would not load with it:"
+        assertThat(report.build().skipped()).containsExactly("categories.yml: categories.common.cost 60 and"
+            + " categories.common.rarity 2 are not imported. The file would not load with them:"
             + " categories.common.cost is above 50");
         assertThat(target.yaml().getInt("categories.common.rarity")).isEqualTo(1);
+    }
+
+    @Test
+    void threeChangesInAFormTheImportDoesNotChangeNameEachKeyWithItsValue() throws Exception {
+        ImportReport.Builder report = ImportReport.builder();
+        MemoryFile flow = new MemoryFile("categories.yml", "categories: {common: {cost: 20, rarity: 1, name: a}}\n");
+        YamlTarget target = YamlTarget.open(flow, yaml -> Optional.empty(), "no category", report);
+
+        assertThat(CeConfigImport.apply(target, List.of(new YamlTarget.Change("categories.common.cost", "30"),
+            new YamlTarget.Change("categories.common.rarity", "2"),
+            new YamlTarget.Change("categories.common.name", "b")), null, report)).isFalse();
+        assertThat(CeConfigImport.apply(target, List.of(new YamlTarget.Change("categories.common.cost", "30")), null,
+            report)).isFalse();
+
+        assertThat(report.build().skipped()).containsExactly("categories.yml: categories.common.cost could not be set"
+            + " to 30, categories.common.rarity to 2 and categories.common.name to b. The file writes them in a form"
+            + " the import does not change. Set them by hand.", "categories.yml: categories.common.cost could not be"
+            + " set to 30. The file writes it in a form the import does not change. Set it by hand.");
+        assertThat(target.changed()).isFalse();
     }
 
     private void ultimate() {
