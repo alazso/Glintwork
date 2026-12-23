@@ -708,11 +708,37 @@ class CeImporterTest {
         assertThat(report.imported()).containsExactly("viper: max-level 3 to 7",
             "groups.yml: block-groups.blast_blocks is now the 2 blocks of Block-List");
         assertThat(report.skipped()).containsExactly(
-            "lang/en.yml changed while the import ran, so nothing was written to it. Import again.");
+            "lang/en.yml changed while the import ran, so no text of config.yml was written. Import again.",
+            "lang/en.yml changed while the import ran, so no name or description was written. Import again.",
+            "lang/en.yml changed while the import ran, so no text of Tinker.yml was written. Import again.");
         assertThat(report.warnings()).noneMatch(line -> line.contains("lang/en.yml") || line.startsWith("Items made")
-            || line.startsWith("Keep plugins"));
+            || line.equals(CeTextImport.REMEMBERED));
         assertThat(Files.readString(data.resolve("lang/en.yml"))).isEqualTo(edited);
         assertThat(copies()).noneMatch(copy -> copy.contains("en.yml"));
+    }
+
+    @Test
+    void aLanguageFileThatChangedMeanwhileGetsItsLineUnderEachFileWhoseTextsWereNotWritten() throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Settings.InvName", "&4My Shop");
+        config(yaml);
+        write(SOURCE.replace("'&7Viper'", "'&7Venom'"));
+        blocks("STONE", "GOLD_BLOCK");
+        String edited = Files.readString(data.resolve("lang/en.yml")) + "# edited\n";
+        beforeBlocks = () -> Files.writeString(data.resolve("lang/en.yml"), edited);
+
+        CeReport report = importer.sections(false);
+
+        assertThat(section(report, "config.yml").lines().skipped()).containsExactly(
+            "lang/en.yml changed while the import ran, so no text of config.yml was written. Import again.");
+        assertThat(section(report, "config.yml").lines().imported()).isEmpty();
+        assertThat(section(report, "Enchantments.yml").lines().skipped()).containsExactly(
+            "lang/en.yml changed while the import ran, so no name or description was written. Import again.");
+        assertThat(section(report, "Enchantments.yml").lines().imported()).containsExactly("viper: max-level 3 to 7");
+        assertThat(section(report, "Tinker.yml").present()).isFalse();
+        assertThat(section(report, "Tinker.yml").lines().skipped()).isEmpty();
+        assertThat(report.open()).isTrue();
+        assertThat(Files.readString(data.resolve("lang/en.yml"))).isEqualTo(edited);
     }
 
     @Test
@@ -915,10 +941,15 @@ class CeImporterTest {
 
     /** A category of its own in the settings, with a shop button and a name, that Viper is found in. */
     private void ultimate() throws IOException {
+        ultimate("&5Ultimate");
+    }
+
+    /** The settings and enchantments of {@link #ultimate()}, with the category shown as {@code name}. */
+    private void ultimate(String name) throws IOException {
         YamlConfiguration yaml = CeConfigFixture.source();
         yaml.set("Categories.Ultimate.Slot", 14);
         yaml.set("Categories.Ultimate.Item", "NETHER_STAR");
-        yaml.set("Categories.Ultimate.Name", "&5Ultimate");
+        yaml.set("Categories.Ultimate.Name", name);
         yaml.set("Categories.Ultimate.EnchOptions.SuccessPercent.Min", 20);
         yaml.set("Categories.Ultimate.EnchOptions.SuccessPercent.Max", 60);
         yaml.set("Categories.Ultimate.EnchOptions.DestroyPercent.Min", 5);
@@ -945,6 +976,29 @@ class CeImporterTest {
         assertThat(apply.imported()).first().asString().startsWith("categories.yml: ultimate added with rarity 0,");
         TreeMap<String, String> after = tree();
         assertThat(after.get("Glintwork/enchantments/viper.yml")).contains("categories: [common, rare, ultimate]");
+
+        ImportReport again = importer.work(false);
+        assertThat(again.imported()).isEmpty();
+        assertThat(again.skipped()).isEmpty();
+        assertThat(tree()).isEqualTo(after);
+    }
+
+    @Test
+    void aLaterChangeOfTheNameOfAnAddedCategoryIsImported() throws IOException {
+        ultimate();
+        importer.work(false);
+        ultimate("&5Godly");
+        TreeMap<String, String> before = tree();
+
+        ImportReport preview = importer.work(true);
+
+        assertThat(tree()).isEqualTo(before);
+        ImportReport apply = importer.work(false);
+        assertThat(preview).isEqualTo(apply);
+        assertThat(apply.imported()).containsExactly("lang/en.yml: category.ultimate.name Ultimate to Godly");
+        assertThat(apply.skipped()).isEmpty();
+        TreeMap<String, String> after = tree();
+        assertThat(after.get("Glintwork/lang/en.yml")).contains("category.ultimate.name: \"Godly\"");
 
         ImportReport again = importer.work(false);
         assertThat(again.imported()).isEmpty();

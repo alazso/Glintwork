@@ -107,17 +107,51 @@ class CeCategoryNamesTest {
     }
 
     @Test
-    void aNameTheFileHoldsIsKept() {
-        lang.text = SHIPPED.replace("  mythical:\n", "  ultimate:\n    name: \"Best\"\n  mythical:\n")
-            + "category.heroic.name: Hero\n";
+    void aNameTheFileHoldsIsKeptWhileItShowsTheNameOfTheCategory() {
+        lang.text = SHIPPED + "category.ultimate.name: \"<bold>Ultimate\"\ncategory.heroic.name: Hero\n";
         String before = lang.text;
         category("Ultimate", "&5Ultimate");
-        category("Heroic", "{prefix}");
+        category("Heroic", null);
 
         ImportReport report = run();
 
         assertThat(report.imported()).isEmpty();
         assertThat(report.skipped()).isEmpty();
+        assertThat(lang.text).isEqualTo(before);
+        assertThat(lang.writes).isZero();
+    }
+
+    @Test
+    void aChangedNameReplacesTheNameTheFileHoldsBehindItsStyle() {
+        lang.text = SHIPPED + "category.ultimate.name: \"<bold>Ultimate\"\ncategory.heroic.name: \"Heroic\"\n";
+        category("Ultimate", "&5Godly");
+        category("Heroic", "&6Hero");
+
+        ImportReport preview = run(false, true);
+        ImportReport report = run();
+
+        assertThat(preview).isEqualTo(report);
+        assertThat(report.imported()).containsExactly("lang/en.yml: category.ultimate.name <bold>Ultimate to"
+            + " <bold>Godly", "lang/en.yml: category.heroic.name Heroic to Hero");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(lang.text).isEqualTo(SHIPPED + "category.ultimate.name: \"<bold>Godly\"\n"
+            + "category.heroic.name: \"Hero\"\n");
+        assertThat(lang.writes).isEqualTo(1);
+        assertThat(run().imported()).isEmpty();
+        assertThat(lang.writes).isEqualTo(1);
+    }
+
+    @Test
+    void aNameThatCannotBeWrittenGetsALineAndLeavesTheNameTheFileHolds() {
+        lang.text = SHIPPED + "category.heroic.name: Hero\n";
+        String before = lang.text;
+        category("Heroic", "{prefix}");
+
+        ImportReport report = run();
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).containsExactly(SOURCE + "Categories.Heroic.Name is not imported as written. Set"
+            + " category.heroic.name in lang/en.yml by hand.");
         assertThat(lang.text).isEqualTo(before);
         assertThat(lang.writes).isZero();
     }

@@ -27,6 +27,10 @@ public final class CeTextImport {
 
     /** The most characters of a description that fit the tooltip of a book. */
     static final int WIDTH = 105;
+    /** The warning of a run that writes a name. */
+    static final String REMEMBERED = "Glintwork recognises the lore of items CrazyEnchantments enchanted by the names"
+        + " of plugins/CrazyEnchantments/Enchantments.yml, which it remembers at each start. Keep the file until"
+        + " Glintwork has started with it once.";
 
     private static final String PREFIX = "{prefix}";
 
@@ -106,8 +110,7 @@ public final class CeTextImport {
                 + " their own texts for these enchantments.");
         }
         if (accepted.stream().anyMatch(edit -> edit.leaf().equals("name"))) {
-            report.warning("Keep plugins/CrazyEnchantments/Enchantments.yml in place. Glintwork reads the names in it"
-                + " to recognise the lore of items CrazyEnchantments enchanted.");
+            report.warning(REMEMBERED);
         }
     }
 

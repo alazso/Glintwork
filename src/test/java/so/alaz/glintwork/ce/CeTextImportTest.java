@@ -19,8 +19,9 @@ class CeTextImportTest {
 
     private static final String BODY = "Bites the one you hit.";
     private static final List<String> TRAILER = List.of("", "&6Found in:", "&7 - &a&l&nCommon");
-    private static final String KEEP = "Keep plugins/CrazyEnchantments/Enchantments.yml in place. Glintwork reads the"
-        + " names in it to recognise the lore of items CrazyEnchantments enchanted.";
+    private static final String KEEP = "Glintwork recognises the lore of items CrazyEnchantments enchanted by the"
+        + " names of plugins/CrazyEnchantments/Enchantments.yml, which it remembers at each start. Keep the file until"
+        + " Glintwork has started with it once.";
 
     private final CeAliases aliases = CeAliases.load();
     private final CeDefaults defaults = defaults(CeDefaults.load());

@@ -19,7 +19,8 @@ import so.alaz.taffy.platform.ImportReport;
  * Gives the categories a server added to the {@code config.yml} of CrazyEnchantments their name in a language file
  * of Glintwork, as {@code category.<id>.name}. The name is the {@code Name} of the category as plain text on one
  * line, without the colour codes of CrazyEnchantments, or the key of the category when {@code Name} is missing or
- * cannot be written so. A name the language file already holds is kept.
+ * cannot be written so. A name the language file already holds keeps the style tags it starts with and is changed
+ * only when {@code Name} gives another text.
  */
 final class CeCategoryNames {
 
@@ -37,7 +38,7 @@ final class CeCategoryNames {
      * @param lang the language file of the default locale
      * @param dryRun whether nothing is written
      * @param report receives one imported line for each name set or to set, and a skipped line for each name that
-     *     is not set or not taken from {@code Name}
+     *     is not set or not taken from {@code Name}, also when the language file holds a name already
      * @throws IOException when {@code lang} cannot be read or written
      */
     static void run(Map<String, ConfigurationSection> categories, boolean latin1, ImportFile lang, boolean dryRun,
@@ -76,27 +77,38 @@ final class CeCategoryNames {
         }
         String text = before;
         Map<String, String> accepted = new LinkedHashMap<>();
+        List<String> lines = new ArrayList<>();
         for (Map.Entry<String, String> entry : wanted.entrySet()) {
             String name = entry.getKey();
             String key = key(name);
-            if (current.isString(key)) {
-                continue;
-            }
-            if (unusable.contains(name)) {
+            String held = current.isString(key) ? current.getString(key) : null;
+            String value = entry.getValue();
+            if (held != null) {
+                if (unusable.contains(name)) {
+                    report.skipped(CeConfigImport.SOURCE + "Categories." + name + ".Name is not imported as written."
+                        + " Set " + key + " in " + lang.name() + " by hand.");
+                    continue;
+                }
+                value = CeLangText.style(held) + value;
+                if (!categories.get(name).contains("Name") || value.equals(held)) {
+                    continue;
+                }
+            } else if (unusable.contains(name)) {
                 report.skipped(CeConfigImport.SOURCE + "Categories." + name + ".Name is not imported as written. The"
                     + " category is named " + name + ", its key. Set " + key + " in " + lang.name() + " by hand.");
             }
             Map<String, Object> expected = leaves(current);
-            expected.put(key, entry.getValue());
-            Optional<String> changed = LangEdit.set(text, key, entry.getValue());
+            expected.put(key, value);
+            Optional<String> changed = LangEdit.set(text, key, value);
             YamlConfiguration check = changed.map(CeCategoryNames::parse).orElse(null);
             if (check == null || !expected.equals(leaves(check))) {
-                report.skipped(failed(lang, name, entry.getValue(), FORM));
+                report.skipped(failed(lang, name, value, FORM));
                 continue;
             }
             text = changed.get();
             current = check;
-            accepted.put(name, entry.getValue());
+            accepted.put(name, value);
+            lines.add(lang.name() + ": " + key + " " + (held == null ? "none" : held) + " to " + value);
         }
         if (accepted.isEmpty()) {
             return;
@@ -106,7 +118,7 @@ final class CeCategoryNames {
                 "the file changed while the import ran")));
             return;
         }
-        accepted.forEach((name, value) -> report.imported(lang.name() + ": " + key(name) + " none to " + value));
+        lines.forEach(report::imported);
     }
 
     private static String key(String name) {
