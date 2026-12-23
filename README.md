@@ -1,5 +1,5 @@
 ![glintwork-title-compressed](https://cdn.modrinth.com/data/cached_images/b14d604e84543e8958b370adcec78833b3de1214.png)
-**Glintwork** adds **custom enchantments** to Paper and Folia, with an in-game book shop, a searchable enchantment guide and the tools to create custom enchantments in using plain YAML.
+**Glintwork** adds **custom enchantments** to Paper and Folia, with an in-game book shop, a searchable enchantment guide and the tools to create custom enchantments using plain YAML.
 
 | In the shop | What it's good for |
 | --- | --- |
@@ -25,7 +25,7 @@ Check edits with `/gw validate` and apply them with `/gw reload`. If an enchantm
 
 ## Coming from CrazyEnchantments?
 
-Glintwork attempts to read all supported books and items from CrazyEnchantments. Any unsupported enchantments stay on the item but will remain inactive. You'll need to reapply any  custom settings yourself.
+Glintwork attempts to read all supported books and items from CrazyEnchantments. Any unsupported enchantments stay on the item but will remain inactive. Run `/gw import crazyenchantments` to see which of your edited settings carry over, then add `apply` to make the changes.
 
 If you're switching, remove the CrazyEnchantments jar and keep its data folder in place, Glintwork will do the rest.
 
@@ -35,4 +35,4 @@ If you're switching, remove the CrazyEnchantments jar and keep its data folder i
 
 **Paper 26.1.2 build 66 or newer · Folia support · Java 25 · No required plugins**
 
-[Setup guide](https://github.com/alazso/Glintwork/blob/v0.2.0/README.md#install-the-alpha) · [Browse all enchantments](https://github.com/alazso/Glintwork/tree/v0.2.0/src/main/resources/enchantments) · [Discord](https://discord.gg/m3AKQfrMS5) · [Report a bug](https://github.com/alazso/Glintwork/issues)
+[Setup guide](https://alaz.so/glintwork/docs/getting-started) · [Browse all enchantments](https://github.com/alazso/Glintwork/tree/v0.2.0/src/main/resources/enchantments) · [Discord](https://discord.gg/m3AKQfrMS5) · [Report a bug](https://github.com/alazso/Glintwork/issues)
