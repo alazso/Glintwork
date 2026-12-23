@@ -158,4 +158,57 @@ class YamlEditTest {
         assertThat(set("a: 'open\n", "a", "2")).isEmpty();
         assertThat(set("a: \"b\"c\n", "a", "2")).isEmpty();
     }
+
+    private static Optional<String> remove(String text, String path) {
+        return YamlEdit.remove(text, List.of(path.split("\\.")));
+    }
+
+    @Test
+    void aRemovedKeyTakesTheLinesBeneathItAndLeavesTheCommentsAroundIt() {
+        assertThat(remove(TEXT, "categories.common")).contains(TEXT.replace("""
+              common:
+                rarity: 1
+                cost: 20   # books
+                success: {min: 40, max: 90}
+                levels: 2
+                color: gray
+            """, ""));
+        assertThat(remove(TEXT, "categories.rare")).contains(TEXT.replace("""
+              rare:
+                cost: "40"
+                name: 'It''s rare'  # shown
+                color: aqua
+            """, ""));
+        assertThat(remove(TEXT, "categories.common.color")).contains(TEXT.replace("    color: gray\n", ""));
+        assertThat(remove(TEXT, "categories.common.success")).contains(
+            TEXT.replace("    success: {min: 40, max: 90}\n", ""));
+        assertThat(remove(TEXT, "enchanting")).contains(TEXT.replace("""
+            enchanting:
+              # The limit.
+              limit: 10
+              grindstone-removes: false
+            """, ""));
+        assertThat(remove(TEXT, "config-version")).contains(TEXT.replace("config-version: 1\n", ""));
+        assertThat(remove("a:\n  b: 1\n  # inside\n  c: 2\n# after\n", "a")).contains("# after\n");
+        assertThat(remove("a: 1\nb: 2", "b")).contains("a: 1");
+    }
+
+    @Test
+    void aRemovalKeepsLineEndingsAndAByteOrderMark() {
+        String windows = "\uFEFF" + TEXT.replace("\n", "\r\n");
+
+        assertThat(remove(windows, "categories.common.color")).contains(windows.replace("    color: gray\r\n", ""));
+        assertThat(remove("\uFEFFa: 1\nb: 2\n", "a")).contains("\uFEFFb: 2\n");
+    }
+
+    @Test
+    void aKeyThatIsNotOnItsOwnLinesIsNotRemoved() {
+        assertThat(remove(TEXT, "categories.epic")).isEmpty();
+        assertThat(remove(TEXT, "other.key")).isEmpty();
+        assertThat(remove("\"a\": 1\n", "a")).isEmpty();
+        assertThat(remove("a: 1\na: 2\n", "a")).isEmpty();
+        assertThat(remove("a:\n\tb: 1\n", "a.b")).isEmpty();
+        assertThat(remove("a: {b: 1, c: 2}\n", "a.b")).isEmpty();
+        assertThat(remove("  a: 1\n", "a")).isEmpty();
+    }
 }

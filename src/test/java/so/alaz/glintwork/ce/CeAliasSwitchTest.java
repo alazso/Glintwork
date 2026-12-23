@@ -1,7 +1,9 @@
 package so.alaz.glintwork.ce;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -263,18 +265,51 @@ class CeAliasSwitchTest {
 
     /** The import of a server whose CrazyEnchantments {@code config.yml} is the default with {@code edits} made. */
     private CeAliasSwitch real(Consumer<YamlConfiguration> edits) throws IOException {
+        CeImporter real = importer(edits, mock(Scheduler.class));
+        return new CeAliasSwitch(real, (dryRun, file) -> CompletableFuture.completedFuture(real.work(dryRun, file)),
+            source, data, queued::add);
+    }
+
+    private CeImporter importer(Consumer<YamlConfiguration> edits, Scheduler scheduler) throws IOException {
         YamlConfiguration yaml = CeConfigFixture.source();
         edits.accept(yaml);
         Files.writeString(source.resolve("config.yml"), yaml.saveToString());
         Files.writeString(data.resolve("categories.yml"), CeConfigFixture.shipped("/categories.yml"));
         CeAliases aliases = CeAliases.load();
         CeDefaults defaults = CeDefaults.load();
-        CeImporter real = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, Set::of, Set::of),
+        return new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, Set::of, Set::of),
             new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()),
-            new CeConfigImport(CeConfigFixture.DEFAULTS), CeFilesFixture.files(), () -> "en", mock(Scheduler.class));
-        return new CeAliasSwitch(real, (dryRun, file) -> CompletableFuture.completedFuture(real.work(dryRun, file)),
-            source, data, queued::add);
+            new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
+            scheduler);
     }
+
+    @Test
+    void theReportByFileHoldsTheLinesOfTheKeyUnderConfigYml() throws Exception {
+        Scheduler scheduler = mock(Scheduler.class);
+        when(scheduler.async(any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return true;
+        });
+        CeAliasSwitch joined = new CeAliasSwitch(
+            importer(yaml -> yaml.set("Settings.EnchantmentOptions.Limit.Default-Limit", 5), scheduler), source, data,
+            Runnable::run);
+
+        CeReport preview = joined.detailed(true).join();
+        assertThat(Files.readString(config)).isEqualTo(SHIPPED);
+        CeReport applied = joined.detailed(false).join();
+
+        assertThat(applied).isEqualTo(preview);
+        assertThat(applied.sections()).hasSize(9);
+        CeSection section = applied.sections().getFirst();
+        assertThat(section.file()).isEqualTo("config.yml");
+        assertThat(section.lines().imported()).startsWith("config.yml: enchanting.limit 10 to 5").endsWith(IMPORTED);
+        assertThat(section.lines().warnings()).contains(ON);
+        assertThat(applied.flat().imported()).isEqualTo(section.lines().imported());
+        assertThat(backups().stream().filter(copy -> copy.getFileName().toString().startsWith("config.yml.")))
+            .hasSize(1);
+        assertThat(joined.detailed(false).join().flat().imported()).isEmpty();
+    }
+
 
     @Test
     void anImportThatAlsoChangesSettingsWritesTheFileOnceAndKeepsOneCopyOfTheFileAsItWas() throws Exception {

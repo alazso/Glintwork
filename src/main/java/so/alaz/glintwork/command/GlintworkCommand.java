@@ -200,6 +200,7 @@ public final class GlintworkCommand {
      * @param info opens the enchantment info for a player
      * @param blacksmith opens the blacksmith for a player
      * @param importers the imports from other plugins
+     * @param imports runs an import and writes its report
      * @param permissions which permissions of Glintwork stand for those of CrazyEnchantments
      * @param grants gives the lines for the permissions of CrazyEnchantments the permission plugin of the server
      *     holds, or empty on a server without one Glintwork reads
@@ -208,7 +209,8 @@ public final class GlintworkCommand {
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
                         ReviewList transactions, Consumer<Player> shop, Consumer<Player> tinkerer,
                         Consumer<Player> info, Consumer<Player> blacksmith, Importers importers,
-                        CePermissions permissions, Optional<Supplier<CompletableFuture<List<String>>>> grants) {
+                        ImportRunner imports, CePermissions permissions,
+                        Optional<Supplier<CompletableFuture<List<String>>>> grants) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -993,22 +995,13 @@ public final class GlintworkCommand {
             send(sender, "command.import.unknown", Map.of("source", source));
             return 0;
         }
-        importer.run(dryRun).whenComplete((report, failure) -> scheduler.global(() -> {
+        tools.imports().run(importer, dryRun).whenComplete((outcome, failure) -> scheduler.global(() -> {
             if (failure != null) {
                 send(sender, "command.import.failed", Map.of("reason", String.valueOf(failure.getMessage())));
                 return;
             }
-            Map<String, String> counts = Map.of("source", importer.displayName(),
-                "read", Integer.toString(report.read()), "imported", Integer.toString(report.importedCount()),
-                "skipped", Integer.toString(report.skippedCount()),
-                "warnings", Integer.toString(report.warnings().size()));
-            send(sender, dryRun ? "command.import.preview" : "command.import.done", counts);
-            report.imported().forEach(line -> send(sender, "command.import.imported", Map.of("line", line)));
-            report.skipped().forEach(line -> send(sender, "command.import.skipped", Map.of("line", line)));
-            report.warnings().forEach(line -> send(sender, "command.import.warning", Map.of("line", line)));
-            if (dryRun ? report.importedCount() > 0 : CeAliasSwitch.reloads(report)) {
-                send(sender, dryRun ? "command.import.apply" : "command.import.reload", Map.of("source", source));
-            }
+            ImportChat.lines(outcome, importer.displayName(), source, dryRun)
+                .forEach(line -> send(sender, line.key(), line.details()));
         }));
         return Command.SINGLE_SUCCESS;
     }

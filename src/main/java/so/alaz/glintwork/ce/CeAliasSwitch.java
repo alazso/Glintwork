@@ -4,11 +4,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import so.alaz.taffy.config.AtomicWriter;
@@ -37,7 +39,7 @@ public final class CeAliasSwitch implements Importer {
     private static final int KEPT = 20;
 
     private final Importer importer;
-    private final Runs runs;
+    private final Detailed runs;
     private final Path source;
     private final Path dataFolder;
     private final Executor async;
@@ -51,6 +53,13 @@ public final class CeAliasSwitch implements Importer {
          * @param config gives the file the run reads and writes in place of the {@code config.yml} of Glintwork
          */
         CompletableFuture<ImportReport> run(boolean dryRun, UnaryOperator<ImportFile> config);
+    }
+
+    /** Runs an import that reports file by file with another file in place of the {@code config.yml} of Glintwork. */
+    @FunctionalInterface
+    private interface Detailed {
+
+        CompletableFuture<CeReport> run(boolean dryRun, UnaryOperator<ImportFile> config);
     }
 
     /** What setting the key does to one text of the file. */
@@ -141,7 +150,7 @@ public final class CeAliasSwitch implements Importer {
      * @param async runs the file work off the server threads
      */
     public CeAliasSwitch(CeImporter importer, Path source, Path dataFolder, Executor async) {
-        this(importer, importer::run, source, dataFolder, async);
+        this(importer, source, dataFolder, async, importer::detailed);
     }
 
     /**
@@ -152,11 +161,21 @@ public final class CeAliasSwitch implements Importer {
      * @param async runs the file work off the server threads
      */
     CeAliasSwitch(Importer importer, Runs runs, Path source, Path dataFolder, Executor async) {
+        this(importer, source, dataFolder, async, flat(Objects.requireNonNull(runs, "runs")));
+    }
+
+    private CeAliasSwitch(Importer importer, Path source, Path dataFolder, Executor async, Detailed runs) {
         this.importer = Objects.requireNonNull(importer, "importer");
         this.runs = Objects.requireNonNull(runs, "runs");
         this.source = Objects.requireNonNull(source, "source");
         this.dataFolder = Objects.requireNonNull(dataFolder, "dataFolder");
         this.async = Objects.requireNonNull(async, "async");
+    }
+
+    /** {@code runs} with each report as the one section of {@code config.yml}. */
+    private static Detailed flat(Runs runs) {
+        return (dryRun, config) -> runs.run(dryRun, config).thenApply(report ->
+            new CeReport(List.of(new CeSection(FILE, true, report, CeSection.NOTHING))));
     }
 
     /**
@@ -186,8 +205,22 @@ public final class CeAliasSwitch implements Importer {
     /** The future fails with the failure of the import it wraps. */
     @Override
     public CompletableFuture<ImportReport> run(boolean dryRun) {
+        return run(dryRun, CeReport::flat);
+    }
+
+    /**
+     * Runs the import and gives its report file by file, with the lines of the key in the section of
+     * {@code config.yml}. The future fails with the failure of the import it wraps.
+     *
+     * @param dryRun whether nothing is written
+     */
+    public CompletableFuture<CeReport> detailed(boolean dryRun) {
+        return run(dryRun, Function.identity());
+    }
+
+    private <T> CompletableFuture<T> run(boolean dryRun, Function<CeReport, T> shape) {
         Joined joined = new Joined();
-        CompletableFuture<ImportReport> result = new CompletableFuture<>();
+        CompletableFuture<T> result = new CompletableFuture<>();
         runs.run(dryRun, joined::over).whenComplete((report, failure) -> {
             if (failure != null) {
                 result.completeExceptionally(failure instanceof CompletionException && failure.getCause() != null
@@ -197,7 +230,7 @@ public final class CeAliasSwitch implements Importer {
             try {
                 async.execute(() -> {
                     try {
-                        result.complete(add(report, dryRun, joined.written));
+                        result.complete(shape.apply(add(report, dryRun, joined.written)));
                     } catch (Throwable thrown) {
                         result.completeExceptionally(thrown);
                     }
@@ -217,7 +250,7 @@ public final class CeAliasSwitch implements Importer {
      * @param written the edit made in the write of the import, or {@code null} when the import did not write the
      *     file
      */
-    private ImportReport add(ImportReport report, boolean dryRun, @Nullable Edit written) {
+    private CeReport add(CeReport report, boolean dryRun, @Nullable Edit written) {
         Edit edit = written;
         if (edit == null) {
             if (!Files.isDirectory(source)) {
@@ -264,22 +297,34 @@ public final class CeAliasSwitch implements Importer {
     }
 
     /**
-     * {@code report} with one more imported line and the warning that goes with it, or with one more skipped line.
+     * {@code report} with one more imported line and the warning that goes with it, or with one more skipped line,
+     * in its section of {@code config.yml}. A report without that section gets one.
      */
-    private static ImportReport with(ImportReport report, @Nullable String imported, @Nullable String skipped) {
-        ImportReport.Builder all = ImportReport.builder().read(report.read());
-        report.imported().forEach(all::imported);
-        report.skipped().forEach(all::skipped);
-        report.warnings().forEach(all::warning);
-        all.imported(report.importedCount() - report.imported().size());
-        all.skipped(report.skippedCount() - report.skipped().size());
+    private static CeReport with(CeReport report, @Nullable String imported, @Nullable String skipped) {
+        List<CeSection> sections = new ArrayList<>(report.sections());
+        int index = 0;
+        while (index < sections.size() && !sections.get(index).file().equals(FILE)) {
+            index++;
+        }
+        if (index == sections.size()) {
+            sections.add(new CeSection(FILE, false, ImportReport.builder().build(), CeSection.NOTHING));
+        }
+        CeSection section = sections.get(index);
+        ImportReport lines = section.lines();
+        ImportReport.Builder all = ImportReport.builder().read(lines.read());
+        lines.imported().forEach(all::imported);
+        lines.skipped().forEach(all::skipped);
+        lines.warnings().forEach(all::warning);
+        all.imported(lines.importedCount() - lines.imported().size());
+        all.skipped(lines.skippedCount() - lines.skipped().size());
         if (imported != null) {
             all.imported(imported).warning(ON);
         }
         if (skipped != null) {
             all.skipped(skipped);
         }
-        return all.build();
+        sections.set(index, new CeSection(section.file(), section.present(), all.build(), section.nothing()));
+        return new CeReport(sections);
     }
 
     /** The {@code config.yml} of Glintwork, read as UTF-8 and written with a copy in the backups folder. */

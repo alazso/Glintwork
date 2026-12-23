@@ -3,7 +3,6 @@ package so.alaz.glintwork.ce;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -30,8 +29,6 @@ final class CeKeys {
     private static final String SETTINGS = "Settings.";
     private static final String OPTIONS = SETTINGS + "EnchantmentOptions.";
     private static final String CATEGORY = "Categories.*.";
-    private static final String LANG = "the lang file";
-    private static final String SHOP = "menus/shop.yml";
     private static final String NONE = "Glintwork has no such setting.";
     private static final String FIXED = "The item is fixed in Glintwork.";
     private static final String MODEL = "Glintwork has no item model setting.";
@@ -67,6 +64,8 @@ final class CeKeys {
         VALUE,
         /** A text or a list of texts, compared by the hash of its lines without colour codes. */
         TEXT,
+        /** One text, compared by the hash of its line without colour codes and with every space it holds. */
+        SPACED,
         /** A list of names, compared as a set without regard to letter case. */
         IDS
     }
@@ -115,6 +114,14 @@ final class CeKeys {
 
         void importedIds(String... patterns) {
             add(Kind.IMPORTED, Shape.IDS, null, null, patterns);
+        }
+
+        void importedText(String... patterns) {
+            add(Kind.IMPORTED, Shape.TEXT, null, null, patterns);
+        }
+
+        void importedSpaced(String... patterns) {
+            add(Kind.IMPORTED, Shape.SPACED, null, null, patterns);
         }
 
         void noted(String note, String... patterns) {
@@ -189,15 +196,13 @@ final class CeKeys {
 
     private static Table tinker() {
         Table table = new Table();
-        table.text(hand("gui.tinkerer.title", LANG), SETTINGS + "GUIName");
+        table.importedText(SETTINGS + "GUIName");
         table.read(SETTINGS + "Currency");
-        table.text(hand("gui.tinkerer.confirm.name", LANG), SETTINGS + "TradeButton");
-        table.text(hand("gui.tinkerer.confirm.lore", LANG), SETTINGS + "TradeButton-Lore");
+        table.importedText(SETTINGS + "TradeButton", SETTINGS + "TradeButton-Lore");
         table.noted(FIXED, SETTINGS + "TradeButton-Type", SETTINGS + "BottleOptions.Item");
         table.noted(MODEL, SETTINGS + "TradeButton-Model.Namespace", SETTINGS + "TradeButton-Model.Key",
             SETTINGS + "BottleOptions.Model.Namespace", SETTINGS + "BottleOptions.Model.Key");
-        table.text(hand("xp-bottle.name", LANG), SETTINGS + "BottleOptions.Name");
-        table.text(hand("xp-bottle.lore", LANG) + " <points> stands for %total%.", SETTINGS + "BottleOptions.Lore");
+        table.importedText(SETTINGS + "BottleOptions.Name", SETTINGS + "BottleOptions.Lore");
         table.read("Tinker.Vanilla-Enchantments.*", "Tinker.Crazy-Enchantments.*.Items",
             "Tinker.Crazy-Enchantments.*.Book");
         return table;
@@ -220,10 +225,9 @@ final class CeKeys {
         table.imported("false", SETTINGS + "Toggle-Metrics");
         table.unread(SETTINGS + "Player-Info-Backup-Message");
         table.noted(NONE, SETTINGS + "Reset-Players-Max-Health", SETTINGS + "Refresh-Potion-Effects-On-World-Change");
-        table.text(hand("gui.shop.title", LANG), SETTINGS + "InvName");
-        table.text(hand("book.lore", LANG), SETTINGS + "EnchantmentBookLore");
+        table.importedText(SETTINGS + "InvName", SETTINGS + "EnchantmentBookLore");
         table.noted(BOOK, SETTINGS + "Enchantment-Book-Item", SETTINGS + "Enchantment-Book-Glowing");
-        table.noted(hand("rows", SHOP) + " It is GUISize divided by 9.", SETTINGS + "GUISize");
+        table.imported("54", SETTINGS + "GUISize");
         table.text("Glintwork fills empty slots with filler in menus/shop.yml.", SETTINGS + "GUICustomization");
         table.noted(override("success"), SETTINGS + "CESuccessOverride");
         table.noted(override("destroy"), SETTINGS + "CEFailureOverride");
@@ -262,16 +266,11 @@ final class CeKeys {
     }
 
     private static void buttons(Table table) {
-        Map<String, String> buttons = Map.of("Scrambler", "scrambler", "BlackSmith", "blacksmith", "Tinker",
-            "tinkerer", "Info", "info");
         for (String item : List.of("Scrambler", "BlackSmith", "Tinker", "Info")) {
-            String button = "buttons." + buttons.get(item);
-            table.noted(hand(button + ".material", SHOP), SETTINGS + item + ".Item");
-            table.noted(hand(button + ".slot", SHOP) + " CrazyEnchantments counts slots from 1, Glintwork from 0.",
-                SETTINGS + item + ".Slot");
+            table.imported("CHEST", SETTINGS + item + ".Item");
+            table.imported("-1", SETTINGS + item + ".Slot");
             if (!item.equals("Scrambler")) {
-                table.absent("true", "To hide the button, remove " + button + " from menus/shop.yml.",
-                    SETTINGS + item + ".InGUI");
+                table.imported("true", SETTINGS + item + ".InGUI");
             }
         }
         Map<String, String> pages = Map.of("Slot_Crystal", "crystals", "ProtectionCrystal", "crystals",
@@ -297,43 +296,20 @@ final class CeKeys {
     }
 
     private static void texts(Table table) {
-        lang(table, "LostBook.Name", "lost-book.name");
-        lang(table, "LostBook.Lore", "lost-book.lore");
-        lang(table, "Scrambler.Name", "scrambler.name");
-        lang(table, "Scrambler.Lore", "scrambler.lore");
-        lang(table, "Scrambler.GUI.Name", "gui.scrambler.title");
-        lang(table, "Slot_Crystal.Name", "slot-crystal.name");
-        lang(table, "Slot_Crystal.Lore", "slot-crystal.lore");
-        lang(table, "ProtectionCrystal.Name", "protection-crystal.name");
-        lang(table, "ProtectionCrystal.Lore", "protection-crystal.lore");
-        lang(table, "ProtectionCrystal.Protected", "lore.protection-crystal");
-        for (String kind : List.of("Success", "Destroy", "Mystery", "Failed")) {
-            String key = "dust." + kind.toLowerCase(Locale.ROOT);
-            lang(table, "Dust." + kind + "Dust.Name", key + ".name");
-            lang(table, "Dust." + kind + "Dust.Lore", key + ".lore");
+        for (String item : List.of("LostBook", "Scrambler", "Slot_Crystal", "ProtectionCrystal", "Dust.SuccessDust",
+            "Dust.DestroyDust", "Dust.MysteryDust", "Dust.FailedDust", "BlackSmith", "Tinker", "Info")) {
+            table.importedText(SETTINGS + item + ".Name", SETTINGS + item + ".Lore");
         }
-        for (String kind : List.of("Black", "White", "Transmog")) {
-            String key = "scroll." + kind.toLowerCase(Locale.ROOT);
-            lang(table, kind + "Scroll.Name", key + ".name");
-            lang(table, kind + "Scroll.Item-Lore", key + ".lore");
+        for (String scroll : List.of("BlackScroll", "WhiteScroll", "TransmogScroll")) {
+            table.importedText(SETTINGS + scroll + ".Name", SETTINGS + scroll + ".Item-Lore");
         }
-        lang(table, "WhiteScroll.ProtectedName", "lore.white-scroll");
-        lang(table, "TransmogScroll.Amount-of-Enchantments", "lore.count");
-        lang(table, "BlackSmith.Name", "gui.shop.blacksmith.name");
-        lang(table, "BlackSmith.Lore", "gui.shop.blacksmith.lore");
-        lang(table, "Tinker.Name", "gui.shop.tinkerer.name");
-        lang(table, "Tinker.Lore", "gui.shop.tinkerer.lore");
-        lang(table, "Info.Name", "gui.shop.info.name");
-        lang(table, "Info.Lore", "gui.shop.info.lore");
-        lang(table, "BlackSmith.GUIName", "gui.blacksmith.title");
-        lang(table, "BlackSmith.Results.Found", "gui.blacksmith.line.total");
+        table.importedText(SETTINGS + "Scrambler.GUI.Name", SETTINGS + "ProtectionCrystal.Protected",
+            SETTINGS + "WhiteScroll.ProtectedName", SETTINGS + "BlackSmith.GUIName",
+            SETTINGS + "BlackSmith.Results.Found");
+        table.importedSpaced(SETTINGS + "TransmogScroll.Amount-of-Enchantments");
         table.text(POINTER, SETTINGS + "Scrambler.GUI.Pointer.Name", SETTINGS + "Scrambler.GUI.Pointer.Lore");
         table.text("Glintwork words this state itself.", SETTINGS + "BlackSmith.Results.None",
             SETTINGS + "BlackSmith.Results.Not-Found-Lore");
-    }
-
-    private static void lang(Table table, String key, String target) {
-        table.text(hand(target, LANG), SETTINGS + key);
     }
 
     private static void mechanics(Table table) {
@@ -403,10 +379,10 @@ final class CeKeys {
     }
 
     private static void categories(Table table) {
-        table.text(hand("category." + ID + ".name", LANG), CATEGORY + "Name");
-        table.noted(hand("categories." + ID, SHOP), CATEGORY + "Slot", CATEGORY + "Item");
-        table.absent("true", "To hide the category, remove categories." + ID + " from menus/shop.yml.",
-            CATEGORY + "InGUI");
+        table.importedText(CATEGORY + "Name");
+        table.imported("-1", CATEGORY + "Slot");
+        table.read(CATEGORY + "Item");
+        table.imported("true", CATEGORY + "InGUI");
         table.text("Glintwork writes the lore of a category button itself, from gui.shop.category in the lang file.",
             CATEGORY + "Lore");
         table.absent("false", BUTTON, CATEGORY + "Glowing");
