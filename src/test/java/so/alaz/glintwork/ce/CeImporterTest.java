@@ -105,13 +105,16 @@ class CeImporterTest {
         Files.writeString(data.resolve("categories.yml"), CeConfigFixture.shipped("/categories.yml"));
         Files.writeString(data.resolve("config.yml"), CeConfigFixture.shipped("/config.yml"));
         Files.writeString(data.resolve("tinkerer.yml"), CeConfigFixture.shipped("/tinkerer.yml"));
+        Files.createDirectories(data.resolve("menus"));
+        Files.writeString(data.resolve("menus/shop.yml"), CeConfigFixture.shipped("/menus/shop.yml"));
         Files.writeString(data.resolve("enchantments/blast.yml"), CeConfigFixture.shipped("/enchantments/blast.yml"));
         CeAliases aliases = CeAliases.load();
         CeDefaults defaults = CeDefaults.load();
         importer = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, () -> Set.of("sword"),
             () -> Set.of("common", "rare", "legendary")), new CeTextImport(aliases, defaults),
-            new CeGroupImport(defaults, new TestMaterials()), new CeConfigImport(CeConfigFixture.DEFAULTS),
-            CeFilesFixture.files(new Blocks()), () -> locale, mock(Scheduler.class));
+            new CeGroupImport(defaults, new TestMaterials()),
+            new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(new Blocks()),
+            () -> locale, mock(Scheduler.class));
     }
 
     private void write(String text) throws IOException {
@@ -681,5 +684,75 @@ class CeImporterTest {
             + " groups.yml by hand.", "tinkerer.yml does not exist, so no tinkerer amount is imported.");
         assertThat(report.imported()).hasSize(2).allMatch(line -> line.startsWith("groups.yml: "));
         assertThat(copies()).singleElement().asString().contains("groups.yml");
+    }
+
+    /** A category of its own in the settings, with a shop button and a name, that Viper is found in. */
+    private void ultimate() throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Categories.Ultimate.Slot", 14);
+        yaml.set("Categories.Ultimate.Item", "NETHER_STAR");
+        yaml.set("Categories.Ultimate.Name", "&5Ultimate");
+        yaml.set("Categories.Ultimate.EnchOptions.SuccessPercent.Min", 20);
+        yaml.set("Categories.Ultimate.EnchOptions.SuccessPercent.Max", 60);
+        yaml.set("Categories.Ultimate.EnchOptions.DestroyPercent.Min", 5);
+        yaml.set("Categories.Ultimate.EnchOptions.DestroyPercent.Max", 30);
+        config(yaml);
+        write(SOURCE.replace("'&7Viper'", "'&7Venom'").replace("      - Legendary\n", "      - Ultimate\n"));
+    }
+
+    @Test
+    void aPreviewAndAnApplyAgreeForAnAddedCategory() throws IOException {
+        ultimate();
+        TreeMap<String, String> before = tree();
+
+        ImportReport preview = importer.work(true);
+
+        assertThat(tree()).isEqualTo(before);
+        ImportReport apply = importer.work(false);
+        assertThat(preview).isEqualTo(apply);
+        assertThat(apply.skipped()).isEmpty();
+        assertThat(apply.imported()).contains(
+            "menus/shop.yml: categories.ultimate added with slot 13 and material NETHER_STAR",
+            "lang/en.yml: category.ultimate.name none to Ultimate",
+            "viper: categories [common, legendary, rare] to [common, rare, ultimate]", "viper: name Viper to Venom");
+        assertThat(apply.imported()).first().asString().startsWith("categories.yml: ultimate added with rarity 0,");
+        TreeMap<String, String> after = tree();
+        assertThat(after.get("Glintwork/enchantments/viper.yml")).contains("categories: [common, rare, ultimate]");
+
+        ImportReport again = importer.work(false);
+        assertThat(again.imported()).isEmpty();
+        assertThat(again.skipped()).isEmpty();
+        assertThat(tree()).isEqualTo(after);
+    }
+
+    @Test
+    void theLanguageFileAndTheShopFileAreWrittenAndCopiedOnce() throws IOException {
+        ultimate();
+        TreeMap<String, String> before = tree();
+
+        importer.work(false);
+
+        TreeMap<String, String> after = tree();
+        assertThat(copies()).filteredOn(copy -> copy.contains("shop.yml")).singleElement()
+            .satisfies(copy -> assertThat(after.get(copy)).isEqualTo(before.get("Glintwork/menus/shop.yml")));
+        assertThat(copies()).filteredOn(copy -> copy.contains("categories.yml")).hasSize(1);
+        assertThat(copies()).filteredOn(copy -> copy.contains("en.yml")).singleElement()
+            .satisfies(copy -> assertThat(after.get(copy)).isEqualTo(before.get("Glintwork/lang/en.yml")));
+        assertThat(after.get("Glintwork/lang/en.yml")).contains("category.ultimate.name: \"Ultimate\"",
+            "    name: \"Venom\"");
+    }
+
+    @Test
+    void aMissingShopFileKeepsOnlyTheLayoutFromBeingImported() throws IOException {
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Categories.Common.Slot", 11);
+        yaml.set("Categories.Common.Cost", 35);
+        config(yaml);
+        Files.delete(data.resolve("menus/shop.yml"));
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.imported()).containsExactly("categories.yml: common cost 20 xp_levels to 35 xp_levels");
+        assertThat(report.skipped()).containsExactly("menus/shop.yml does not exist, so no shop button is imported.");
     }
 }
