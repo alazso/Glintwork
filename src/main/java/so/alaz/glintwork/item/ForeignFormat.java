@@ -71,6 +71,14 @@ public interface ForeignFormat {
         return false;
     }
 
+    /**
+     * Whether the item holds state of the format that a {@link #mirror} which does not write the form removes, and
+     * all of that state is what {@link #read} gives.
+     */
+    default boolean redundant(PersistentDataContainerView data) {
+        return false;
+    }
+
     /** The book the format says the item is. */
     default Optional<Book> book(PersistentDataContainerView data) {
         return Optional.empty();

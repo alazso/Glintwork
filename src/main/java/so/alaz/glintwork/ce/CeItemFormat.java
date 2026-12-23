@@ -44,6 +44,9 @@ import so.alaz.glintwork.item.Scroll;
  * <p>An enchantment key the alias table does not hold is never read as state and never removed. A
  * {@code crazyenchants} value that cannot be read is kept as it is. A success or destroy percent of a book outside
  * 0 to 100 is read as the nearest of 0 and 100, and the stored text keeps it.
+ *
+ * <p>{@link CeConversion} removes the key of a book, a lost book, a dust, a scroll, a scrambler, a slot crystal,
+ * a protection crystal and a bottle of experience once the item holds the same token as Glintwork data.
  */
 public final class CeItemFormat implements ForeignFormat {
 
@@ -106,6 +109,26 @@ public final class CeItemFormat implements ForeignFormat {
             : null;
         int slots = lost == null ? 0 : lost == Integer.MIN_VALUE ? Integer.MAX_VALUE : -lost;
         return new Held(new ItemState(enchants, slots, data.has(WHITE_SCROLL), data.has(CRYSTAL)), readable, notes);
+    }
+
+    @Override
+    public boolean redundant(PersistentDataContainerView data) {
+        Map<String, JsonElement> entries = entries(data, new ArrayList<>());
+        if (entries == null || data.has(SLOTS) && !data.has(SLOTS, PersistentDataType.INTEGER)) {
+            return false;
+        }
+        boolean known = false;
+        for (Map.Entry<String, JsonElement> entry : entries.entrySet()) {
+            if (aliases.id(entry.getKey()).isPresent()) {
+                Integer level = whole(entry.getValue());
+                if (level == null || level < 1) {
+                    return false;
+                }
+                known = true;
+            }
+        }
+        return known || data.has(ENCHANTS) && entries.isEmpty() || data.has(SLOTS) || data.has(WHITE_SCROLL)
+            || data.has(CRYSTAL);
     }
 
     @Override

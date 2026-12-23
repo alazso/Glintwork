@@ -16,7 +16,9 @@ import org.bukkit.persistence.PersistentDataType;
  */
 public final class ProtectionCrystalData {
 
-    static final NamespacedKey PROTECTION_CRYSTAL = new NamespacedKey(ItemData.NAMESPACE, "protection_crystal");
+    /** The key of the data that makes an item a protection crystal in Glintwork's own format. */
+    public static final NamespacedKey PROTECTION_CRYSTAL =
+        new NamespacedKey(ItemData.NAMESPACE, "protection_crystal");
 
     private final ForeignFormat foreign;
 

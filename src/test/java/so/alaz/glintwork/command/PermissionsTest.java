@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.ce.CeFinalize;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.mechanic.Aura;
 import so.alaz.glintwork.mechanic.Flight;
@@ -93,5 +94,29 @@ class PermissionsTest {
         assertThat(yaml.getConfigurationSection("permissions").getKeys(false)).allSatisfy(permission ->
             assertThat(yaml.contains("permissions/" + permission + "/children/" + Flight.BYPASS)).as(permission)
                 .isFalse());
+    }
+
+    @Test
+    void theFinalizePermissionIsOpOnlyAndAChildOfAdmin() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(GlintworkCommand.FINALIZE).isEqualTo("glintwork.admin.import.finalize");
+        assertThat(yaml.getString("permissions/" + GlintworkCommand.FINALIZE + "/default")).isEqualTo("op");
+        assertThat(yaml.getString("permissions/" + GlintworkCommand.FINALIZE + "/description"))
+            .contains("glintwork.admin.import ", "CrazyEnchantments");
+        assertThat(yaml.getBoolean("permissions/glintwork.admin.*/children/" + GlintworkCommand.FINALIZE)).isTrue();
+        assertThat(yaml.contains("permissions/glintwork.player.*/children/" + GlintworkCommand.FINALIZE)).isFalse();
+        assertThat(yaml.contains("permissions/glintwork.admin.import/children")).isFalse();
+    }
+
+    @Test
+    void everyResultOfTheFinalizeHasItsOwnMessage() {
+        assertThat(java.util.Arrays.stream(CeFinalize.Result.values()).map(GlintworkCommand::finalizeKey))
+            .doesNotHaveDuplicates().allMatch(key -> key.startsWith("command.import.finalize."))
+            .contains("command.import.finalize.done", "command.import.finalize.wrong-code");
     }
 }

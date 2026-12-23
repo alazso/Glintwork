@@ -696,7 +696,7 @@ command:
     diagnostics: "Writes a diagnostics file."
     status: "Says whether Glintwork runs or stands by."
     transactions: "Lists the transactions that need an admin, or marks one resolved."
-    import: "Shows what an import from another plugin would change, or with apply makes the changes."
+    import: "Shows what an import from another plugin would change, with apply makes the changes, and with finalize ends the fallback to CrazyEnchantments."
     info: "Opens the enchantment info, or shows one enchantment in chat."
     list: "Lists every enabled enchantment."
   status:
@@ -795,6 +795,19 @@ command:
     warning: "<yellow>! <gray><line>"
     apply: "<yellow>Run /glintwork import <source> apply to make these changes. Each changed file is copied to backups/import first."
     reload: "<yellow>Run /glintwork reload to put the changed files in effect."
+    finalize:
+      warning-1: "<red><bold>This ends the way back to CrazyEnchantments."
+      warning-2: "<yellow>Glintwork stops keeping the CrazyEnchantments data on items in step, and removes that data from items as players join, open containers and use items. CrazyEnchantments will read those items as plain items."
+      warning-3: "<yellow>This cannot be undone. The only way back is to restore a backup of the whole server, worlds and player data included, from before this command."
+      confirm: "<yellow>To go ahead, run <white>/glintwork import finalize <code></white> within <seconds> seconds."
+      done: "<green>The import is finalized. Glintwork no longer writes CrazyEnchantments data and removes it from items as they are seen."
+      already: "<yellow>The import is already finalized."
+      standby: "<red>CrazyEnchantments is on this server, so Glintwork stands by and nothing is finalized. Remove CrazyEnchantments and restart the server first."
+      no-code: "<red>No finalize waits for you. Run /glintwork import finalize first and read what it says."
+      wrong-code: "<red>That is not the code. Nothing changed. Run /glintwork import finalize for a new code."
+      expired: "<red>The code is no longer valid. Nothing changed. Run /glintwork import finalize for a new code."
+      sender: "<red>Only a player or the console can finalize the import."
+      failed: "<red>The finalized state could not be saved, so nothing changed. See the console."
 
 # What combat enchantments show. rage.bar shows above the hotbar after each hit that builds rage, or is the title of
 # the boss bar under display: boss_bar: <multiplier> is what the next hit is multiplied by, <hits> the hits that

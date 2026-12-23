@@ -1,10 +1,14 @@
 package so.alaz.glintwork.ce;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -19,16 +23,26 @@ import so.alaz.glintwork.item.Roman;
 /**
  * Recognises the lore lines CrazyEnchantments writes on an item: one line for each enchantment, made of its name
  * and its level, and one line for each protection. The names and the protection texts come from the files in the
- * CrazyEnchantments folder of the server. A name or text a file does not give is the one CrazyEnchantments falls
- * back to: the enchantment key, and its two built-in protection texts. Immutable.
+ * CrazyEnchantments folder of the server, and from the file {@code crazyenchantments.lore.yml} of the plugin
+ * folder once that folder is gone. A name or text no file gives is the one CrazyEnchantments falls back to: the
+ * enchantment key, and its two built-in protection texts. Immutable.
  */
 public final class CeLore {
+
+    /** The name of the file that remembers the names and the protection texts. */
+    public static final String FILE = "crazyenchantments.lore.yml";
 
     private static final Pattern MARKUP = Pattern.compile("<[^<>]*>|[\u00a7&]#[0-9A-Fa-f]{6}|[\u00a7&][0-9A-Za-z]");
     private static final Pattern NOT_NAME = Pattern.compile("[^\\p{L}\\p{N}]");
 
     private static final String WHITE_SCROLL = "&b&lPROTECTED";
     private static final String CRYSTAL = "&6Ancient Protection";
+    private static final String ENCHANTMENTS = "Enchantments";
+    private static final String WHITE_SCROLL_KEY = "Settings.WhiteScroll.ProtectedName";
+    private static final String CRYSTAL_KEY = "Settings.ProtectionCrystal.Protected";
+    private static final List<String> HEADER = List.of(
+        "The names and protection texts of CrazyEnchantments that Glintwork recognises in the lore of items.",
+        "Glintwork writes this file. It is read when the files of CrazyEnchantments are gone.");
 
     private final Map<String, Set<String>> names;
     private final @Nullable String whiteScroll;
@@ -52,34 +66,98 @@ public final class CeLore {
      * @param failure gets the reason when a file cannot be read
      */
     public static CeLore load(CeAliases aliases, Path folder, Consumer<Exception> failure) {
-        Map<String, Set<String>> names = keys(aliases);
-        String whiteScroll = text(WHITE_SCROLL);
-        String crystal = text(CRYSTAL);
+        return load(aliases, folder, null, failure);
+    }
+
+    /**
+     * Reads the names from {@code Enchantments.yml} and the protection texts from {@code config.yml} in
+     * {@code folder}, and stores them in {@code kept}. What a file that is absent or unreadable would give is
+     * read from {@code kept}. {@code kept} is written only when its content changes.
+     *
+     * @param kept the file that remembers the names and texts, or {@code null} to remember nothing
+     * @param failure gets the reason when a file cannot be read or written
+     */
+    public static CeLore load(CeAliases aliases, Path folder, @Nullable Path kept, Consumer<Exception> failure) {
+        YamlConfiguration old = new YamlConfiguration();
+        String stored = null;
+        if (kept != null) {
+            try {
+                if (Files.isRegularFile(kept)) {
+                    stored = Files.readString(kept, StandardCharsets.UTF_8);
+                    old.loadFromString(stored);
+                }
+            } catch (IOException | InvalidConfigurationException error) {
+                failure.accept(error);
+                old = new YamlConfiguration();
+                stored = null;
+            }
+        }
+        YamlConfiguration enchantments = null;
         try {
-            YamlConfiguration enchantments = yaml(folder.resolve("Enchantments.yml"));
-            ConfigurationSection section = enchantments == null ? null
-                : enchantments.getConfigurationSection("Enchantments");
-            if (section != null) {
-                for (String key : section.getKeys(false)) {
-                    String name = section.getString(key + ".Name");
-                    if (name != null && !name(name).isEmpty()) {
-                        names.computeIfAbsent(key.toLowerCase(Locale.ROOT), absent -> new HashSet<>()).add(name(name));
-                    }
+            enchantments = yaml(folder.resolve("Enchantments.yml"));
+        } catch (IOException | InvalidConfigurationException error) {
+            failure.accept(error);
+        }
+        YamlConfiguration config = null;
+        try {
+            config = yaml(folder.resolve("config.yml"));
+        } catch (IOException | InvalidConfigurationException error) {
+            failure.accept(error);
+        }
+        YamlConfiguration known = new YamlConfiguration();
+        ConfigurationSection given = (enchantments == null ? old : enchantments).getConfigurationSection(ENCHANTMENTS);
+        for (String key : given == null ? Set.<String>of() : given.getKeys(false)) {
+            String name = given.getString(key + ".Name");
+            if (name != null && key.indexOf('.') < 0) {
+                known.set(ENCHANTMENTS + "." + key + ".Name", name);
+            }
+        }
+        known.set(WHITE_SCROLL_KEY, (config == null ? old : config).getString(WHITE_SCROLL_KEY));
+        known.set(CRYSTAL_KEY, (config == null ? old : config).getString(CRYSTAL_KEY));
+        if (kept != null) {
+            keep(known, kept, stored, failure);
+        }
+        Map<String, Set<String>> names = keys(aliases);
+        ConfigurationSection section = known.getConfigurationSection(ENCHANTMENTS);
+        if (section != null) {
+            for (String key : section.getKeys(false)) {
+                String name = section.getString(key + ".Name");
+                if (name != null && !name(name).isEmpty()) {
+                    names.computeIfAbsent(key.toLowerCase(Locale.ROOT), absent -> new HashSet<>()).add(name(name));
                 }
             }
-        } catch (IOException | InvalidConfigurationException error) {
-            failure.accept(error);
         }
+        return new CeLore(names, text(known.getString(WHITE_SCROLL_KEY, WHITE_SCROLL)),
+            text(known.getString(CRYSTAL_KEY, CRYSTAL)));
+    }
+
+    private static void keep(YamlConfiguration known, Path kept, @Nullable String stored,
+                             Consumer<Exception> failure) {
+        if (stored == null && known.getKeys(false).isEmpty()) {
+            return;
+        }
+        known.options().setHeader(HEADER);
+        String content = known.saveToString();
+        if (content.equals(stored)) {
+            return;
+        }
+        Path temporary = kept.resolveSibling(FILE + ".tmp");
         try {
-            YamlConfiguration config = yaml(folder.resolve("config.yml"));
-            if (config != null) {
-                whiteScroll = text(config.getString("Settings.WhiteScroll.ProtectedName", WHITE_SCROLL));
-                crystal = text(config.getString("Settings.ProtectionCrystal.Protected", CRYSTAL));
+            Files.createDirectories(kept.toAbsolutePath().getParent());
+            Files.writeString(temporary, content, StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary, kept, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary, kept, StandardCopyOption.REPLACE_EXISTING);
             }
-        } catch (IOException | InvalidConfigurationException error) {
+        } catch (IOException error) {
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException ignored) {
+                error.addSuppressed(ignored);
+            }
             failure.accept(error);
         }
-        return new CeLore(names, whiteScroll, crystal);
     }
 
     /**

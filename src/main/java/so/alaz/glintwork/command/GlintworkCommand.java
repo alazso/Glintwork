@@ -34,10 +34,13 @@ import org.bukkit.Material;
 import org.bukkit.Registry;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.ce.CeFinalize;
+import so.alaz.glintwork.ce.FinalizeConfirm;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
@@ -82,8 +85,9 @@ import so.alaz.taffy.platform.Scheduler;
  * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code slotcrystal},
  * {@code protectioncrystal}, {@code xpbottle}, {@code give}, {@code reload}, {@code validate}, {@code inspect},
  * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}, {@code tinkerer}, {@code info},
- * {@code list}, {@code limit} and {@code help} and, for a player, {@code blacksmith}. {@code info} and {@code list}
- * only read, and work while Glintwork stands by.
+ * {@code list}, {@code limit}, {@code import} and {@code help} and, for a player, {@code blacksmith}. {@code info}
+ * and {@code list} only read, and work while Glintwork stands by. {@code import finalize} shows a code, and with
+ * that code ends the fallback to CrazyEnchantments for good.
  * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -106,6 +110,8 @@ public final class GlintworkCommand {
     public static final String LIMIT = "glintwork.player.limit";
     /** The permission for {@code limit} on the item of another player. */
     public static final String LIMIT_OTHERS = ADMIN + "limit";
+    /** The permission {@code import finalize} needs on top of the permission for {@code import}. */
+    public static final String FINALIZE = ADMIN + "import.finalize";
     /** The subcommands every player may use, besides {@code help}. */
     public static final List<String> PLAYER_COMMANDS = List.of("blacksmith", "info", "limit", "list", "tinkerer");
     /** The admin subcommands. */
@@ -189,11 +195,13 @@ public final class GlintworkCommand {
      * @param info opens the enchantment info for a player
      * @param blacksmith opens the blacksmith for a player
      * @param importers the imports from other plugins
+     * @param ceFinalize ends the fallback to CrazyEnchantments
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
                         ReviewList transactions, Consumer<Player> shop, Consumer<Player> tinkerer,
-                        Consumer<Player> info, Consumer<Player> blacksmith, Importers importers) {
+                        Consumer<Player> info, Consumer<Player> blacksmith, Importers importers,
+                        CeFinalize ceFinalize) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -338,13 +346,24 @@ public final class GlintworkCommand {
             tools.transactions().open().stream().map(ReviewEntry::reference).toList());
         root.then(admin("transactions").executes(this::transactions)
             .then(Commands.literal("resolve").then(word("reference", open).executes(this::resolve))));
-        SuggestionProvider<CommandSourceStack> sources = (context, builder) ->
-            CommandHelpers.suggest(builder, tools.importers().presentIds());
-        root.then(admin("import").then(word("source", sources).executes(context -> runImport(context, true))
-            .then(Commands.literal("apply").executes(context -> runImport(context, false)))));
+        root.then(importBranch());
         built = root.build();
         tree = built;
         return built;
+    }
+
+    /**
+     * The {@code import} subcommand: a source with an optional {@code apply}, and for a sender with
+     * {@link #FINALIZE} the literal {@code finalize} with an optional code.
+     */
+    LiteralArgumentBuilder<CommandSourceStack> importBranch() {
+        SuggestionProvider<CommandSourceStack> sources = (context, builder) ->
+            CommandHelpers.suggest(builder, tools.importers().presentIds());
+        return admin("import").then(word("source", sources).executes(context -> runImport(context, true))
+            .then(Commands.literal("apply").executes(context -> runImport(context, false))))
+            .then(Commands.literal("finalize").requires(CommandHelpers.permission(FINALIZE))
+                .executes(this::askFinalize)
+                .then(Commands.argument("code", StringArgumentType.word()).executes(this::confirmFinalize)));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> admin(String name) {
@@ -892,6 +911,60 @@ public final class GlintworkCommand {
             }
         }));
         return Command.SINGLE_SUCCESS;
+    }
+
+    /** The name the finalize knows {@code sender} by, or {@code null} for a sender that may not finalize. */
+    private static @Nullable String finalizeSender(CommandSender sender) {
+        if (sender instanceof Player player) {
+            return player.getUniqueId().toString();
+        }
+        return sender instanceof ConsoleCommandSender ? "console" : null;
+    }
+
+    private int askFinalize(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        String name = finalizeSender(sender);
+        if (name == null) {
+            send(sender, "command.import.finalize.sender", Map.of());
+            return 0;
+        }
+        CeFinalize.Asked asked = tools.ceFinalize().ask(name);
+        if (asked.result() != CeFinalize.Result.ASKED) {
+            send(sender, finalizeKey(asked.result()), Map.of());
+            return 0;
+        }
+        send(sender, "command.import.finalize.warning-1", Map.of());
+        send(sender, "command.import.finalize.warning-2", Map.of());
+        send(sender, "command.import.finalize.warning-3", Map.of());
+        send(sender, "command.import.finalize.confirm", Map.of("code", asked.code(),
+            "seconds", Long.toString(FinalizeConfirm.LIFE.toSeconds())));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int confirmFinalize(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        String name = finalizeSender(sender);
+        if (name == null) {
+            send(sender, "command.import.finalize.sender", Map.of());
+            return 0;
+        }
+        CeFinalize.Result result = tools.ceFinalize().confirm(name, StringArgumentType.getString(context, "code"));
+        send(sender, finalizeKey(result), Map.of());
+        return result == CeFinalize.Result.DONE ? Command.SINGLE_SUCCESS : 0;
+    }
+
+    /** The key of the message for a result of the finalize other than a new code. */
+    static String finalizeKey(CeFinalize.Result result) {
+        return "command.import.finalize." + switch (result) {
+            case DONE -> "done";
+            case ALREADY -> "already";
+            case STANDBY -> "standby";
+            case NO_CODE -> "no-code";
+            case WRONG_CODE -> "wrong-code";
+            case EXPIRED -> "expired";
+            case FAILED -> "failed";
+            case ASKED -> "confirm";
+        };
     }
 
     private void send(CommandSender sender, String key, Map<String, String> details) {
