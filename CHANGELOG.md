@@ -181,6 +181,23 @@ All notable changes to Glintwork are documented here. The format follows
 - `HeadMap.yml` is not imported: CrazyEnchantments 2.9.0 never used its numbers. An edited file is reported with
   the key of `heads.yml` to set. `Messages.yml` is not imported, and the import says so.
 - The permission `glintwork.admin.import`, for operators.
+- The command names of CrazyEnchantments run Glintwork commands when `import.ce-aliases` in `config.yml` is true.
+  `/ce`, `/enchanter` and `/crazyenchantments` take `add`, `remove`, `book`, `lostbook` (`lb`), `dust`, `scroll`,
+  `crystal`, `scrambler`, `slotcrystal`, `bottle`, `check`, `info`, `limit`, `help` and `reload` with the arguments
+  in the order CrazyEnchantments 2.9.0 took them, so a line such as `/ce book Gears 1 1 Steve` works as it did.
+  `/tinkerer`, `/tinker`, `/blacksmith`, `/bsmith` and `/bs` open the two menus, also with `-p <player>`. A name
+  another plugin has stays with that plugin, `/gkitz` is not taken, and `spawn`, `debug` and `migrate` answer that
+  Glintwork has no such command. Each command asks for the Glintwork permission of the command it runs. The
+  setting is off in new installs, is read when the server starts, and does nothing while CrazyEnchantments is on
+  the server.
+- `/glintwork import crazyenchantments apply` sets `import.ce-aliases` to true, and the preview shows the line.
+- `/glintwork import crazyenchantments permissions` lists which Glintwork permission stands for each permission
+  of CrazyEnchantments 2.9.0. With LuckPerms on the server it lists the LuckPerms commands that give the
+  Glintwork permission to every group and player that holds a CrazyEnchantments one, and changes nothing itself.
+  `/glintwork import crazyenchantments permissions table` always shows the table. Permissions are not aliased:
+  a `crazyenchantments.*` permission gives nothing in Glintwork.
+- `/glintwork tinkerer <player>` and `/glintwork blacksmith <player>` open the menu for another player, with
+  `glintwork.admin.tinkerer` and `glintwork.admin.blacksmith`, both for operators.
 
 ### Changed
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment
