@@ -11,7 +11,7 @@
 
 ## Give your server an enchantment of its own
 
-Take [Ember Ward](https://github.com/alazso/Glintwork/blob/v0.2.0/src/main/resources/enchantments/example.yml). This chestplate enchantment gives you Fire Resistance. Drop below half health and it can soften a melee hit and set the attacker on fire.
+Take [Ember Ward](https://github.com/alazso/Glintwork/blob/v0.4.0/src/main/resources/enchantments/example.yml). This chestplate enchantment gives you Fire Resistance. Drop below half health and it can soften a melee hit and set the attacker on fire.
 
 The whole thing fits in one commented YAML file. It ships disabled. Copy it, swap fire for a different effect, give it a name and try it out. No coding required.
 
@@ -35,4 +35,4 @@ If you're switching, remove the CrazyEnchantments jar and keep its data folder i
 
 **Paper 26.1.2 build 66 or newer · Folia support · Java 25 · No required plugins**
 
-[Setup guide](https://alaz.so/glintwork/docs/getting-started) · [Browse all enchantments](https://github.com/alazso/Glintwork/tree/v0.2.0/src/main/resources/enchantments) · [Discord](https://discord.gg/m3AKQfrMS5) · [Report a bug](https://github.com/alazso/Glintwork/issues)
+[Setup guide](https://alaz.so/glintwork/docs/getting-started) · [Browse all enchantments](https://github.com/alazso/Glintwork/tree/v0.4.0/src/main/resources/enchantments) · [Discord](https://discord.gg/m3AKQfrMS5) · [Report a bug](https://github.com/alazso/Glintwork/issues)
