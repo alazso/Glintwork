@@ -5,6 +5,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -31,6 +32,7 @@ import so.alaz.taffy.platform.Scheduler;
  * {@code Enchantment-Types.yml}, {@code BlockList.yml}, {@code Tinker.yml} and {@code HeadMap.yml} are imported
  * apart and in that order, so that one of them missing or broken does not keep the others from being imported.
  * {@code groups.yml} is written once for {@code Enchantment-Types.yml} and {@code BlockList.yml} together.
+ * {@code GKitz.yml} and {@code Data.yml} are read and reported, and nothing of them is imported.
  */
 public final class CeImporter implements Importer {
 
@@ -101,10 +103,19 @@ public final class CeImporter implements Importer {
 
     @Override
     public CompletableFuture<ImportReport> run(boolean dryRun) {
-        CompletableFuture<ImportReport> result = new CompletableFuture<>();
+        return detailed(dryRun).thenApply(CeReport::flat);
+    }
+
+    /**
+     * Runs the import off the server threads and gives its report file by file.
+     *
+     * @param dryRun whether nothing is written
+     */
+    public CompletableFuture<CeReport> detailed(boolean dryRun) {
+        CompletableFuture<CeReport> result = new CompletableFuture<>();
         boolean started = scheduler.async(() -> {
             try {
-                result.complete(work(dryRun));
+                result.complete(sections(dryRun));
             } catch (Throwable failure) {
                 result.completeExceptionally(failure);
             }
@@ -119,34 +130,72 @@ public final class CeImporter implements Importer {
     private record Source(String text, boolean latin1) {
     }
 
-    /** Runs the import on the calling thread, which may block on files. */
-    ImportReport work(boolean dryRun) {
-        ImportReport.Builder report = ImportReport.builder();
-        Path backups = dataFolder.resolve(BACKUPS);
-        config(dryRun, backups, report);
-        enchantments(dryRun, backups, report);
-        StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
-        ImportReport.Builder part = ImportReport.builder();
-        types(staged, part);
-        blocks(staged, backups, part);
-        commit(staged, part, dryRun, report);
-        tinker(dryRun, backups, report);
-        heads(report);
-        if (Files.isRegularFile(source.resolve(MESSAGES))) {
-            report.warning(MESSAGES + " of CrazyEnchantments is not imported. Glintwork words its messages in the"
-                + " files of its lang folder.");
-        }
-        return report.build();
+    /**
+     * Whether the staged {@code groups.yml} holds what the import staged.
+     *
+     * @param written whether the file was written, or would be on a dry run
+     * @param failed the skipped line of a file that was not written though it changed, or {@code null}
+     */
+    private record Committed(boolean written, @Nullable String failed) {
     }
 
-    /**
-     * Writes the staged {@code groups.yml} unless the run is a dry run, and adds the lines of {@code part} to
-     * {@code report}. The imported lines and the warnings that name the groups that follow a change are left out
-     * when the file was not written.
-     */
-    private static void commit(StagedFile groups, ImportReport.Builder part, boolean dryRun,
-                               ImportReport.Builder report) {
-        ImportReport lines = part.build();
+    /** Runs the import on the calling thread, which may block on files. */
+    ImportReport work(boolean dryRun) {
+        return sections(dryRun).flat();
+    }
+
+    /** Runs the import on the calling thread, which may block on files, and gives its report file by file. */
+    CeReport sections(boolean dryRun) {
+        List<CeSection> sections = new ArrayList<>();
+        Path backups = dataFolder.resolve(BACKUPS);
+        ImportReport.Builder part = ImportReport.builder();
+        config(dryRun, backups, part);
+        sections.add(section(CONFIG, part.build()));
+        part = ImportReport.builder();
+        enchantments(dryRun, backups, part);
+        sections.add(section(FILE, part.build()));
+        StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
+        ImportReport.Builder types = ImportReport.builder();
+        types(staged, types);
+        ImportReport.Builder blocks = ImportReport.builder();
+        blocks(staged, backups, blocks);
+        Committed committed = commit(staged, dryRun);
+        sections.add(section(TYPES, kept(types.build(), committed.written(), null)));
+        sections.add(section(CeKeys.BLOCKS, kept(blocks.build(), committed.written(), committed.failed())));
+        part = ImportReport.builder();
+        tinker(dryRun, backups, part);
+        sections.add(section(CeKeys.TINKER, part.build()));
+        part = ImportReport.builder();
+        heads(part);
+        sections.add(section(CeKeys.HEADS, part.build()));
+        part = ImportReport.builder();
+        YamlConfiguration kits = optional(CeKits.KITS, "no kit", part);
+        if (kits != null) {
+            CeKits.kits(kits, part);
+        }
+        sections.add(section(CeKits.KITS, part.build()));
+        part = ImportReport.builder();
+        YamlConfiguration data = optional(CeKits.DATA, "no kit cooldown", part);
+        if (data != null) {
+            CeKits.cooldowns(data, part);
+        }
+        sections.add(section(CeKits.DATA, part.build()));
+        part = ImportReport.builder();
+        if (Files.isRegularFile(source.resolve(MESSAGES))) {
+            part.warning(MESSAGES + " of CrazyEnchantments is not imported. Glintwork words its messages in the"
+                + " files of its lang folder.");
+        }
+        sections.add(section(MESSAGES, part.build()));
+        return new CeReport(sections);
+    }
+
+    private CeSection section(String name, ImportReport lines) {
+        return new CeSection(name, Files.isRegularFile(source.resolve(name)), lines,
+            name.equals(CeKits.DATA) ? CeKits.NO_COOLDOWNS : CeSection.NOTHING);
+    }
+
+    /** Writes the staged {@code groups.yml} unless the run is a dry run. */
+    private static Committed commit(StagedFile groups, boolean dryRun) {
         boolean written = dryRun;
         String failed = GROUPS + " changed while the import ran, so nothing was written to it. Import again.";
         try {
@@ -154,17 +203,27 @@ public final class CeImporter implements Importer {
         } catch (IOException failure) {
             failed = GROUPS + " could not be read or written: " + failure.getMessage();
         }
-        report.read(lines.read());
+        return new Committed(written, !written && groups.changed() ? failed : null);
+    }
+
+    /**
+     * The lines of a step that staged {@code groups.yml}. The imported lines and the warnings that name the groups
+     * that follow a change are left out when the file was not written.
+     *
+     * @param failed a skipped line to add after those of the step, or {@code null}
+     */
+    private static ImportReport kept(ImportReport lines, boolean written, @Nullable String failed) {
+        ImportReport.Builder report = ImportReport.builder().read(lines.read());
         if (written) {
             lines.imported().forEach(report::imported);
         }
         lines.skipped().forEach(report::skipped);
-        if (!written && groups.changed()) {
+        if (failed != null) {
             report.skipped(failed);
         }
-        boolean kept = written;
-        lines.warnings().stream().filter(warning -> kept || !(warning.startsWith(CeGroupImport.FOLLOWING)
+        lines.warnings().stream().filter(warning -> written || !(warning.startsWith(CeGroupImport.FOLLOWING)
             || warning.startsWith(CeBlockImport.FOLLOWING))).forEach(report::warning);
+        return report.build();
     }
 
     /**

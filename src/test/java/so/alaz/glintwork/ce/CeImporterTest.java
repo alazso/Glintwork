@@ -682,4 +682,123 @@ class CeImporterTest {
         assertThat(report.imported()).hasSize(2).allMatch(line -> line.startsWith("groups.yml: "));
         assertThat(copies()).singleElement().asString().contains("groups.yml");
     }
+
+    private static CeSection section(CeReport report, String file) {
+        return report.sections().stream().filter(section -> section.file().equals(file)).findFirst().orElseThrow();
+    }
+
+    private void kits() throws IOException {
+        Files.createDirectories(source);
+        Files.writeString(source.resolve("GKitz.yml"),
+            "GKitz:\n  Hero:\n    Cooldown: 1d\n  PeaceKeeper:\n    Cooldown: 1d\n  Villain:\n    Cooldown: 1d\n");
+        Files.writeString(source.resolve("Data.yml"), "3c0f2a5e-1d2b-4c3d-8e4f-5a6b7c8d9e0f:\n  GKitz:\n"
+            + "    Hero: 1798000000000\n    Villain: 1798000000001\nPlayers:\n"
+            + "  7d1e3b6f-2e3c-4d4e-9f5a-6b7c8d9e0f1a:\n    GKitz:\n      Hero: 1798000000002\n");
+    }
+
+    @Test
+    void theSectionsFollowTheOrderOfTheImportAndTheirLinesAreTheFlatReport() throws IOException {
+        everything();
+
+        CeReport report = importer.sections(true);
+
+        assertThat(report.sections()).extracting(CeSection::file).containsExactly("config.yml", "Enchantments.yml",
+            "Enchantment-Types.yml", "BlockList.yml", "Tinker.yml", "HeadMap.yml", "GKitz.yml", "Data.yml",
+            "Messages.yml");
+        assertThat(report.flat()).isEqualTo(importer.work(true));
+        assertThat(section(report, "config.yml").lines().imported())
+            .containsExactly("categories.yml: common cost 20 xp_levels to 35 xp_levels");
+        assertThat(section(report, "Enchantments.yml").lines().imported()).containsExactly("viper: max-level 3 to 7");
+        assertThat(section(report, "Enchantment-Types.yml").lines().imported()).containsExactly(
+            "groups.yml: helmet materials + carved_pumpkin",
+            "groups.yml: armor exclude + carved_pumpkin, which Armor does not list");
+        assertThat(section(report, "BlockList.yml").lines().imported())
+            .containsExactly("groups.yml: block-groups.blast_blocks is now the 2 blocks of Block-List");
+        assertThat(section(report, "BlockList.yml").lines().skipped()).singleElement().asString()
+            .startsWith("BlockList.yml of CrazyEnchantments: DIAMOND_SWORD is an item and no block");
+        assertThat(section(report, "Tinker.yml").lines().imported()).containsExactly(
+            "tinkerer.yml: items.reward xp-bottle to currency",
+            "tinkerer.yml: items.enchantments.minecraft:sharpness none to {base: 50, per-level: 2}");
+        assertThat(section(report, "HeadMap.yml").lines().skipped()).singleElement().asString()
+            .startsWith("HeadMap.yml of CrazyEnchantments is not imported.");
+        assertThat(section(report, "Messages.yml").lines().warnings()).containsExactly(MESSAGES);
+        assertThat(section(report, "GKitz.yml").lines()).isEqualTo(ImportReport.builder().build());
+        assertThat(section(report, "Data.yml").lines()).isEqualTo(ImportReport.builder().build());
+        assertThat(report.sections().stream().mapToInt(section -> section.lines().read()).sum())
+            .isEqualTo(report.flat().read());
+    }
+
+    @Test
+    void aSectionSaysWhetherItsFileIsThere() throws IOException {
+        write(SOURCE);
+        Files.writeString(source.resolve("Data.yml"), "Players: {}\n");
+
+        CeReport report = importer.sections(true);
+
+        assertThat(report.sections()).filteredOn(CeSection::present).extracting(CeSection::file)
+            .containsExactly("Enchantments.yml", "Data.yml");
+        assertThat(section(report, "Data.yml").nothing()).isEqualTo("It holds no kit cooldowns.");
+        assertThat(section(report, "Data.yml").lines()).isEqualTo(ImportReport.builder().build());
+        assertThat(report.sections()).filteredOn(section -> !section.file().equals("Data.yml"))
+            .extracting(CeSection::nothing).containsOnly("Nothing to report.");
+        assertThat(section(report, "Tinker.yml").lines()).isEqualTo(ImportReport.builder().build());
+    }
+
+    @Test
+    void aGroupsFileThatChangedMeanwhileIsNamedUnderTheBlockList() throws IOException {
+        followed();
+        String edited = Files.readString(data.resolve("groups.yml")) + "# edited\n";
+        beforeBlocks = () -> Files.writeString(data.resolve("groups.yml"), edited);
+
+        CeReport report = importer.sections(false);
+
+        assertThat(section(report, "Enchantment-Types.yml").lines().imported()).isEmpty();
+        assertThat(section(report, "Enchantment-Types.yml").lines().skipped()).isEmpty();
+        assertThat(section(report, "Enchantment-Types.yml").lines().warnings()).isEmpty();
+        assertThat(section(report, "BlockList.yml").lines().imported()).isEmpty();
+        assertThat(section(report, "BlockList.yml").lines().skipped()).containsExactly(
+            "groups.yml changed while the import ran, so nothing was written to it. Import again.");
+        assertThat(section(report, "BlockList.yml").lines().warnings()).isEmpty();
+        assertThat(report.flat().imported()).isEmpty();
+    }
+
+    @Test
+    void theKitsAndTheirCooldownsAreReportedAndNotImported() throws IOException {
+        kits();
+        TreeMap<String, String> before = tree();
+
+        CeReport preview = importer.sections(true);
+        assertThat(tree()).isEqualTo(before);
+        CeReport apply = importer.sections(false);
+
+        assertThat(tree()).isEqualTo(before);
+        assertThat(apply).isEqualTo(preview);
+        assertThat(section(apply, "GKitz.yml").lines().skipped()).containsExactly("GKitz.yml of CrazyEnchantments holds"
+            + " 3 kits: Hero, PeaceKeeper, Villain. Kits are not imported in this version: Glintwork has no kits.");
+        assertThat(section(apply, "Data.yml").lines().skipped()).containsExactly("Data.yml of CrazyEnchantments holds 3"
+            + " kit cooldowns of 2 players. They are not imported, since kits are not.");
+        assertThat(apply.flat().imported()).isEmpty();
+        assertThat(apply.flat().skipped()).hasSize(2);
+        assertThat(apply.flat().read()).isEqualTo(6);
+        assertThat(apply.flat().warnings()).hasSize(3);
+    }
+
+    @Test
+    void aBrokenKitFileIsAWarningAndTheOtherFilesAreImported() throws IOException {
+        write(SOURCE);
+        Files.writeString(source.resolve("GKitz.yml"), "GKitz: [");
+        Files.writeString(source.resolve("Data.yml"), "Players: [");
+
+        CeReport report = importer.sections(false);
+
+        assertThat(section(report, "GKitz.yml").lines().warnings()).singleElement().asString()
+            .startsWith("GKitz.yml of CrazyEnchantments has errors, so no kit is imported: ");
+        assertThat(section(report, "Data.yml").lines().warnings()).singleElement().asString()
+            .startsWith("Data.yml of CrazyEnchantments has errors, so no kit cooldown is imported: ");
+        assertThat(report.flat().imported()).containsExactly("viper: max-level 3 to 7");
+        assertThat(report.flat().skipped()).isEmpty();
+        Files.writeString(source.resolve("GKitz.yml"), "Other: 1\n");
+        assertThat(section(importer.sections(true), "GKitz.yml").lines().warnings())
+            .containsExactly("GKitz.yml of CrazyEnchantments holds no kits.");
+    }
 }
