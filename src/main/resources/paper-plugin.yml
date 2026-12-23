@@ -33,6 +33,9 @@ dependencies:
     WorldEdit:
       load: BEFORE
       required: false
+    LuckPerms:
+      load: BEFORE
+      required: false
 permissions:
   glintwork.admin.*:
     description: Every admin subcommand of /glintwork.
@@ -59,6 +62,8 @@ permissions:
       glintwork.admin.transactions: true
       glintwork.admin.import: true
       glintwork.admin.import.finalize: true
+      glintwork.admin.tinkerer: true
+      glintwork.admin.blacksmith: true
   glintwork.admin.status:
     description: Lets /glintwork status say whether Glintwork runs or stands by.
     default: op
@@ -117,7 +122,13 @@ permissions:
     description: Lets /glintwork transactions list and resolve transactions that need an admin.
     default: op
   glintwork.admin.import:
-    description: Lets /glintwork import show and make the changes of an import from another plugin.
+    description: Lets /glintwork import show and make the changes of an import from another plugin, and list the permissions that stand for its permissions.
+    default: op
+  glintwork.admin.tinkerer:
+    description: Lets /glintwork tinkerer open the tinkerer for another player.
+    default: op
+  glintwork.admin.blacksmith:
+    description: Lets /glintwork blacksmith open the blacksmith for another player.
     default: op
   glintwork.admin.import.finalize:
     description: Lets /glintwork import finalize end the fallback to CrazyEnchantments. Needs glintwork.admin.import too.

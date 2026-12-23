@@ -62,7 +62,7 @@ class ImportBranchTest {
             () -> ImportBranchTest.class.getResourceAsStream("/lang/en.yml"), logger, "en", true);
         GlintworkCommand command = new GlintworkCommand(null, null, null, null, null, null, null, null, null, null,
             null, null, messages, null, null, null, null, new GlintworkCommand.Tools(null, null, null, null, null,
-                null, null, null, null, null, null, finalize));
+                null, null, null, null, null, null, null, null, null, finalize));
         branch = command.importBranch().build();
         dispatcher = new CommandDispatcher<>();
         dispatcher.getRoot().addChild(branch);
@@ -106,6 +106,17 @@ class ImportBranchTest {
         assertThat(branch.getChild("finalize").canUse(owner)).isTrue();
         assertThat(branch.canUse(other)).isFalse();
         assertThat(branch.getChild("source").canUse(importer)).isTrue();
+    }
+
+    @Test
+    void theSourceTakesApplyAndPermissionsAndTheBranchTakesFinalize() {
+        CommandNode<CommandSourceStack> source = branch.getChild("source");
+
+        assertThat(source.getCommand()).isNotNull();
+        assertThat(source.getChild("apply").getCommand()).isNotNull();
+        assertThat(source.getChild("permissions").getCommand()).isNotNull();
+        assertThat(source.getChild("permissions").getChild("table").getCommand()).isNotNull();
+        assertThat(branch.getChild("finalize").getChild("code").getCommand()).isNotNull();
     }
 
     @Test

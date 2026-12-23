@@ -72,6 +72,20 @@ public final class CeEnchantmentImport {
      *     line or a warning for each value that is not carried over
      */
     public void run(ConfigurationSection enchantments, Store store, boolean dryRun, ImportReport.Builder report) {
+        run(enchantments, store, Set.of(), dryRun, report);
+    }
+
+    /**
+     * Imports every key of {@code enchantments}, the {@code Enchantments} section of the file.
+     *
+     * @param store the definition files
+     * @param onDisk the ids of the categories {@code categories.yml} holds, besides those in effect
+     * @param dryRun whether nothing is written
+     * @param report receives one read for each key, one imported line for each value set or to set, and a skipped
+     *     line or a warning for each value that is not carried over
+     */
+    public void run(ConfigurationSection enchantments, Store store, Set<String> onDisk, boolean dryRun,
+                    ImportReport.Builder report) {
         List<String> stale = new ArrayList<>();
         for (String key : enchantments.getKeys(false)) {
             report.read(1);
@@ -90,7 +104,7 @@ public final class CeEnchantmentImport {
                     + " book.");
             }
             try {
-                one(key, id.get(), entry, store, dryRun, report);
+                one(key, id.get(), entry, store, onDisk, dryRun, report);
             } catch (IOException failure) {
                 report.skipped(key + ": enchantments/" + id.get() + ".yml could not be read or written: "
                     + failure.getMessage());
@@ -102,8 +116,8 @@ public final class CeEnchantmentImport {
         }
     }
 
-    private void one(String key, String id, ConfigurationSection entry, Store store, boolean dryRun,
-                     ImportReport.Builder report) throws IOException {
+    private void one(String key, String id, ConfigurationSection entry, Store store, Set<String> onDisk,
+                     boolean dryRun, ImportReport.Builder report) throws IOException {
         String file = "enchantments/" + id + ".yml";
         String before = store.read(id);
         if (before == null) {
@@ -120,7 +134,7 @@ public final class CeEnchantmentImport {
         enabled(entry, current, edits);
         maxPower(key, entry, standard, current, edits, report);
         type(key, entry, standard, current, edits, report);
-        categories(key, entry, standard, current, edits, report);
+        categories(key, entry, standard, onDisk, current, edits, report);
         conflicts(key, id, entry, standard, current, edits, report);
         chance(key, entry, standard, current, edits, report);
 
@@ -214,7 +228,8 @@ public final class CeEnchantmentImport {
     }
 
     private void categories(String key, ConfigurationSection entry, CeDefaults.@Nullable Entry standard,
-                            YamlConfiguration current, List<Edit> edits, ImportReport.Builder report) {
+                            Set<String> onDisk, YamlConfiguration current, List<Edit> edits,
+                            ImportReport.Builder report) {
         if (!entry.isList("Categories")) {
             return;
         }
@@ -224,7 +239,8 @@ public final class CeEnchantmentImport {
             return;
         }
         Set<String> known = categories.get();
-        List<String> unknown = wanted.stream().filter(category -> !known.contains(category)).toList();
+        List<String> unknown = wanted.stream()
+            .filter(category -> !known.contains(category) && !onDisk.contains(category)).toList();
         if (!unknown.isEmpty()) {
             report.skipped(key + ": Categories names " + String.join(", ", unknown) + ", which categories.yml does"
                 + " not have. Add it there, then import again.");

@@ -140,7 +140,7 @@ All notable changes to Glintwork are documented here. The format follows
   `categories.yml`: `Cost` with `Currency`, `Rarity`, the `SuccessPercent`, `DestroyPercent` and `LvlRange` ranges
   with `MaxLvlToggle`, and the lost book (`LostBook.InGUI`, `Cost` and `Currency`, written as `lost-book`). `Vault`
   becomes `money`, `XP_Level` becomes `xp_levels` and `XP_Total` becomes `xp_points`. A category is matched by its
-  name in lower case, and a category `categories.yml` lacks is reported, not added.
+  name in lower case.
 - The import carries over these edited settings of that file to the `config.yml` of Glintwork: `Default-Limit` and
   `Default-Base-Limit` (`enchanting.limit`, `enchanting.base-limit`), `Change-On-Fail`
   (`books.fail-takes-slot`), `IncludeVanillaEnchantments` (`enchanting.count-vanilla`), `Armor-Upgrade.Toggle` and
@@ -152,14 +152,28 @@ All notable changes to Glintwork are documented here. The format follows
 - A value is written on the line of its key, so comments and the order of both files stay, and only when it differs
   from what the file of Glintwork holds: a second import changes nothing. A value Glintwork does not take, such as
   a negative cost or an unknown currency, is reported and left out, and the other values are still written.
-- Every other setting of that `config.yml` that a server edited gets one line that names the key of Glintwork to
-  set by hand, or says that Glintwork has no such setting. A file at its defaults gives no such line. The import
-  also says where the defaults of the two plugins differ: the lost books in the shop, the limits, and the firework
-  and sound of a lost book.
+- Every other setting of that `config.yml` that a server edited and the import does not carry over gets one line
+  that names the key of Glintwork to set by hand, or says that Glintwork has no such setting. A file at its
+  defaults gives no such line. The import also says where the defaults of the two plugins differ: the lost books in
+  the shop, the limits, and the firework and sound of a lost book.
 - The import carries over the shop items a server edited in the `config.yml` of CrazyEnchantments to `shop.items`
   of the `config.yml` of Glintwork: `InGUI`, `Costs.<item>.Cost` and `Costs.<item>.Currency` of the scrambler, the
   two crystals, the three scrolls, success dust and destroy dust, written as `enabled`, `cost` and `currency`. The
   three are read as one: when one of them is edited, the item gets all three as CrazyEnchantments had them.
+- The import carries over the shop layout a server edited in the `config.yml` of CrazyEnchantments to
+  `menus/shop.yml`: `GUISize` as `rows`, and the `Slot` and `Item` of each category, of the blacksmith, the
+  tinkerer and the info as `slot` and `material`. Slots are counted from 0 there, so slot 11 becomes 10. One of
+  these buttons with `InGUI: false` loses its entry. The `Slot` and `Item` of the scrambler are carried over only
+  while CrazyEnchantments sold the scrambler in its shop (`Settings.Scrambler.InGUI: true`), and its button keeps
+  its entry. A button whose slot is taken or outside the rows is not moved and gets a line that says why, and the
+  other buttons are still written.
+- The import adds a category that a server made in the `config.yml` of CrazyEnchantments to `categories.yml`, with
+  its cost, currency, rarity, ranges and lost book, gives it a button in `menus/shop.yml` from its `Slot` and
+  `Item` and its name in the language file of `locale.default`, and accepts it in the `Categories` of an
+  enchantment in the same import. Its id is the name in lower case. A name that cannot be an id, or a value
+  Glintwork does not take, is reported and the category is not added. Set `color` for a new category by hand, and
+  restart the server to see its button. One of the four categories CrazyEnchantments ships with that
+  `categories.yml` no longer has is not added again.
 - The import carries over an edited `SuccessChance` and `DestroyChance` of the black scroll
   (`scrolls.black.success`, `scrolls.black.destroy`) and an edited `Dust-Toggle` of the mystery dust: under
   `dust.mystery`, a dust that is switched off gets the share 0 and the others get equal shares. An edited
@@ -178,9 +192,50 @@ All notable changes to Glintwork are documented here. The format follows
 - The import carries over an edited `BlockList.yml`: the block group `blast_blocks` of `groups.yml` then holds
   exactly the blocks of the list. A name that is no block is reported and left out. `groups.yml` is written once
   and copied once, also when the item types change it in the same import.
+- The import carries over the texts a server edited in the `config.yml` and the `Tinker.yml` of CrazyEnchantments
+  to the language file of `locale.default`: the category names, the shop title, the lore of a book, the names and
+  lore of the lost book, the scrambler, the crystals, the dusts, the scrolls and the bottle of experience, the two
+  protected lines, the count after a name, the Blacksmith, Tinkerer and Info buttons, the price line of the
+  blacksmith, and the titles and the trade button of the tinkerer. Each text is written as plain text and keeps the
+  style its line has in the language file: colours are not imported. `%category%`, `%percent%`, `%amount%`,
+  `%cost%`, `%total%`, `%success_rate%`, `%destroy_rate%` and `%description%` become the placeholders of
+  Glintwork, each in the text that has it by default. `%total%` is carried over only while `Settings.Currency` of
+  `Tinker.yml` is `XP_Total`, and `%percent%` only in the lore of success, destroy and mystery dust: Glintwork has
+  no such number in a dust name or in the lore of failed dust. A text with a placeholder that has no equal is
+  reported with the key to set by hand. The language file is written once and copied once, also when the names of
+  `Enchantments.yml` change it in the same import.
 - `HeadMap.yml` is not imported: CrazyEnchantments 2.9.0 never used its numbers. An edited file is reported with
   the key of `heads.yml` to set. `Messages.yml` is not imported, and the import says so.
+- Every `/glintwork import crazyenchantments`, preview or apply, also writes its full report to a new file in
+  `plugins/Glintwork/imports` and names that file. The report is grouped by the file of CrazyEnchantments: what is
+  imported, what to set by hand, what needs a fix before another import, and what is not imported. The newest 10
+  previews and the newest 20 applies are kept. A preview writes that one file and changes nothing else.
+- The import reads `GKitz.yml` and `Data.yml` and says how many kits and kit cooldowns they hold, with the names of
+  the kits. Kits are not imported in this version. The three kits CrazyEnchantments ships with are a note, and
+  edited or added kits count as not imported.
+- The import counts the items in the CrazyEnchantments format on the players who are online, as a sample.
+  Glintwork reads such an item when it is next used, wherever it is. An item Glintwork has written is not counted.
+- Chat shows at most 12 lines of each kind of an import and points to the file for the rest. It shows every line
+  when the file cannot be written.
+- An import that changes nothing because a file has errors says to fix them and import again.
 - The permission `glintwork.admin.import`, for operators.
+- The command names of CrazyEnchantments run Glintwork commands when `import.ce-aliases` in `config.yml` is true.
+  `/ce`, `/enchanter` and `/crazyenchantments` take `add`, `remove`, `book`, `lostbook` (`lb`), `dust`, `scroll`,
+  `crystal`, `scrambler`, `slotcrystal`, `bottle`, `check`, `info`, `limit`, `help` and `reload` with the arguments
+  in the order CrazyEnchantments 2.9.0 took them, so a line such as `/ce book Gears 1 1 Steve` works as it did.
+  `/tinkerer`, `/tinker`, `/blacksmith`, `/bsmith` and `/bs` open the two menus, also with `-p <player>`. A name
+  another plugin has stays with that plugin, `/gkitz` is not taken, and `spawn`, `debug` and `migrate` answer that
+  Glintwork has no such command. Each command asks for the Glintwork permission of the command it runs. The
+  setting is off in new installs, is read when the server starts, and does nothing while CrazyEnchantments is on
+  the server.
+- `/glintwork import crazyenchantments apply` sets `import.ce-aliases` to true, and the preview shows the line.
+- `/glintwork import crazyenchantments permissions` lists which Glintwork permission stands for each permission
+  of CrazyEnchantments 2.9.0. With LuckPerms on the server it lists the LuckPerms commands that give the
+  Glintwork permission to every group and player that holds a CrazyEnchantments one, and changes nothing itself.
+  `/glintwork import crazyenchantments permissions table` always shows the table. Permissions are not aliased:
+  a `crazyenchantments.*` permission gives nothing in Glintwork.
+- `/glintwork tinkerer <player>` and `/glintwork blacksmith <player>` open the menu for another player, with
+  `glintwork.admin.tinkerer` and `glintwork.admin.blacksmith`, both for operators.
 - `/glintwork import finalize` ends the fallback to CrazyEnchantments. It first explains what it does and shows a
   code; `/glintwork import finalize <code>` within 60 seconds, by the same player or the console, makes it final. A
   wrong or late code changes nothing and needs a new one. It needs the new permission

@@ -330,4 +330,20 @@ class CeEnchantmentImportTest {
         assertThat(defaults.size()).isEqualTo(105);
         assertThat(aliases.all().keySet()).allSatisfy(key -> assertThat(defaults.of(key)).isPresent());
     }
+
+    @Test
+    void aCategoryTheFileHoldsIsAcceptedBeforeAReload() {
+        YamlConfiguration yaml = standard();
+        yaml.set("Enchantments.Wither.Categories", List.of("Common", "Divine"));
+        yaml.set("Enchantments.Viper.Categories", List.of("Divine", "Heroic"));
+        ImportReport.Builder report = ImportReport.builder();
+
+        importer.run(yaml.getConfigurationSection("Enchantments"), files, Set.of("divine"), false, report);
+
+        ImportReport built = report.build();
+        assertThat(built.imported()).containsExactly("wither: categories [common, legendary, rare] to [common,"
+            + " divine]");
+        assertThat(built.skipped()).containsExactly("Viper: Categories names heroic, which categories.yml does not"
+            + " have. Add it there, then import again.");
+    }
 }
