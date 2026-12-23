@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -109,7 +110,17 @@ public final class CeImporter implements Importer {
 
     @Override
     public CompletableFuture<ImportReport> run(boolean dryRun) {
-        return detailed(dryRun).thenApply(CeReport::flat);
+        return run(dryRun, UnaryOperator.identity());
+    }
+
+    /**
+     * Runs the import off the server threads.
+     *
+     * @param dryRun whether nothing is written
+     * @param config gives the file the run reads and writes in place of the {@code config.yml} of Glintwork
+     */
+    CompletableFuture<ImportReport> run(boolean dryRun, UnaryOperator<ImportFile> config) {
+        return detailed(dryRun, config).thenApply(CeReport::flat);
     }
 
     /**
@@ -118,10 +129,21 @@ public final class CeImporter implements Importer {
      * @param dryRun whether nothing is written
      */
     public CompletableFuture<CeReport> detailed(boolean dryRun) {
+        return detailed(dryRun, UnaryOperator.identity());
+    }
+
+    /**
+     * Runs the import off the server threads and gives its report file by file.
+     *
+     * @param dryRun whether nothing is written
+     * @param config gives the file the run reads and writes in place of the {@code config.yml} of Glintwork
+     */
+    CompletableFuture<CeReport> detailed(boolean dryRun, UnaryOperator<ImportFile> config) {
+        Objects.requireNonNull(config, "config");
         CompletableFuture<CeReport> result = new CompletableFuture<>();
         boolean started = scheduler.async(() -> {
             try {
-                result.complete(sections(dryRun));
+                result.complete(sections(dryRun, config));
             } catch (Throwable failure) {
                 result.completeExceptionally(failure);
             }
@@ -151,11 +173,29 @@ public final class CeImporter implements Importer {
 
     /** Runs the import on the calling thread, which may block on files. */
     ImportReport work(boolean dryRun) {
-        return sections(dryRun).flat();
+        return work(dryRun, UnaryOperator.identity());
+    }
+
+    /**
+     * Runs the import on the calling thread, which may block on files.
+     *
+     * @param config gives the file the run reads and writes in place of the {@code config.yml} of Glintwork
+     */
+    ImportReport work(boolean dryRun, UnaryOperator<ImportFile> config) {
+        return sections(dryRun, config).flat();
     }
 
     /** Runs the import on the calling thread, which may block on files, and gives its report file by file. */
     CeReport sections(boolean dryRun) {
+        return sections(dryRun, UnaryOperator.identity());
+    }
+
+    /**
+     * Runs the import on the calling thread, which may block on files, and gives its report file by file.
+     *
+     * @param config gives the file the run reads and writes in place of the {@code config.yml} of Glintwork
+     */
+    CeReport sections(boolean dryRun, UnaryOperator<ImportFile> config) {
         Path backups = dataFolder.resolve(BACKUPS);
         ImportReport.Builder settings = ImportReport.builder();
         ImportReport.Builder settingsTexts = ImportReport.builder();
@@ -176,7 +216,7 @@ public final class CeImporter implements Importer {
         } catch (IOException failure) {
             settings.skipped(LANG + " could not be read: " + failure.getMessage());
         }
-        Set<String> onDisk = config(lang(language, others, settingsTexts), dryRun, backups, settings);
+        Set<String> onDisk = config(lang(language, others, settingsTexts), dryRun, backups, config, settings);
         enchantments(lang(language, others, definitionTexts), dryRun, onDisk, backups, definitions);
         StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
         ImportReport.Builder types = ImportReport.builder();
@@ -352,11 +392,12 @@ public final class CeImporter implements Importer {
      *
      * @param lang where the texts go, which the step changes without writing the file, or {@code null} when no
      *     text is imported
+     * @param wrap gives the file the step reads and writes in place of the {@code config.yml} of Glintwork
      * @return the ids of the categories {@code categories.yml} holds once the step is over, or none when the step
      *     did not come to read it
      */
     private Set<String> config(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
-                               ImportReport.Builder report) {
+                               UnaryOperator<ImportFile> wrap, ImportReport.Builder report) {
         Path file = source.resolve(CONFIG);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no setting or category is imported.");
@@ -379,8 +420,8 @@ public final class CeImporter implements Importer {
         try {
             return config.run(yaml, latin1, new CeConfigImport.Targets(
                 file(dataFolder.resolve(CATEGORIES), CATEGORIES, backups),
-                file(dataFolder.resolve(CONFIG), CONFIG, backups), file(dataFolder.resolve(SHOP), SHOP, backups)),
-                lang, dryRun, report);
+                wrap.apply(file(dataFolder.resolve(CONFIG), CONFIG, backups)),
+                file(dataFolder.resolve(SHOP), SHOP, backups)), lang, dryRun, report);
         } catch (IOException failure) {
             report.skipped(CATEGORIES + ", " + CONFIG + (lang == null ? " or " + SHOP
                 : ", " + SHOP + " or " + lang.file().name()) + " could not be read or written: "

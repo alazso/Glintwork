@@ -221,6 +221,15 @@ info:
   # does. The click changes nothing: the book is not used, and a block that answers a click still gets it.
   book-right-click: true
 
+# The command names of CrazyEnchantments, for a server that moved from it. With ce-aliases on, /ce, /enchanter
+# and /crazyenchantments run /glintwork with the arguments in the order CrazyEnchantments 2.9.0 took them, and
+# /tinkerer, /tinker, /blacksmith, /bsmith and /bs open the tinkerer and the blacksmith. A name another plugin
+# has stays with that plugin, and none is used while CrazyEnchantments is on the server. Each command asks for
+# the Glintwork permission of the command it runs: /glintwork import crazyenchantments permissions lists them.
+# /glintwork import crazyenchantments apply turns this on. Read when the server starts.
+import:
+  ce-aliases: false
+
 # Pseudonymous usage statistics and error reports, sent to FastStats under a random server id.
 # Read when the server starts.
 # Sent: the server and Java version, the player count, the number of enchantments and how many of them are

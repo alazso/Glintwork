@@ -215,4 +215,14 @@ class CeReportTextTest {
         assertThat(text.lines()).noneMatch(line -> !line.isEmpty() && line.isBlank())
             .noneMatch(line -> line.endsWith(" "));
     }
+
+    @Test
+    void anApplyThatOnlyTurnedTheAliasesOnNamesTheRestart() {
+        CeReport report = new CeReport(List.of(section("config.yml", true, ImportReport.builder()
+            .imported("config.yml: import.ce-aliases false to true"))));
+
+        assertThat(text(false, report, SAMPLE)).endsWith("\n== Next ==\nRestart the server without CrazyEnchantments"
+            + " to put import.ce-aliases in effect.\n");
+        assertThat(text(true, report, SAMPLE)).contains("\n== Next ==\nRun /glintwork import crazyenchantments apply");
+    }
 }

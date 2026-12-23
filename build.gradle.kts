@@ -6,6 +6,7 @@ description = "Custom enchantments for Paper servers, with CrazyEnchantments ite
 
 dependencies {
     compileOnly(alaz.paper.api)
+    compileOnly(alaz.luckperms.api)
     implementation(project(":glintwork-api"))
     implementation(alaz.taffy.platform)
     implementation(alaz.taffy.config)
@@ -14,6 +15,7 @@ dependencies {
     implementation(alaz.taffy.metrics)
 
     testImplementation(alaz.paper.api)
+    testImplementation(alaz.luckperms.api)
     testImplementation(alaz.junit.jupiter)
     testImplementation(alaz.assertj.core)
     testImplementation(alaz.taffy.test)

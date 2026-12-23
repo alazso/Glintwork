@@ -17,6 +17,9 @@ final class CeReportText {
     static final String NO_CHANGE_PREVIEW = "An apply would change no file of Glintwork.";
     static final String NO_CHANGE_APPLY = "No file of Glintwork was changed.";
 
+    static final String RESTART = "Restart the server without CrazyEnchantments to put " + CeAliasSwitch.KEY
+        + " in effect.";
+
     static final String OPEN = "Fix what the lines above name, then run the import again.";
 
     private static final DateTimeFormatter TIME =
@@ -66,8 +69,10 @@ final class CeReportText {
         } else if (head.dryRun()) {
             lines.add("Run /glintwork import " + CeImporter.ID + " apply to make these changes. Each changed file is"
                 + " copied to " + CeImporter.BACKUPS + " first.");
-        } else {
+        } else if (CeAliasSwitch.reloads(flat)) {
             lines.add("Run /glintwork reload to put the changed files in effect.");
+        } else {
+            lines.add(RESTART);
         }
         return String.join("\n", lines) + "\n";
     }

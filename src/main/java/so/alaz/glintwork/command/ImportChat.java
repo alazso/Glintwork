@@ -3,6 +3,7 @@ package so.alaz.glintwork.command;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import so.alaz.glintwork.ce.CeAliasSwitch;
 import so.alaz.taffy.platform.ImportReport;
 
 /** The chat lines of an import, as message keys with their placeholders. */
@@ -25,6 +26,7 @@ final class ImportChat {
 
     /**
      * The messages of an import in the order they are sent. Every line is shown when no report file was written.
+     * An apply that changed nothing a reload puts in effect does not name the reload.
      *
      * @param name the display name of the source
      * @param source the id the sender typed
@@ -49,7 +51,10 @@ final class ImportChat {
             lines.add(new Line("command.import.file-failed", Map.of("reason", outcome.problem())));
         }
         if (report.importedCount() > 0) {
-            lines.add(new Line(dryRun ? "command.import.apply" : "command.import.reload", Map.of("source", source)));
+            if (dryRun || CeAliasSwitch.reloads(report)) {
+                lines.add(new Line(dryRun ? "command.import.apply" : "command.import.reload",
+                    Map.of("source", source)));
+            }
         } else {
             lines.add(new Line(outcome.open() ? "command.import.open" : "command.import.nothing", Map.of()));
         }

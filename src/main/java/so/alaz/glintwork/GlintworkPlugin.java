@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -46,7 +47,10 @@ import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.api.Glintwork;
+import so.alaz.glintwork.ce.CeAliasSwitch;
 import so.alaz.glintwork.ce.CeAliases;
+import so.alaz.glintwork.ce.CeNames;
+import so.alaz.glintwork.ce.CePermissions;
 import so.alaz.glintwork.ce.CeConfigImport;
 import so.alaz.glintwork.ce.CeFilesImport;
 import so.alaz.glintwork.ce.CeSettingsDefaults;
@@ -131,7 +135,9 @@ import so.alaz.glintwork.engine.bukkit.TriggerListener;
 import so.alaz.glintwork.engine.bukkit.WornListener;
 import so.alaz.glintwork.engine.bukkit.WornState;
 import so.alaz.glintwork.engine.bukkit.WornSweep;
+import so.alaz.glintwork.command.CeCommands;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.hook.LuckPermsGrants;
 import so.alaz.glintwork.command.ImportOutcome;
 import so.alaz.glintwork.command.ImportRunner;
 import so.alaz.glintwork.gui.BlacksmithKind;
@@ -291,6 +297,8 @@ import so.alaz.taffy.platform.Shutdown;
 /** The plugin's main class. */
 public final class GlintworkPlugin extends JavaPlugin {
 
+    /** The start of the permission that denies an enchantment to its holder, followed by the enchantment id. */
+    public static final String DENY = "glintwork.deny.";
     /** The id of the plugin on bStats, or 0 while it has none. */
     private static final int BSTATS_ID = 0;
     /** The warning for protection.unhooked-pvp-check set to allow while WorldGuard is hooked. */
@@ -589,13 +597,19 @@ public final class GlintworkPlugin extends JavaPlugin {
             new CeFilesImport(settingsDefaults, aliases, materials, () -> catalog.enchantments().ids(),
                 serverEnchantments),
             () -> settings.get().locale().fallback(), scheduler);
-        Importers importers = Importers.create(getLogger(), errors).register(ceImporter);
+        CeAliasSwitch ceSwitch = new CeAliasSwitch(ceImporter, folder.resolveSibling(CeStandby.PLUGIN), folder,
+            scheduler.asyncExecutor());
+        Importers importers = Importers.create(getLogger(), errors).register(ceSwitch);
+        CePermissions permissions = CePermissions.load();
+        Optional<Supplier<CompletableFuture<List<String>>>> grants =
+            getServer().getPluginManager().getPlugin("LuckPerms") == null ? Optional.empty()
+                : Optional.of(new LuckPermsGrants(permissions, aliases)::lines);
         CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
             CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), error -> errors.report("ce:lore", error)));
         ItemData itemData = new ItemData(ceFormat);
-        CeReportRun ceRun = new CeReportRun(ceImporter, new CeReportFiles(folder, InstantSource.system()),
+        CeReportRun ceRun = new CeReportRun(ceSwitch::detailed, new CeReportFiles(folder, InstantSource.system()),
             () -> ceItems(ceFormat, itemData), InstantSource.system(), getPluginMeta().getVersion());
-        ImportRunner imports = (importer, dryRun) -> importer == ceImporter
+        ImportRunner imports = (importer, dryRun) -> importer == ceSwitch
             ? ceRun.run(dryRun).thenApply(result -> new ImportOutcome(result.report(), List.of(result.items()),
                 result.file(), result.problem(), result.open()))
             : importer.run(dryRun).thenApply(report -> new ImportOutcome(report, List.of(), null, null, false));
@@ -937,8 +951,10 @@ public final class GlintworkPlugin extends JavaPlugin {
                     && headsLoaded;
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
-                blacksmith::open, importers, imports));
+                blacksmith::open, importers, imports, permissions, grants));
         command.register(this);
+        new CeCommands(command.targets(), new CeNames(aliases)).register(this,
+            () -> settings.get().imports().ceAliases() && !standby.active(), getLogger()::info);
         intervalStats = new IntervalStats();
         IntervalTasks tasks = intervalTasks = new IntervalTasks(scheduler, equipment, pipeline, standby::active,
             intervalStats, errors::report);
@@ -1013,7 +1029,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     }
 
     private static boolean denied(Player player, String id) {
-        return player.isPermissionSet("glintwork.deny." + id) && player.hasPermission("glintwork.deny." + id);
+        return player.isPermissionSet(DENY + id) && player.hasPermission(DENY + id);
     }
 
     /**

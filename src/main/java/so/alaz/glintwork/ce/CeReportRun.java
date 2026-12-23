@@ -12,11 +12,19 @@ import so.alaz.taffy.platform.ImportReport;
 /** One run of the import as the command starts it: the count of the items, the import and its report file. */
 public final class CeReportRun {
 
-    private final CeImporter importer;
+    private final Source importer;
     private final CeReportFiles files;
     private final Supplier<CompletableFuture<CeItemSample>> sample;
     private final InstantSource clock;
     private final String version;
+
+    /** Runs the import and gives its report file by file. */
+    @FunctionalInterface
+    public interface Source {
+
+        /** @param dryRun whether nothing is written */
+        CompletableFuture<CeReport> detailed(boolean dryRun);
+    }
 
     /**
      * What a run gives the sender.
@@ -39,6 +47,18 @@ public final class CeReportRun {
      * @param version the version of Glintwork
      */
     public CeReportRun(CeImporter importer, CeReportFiles files, Supplier<CompletableFuture<CeItemSample>> sample,
+                       InstantSource clock, String version) {
+        this(Objects.requireNonNull(importer, "importer")::detailed, files, sample, clock, version);
+    }
+
+    /**
+     * @param importer runs the import
+     * @param files writes the report file
+     * @param sample counts the items on the players online
+     * @param clock gives the time the report names
+     * @param version the version of Glintwork
+     */
+    public CeReportRun(Source importer, CeReportFiles files, Supplier<CompletableFuture<CeItemSample>> sample,
                        InstantSource clock, String version) {
         this.importer = Objects.requireNonNull(importer, "importer");
         this.files = Objects.requireNonNull(files, "files");

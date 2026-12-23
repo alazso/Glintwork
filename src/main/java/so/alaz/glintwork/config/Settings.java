@@ -38,6 +38,7 @@ import so.alaz.taffy.config.ConfigReader;
  * @param blacksmith the prices of the blacksmith
  * @param protection how effects on another entity respect other plugins
  * @param relations who counts as a friend
+ * @param imports the switches the import from another plugin sets
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
@@ -45,7 +46,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
                        DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler,
                        ProtectionCrystalSettings protectionCrystals, InfoSettings info,
                        BlacksmithSettings blacksmith, ProtectionSettings protection, RelationSettings relations,
-                       boolean metrics) {
+                       ImportSettings imports, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -239,6 +240,11 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         String teams = reader.value("relations.scoreboard-teams") instanceof Boolean on && !on
             ? RelationSettings.Teams.OFF.id()
             : or(reader, "relations.scoreboard-teams", TEAMS, RelationSettings.DEFAULTS.scoreboardTeams().id());
+        if (reader.value("import") != null && !reader.isSection("import")) {
+            reader.error("import", "is " + ConfigReader.describe(reader.value("import"))
+                + ", which is not a section", "write ce-aliases beneath it");
+        }
+        Boolean ceAliases = or(reader, "import.ce-aliases", OptionTypes.bool(), ImportSettings.DEFAULTS.ceAliases());
         Map<ShopItem, ShopItemSettings> shopItems = shopItems(reader, provider);
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
@@ -260,7 +266,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new ProtectionCrystalSettings(crystalSuccess, loseOnDeath), new InfoSettings(bookRightClick),
             new BlacksmithSettings(smithCurrency, smithLevel, smithEnchantment),
             new ProtectionSettings(ProtectionSettings.Fallback.valueOf(fallback.toUpperCase(Locale.ROOT))),
-            new RelationSettings(RelationSettings.Teams.of(teams)), metrics);
+            new RelationSettings(RelationSettings.Teams.of(teams)), new ImportSettings(ceAliases), metrics);
     }
 
     /**

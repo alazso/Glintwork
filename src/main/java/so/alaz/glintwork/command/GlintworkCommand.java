@@ -8,6 +8,7 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -26,6 +27,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -38,6 +40,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.ce.CeAliasSwitch;
+import so.alaz.glintwork.ce.CeImporter;
+import so.alaz.glintwork.ce.CePermissions;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
@@ -82,8 +87,10 @@ import so.alaz.taffy.platform.Scheduler;
  * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code slotcrystal},
  * {@code protectioncrystal}, {@code xpbottle}, {@code give}, {@code reload}, {@code validate}, {@code inspect},
  * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}, {@code tinkerer}, {@code info},
- * {@code list}, {@code limit} and {@code help} and, for a player, {@code blacksmith}. {@code info} and {@code list}
- * only read, and work while Glintwork stands by.
+ * {@code list}, {@code limit}, {@code help} and {@code blacksmith}. {@code info} and {@code list} only read, and
+ * work while Glintwork stands by. {@code tinkerer} and {@code blacksmith} open the menu for the player who runs
+ * them, or with {@code [player]} for another player. {@code import <source> permissions} lists the permissions
+ * that stand for those of the other plugin.
  * A subcommand that changes a player's items runs on that player's thread.
  */
 public final class GlintworkCommand {
@@ -106,6 +113,10 @@ public final class GlintworkCommand {
     public static final String LIMIT = "glintwork.player.limit";
     /** The permission for {@code limit} on the item of another player. */
     public static final String LIMIT_OTHERS = ADMIN + "limit";
+    /** The permission for {@code tinkerer} with a player. */
+    public static final String TINKERER_OTHERS = ADMIN + "tinkerer";
+    /** The permission for {@code blacksmith} with a player. */
+    public static final String BLACKSMITH_OTHERS = ADMIN + "blacksmith";
     /** The subcommands every player may use, besides {@code help}. */
     public static final List<String> PLAYER_COMMANDS = List.of("blacksmith", "info", "limit", "list", "tinkerer");
     /** The admin subcommands. */
@@ -190,12 +201,16 @@ public final class GlintworkCommand {
      * @param blacksmith opens the blacksmith for a player
      * @param importers the imports from other plugins
      * @param imports runs an import and writes its report
+     * @param permissions which permissions of Glintwork stand for those of CrazyEnchantments
+     * @param grants gives the lines for the permissions of CrazyEnchantments the permission plugin of the server
+     *     holds, or empty on a server without one Glintwork reads
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
                         ReviewList transactions, Consumer<Player> shop, Consumer<Player> tinkerer,
                         Consumer<Player> info, Consumer<Player> blacksmith, Importers importers,
-                        ImportRunner imports) {
+                        ImportRunner imports, CePermissions permissions,
+                        Optional<Supplier<CompletableFuture<List<String>>>> grants) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -227,25 +242,15 @@ public final class GlintworkCommand {
                 || source.getSender().hasPermission(TINKERER)
                 || source.getSender().hasPermission(INFO) || source.getSender().hasPermission(LIST)
                 || source.getSender().hasPermission(LIMIT)
+                || source.getSender().hasPermission(TINKERER_OTHERS)
+                || source.getSender().hasPermission(BLACKSMITH_OTHERS)
                 || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name)))
-            .executes(context -> {
-                if (context.getSource().getSender() instanceof Player player && player.hasPermission(SHOP)) {
-                    tools.shop().accept(player);
-                    return Command.SINGLE_SUCCESS;
-                }
-                if (!context.getSource().getSender().hasPermission(HELP)) {
-                    throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
-                }
-                return help(context);
-            });
+            .executes(this::shop);
         root.then(Commands.literal("help").requires(CommandHelpers.permission(HELP)).executes(this::help));
         root.then(Commands.literal("blacksmith").requires(source -> source.getExecutor() instanceof Player
-            && source.getSender().hasPermission(BLACKSMITH)).executes(context -> {
-                if (context.getSource().getExecutor() instanceof Player player) {
-                    tools.blacksmith().accept(player);
-                }
-                return Command.SINGLE_SUCCESS;
-            }));
+                && source.getSender().hasPermission(BLACKSMITH)
+                || source.getSender().hasPermission(BLACKSMITH_OTHERS)).executes(this::blacksmith)
+            .then(player().requires(CommandHelpers.permission(BLACKSMITH_OTHERS)).executes(this::blacksmith)));
         SuggestionProvider<CommandSourceStack> enabled = (context, builder) -> CommandHelpers.suggest(builder,
             new TreeSet<>(catalog.enchantments().all().stream().filter(EnchantmentDefinition::enabled)
                 .map(EnchantmentDefinition::id).toList()));
@@ -295,24 +300,15 @@ public final class GlintworkCommand {
             .suggests(points).executes(this::xpBottle)
             .then(Commands.argument("count", IntegerArgumentType.integer(1, 64)).executes(this::xpBottle)
                 .then(player().executes(this::xpBottle)))));
-        root.then(Commands.literal("tinkerer").requires(CommandHelpers.permission(TINKERER)).executes(context -> {
-            if (context.getSource().getExecutor() instanceof Player player) {
-                tools.tinkerer().accept(player);
-                return Command.SINGLE_SUCCESS;
-            }
-            send(context.getSource().getSender(), "command.tinkerer.players-only", Map.of());
-            return 0;
-        }));
+        root.then(Commands.literal("tinkerer").requires(source -> source.getSender().hasPermission(TINKERER)
+                || source.getSender().hasPermission(TINKERER_OTHERS)).executes(this::tinkerer)
+            .then(player().requires(CommandHelpers.permission(TINKERER_OTHERS)).executes(this::tinkerer)));
         root.then(Commands.literal("limit").requires(source -> source.getSender().hasPermission(LIMIT)
                 || source.getSender().hasPermission(LIMIT_OTHERS)).executes(this::limit)
             .then(player().requires(CommandHelpers.permission(LIMIT_OTHERS)).executes(this::limit)));
         root.then(admin("give").then(word("item", materials).then(word("enchantment", ids).executes(this::give)
             .then(level().executes(this::give).then(player().executes(this::give))))));
-        root.then(admin("reload").executes(context -> {
-            boolean loaded = reload.get();
-            send(context.getSource().getSender(), loaded ? "command.reload.done" : "command.reload.failed", Map.of());
-            return loaded ? Command.SINGLE_SUCCESS : 0;
-        }));
+        root.then(admin("reload").executes(this::reload));
         root.then(admin("validate").executes(context -> {
             CommandSender sender = context.getSource().getSender();
             List<String> lines = validate.get();
@@ -343,7 +339,9 @@ public final class GlintworkCommand {
         SuggestionProvider<CommandSourceStack> sources = (context, builder) ->
             CommandHelpers.suggest(builder, tools.importers().presentIds());
         root.then(admin("import").then(word("source", sources).executes(context -> runImport(context, true))
-            .then(Commands.literal("apply").executes(context -> runImport(context, false)))));
+            .then(Commands.literal("apply").executes(context -> runImport(context, false)))
+            .then(Commands.literal("permissions").executes(context -> permissions(context, false))
+                .then(Commands.literal("table").executes(context -> permissions(context, true))))));
         built = root.build();
         tree = built;
         return built;
@@ -364,6 +362,127 @@ public final class GlintworkCommand {
 
     private static RequiredArgumentBuilder<CommandSourceStack, PlayerSelectorArgumentResolver> player() {
         return Commands.argument("player", ArgumentTypes.player());
+    }
+
+    /**
+     * What the command names of CrazyEnchantments run and ask for: the handlers and the requirements of this
+     * command.
+     */
+    public CeCommands.Targets targets() {
+        return new CeCommands.Targets() {
+            @Override
+            public Predicate<CommandSourceStack> requirement(String... path) {
+                CommandNode<CommandSourceStack> node = tree();
+                for (String name : path) {
+                    node = node.getChild(name);
+                    if (node == null) {
+                        throw new IllegalArgumentException("/glintwork has no " + String.join(" ", path));
+                    }
+                }
+                return node.getRequirement();
+            }
+
+            @Override
+            public Command<CommandSourceStack> handler(String name) {
+                return GlintworkCommand.this.handler(name);
+            }
+
+            @Override
+            public Command<CommandSourceStack> none(String command) {
+                return context -> {
+                    send(context.getSource().getSender(), "command.ce.none", Map.of("command", command));
+                    return 0;
+                };
+            }
+
+            @Override
+            public RequiredArgumentBuilder<CommandSourceStack, ?> player() {
+                return GlintworkCommand.player();
+            }
+
+            @Override
+            public Collection<String> enchantments() {
+                return new TreeSet<>(catalog.enchantments().ids());
+            }
+
+            @Override
+            public Collection<String> categories() {
+                return new TreeSet<>(catalog.categories().ids());
+            }
+        };
+    }
+
+    private Command<CommandSourceStack> handler(String name) {
+        return switch (name) {
+            case "" -> this::shop;
+            case "help" -> this::help;
+            case "info" -> this::info;
+            case "info-menu" -> this::infoMenu;
+            case "limit" -> this::limit;
+            case "reload" -> this::reload;
+            case "add" -> this::add;
+            case "remove" -> this::remove;
+            case "book" -> this::book;
+            case "lostbook" -> this::lostBook;
+            case "dust" -> this::dust;
+            case "scroll" -> this::scroll;
+            case "scrambler" -> this::scrambler;
+            case "slotcrystal" -> this::slotCrystal;
+            case "protectioncrystal" -> this::protectionCrystal;
+            case "xpbottle" -> this::xpBottle;
+            case "inspect" -> this::inspect;
+            case "tinkerer" -> this::tinkerer;
+            case "blacksmith" -> this::blacksmith;
+            default -> throw new IllegalArgumentException("/glintwork has no " + name);
+        };
+    }
+
+    private int shop(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        if (context.getSource().getSender() instanceof Player player && player.hasPermission(SHOP)) {
+            tools.shop().accept(player);
+            return Command.SINGLE_SUCCESS;
+        }
+        if (!context.getSource().getSender().hasPermission(HELP)) {
+            throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
+        }
+        return help(context);
+    }
+
+    private int reload(CommandContext<CommandSourceStack> context) {
+        boolean loaded = reload.get();
+        send(context.getSource().getSender(), loaded ? "command.reload.done" : "command.reload.failed", Map.of());
+        return loaded ? Command.SINGLE_SUCCESS : 0;
+    }
+
+    private int tinkerer(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        return open(context, TINKERER, tools.tinkerer(), "command.tinkerer.players-only");
+    }
+
+    private int blacksmith(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        return open(context, BLACKSMITH, tools.blacksmith(), "command.name-a-player");
+    }
+
+    /**
+     * Opens a menu for the player of the {@code player} argument on that player's thread, or for the player who
+     * runs the command when the sender holds {@code own}.
+     *
+     * @param nobody the key of the message for a sender with no player to open the menu for
+     */
+    private int open(CommandContext<CommandSourceStack> context, String own, Consumer<Player> menu, String nobody)
+        throws CommandSyntaxException {
+        PlayerSelectorArgumentResolver named = optional(context, "player", PlayerSelectorArgumentResolver.class, null);
+        if (named != null) {
+            Player target = named.resolve(context.getSource()).getFirst();
+            scheduler.entity(target, () -> menu.accept(target));
+            return Command.SINGLE_SUCCESS;
+        }
+        if (context.getSource().getExecutor() instanceof Player player
+            && context.getSource().getSender().hasPermission(own)) {
+            menu.accept(player);
+            return Command.SINGLE_SUCCESS;
+        }
+        send(context.getSource().getSender(), nobody, Map.of());
+        return 0;
     }
 
     private int help(CommandContext<CommandSourceStack> context) {
@@ -883,6 +1002,39 @@ public final class GlintworkCommand {
             }
             ImportChat.lines(outcome, importer.displayName(), source, dryRun)
                 .forEach(line -> send(sender, line.key(), line.details()));
+        }));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /**
+     * Shows which permissions of Glintwork stand for those of CrazyEnchantments: the commands that give them to
+     * whoever holds one, read off the server threads and shown on the global thread, or the table.
+     *
+     * @param table whether the table is shown also on a server whose permission plugin Glintwork reads
+     */
+    private int permissions(CommandContext<CommandSourceStack> context, boolean table) {
+        CommandSender sender = context.getSource().getSender();
+        String source = StringArgumentType.getString(context, "source");
+        if (!source.equals(CeImporter.ID)) {
+            send(sender, "command.import.unknown", Map.of("source", source));
+            return 0;
+        }
+        if (table || tools.grants().isEmpty()) {
+            send(sender, "command.import.permissions.table", Map.of());
+            tools.permissions().table()
+                .forEach(line -> send(sender, "command.import.permissions.line", Map.of("line", line)));
+            return Command.SINGLE_SUCCESS;
+        }
+        tools.grants().get().get().whenComplete((lines, failure) -> scheduler.global(() -> {
+            if (failure != null) {
+                send(sender, "command.import.permissions.failed",
+                    Map.of("reason", String.valueOf(failure.getMessage())));
+            } else if (lines.isEmpty()) {
+                send(sender, "command.import.permissions.none-held", Map.of());
+            } else {
+                send(sender, "command.import.permissions.grants", Map.of());
+                lines.forEach(line -> send(sender, "command.import.permissions.line", Map.of("line", line)));
+            }
         }));
         return Command.SINGLE_SUCCESS;
     }

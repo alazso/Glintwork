@@ -140,4 +140,15 @@ class ImportChatTest {
             assertThat(lines).contains(new Line("command.import.skipped", Map.of("line", "skipped 30")));
         }
     }
+
+    @Test
+    void anApplyThatOnlyTurnedTheAliasesOnNamesNoReload() {
+        ImportReport report = ImportReport.builder().imported("config.yml: import.ce-aliases false to true").build();
+        ImportOutcome outcome = new ImportOutcome(report, List.of(), FILE, null, false);
+
+        assertThat(keys(ImportChat.lines(outcome, "CrazyEnchantments", "crazyenchantments", false)))
+            .containsExactly("command.import.done", "command.import.imported", "command.import.file");
+        assertThat(keys(ImportChat.lines(outcome, "CrazyEnchantments", "crazyenchantments", true)))
+            .endsWith("command.import.file", "command.import.apply");
+    }
 }
