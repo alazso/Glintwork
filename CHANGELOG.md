@@ -7,27 +7,28 @@ All notable changes to Glintwork are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- Five projectile enchantments. Boom (bow, crossbow, trident) may deal 5 damage to what an arrow or trident struck
-  and to the hostile mobs and players within 3 blocks of where it struck, with the look of an explosion; it breaks
-  no block and starts no fire. Lightning does the same within 2 blocks, with a lightning bolt that is only a look.
-  MultiArrow (bow, crossbow) may add one extra arrow per level, fanned out beside the shot; the extra arrows take no
-  arrows, cannot be picked up, strike only foes and vanish once they stick. Sticky-Shot (bow, crossbow, trident)
-  may leave a cobweb for 5 seconds where an arrow or trident lands, and removes every web it placed, also after a
-  restart. Doctor (bow, crossbow, trident) heals a friend an arrow or trident reaches instead of hurting them, 1
-  heart at level I and half a heart more with each level, once per friend and shot.
-- Venom, IceFreeze, Sniper, Piercing and Pull go on crossbows and tridents in new installs. A server that already
-  has their files keeps them on bows until their `groups` line reads `groups: [bow, crossbow, trident]` and
-  `/glintwork reload` runs.
+- Five projectile enchantments. Boom (bow, crossbow, trident) may deal 5 damage to the hostile mob or player an
+  arrow or trident struck and to the hostile mobs and players within 3 blocks of where it struck, with the look of
+  an explosion; it breaks no block and starts no fire. Lightning does the same within 2 blocks, with a lightning
+  bolt that is only a look. MultiArrow (bow, crossbow) may add one extra arrow per level, fanned out beside the
+  shot; the extra arrows take no arrows, cannot be picked up, strike only foes and vanish once they stick.
+  Sticky-Shot (bow, crossbow, trident) may leave a cobweb for 5 seconds where an arrow or trident lands, and removes
+  every web it placed, also after a restart. Doctor (bow, crossbow, trident) heals a friend an arrow or trident
+  reaches instead of hurting them, 1 heart at level I and half a heart more with each level, once per friend and
+  shot.
 - An arrow, a spectral arrow or a thrown trident carries the enchantments and levels of the item that shot it, from
   the moment it was shot. A crossbow's firework rockets and anything a dispenser shoots carry nothing.
-- `projectile_launch`, `projectile_hit` and `projectile_friend` take `per`: `hit`, `projectile` or `shot`, how often
-  the projectiles of one shot may start the enchantment. The shipped files use `shot`.
-- `projectile_launch` and a projectile landing on a block run their effects only once no plugin cancelled the
-  event. A launch or landing that a plugin cancels runs nothing and gives the cooldown back.
+- `projectile_hit` and `projectile_friend` take `per`: `hit` (the default), `projectile` or `shot`, how often the
+  projectiles of one shot may start the enchantment. `projectile_launch` takes `per`: `projectile` (the default) or
+  `shot`. Boom, Lightning, MultiArrow and Sticky-Shot use `shot`, so the side arrows of Multishot and the extra
+  arrows of MultiArrow never start them. The other shipped files set no `per`, so every hit of every arrow or
+  trident may start Venom, IceFreeze, Sniper, Piercing, Pull and Updraft.
 - The `area_damage` effect deals damage around a centre, set with `at` (the place, the holder, the victim or the
   attacker), with `amount`, `radius`, `look` and `foes` (`hostile` or `all`). Every entity besides the one struck
   takes real damage with the holder as the attacker, so protection plugins decide for each, and each takes one of
   `engine.budget.targets`.
+- The effects `multi_arrow`, with `arrows` and `spread`, under `projectile_launch`, and `cobweb`, with `duration`,
+  under `projectile_hit`. A web takes one of `engine.budget.blocks`.
 - The `projectile_friend` trigger answers an arrow or trident that flies through or hits a friend of its shooter,
   once per friend and shot.
 - `/glintwork diagnostics` has a Projectiles section: shots, landings, extra arrows, turns, area damage, webs and
@@ -36,18 +37,25 @@ All notable changes to Glintwork are documented here. The format follows
   killed, as `heads.yml` lists it. Inquisitive (sword) may make a mob drop more XP. Recover (armor) gives Absorption
   and Regeneration for every kill. Charge (sword) gives Speed to the killer of a player and their friends nearby.
   Revenge (sword) gives Speed, Regeneration and Haste to the holder's friends near where they died. SelfDestruct
-  (armor) sets off a blast where the wearer fell when a player kills them. Paralyze (sword) may slow the victim and
-  strike the foes around it with a lightning bolt that is only a look, and StormCaller (armor) may do the same to a
-  melee attacker. BattleCry (axe) may push the foes around the holder away. Leadership (armor) may add to the
-  wearer's hits for each friend nearby. Disarmer (sword) may move an armor piece of a player struck into their
-  inventory, Disorder (sword) may shuffle their hotbar, DemonForged (axe) may wear down one of their armor pieces,
-  and SkillSwipe (sword) may move some of their experience points to the attacker. Rage (sword) builds with each
-  hit that lands on a foe and makes the later hits stronger, shown above the hotbar.
-- `heads.yml` lists the head each entity drops for Headless and Decapitation, with their odds.
+  (armor) sets off a blast where the wearer fell when a player kills them. Paralyze (sword) may slow the victim,
+  deal 5 damage to the hostile mobs and players within 2 blocks of it and add as much to the hit when the victim is
+  a hostile mob or a player, with a lightning bolt that is only a look. StormCaller (armor) may deal 5 damage to a
+  melee attacker and to the hostile mobs and players within 2 blocks of the attacker, with the same bolt. BattleCry
+  (axe) may push the foes around the holder away. Leadership (armor) may add to the wearer's hits for each friend
+  nearby. Disarmer (sword) may move an armor piece of a player struck into their inventory, Disorder (sword) may
+  shuffle their hotbar, DemonForged (axe) may wear down one of their armor pieces, and SkillSwipe (sword) may move
+  some of their experience points to the attacker. Rage (sword) builds with each hit that lands on a foe and makes
+  the later hits stronger, shown above the hotbar.
+- `heads.yml` lists the head each entity drops for Headless and Decapitation, with their odds. `/glintwork reload`
+  applies it. An entity the server does not have, an armor stand or a mannequin is left out with a warning. With any
+  other mistake the file is not applied at a reload, and at startup the plugin does not enable until the file is
+  fixed.
 - The effects `area_push`, `friends_potion`, `damage_per_friend`, `drop_head`, `kill_xp`, `disarm`,
   `hotbar_shuffle`, `armor_wear`, `xp_steal` and `rage`.
-- `/glintwork diagnostics` has a Combat section: kills and deaths, pushes, friends counted, hits on players and
-  rage.
+- `rage` takes `display`: `action_bar`, `boss_bar` or `none`. The lines `combat.rage.bar` and `combat.rage.lost` in
+  `lang/en.yml` are what it shows.
+- `/glintwork diagnostics` has a Combat section: the heads and the XP that kills added to deaths, what `disarm`,
+  `hotbar_shuffle`, `armor_wear` and `xp_steal` did on hits on players, and rage.
 - Ten movement and aura enchantments. Nursery (armor) may heal half a heart and Implants (helmet) may restore food
   points while the wearer walks, runs, swims or glides, on a chance rolled once a second; neither acts at full
   health or on a full food bar, and riding or being carried by water does not count as moving. HellForged (any item
@@ -77,17 +85,19 @@ All notable changes to Glintwork are documented here. The format follows
   an aura reaches asks protection first, through the rules and `protection.unhooked-pvp-check`, and `aura_fire`
   then fires the server's fire event. A cancelled probe for an aura is kept for 30 seconds, apart from the answers
   for other effects between the same two players.
-- `friends_potion` takes `renew`: a potion effect is given only to one who has this much or less of it left, at
-  that level or higher. Commander and Angel use `renew: 11s`, so their effects never run out or blink while friends
-  stay near.
+- `friends_potion` gives a potion effect only to a friend, or to the holder with `holder: true`, who has less of it
+  left than its duration, at that level or higher, so a stronger or longer effect, such as Haste II from a beacon,
+  is kept and not sent again. It takes one of `engine.budget.targets` only for each friend it gives something to.
+  `renew` lowers how much may be left: Commander and Angel use `renew: 11s`, so their effects never run out or blink
+  while friends stay near.
 - The permission `glintwork.bypass.aura`, default false: a player for whom it is set to true is never reached by an
   aura. Operators do not have it unless it is given, while the players of a LuckPerms group with `*` or
   `glintwork.*` have it unless the group is also given `glintwork.bypass.aura` set to false.
 - `/glintwork diagnostics` has a Movement and auras section: the checks each second that run and why they stopped,
   repairs, and the entities auras reached, passed over and stopped.
 - `/glintwork explain <player> <enchantment>` shows, under Checked each second, the latest check of each `interval`
-  trigger of that enchantment and the last check that fired, kept apart from the attempts of other triggers, so a
-  key checked every second never pushes the hits of a fight out of it.
+  trigger of that enchantment and the last check that fired, kept apart from the attempts of other triggers, so an
+  enchantment checked every second never pushes the hits of a fight out of the last attempts the command shows.
 - Five ally enchantments. Tamer, Guards, Infestation, Necromancer and BeeKeeper (armor) call wolves, iron golems,
   endermites and silverfish, zombies or bees when a mob or a player hits the wearer in melee or with a projectile,
   at most once every 30 seconds per enchantment, and give the wait back when none came. Allies last 30 seconds,
@@ -104,29 +114,32 @@ All notable changes to Glintwork are documented here. The format follows
 - `/glintwork diagnostics` has an Ally summons section: the allies out now, those summoned and not summoned and why,
   why allies went, and the targets and hits that were stopped.
 - `/glintwork explain` names why a summon called fewer allies than its count, or none.
-- Wings (boots) lets a player in survival or adventure fly in the worlds and regions `wings.yml` lists, the world
-  named `world` as shipped. Another player who is not a friend, within 25 blocks and in clear sight, ends the flight
-  3 seconds after a warning above the hotbar, and the fall damage of that landing is cancelled; so is the landing
-  after the boots come off in the air, or after a quit in the air. A flying wearer cannot fly out of the area.
-  Flight from creative, spectator or another plugin is never taken away: Glintwork removes only the flight it gave.
+- Wings (boots) lets a player in survival or adventure fly in the worlds and regions `enchantments/wings.yml` lists,
+  the world named `world` as shipped. Another player who is not a friend, within 25 blocks and in clear sight, ends
+  the flight 3 seconds after a warning above the hotbar, and the fall damage of that landing is cancelled; so is the
+  landing after the boots come off in the air, or after a quit in the air. A flying wearer cannot fly out of the
+  area. Flight from creative, spectator or another plugin is never taken away: Glintwork removes only the flight it
+  gave.
 - The `flight` effect, with `worlds`, `regions`, `enemy-radius` and `warning`, under `interval` only. Its trigger
   takes no `chance`, `cooldown` or `conditions`, so each check runs, and an enchantment holds one `flight` effect at
   most.
-- `glintwork.bypass.wings` keeps a player's flight when an enemy comes near. It counts only where it is set, so an
-  operator does not have it unless it is given.
+- The permission `glintwork.bypass.wings`, default false, keeps a player's flight when an enemy comes near.
+  Operators do not have it unless it is given, while the players of a LuckPerms group with `*` or `glintwork.*` have
+  it unless the group is also given `glintwork.bypass.wings` set to false.
 - The lines `movement.flight.warning`, `movement.flight.ended` and `movement.flight.left` in `lang/en.yml`.
 - `/glintwork diagnostics` has Flight lines in the Movement and auras section: the players flying now, the flights
   given, the warnings, the moves stopped at the border, the landings cushioned, and why flights ended.
-- `/glintwork import crazyenchantments` lists what an import of `plugins/CrazyEnchantments/Enchantments.yml` would
-  change, and `/glintwork import crazyenchantments apply` makes the changes. It carries over the values a server
-  edited: `Enabled`, `MaxPower`, `Enchantment-Type`, `Categories`, `Conflicts` and the `Chance-System`, the last as
-  the file writes it. A value that equals the CrazyEnchantments default is left alone. The files of
-  CrazyEnchantments are never changed.
-- The import changes one line for each value in the matching file of `plugins/Glintwork/enchantments`, keeps
-  comments, and first copies each file it changes to `backups/import`.
+- `/glintwork import crazyenchantments` lists what an import of the files in `plugins/CrazyEnchantments` would
+  change, and `/glintwork import crazyenchantments apply` makes the changes. An apply names what puts them in
+  effect: `/glintwork reload` for the changed files, and a restart of the server for `import.ce-aliases`. The files
+  of CrazyEnchantments are never changed.
+- From `Enchantments.yml` the import carries over the values a server edited: `Enabled`, `MaxPower`,
+  `Enchantment-Type`, `Categories`, `Conflicts` and the `Chance-System`, the last as the file writes it. A value
+  that equals the CrazyEnchantments default is left alone. It changes one line for each value in the matching file
+  of `plugins/Glintwork/enchantments`, keeps comments, and first copies each file it changes to `backups/import`.
 - The import also carries over an edited `Name` and an edited description of `Enchantments.yml`, as
   `enchant.<id>.name` and `enchant.<id>.description` in the language file of `locale.default`. Each text is written
-  as plain text on one line: colours are not imported, since Glintwork colours a name by its category, and the
+  as plain text on one line: colors are not imported, since Glintwork colors a name by its category, and the
   "Found in" lines of a description are left out. `Info.Name` is not imported and is reported when it differs from
   the name. Glintwork recognises the lore of items CrazyEnchantments enchanted by the names of
   `plugins/CrazyEnchantments/Enchantments.yml`, which it remembers at each start: keep that file until Glintwork has
@@ -147,9 +160,10 @@ All notable changes to Glintwork are documented here. The format follows
   (`books.fail-takes-slot`), `IncludeVanillaEnchantments` (`enchanting.count-vanilla`), `Armor-Upgrade.Toggle` and
   `Enchantment-Break` (`books.upgrade`, `books.upgrade-destroy`), `Right-Click-Book-Description`
   (`info.book-right-click`), `Right-Click-Enchantment-Table` (`shop.enchanting-table`), `Scrambler.GUI.Toggle`
-  (`scrambler.animation`), `Lose-Protection-On-Death`, `BlackSmith.Transaction.Currency` (`blacksmith.currency`)
-  and a `Toggle-Metrics` of `false` (`metrics.enabled`). The base limit is never written above the limit, and with
-  `MaxAmountOfEnchantmentsToggle` off no limit is imported.
+  (`scrambler.animation`), `Lose-Protection-On-Death` (`protection-crystals.lose-protection-on-death`),
+  `BlackSmith.Transaction.Currency` (`blacksmith.currency`) and a `Toggle-Metrics` of `false`
+  (`metrics.enabled`). The base limit is never written above the limit, and with `MaxAmountOfEnchantmentsToggle`
+  off no limit is imported.
 - A value is written on the line of its key, so comments and the order of both files stay, and only when it differs
   from what the file of Glintwork holds: a second import changes nothing. A value Glintwork does not take, such as
   a negative cost or an unknown currency, is reported and left out, and the other values are still written.
@@ -205,14 +219,14 @@ All notable changes to Glintwork are documented here. The format follows
   to the language file of `locale.default`: the category names, the shop title, the lore of a book, the names and
   lore of the lost book, the scrambler, the crystals, the dusts, the scrolls and the bottle of experience, the two
   protected lines, the count after a name, the Blacksmith, Tinkerer and Info buttons, the price line of the
-  blacksmith, and the titles and the trade button of the tinkerer. Each text is written as plain text and keeps the
-  style its line has in the language file: colours are not imported. `%category%`, `%percent%`, `%amount%`,
-  `%cost%`, `%total%`, `%success_rate%`, `%destroy_rate%` and `%description%` become the placeholders of
-  Glintwork, each in the text that has it by default. `%total%` is carried over only while `Settings.Currency` of
-  `Tinker.yml` is `XP_Total`, and `%percent%` only in the lore of success, destroy and mystery dust: Glintwork has
-  no such number in a dust name or in the lore of failed dust. A text with a placeholder that has no equal is
-  reported with the key to set by hand. The language file is written once and copied once, also when the names of
-  `Enchantments.yml` change it in the same import.
+  blacksmith, the titles of the scrambler, blacksmith and tinkerer menus, and the trade button of the tinkerer.
+  Each text is written as plain text and keeps the style its line has in the language file: colors are not
+  imported. `%category%`, `%percent%`, `%amount%`, `%cost%`, `%total%`, `%success_rate%`, `%destroy_rate%` and
+  `%description%` become the placeholders of Glintwork, each in the text that has it by default. `%total%` is
+  carried over only while `Settings.Currency` of `Tinker.yml` is `XP_Total`, and `%percent%` only in the lore of
+  success, destroy and mystery dust: Glintwork has no such number in a dust name or in the lore of failed dust. A
+  text with a placeholder that has no equal is reported with the key to set by hand. The language file is written
+  once and copied once, also when the names of `Enchantments.yml` change it in the same import.
 - `HeadMap.yml` is not imported: CrazyEnchantments 2.9.0 never used its numbers. An edited file is reported with
   the key of `heads.yml` to set. `Messages.yml` is not imported, and the import says so.
 - Every `/glintwork import crazyenchantments`, preview or apply, also writes its full report to a new file in
@@ -251,8 +265,8 @@ All notable changes to Glintwork are documented here. The format follows
 - `/glintwork tinkerer <player>` and `/glintwork blacksmith <player>` open the menu for another player, with
   `glintwork.admin.tinkerer` and `glintwork.admin.blacksmith`, both for operators.
 - `/glintwork import finalize` ends the fallback to CrazyEnchantments. It first explains what it does and shows a
-  code; `/glintwork import finalize <code>` within 60 seconds, by the same player or the console, makes it final. A
-  wrong or late code changes nothing and needs a new one. It needs the new permission
+  code; `/glintwork import finalize <code>` within 60 seconds, by the player or the console that asked for the
+  code, makes it final. A wrong or late code changes nothing and needs a new one. It needs the new permission
   `glintwork.admin.import.finalize`, for operators, and `glintwork.admin.import`. Until then a server that had
   CrazyEnchantments keeps the CrazyEnchantments data of every item Glintwork changes in step, so CrazyEnchantments
   can be put back. It is refused while CrazyEnchantments is on the server.
@@ -264,8 +278,9 @@ All notable changes to Glintwork are documented here. The format follows
   stays on the item, as does every value Glintwork cannot read. Only a restore of a server backup brings the
   CrazyEnchantments data back.
 - Glintwork remembers the enchantment names of `Enchantments.yml` and the two protection texts of `config.yml` of
-  CrazyEnchantments in `crazyenchantments.lore.yml` of its own folder, at each start that finds those files. The
-  CrazyEnchantments folder can be deleted: the old lore lines are still recognised and removed from items.
+  CrazyEnchantments in `crazyenchantments.lore.yml` of its own folder, at each start that finds those files. Once
+  the import is applied, the CrazyEnchantments folder can be deleted: the old lore lines are still recognised and
+  removed from items.
 - Items inside shulker boxes that lie in an inventory, inside bundles, in containers nobody opens, in item frames,
   on armor stands and mobs, on the ground and of players who are offline are not searched. They keep working, since
   Glintwork still reads CrazyEnchantments data, and are converted once a player holds them.
@@ -306,12 +321,18 @@ All notable changes to Glintwork are documented here. The format follows
   least `blocks` blocks since it last stood on the ground.
 
 ### Changed
+- Venom, IceFreeze, Sniper, Piercing and Pull go on crossbows and tridents in new installs. A server that already
+  has their files keeps them on bows until their `groups` line reads `groups: [bow, crossbow, trident]` and
+  `/glintwork reload` runs. Their descriptions in a `lang/en.yml` already on the server keep the old text, "An arrow
+  may", until they are changed or removed.
 - A `damage_taken` trigger whose effects only change the hit or heal the wearer also answers damage an enchantment
   causes, so Savior, Crouch, Maneuver, SystemReboot and Enlightened work against the damage Cactus and Insomnia deal
   back and the damage Boom and Lightning deal around the entity struck.
 - An enchantment on several worn or held items makes one attempt per trigger, at its highest level. Savior on four
   pieces no longer halves a hit four times, and Maneuver, Enlightened, Cactus, Insomnia and PainGiver on several
   pieces answer once per hit.
+- `projectile_launch` and a projectile landing on a block run their effects only once no plugin cancelled the
+  event. A launch or landing that a plugin cancels runs nothing and gives the cooldown back.
 - `kill` and `death` run their effects once the death stands, so a death a plugin cancels runs nothing.
   Destroying an armor stand or a mannequin starts neither, and a player who kills themselves starts no `kill`.
 - `interact`, `sneak`, `move_block` and `fish` run their effects once the click, the sneak, the move or the reel
@@ -326,16 +347,13 @@ All notable changes to Glintwork are documented here. The format follows
   trigger line in the Engine section of `/glintwork diagnostics` counts these attempts as unchanged, apart from
   fired, and the usage statistics count only the attempts that did something.
 - `heal` on a target at full health heals nothing and fires no event other plugins see.
-- `friends_potion` gives a potion effect only to a friend, or the holder, who has less of it left than its
-  duration, at that level or higher, so a stronger or longer effect, such as Haste II from a beacon, is kept and
-  not sent again. It takes one of `engine.budget.targets` only for each friend it gives something to.
 - `/glintwork transactions` and the times of the last failure in the Protection and Relations sections of
   `/glintwork diagnostics` are in the time zone of the server with its offset, as the head of the diagnostics file
   is. `transactions.log` keeps UTC.
 
 ### Fixed
-- `fish` fires only when the line is reeled in, and no longer also when a fish swims toward the bobber, which ran
-  its enchantments twice for one catch.
+- `fish` fires when the line is reeled in or when a bite is missed, and no longer also when a fish swims toward the
+  bobber, which ran its enchantments twice for one catch.
 - Over RCON, a Glintwork command whose answer comes after it ends, such as `/glintwork import crazyenchantments`,
   its `apply` and `permissions`, `/glintwork diagnostics` and the commands that give items or change a held item,
   answers at once that the result shows in the server console, and the result goes there. Players and the console
