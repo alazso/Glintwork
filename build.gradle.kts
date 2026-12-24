@@ -9,6 +9,8 @@ description = "Custom enchantments for Paper servers, with CrazyEnchantments ite
 dependencies {
     compileOnly(alaz.paper.api)
     compileOnly(alaz.luckperms.api)
+    // The server provides Log4j Core; the version is the one the Paper floor server bundles.
+    compileOnly("org.apache.logging.log4j:log4j-core:2.25.2")
     implementation(project(":glintwork-api"))
     implementation(alaz.taffy.platform)
     implementation(alaz.taffy.config)
@@ -30,6 +32,7 @@ dependencies {
     testRuntimeOnly(alaz.junit.platform.launcher)
     // The version the Paper floor server bundles.
     testRuntimeOnly("org.xerial:sqlite-jdbc:3.49.1.0")
+    testRuntimeOnly("org.apache.logging.log4j:log4j-core:2.25.2")
 }
 
 coverage {
