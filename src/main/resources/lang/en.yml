@@ -732,10 +732,41 @@ command:
     import: "Shows what an import from another plugin would change, or with apply makes the changes. With permissions it lists the permissions that stand for those of the other plugin, and with finalize it ends the fallback to CrazyEnchantments."
     info: "Opens the enchantment info, or shows one enchantment in chat."
     list: "Lists every enabled enchantment."
+    kits: "With give, hands a kit to a player without the kit permission and without a wait. With claim, claims a kit for a player with every check. Both take the sender where no player is named. With reset, ends the wait of a player for a kit: reset needs the player, by name or by id, who may be offline."
   status:
     running: "<green>Glintwork runs, with <count> enchantments."
     standby: "<red>Glintwork stands by because CrazyEnchantments is on this server: no enchantment runs and no item is changed. Remove CrazyEnchantments and restart the server to run Glintwork."
   name-a-player: "<red>Name a player at the end of the command."
+  # What /glintwork kits give, claim and reset answer. <kit> is the name of the kit, or for unknown and withdrawn
+  # the id as it was typed, and <player> the player. <slots>, <days>, <hours>, <minutes> and <seconds> are as under
+  # kits above. <reference> is the name of the entry in /glintwork transactions.
+  kits:
+    unknown: "<red>There is no kit named <kit>."
+    withdrawn: "<red>The file of the kit <kit> has a mistake, so the kit is not in use. /glintwork validate names the mistake."
+    unknown-player: "<red>This server has not seen a player named <player>. Nothing was changed."
+    given: "<green>You gave <kit> to <player>."
+    gone: "<red><kit> is switched off or its file is gone. Nothing was given."
+    changed: "<red><kit> was changed just now. Nothing was given. Run the command again."
+    broken: "<red><kit> could not be put together. Nothing was given. See the server log."
+    busy: "<red><player> is in the middle of another exchange. Nothing was given. Try again."
+    capacity: "<red><player> has no room for <kit>. It takes at most <slots> free slots. Nothing was given."
+    offline: "<red><player> left. Nothing was given."
+    dead: "<red><player> is dead right now. Nothing was given."
+    reverted: "<yellow><kit> could not be given to <player>. The items of <player> are as before."
+    needs-review: "<red><kit> could not be given to <player>, and not all items could be put back. See <reference> in /glintwork transactions."
+    failed: "<red><kit> could not be given to <player>. See the server log."
+    reset: "<green><player> can claim <kit> again."
+    no-cooldown: "<yellow><player> has no wait on <kit>."
+    unavailable: "<red>Kit cooldowns cannot be kept right now. Nothing was changed. See the server log."
+    claim:
+      done: "<green><player> claimed <kit>."
+      disabled: "<red>Kits are switched off. Nothing was given."
+      permission: "<red><player> may not claim <kit>. Nothing was given."
+      cooldown:
+        days: "<red><player> can claim <kit> again in <days>d <hours>h. Nothing was given."
+        hours: "<red><player> can claim <kit> again in <hours>h <minutes>m. Nothing was given."
+        minutes: "<red><player> can claim <kit> again in <minutes>m. Nothing was given."
+        seconds: "<red><player> can claim <kit> again in <seconds>s. Nothing was given."
   later: "<yellow>The result shows in the server console. A remote console only hears what a command says before it ends."
   ce:
     none: "<red>Glintwork has no /<command>. /glintwork help lists its commands."

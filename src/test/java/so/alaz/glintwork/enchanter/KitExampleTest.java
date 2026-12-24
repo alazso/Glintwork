@@ -129,7 +129,8 @@ class KitExampleTest {
         String text = KitFixtures.shipped(EXAMPLE);
 
         assertThat(text).startsWith("# An example to learn from. It is switched off.")
-            .contains("set enabled to true, run /glintwork reload and give yourself glintwork.kit.example")
+            .contains("set enabled to true, run /glintwork reload, then /glintwork kits give example.")
+            .contains("/glintwork kits claim example claims it as a player would: that needs glintwork.kit.example")
             .contains("the file name is the id of the kit")
             .contains("kit.<id>.name and kit.<id>.description")
             .contains("/glintwork validate names it")

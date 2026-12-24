@@ -165,4 +165,39 @@ class KitGateTest {
         assertThat(gate.left(STEVE, kits.get("hourly"))).contains(TimeLeft.of(Duration.ofMinutes(5).toMillis()));
         assertThat(gate.left(STEVE, kits.get("free"))).isEmpty();
     }
+
+    @Test
+    void aKitPermissionThatIsSetDecidesAndTheOneForEveryKitAnswersForTheRest() {
+        Set<String> set = new HashSet<>();
+        Set<String> granted = new HashSet<>();
+        java.util.function.Predicate<String> permissions = KitGate.permissions(set::contains, granted::contains);
+
+        assertThat(permissions.test("glintwork.kit.hourly")).isFalse();
+
+        granted.add(KitGate.ALL);
+        assertThat(permissions.test("glintwork.kit.hourly")).isTrue();
+        assertThat(permissions.test(KitGate.ALL)).isTrue();
+
+        set.add("glintwork.kit.hourly");
+        assertThat(permissions.test("glintwork.kit.hourly")).isFalse();
+        assertThat(permissions.test("glintwork.kit.free")).isTrue();
+
+        granted.clear();
+        granted.add("glintwork.kit.hourly");
+        assertThat(permissions.test("glintwork.kit.hourly")).isTrue();
+        assertThat(permissions.test("glintwork.kit.free")).isFalse();
+    }
+
+    @Test
+    void anOperatorHoldsNoCooldownBypassThroughThePermissionOfEveryKit() {
+        Set<String> granted = Set.of(KitGate.ALL);
+        java.util.function.Predicate<String> operator = KitGate.permissions(permission -> false, granted::contains);
+        KitGate.Claimer claimer = new KitGate.Claimer(STEVE, operator);
+        wait("hourly", Duration.ofMinutes(5));
+
+        assertThat(operator.test(KitGate.BYPASS)).isFalse();
+        assertThat(gate.refusal(claimer, "hourly").map(Refusal::messageKey))
+            .contains("kits.refused.cooldown.minutes");
+        assertThat(gate.refusal(claimer, "free")).isEmpty();
+    }
 }

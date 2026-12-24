@@ -18,6 +18,8 @@ public final class KitGate {
 
     /** The start of the permission of a kit, followed by the id of the kit. */
     public static final String PERMISSION = "glintwork.kit.";
+    /** The permission that answers for the permission of each kit that is not set for a player. */
+    public static final String ALL = PERMISSION + "*";
     /**
      * The permission that skips the wait between two claims. The claim still starts a wait, which replaces the
      * one that was running, also where that one ended later.
@@ -56,6 +58,18 @@ public final class KitGate {
         this.kits = Objects.requireNonNull(kits, "kits");
         this.cooldowns = Objects.requireNonNull(cooldowns, "cooldowns");
         this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * The permissions of a player as a claim reads them, where {@link #ALL} answers for the permission of one kit
+     * that is not set. Nothing else is granted: an operator holds {@link #BYPASS} only where it is given.
+     *
+     * @param set whether a permission is set for the player, by a grant, a denial or a declared default
+     * @param has whether the player holds a permission
+     */
+    public static Predicate<String> permissions(Predicate<String> set, Predicate<String> has) {
+        return permission -> permission.startsWith(PERMISSION) && !set.test(permission)
+            ? has.test(ALL) : has.test(permission);
     }
 
     /**

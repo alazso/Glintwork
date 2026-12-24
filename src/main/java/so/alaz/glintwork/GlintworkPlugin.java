@@ -34,6 +34,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.Sound;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.LivingEntity;
@@ -95,6 +96,9 @@ import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.DustApply;
 import so.alaz.glintwork.enchanter.DustNotice;
+import so.alaz.glintwork.enchanter.KitClaim;
+import so.alaz.glintwork.enchanter.KitCommands;
+import so.alaz.glintwork.enchanter.KitGate;
 import so.alaz.glintwork.enchanter.KitLoader;
 import so.alaz.glintwork.enchanter.KitParser;
 import so.alaz.glintwork.enchanter.KitStore;
@@ -150,6 +154,7 @@ import so.alaz.glintwork.command.CeCommands;
 import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.hook.LuckPermsGrants;
 import so.alaz.glintwork.command.ImportOutcome;
+import so.alaz.glintwork.command.KitDesk;
 import so.alaz.glintwork.command.ImportRunner;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.BlacksmithListener;
@@ -238,6 +243,7 @@ import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemData;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemPresenter;
+import so.alaz.glintwork.item.KitItems;
 import so.alaz.glintwork.item.LoreLines;
 import so.alaz.glintwork.mechanic.Allies;
 import so.alaz.glintwork.mechanic.AllyGuard;
@@ -660,8 +666,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         }
         Clock wallClock = Clock.systemUTC();
         PoolLog.quiet();
-        kitCooldowns = SqlKitCooldowns.open(() -> Storage.start(this, errors, SqlKitCooldowns.settings(),
-            SqlKitCooldowns.MIGRATIONS, wallClock), wallClock, getLogger());
+        SqlKitCooldowns kitWaits = kitCooldowns = SqlKitCooldowns.open(() -> Storage.start(this, errors,
+            SqlKitCooldowns.settings(), SqlKitCooldowns.MIGRATIONS, wallClock), wallClock, getLogger());
         EconomySettings money = settings.get().economy();
         economy = EconomyHook.start(this, errors, scheduler, money);
         currencies = new Currencies(new ServerXpBars(getServer()), economy::current);
@@ -874,6 +880,15 @@ public final class GlintworkPlugin extends JavaPlugin {
                 ShopKind.TINKERER, new ShopMenu.Feature(TinkererMenu.PERMISSION, tinkererMenu::open)),
             infoMenu::open, new ShopMenu.Items(shopOffers, itemPurchase, shopItemsMenu::open, buyerSlots),
             () -> settings.get().books().failTakesSlot()));
+        KitCommands kitCommands = new KitCommands(scheduler::global,
+            line -> getServer().dispatchCommand(getServer().getConsoleSender(), line), getLogger()::warning);
+        KitClaim<ItemStack> kitClaim = new KitClaim<>(kitStore, kitWaits, wallClock, catalog::enchantments,
+            new KitItems(enchanter, getLogger()), random, standby::active, () -> settings.get().kits(),
+            exchanges::run, shopGuard, messenger::tell, kitCommands::run, errors::report);
+        KitDesk<Player, ItemStack> kitDesk = new KitDesk<>(kitStore, kitClaim, kitWaits,
+            player -> new KitClaim.Receiver<>(player.getUniqueId(), player.getName(), buyerSlots.apply(player),
+                KitGate.permissions(player::isPermissionSet, player::hasPermission), player::isDead),
+            this::person);
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
         getServer().getPluginManager().registerEvents(new BookInfoListener(books::read,
@@ -1006,7 +1021,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
                 blacksmith::open, importers, imports, permissions, grants, ceFinalize, getServer()::getConsoleSender,
-                zone, kitStore::withdrawn));
+                zone, kitStore::withdrawn, kitDesk));
         command.register(this);
         new CeCommands(command.targets(), new CeNames(aliases)).register(this,
             () -> settings.get().imports().ceAliases() && !standby.active(), getLogger()::info);
@@ -1085,6 +1100,21 @@ public final class GlintworkPlugin extends JavaPlugin {
         Set<String> server = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT).keyStream()
             .map(NamespacedKey::asString).collect(Collectors.toSet());
         return file.unknownEnchantments(catalog.enchantments().ids(), server);
+    }
+
+    /**
+     * The player named {@code name}: the one online with exactly that name, else the one the server remembers
+     * under it. Asks no other server, so a name this server has not seen gives nothing.
+     */
+    private Optional<KitDesk.Person> person(String name) {
+        Player online = getServer().getPlayerExact(name);
+        if (online != null) {
+            return Optional.of(new KitDesk.Person(online.getUniqueId(), online.getName()));
+        }
+        OfflinePlayer cached = getServer().getOfflinePlayerIfCached(name);
+        return cached == null ? Optional.empty()
+            : Optional.of(new KitDesk.Person(cached.getUniqueId(), cached.getName() == null ? name
+                : cached.getName()));
     }
 
     /**

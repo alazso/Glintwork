@@ -1,5 +1,6 @@
 # An example to learn from. It is switched off.
-# To try it, set enabled to true, run /glintwork reload and give yourself glintwork.kit.example.
+# To try it, set enabled to true, run /glintwork reload, then /glintwork kits give example.
+# /glintwork kits claim example claims it as a player would: that needs glintwork.kit.example and starts the wait.
 # To write your own kit, copy this file under a new name: the file name is the id of the kit, in lower case.
 # The name and the description of a kit are in the lang files: kit.<id>.name and kit.<id>.description.
 # A file with a mistake is not applied, and its kit cannot be claimed until it is fixed: /glintwork validate names it.

@@ -44,7 +44,7 @@ public final class KitClaim<I> {
     public static final String BUILD = "kit:build";
     /** The name of the source a failure of what runs after a claim is reported with. */
     public static final String AFTER = "kit:after";
-    /** The name of the source a failure of what takes the end of a give is reported with. */
+    /** The name of the source a failure of what takes the end of a claim or a give is reported with. */
     public static final String ENDED = "kit:ended";
 
     private static final String SOURCE = "kit:";
@@ -175,8 +175,29 @@ public final class KitClaim<I> {
      * @return {@code false} when the player has an exchange in flight, so that nothing was done
      */
     public boolean claim(Receiver<I> receiver, String kitId) {
+        return claim(receiver, kitId, checkout);
+    }
+
+    /**
+     * Claims the kit {@code kitId} for {@code receiver} as {@link #claim(Receiver, String)} does, and tells the
+     * caller how the claim ended. The receiver is told as well, after the caller. Never throws.
+     *
+     * @param ended takes the notice the receiver is told, once, on the thread the claim ended on; a failure of it
+     *     is reported and changes nothing else
+     * @return {@code false} when the player has an exchange in flight, so that nothing was done and
+     *     {@code ended} is not called
+     */
+    public boolean claim(Receiver<I> receiver, String kitId, Consumer<ShopNotice> ended) {
+        Objects.requireNonNull(ended, "ended");
+        return claim(receiver, kitId, new ShopCheckout(SOURCE, exchanges, guard, (player, notice) -> {
+            report(ended, notice);
+            return tell.apply(player, notice);
+        }, errors));
+    }
+
+    private boolean claim(Receiver<I> receiver, String kitId, ShopCheckout desk) {
         KitGate.Claimer claimer = new KitGate.Claimer(receiver.id(), receiver.permission());
-        return checkout.run(receiver.id(), receiver.name(), () -> {
+        return desk.run(receiver.id(), receiver.name(), () -> {
             if (standby.getAsBoolean()) {
                 return new ShopCheckout.Refuse(KitNotices.standby());
             }
@@ -212,11 +233,7 @@ public final class KitClaim<I> {
     public boolean give(Receiver<I> receiver, String kitId, Consumer<ShopNotice> ended) {
         Objects.requireNonNull(ended, "ended");
         ShopCheckout gift = new ShopCheckout(SOURCE, exchanges, guard, (player, notice) -> {
-            try {
-                ended.accept(notice);
-            } catch (Throwable failure) {
-                errors.accept(ENDED, failure);
-            }
+            report(ended, notice);
             return notice.bought() ? tell.apply(player, notice) : CompletableFuture.completedFuture(null);
         }, errors);
         return gift.run(receiver.id(), receiver.name(), () -> {
@@ -230,6 +247,14 @@ public final class KitClaim<I> {
             Supplier<Optional<Refusal>> rule = () -> gate.replaced(kit);
             return grant(receiver, kit, GIVE_KIND, rule, null, false);
         });
+    }
+
+    private void report(Consumer<ShopNotice> ended, ShopNotice notice) {
+        try {
+            ended.accept(notice);
+        } catch (Throwable failure) {
+            errors.accept(ENDED, failure);
+        }
     }
 
     private ShopCheckout.Step grant(Receiver<I> receiver, Kit kit, String kind, Supplier<Optional<Refusal>> rule,

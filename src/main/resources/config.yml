@@ -221,9 +221,9 @@ info:
   # does. The click changes nothing: the book is not used, and a block that answers a click still gets it.
   book-right-click: true
 
-# Kits: the files of the kits folder, claimed from /glintwork kits.
+# Kits: the files of the kits folder, given and claimed with /glintwork kits give and /glintwork kits claim.
 kits:
-  # Whether players can open the kit menu and claim kits, also through /glintwork kits claim.
+  # Whether kits can be claimed, also through /glintwork kits claim.
   # /glintwork kits give and reset work either way.
   enabled: true
 

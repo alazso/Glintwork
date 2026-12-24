@@ -106,7 +106,7 @@ class RemoteConsoleAnswersTest {
             mock(SlotCrystalItems.class), mock(ProtectionCrystalItems.class), mock(XpBottleItems.class), null,
             messages, scheduler, new Random(1), List::of, () -> true, new GlintworkCommand.Tools(null, null, null,
                 () -> diagnostics, () -> false, null, null, null, null, null, null, null, null, Optional.empty(),
-                null, () -> console, ZoneOffset.UTC, List::of));
+                null, () -> console, ZoneOffset.UTC, List::of, null));
         PlayerSelectorArgumentResolver named = mock(PlayerSelectorArgumentResolver.class);
         when(named.resolve(any())).thenReturn(List.of(steve));
         ArgumentType<PlayerSelectorArgumentResolver> player = reader -> {
