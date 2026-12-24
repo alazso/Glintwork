@@ -707,4 +707,42 @@ class KitExchangeTest {
     private SteppedThreads stepped() {
         return threads;
     }
+
+    @Test
+    void aClaimTellsItsCallerHowItEndedAndTheReceiverAsWell() {
+        assertThat(claim.claim(player(), "snack", ended::add)).isTrue();
+        threads.drain();
+        fill("dirt*64");
+        cooldowns.reset(PLAYER, "snack");
+        assertThat(claim.claim(player(), "snack", ended::add)).isTrue();
+        threads.drain();
+
+        assertThat(ended).extracting(ShopNotice::key).containsExactly("kits.claimed", "kits.refused.capacity");
+        assertThat(notices).isEqualTo(ended);
+        assertThat(guard.held(PLAYER)).isFalse();
+    }
+
+    @Test
+    void aCallerOfAClaimThatFailsToTakeTheEndChangesNothing() {
+        assertThat(claim.claim(player(), "snack", notice -> {
+            throw new IllegalStateException("the sender is gone");
+        })).isTrue();
+        threads.drain();
+
+        assertThat(notices).extracting(ShopNotice::key).containsExactly("kits.claimed");
+        assertThat(cooldowns.endsAt(PLAYER, "snack")).isEqualTo(OptionalLong.of(END));
+        assertThat(errors).containsExactly("kit:ended");
+        assertThat(guard.held(PLAYER)).isFalse();
+    }
+
+    @Test
+    void aClaimOfAPlayerWithAnExchangeInFlightTellsItsCallerNothing() {
+        guard.enter(PLAYER);
+
+        assertThat(claim.claim(player(), "snack", ended::add)).isFalse();
+        threads.drain();
+
+        assertThat(ended).isEmpty();
+        assertThat(notices).isEmpty();
+    }
 }

@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import so.alaz.glintwork.ce.CeFinalize;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.command.KitDesk;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.Price;
@@ -262,6 +263,8 @@ class LanguageFileTest {
         wanted.addAll(List.of(KitGate.GONE, KitGate.CHANGED, KitGate.NO_PERMISSION, KitGate.UNAVAILABLE,
             KitNotices.CLAIMED, KitNotices.RECEIVED, KitNotices.DISABLED, KitNotices.REVERTED, KitNotices.CAPACITY,
             KitNotices.BROKEN, KitNotices.DEAD));
+        wanted.addAll(KitDesk.KEYS);
+        wanted.add("command.describe.kits");
 
         assertThat(wanted).hasSizeGreaterThan(130).allSatisfy(key -> assertThat(english).contains(key));
     }
@@ -583,5 +586,30 @@ class LanguageFileTest {
         }
 
         assertThat(parsed).isEmpty();
+    }
+
+    @Test
+    void everyAnswerOfTheKitCommandsNamesOnlyWhatItIsGiven() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        Set<String> always = Set.of("kit", "player");
+
+        assertThat(KitDesk.KEYS).hasSizeGreaterThan(15).allSatisfy(key -> {
+            Set<String> allowed = new TreeSet<>(always);
+            if (key.equals("command.kits.capacity")) {
+                allowed.add("slots");
+            } else if (key.equals("command.kits.needs-review")) {
+                allowed.add("reference");
+            } else if (key.startsWith("command.kits.claim.cooldown.")) {
+                allowed.addAll(TimeLeft.of(1).tags().keySet());
+            }
+            assertThat(english).containsKey(key);
+            assertThat(allowed).as(key).containsAll(placeholders(english.get(key)));
+        });
+        assertThat(english.keySet().stream().filter(key -> key.startsWith("command.kits.")))
+            .containsExactlyInAnyOrderElementsOf(KitDesk.KEYS);
+        assertThat(placeholders(english.get("command.kits.capacity"))).contains("slots", "player", "kit");
+        assertThat(placeholders(english.get("command.kits.claim.cooldown.days"))).contains("days", "hours");
+        assertThat(placeholders(english.get("command.kits.needs-review"))).contains("reference");
+        assertThat(english.get("command.describe.kits")).asString().contains("give", "claim", "reset");
     }
 }

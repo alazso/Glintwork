@@ -64,6 +64,9 @@ permissions:
       glintwork.admin.import.finalize: true
       glintwork.admin.tinkerer: true
       glintwork.admin.blacksmith: true
+      glintwork.admin.kits.give: true
+      glintwork.admin.kits.claim: true
+      glintwork.admin.kits.reset: true
   glintwork.admin.status:
     description: Lets /glintwork status say whether Glintwork runs or stands by.
     default: op
@@ -133,6 +136,15 @@ permissions:
   glintwork.admin.import.finalize:
     description: Lets /glintwork import finalize end the fallback to CrazyEnchantments. Needs glintwork.admin.import too.
     default: op
+  glintwork.admin.kits.give:
+    description: Lets /glintwork kits give hand a kit to a player without the kit permission and without a wait.
+    default: op
+  glintwork.admin.kits.claim:
+    description: Lets /glintwork kits claim claim a kit for a player, whose kit permission and wait decide.
+    default: op
+  glintwork.admin.kits.reset:
+    description: Lets /glintwork kits reset end the wait of a player for a kit.
+    default: op
   glintwork.player.*:
     description: Everything a player may use.
     default: true
@@ -194,6 +206,12 @@ permissions:
   glintwork.bypass.wings:
     description: Keeps the flight the effect flight gives when another player who is not a friend comes near. Operators do not have it unless it is given.
     default: false
+  glintwork.bypass.kit-cooldown:
+    description: Lets a player claim a kit while the wait for it still runs. The claim starts the wait anew. Operators do not have it unless it is given.
+    default: false
+  glintwork.kit.*:
+    description: Allows every kit to be claimed. A glintwork.kit.<id> that is set for a player decides for that kit.
+    default: op
   glintwork.enchant.*:
     description: Allows every enchantment where config.yml asks for a permission to add one. A glintwork.enchant.<id> that is set for a player decides for that enchantment.
     default: true

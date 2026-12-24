@@ -1,6 +1,7 @@
 package so.alaz.glintwork.command;
 
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -19,6 +20,7 @@ import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -51,6 +53,7 @@ import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.enchanter.ShopNotice;
 import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.hook.ReviewEntry;
@@ -91,9 +94,12 @@ import so.alaz.taffy.platform.Scheduler;
  * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code slotcrystal},
  * {@code protectioncrystal}, {@code xpbottle}, {@code give}, {@code reload}, {@code validate}, {@code inspect},
  * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}, {@code tinkerer}, {@code info},
- * {@code list}, {@code limit}, {@code import}, {@code help} and {@code blacksmith}. {@code info} and {@code list}
- * only read, and work while Glintwork stands by. {@code tinkerer} and {@code blacksmith} open the menu for the
- * player who runs them, or with {@code [player]} for another player. {@code import <source> permissions} lists the
+ * {@code list}, {@code limit}, {@code import}, {@code help}, {@code blacksmith} and {@code kits}. {@code info} and
+ * {@code list} only read, and work while Glintwork stands by. {@code kits give} hands a kit to a player without the
+ * kit permission and without a wait, {@code kits claim} claims one for a player with every check, and
+ * {@code kits reset} ends the wait of a player, online or not, for a kit. {@code tinkerer} and {@code blacksmith}
+ * open the menu for the player who runs them, or with {@code [player]} for another player.
+ * {@code import <source> permissions} lists the
  * permissions that stand for those of the other plugin. {@code import finalize} shows a code, and with that code
  * ends the fallback to CrazyEnchantments for good.
  * A subcommand that changes a player's items runs on that player's thread. A remote console, which hears only what
@@ -126,6 +132,10 @@ public final class GlintworkCommand {
     public static final String TINKERER_OTHERS = ADMIN + "tinkerer";
     /** The permission for {@code blacksmith} with a player. */
     public static final String BLACKSMITH_OTHERS = ADMIN + "blacksmith";
+    /** The start of the permission of each subcommand of {@code kits}, followed by its name. */
+    public static final String KITS = ADMIN + "kits.";
+    /** The subcommands of {@code kits}, each with its own permission. */
+    public static final List<String> KIT_COMMANDS = List.of("give", "claim", "reset");
     /** The subcommands every player may use, besides {@code help}. */
     public static final List<String> PLAYER_COMMANDS = List.of("blacksmith", "info", "limit", "list", "tinkerer");
     /** The admin subcommands. */
@@ -217,6 +227,7 @@ public final class GlintworkCommand {
      * @param console the server console, which gets the later answers of a remote console
      * @param zone the time zone of the server, in which the transactions are shown
      * @param withdrawnKits gives the ids of the kits the last reload withdrew, because their file has an error
+     * @param kits what the kits subcommands run
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
@@ -224,7 +235,8 @@ public final class GlintworkCommand {
                         Consumer<Player> info, Consumer<Player> blacksmith, Importers importers,
                         ImportRunner imports, CePermissions permissions,
                         Optional<Supplier<CompletableFuture<List<String>>>> grants, CeFinalize ceFinalize,
-                        Supplier<CommandSender> console, ZoneId zone, Supplier<List<String>> withdrawnKits) {
+                        Supplier<CommandSender> console, ZoneId zone, Supplier<List<String>> withdrawnKits,
+                        KitOrders<Player> kits) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -258,7 +270,8 @@ public final class GlintworkCommand {
                 || source.getSender().hasPermission(LIMIT)
                 || source.getSender().hasPermission(TINKERER_OTHERS)
                 || source.getSender().hasPermission(BLACKSMITH_OTHERS)
-                || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name)))
+                || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name))
+                || KIT_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(KITS + name)))
             .executes(this::shop);
         root.then(Commands.literal("help").requires(CommandHelpers.permission(HELP)).executes(this::help));
         root.then(Commands.literal("blacksmith").requires(source -> source.getExecutor() instanceof Player
@@ -351,6 +364,7 @@ public final class GlintworkCommand {
         root.then(admin("transactions").executes(this::transactions)
             .then(Commands.literal("resolve").then(word("reference", open).executes(this::resolve))));
         root.then(importBranch());
+        root.then(kitsBranch());
         built = root.build();
         tree = built;
         return built;
@@ -370,6 +384,37 @@ public final class GlintworkCommand {
             .then(Commands.literal("finalize").requires(CommandHelpers.permission(FINALIZE))
                 .executes(this::askFinalize)
                 .then(Commands.argument("code", StringArgumentType.word()).executes(this::confirmFinalize)));
+    }
+
+    /**
+     * The {@code kits} subcommand: {@code give} and {@code claim} with a kit and an optional player, and
+     * {@code reset} with a kit and a player, who is named by text since the player may be offline; an online name
+     * that does not read as one unquoted text is suggested in quotes. Each asks its own permission, and the
+     * branch shows to a sender who holds one of them.
+     */
+    private LiteralArgumentBuilder<CommandSourceStack> kitsBranch() {
+        SuggestionProvider<CommandSourceStack> kits = (context, builder) ->
+            CommandHelpers.suggest(builder, tools.kits().ids());
+        SuggestionProvider<CommandSourceStack> online = (context, builder) -> {
+            String typed = builder.getRemainingLowerCase();
+            String start = typed.startsWith("\"") ? typed.substring(1) : typed;
+            new TreeSet<>(context.getSource().getSender().getServer().getOnlinePlayers().stream()
+                .map(Player::getName).toList()).stream()
+                .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(start))
+                .forEach(name -> builder.suggest(argument(name)));
+            return builder.buildFuture();
+        };
+        return Commands.literal("kits")
+            .requires(source -> KIT_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(KITS + name)))
+            .then(Commands.literal("give").requires(CommandHelpers.permission(KITS + "give"))
+                .then(word("kit", kits).executes(context -> kit(context, false))
+                    .then(player().executes(context -> kit(context, false)))))
+            .then(Commands.literal("claim").requires(CommandHelpers.permission(KITS + "claim"))
+                .then(word("kit", kits).executes(context -> kit(context, true))
+                    .then(player().executes(context -> kit(context, true)))))
+            .then(Commands.literal("reset").requires(CommandHelpers.permission(KITS + "reset"))
+                .then(word("kit", kits).then(Commands.argument("player", StringArgumentType.string())
+                    .suggests(online).executes(this::kitReset))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> admin(String name) {
@@ -513,6 +558,69 @@ public final class GlintworkCommand {
         }
         send(context.getSource().getSender(), nobody, Map.of());
         return 0;
+    }
+
+    /**
+     * Gives or claims the kit of the {@code kit} argument for the player of the {@code player} argument, or for
+     * the player who runs the command, on the thread of that player. The sender is answered once the kit is given
+     * or refused, and at once for a kit that is not there or whose file has a mistake.
+     *
+     * @param claimed whether the kit is claimed with every check rather than given
+     */
+    private int kit(CommandContext<CommandSourceStack> context, boolean claimed) throws CommandSyntaxException {
+        CommandSender sender = context.getSource().getSender();
+        if (standby(sender)) {
+            return 0;
+        }
+        String id = StringArgumentType.getString(context, "kit").toLowerCase(Locale.ROOT);
+        KitOrders<Player> kits = tools.kits();
+        if (!kits.known(id)) {
+            noKit(sender, id);
+            return 0;
+        }
+        Player target = target(context);
+        if (target == null) {
+            return 0;
+        }
+        boolean own = sender == target;
+        String name = target.getName();
+        CommandSender reply = later(sender, "command.later");
+        scheduler.entity(target, () -> {
+            if (claimed) {
+                kits.claim(target, id, own, answer -> say(reply, answer));
+            } else {
+                kits.give(target, id, own, answer -> say(reply, answer));
+            }
+        }, () -> say(reply, KitDesk.offline(id, name)));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /**
+     * The text that reads back as {@code name} where a command takes a string: the name itself, or in double
+     * quotes with its quotes and backslashes escaped where it holds a character an unquoted string cannot.
+     */
+    static String argument(String name) {
+        if (!name.isEmpty() && name.chars().allMatch(letter -> StringReader.isAllowedInUnquotedString((char) letter))) {
+            return name;
+        }
+        return '"' + name.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
+    /** Answers {@code sender} that no kit in effect has {@code id}, or that its file has a mistake. */
+    private void noKit(CommandSender sender, String id) {
+        say(sender, tools.withdrawnKits().get().contains(id) ? KitDesk.withdrawn(id) : KitDesk.unknown(id));
+    }
+
+    private int kitReset(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        String id = StringArgumentType.getString(context, "kit").toLowerCase(Locale.ROOT);
+        if (!tools.kits().known(id)) {
+            noKit(sender, id);
+            return 0;
+        }
+        ShopNotice answer = tools.kits().reset(id, StringArgumentType.getString(context, "player"));
+        say(sender, answer);
+        return answer.bought() ? Command.SINGLE_SUCCESS : 0;
     }
 
     private int help(CommandContext<CommandSourceStack> context) {
@@ -1154,6 +1262,22 @@ public final class GlintworkCommand {
             case FAILED -> "failed";
             case ASKED -> "confirm";
         };
+    }
+
+    /**
+     * Sends {@code notice} to {@code sender}. A value the language file holds is shown as its text there, and as
+     * the plain value of the same placeholder where the file lacks the key.
+     */
+    private void say(CommandSender sender, ShopNotice notice) {
+        Locale locale = locale(sender);
+        Map<String, TagResolver> tags = new LinkedHashMap<>();
+        notice.tags().forEach((tag, value) -> tags.put(tag, Placeholder.unparsed(tag, value)));
+        notice.named().forEach((tag, key) -> {
+            if (messages.has(locale, key) || !tags.containsKey(tag)) {
+                tags.put(tag, Placeholder.component(tag, messages.render(locale, key)));
+            }
+        });
+        sender.sendMessage(messages.render(locale, notice.key(), tags.values().toArray(TagResolver[]::new)));
     }
 
     private void send(CommandSender sender, String key, Map<String, String> details) {
