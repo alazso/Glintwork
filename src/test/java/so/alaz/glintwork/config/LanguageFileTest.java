@@ -360,6 +360,7 @@ class LanguageFileTest {
         Map<String, String> lastLines = new TreeMap<>();
         lastLines.put(ShopKind.CATEGORY_TEXT + ".lore", "<green>Click to buy one book.");
         lastLines.put(ShopKind.CATEGORY_FAIL_SLOT_LORE, "<green>Click to buy one book.");
+        lastLines.put(ShopKind.CATEGORY_NO_CHANCES_LORE, "<green>Click to buy one book.");
         lastLines.put(ShopKind.SCRAMBLER_TEXT + ".lore", "<green>Click to buy one scrambler.");
         lastLines.put(ShopItemsKind.PRICE, "<green>Click to buy one.");
         Stream.concat(ShopKind.PAGES.stream(), Stream.of("blacksmith", ShopKind.TINKERER, ShopKind.INFO))

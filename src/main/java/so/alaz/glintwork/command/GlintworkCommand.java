@@ -803,7 +803,8 @@ public final class GlintworkCommand {
         CommandSender reply = later(sender, "command.later");
         scheduler.entity(target, () -> {
             for (int given = 0; given < amount; given++) {
-                Book book = BookRates.draw(definition, level, catalog.categories(), success, destroy, random);
+                Book book = BookRates.draw(definition, level, catalog.categories(), success, destroy, random,
+                    !books.sure());
                 hand(target, books.create(book));
             }
             send(reply, "command.book.done", Map.of("enchantment", definition.id(), "level", Integer.toString(level),

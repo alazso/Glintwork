@@ -61,6 +61,14 @@ public enum ShopItem {
         return percent > 0;
     }
 
+    /**
+     * Whether the item only acts on the percents of a book, so that it has no use while books have none: the
+     * three dusts and the scrambler.
+     */
+    public boolean needsChances() {
+        return this == SUCCESS_DUST || this == DESTROY_DUST || this == MYSTERY_DUST || this == SCRAMBLER;
+    }
+
     /** The item with the id {@code id}, or empty. */
     public static Optional<ShopItem> of(String id) {
         return Arrays.stream(values()).filter(item -> item.id.equals(id)).findFirst();

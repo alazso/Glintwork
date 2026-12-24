@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -38,6 +39,7 @@ public final class ScrollApply<I> {
     private final Supplier<ScrollSettings> settings;
     private final Predicate<String> active;
     private final RandomGenerator random;
+    private final BooleanSupplier chances;
     private final BiFunction<I, Plan, @Nullable I> change;
     private final Function<Book, I> books;
     private final InPlaceExchange<ScrollNotice> exchange;
@@ -114,9 +116,32 @@ public final class ScrollApply<I> {
                        Function<Exchange, CompletableFuture<ExchangeResult>> exchanges,
                        PurchaseGuard guard, BiFunction<UUID, ScrollNotice, CompletableFuture<?>> tell,
                        BiConsumer<String, Throwable> errors) {
+        this(settings, active, random, change, books, exchanges, guard, tell, errors, () -> true);
+    }
+
+    /**
+     * @param settings gives the scroll settings in effect
+     * @param active whether the enchantment with an id is known and enabled
+     * @param random draws the enchantment a black scroll takes and the rates of its book
+     * @param change gives a changed copy of the item a plan applies to, or {@code null} when the item cannot be
+     *     changed
+     * @param books makes the item of a book
+     * @param exchanges runs an exchange and gives how it ended
+     * @param guard holds the exchange in flight of each player
+     * @param tell delivers a notice to a player; its future completes, with a failure or without, once the notice
+     *     is delivered or cannot be
+     * @param errors takes each failure with the name of its source
+     * @param chances whether books have percents, read at each click
+     */
+    public ScrollApply(Supplier<ScrollSettings> settings, Predicate<String> active, RandomGenerator random,
+                       BiFunction<I, Plan, @Nullable I> change, Function<Book, I> books,
+                       Function<Exchange, CompletableFuture<ExchangeResult>> exchanges,
+                       PurchaseGuard guard, BiFunction<UUID, ScrollNotice, CompletableFuture<?>> tell,
+                       BiConsumer<String, Throwable> errors, BooleanSupplier chances) {
         this.settings = settings;
         this.active = active;
         this.random = random;
+        this.chances = chances;
         this.change = change;
         this.books = books;
         this.exchange = new InPlaceExchange<>(KIND, exchanges, guard, tell, errors, ScrollNotice::error);
@@ -134,11 +159,11 @@ public final class ScrollApply<I> {
     }
 
     /**
-     * {@link #plan(Scroll, Target, boolean, ScrollSettings, Predicate, RandomGenerator)} with the settings and the
-     * enchantments in effect.
+     * {@link #plan(Scroll, Target, boolean, ScrollSettings, Predicate, RandomGenerator, boolean)} with the
+     * settings, the enchantments and the book chances in effect.
      */
     public Plan plan(Scroll scroll, Target target, boolean creativeClick) {
-        return plan(scroll, target, creativeClick, settings.get(), active, random);
+        return plan(scroll, target, creativeClick, settings.get(), active, random, chances.getAsBoolean());
     }
 
     /**
@@ -177,6 +202,20 @@ public final class ScrollApply<I> {
      */
     public static Plan plan(Scroll scroll, Target target, boolean creativeClick, ScrollSettings settings,
                             Predicate<String> active, RandomGenerator random) {
+        return plan(scroll, target, creativeClick, settings, active, random, true);
+    }
+
+    /**
+     * {@link #plan(Scroll, Target, boolean, ScrollSettings, Predicate, RandomGenerator)} while {@code chances}
+     * holds. Otherwise the book of a black scroll has 100 success and 0 destroy, and {@code random} draws the
+     * enchantment only.
+     *
+     * @param creativeClick whether the click was made in the creative inventory
+     * @param active whether the enchantment with an id is known and enabled
+     * @param chances whether books have percents
+     */
+    public static Plan plan(Scroll scroll, Target target, boolean creativeClick, ScrollSettings settings,
+                            Predicate<String> active, RandomGenerator random, boolean chances) {
         ItemState state = target.state();
         if (target.token() && !target.book()) {
             return new Plan(scroll, Outcome.PASS, null, null, null);
@@ -213,8 +252,8 @@ public final class ScrollApply<I> {
                 : new Plan(scroll, Outcome.APPLIED, state.withWhiteScroll(true), null, null);
             case BLACK -> {
                 String id = drawable.get(random.nextInt(drawable.size()));
-                Book book = new Book(id, state.level(id), within(settings.blackSuccess(), random),
-                    within(settings.blackDestroy(), random));
+                Book book = chances ? new Book(id, state.level(id), within(settings.blackSuccess(), random),
+                    within(settings.blackDestroy(), random)) : Book.sure(id, state.level(id));
                 yield new Plan(scroll, Outcome.APPLIED, state.without(id), book, null);
             }
             case TRANSMOG -> target.edited() ? refused(scroll, "scroll.refused.edited")
@@ -267,7 +306,9 @@ public final class ScrollApply<I> {
             if (book != null) {
                 goods.give(Objects.requireNonNull(books.apply(book), "book"));
             }
-            return InPlaceExchange.Step.exchange(goods.build(), result -> ScrollNotice.applied(result, plan));
+            boolean percents = chances.getAsBoolean();
+            return InPlaceExchange.Step.exchange(goods.build(),
+                result -> ScrollNotice.applied(result, plan, percents));
         });
     }
 }

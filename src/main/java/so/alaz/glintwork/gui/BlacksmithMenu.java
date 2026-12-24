@@ -167,7 +167,8 @@ public final class BlacksmithMenu implements Menu<BlacksmithSelection<ItemStack>
             ? button(frame, Material.LIGHT_GRAY_STAINED_GLASS_PANE, BlacksmithKind.SECOND_TEXT, List.of())
             : shown(second.snapshot())));
         BlacksmithPlan plan = selection.full() ? plan(selection, Applicant.of(frame.viewer())) : null;
-        List<Component> summary = plan == null ? List.of() : lines(frame.locale(), BlacksmithLines.of(plan));
+        List<Component> summary = plan == null ? List.of()
+            : lines(frame.locale(), BlacksmithLines.of(plan, !forge.sure()));
         frame.action(BlacksmithKind.RESULT, Frame.Spec.display().icon(result(frame, first, plan, summary)));
         frame.action(BlacksmithKind.SUMMARY, Frame.Spec.display().icon(plan == null
             ? button(frame, Material.PAPER, BlacksmithKind.SUMMARY_TEXT, List.of())

@@ -294,13 +294,15 @@ final class Rig {
         dustApply = new DustApply<>((item, book) -> Stacks.held(Stacks.book(book) + "*" + item.getAmount()),
             coordinator::run, guard, tell(DustNotice::key, DustNotice::done), this::error);
         dustOpen = new MysteryDustOpen<>(() -> dustSettings, dust -> Stacks.held(Stacks.dust(dust) + "*1"),
-            coordinator::run, guard, draws, tell(DustNotice::key, DustNotice::done), this::error);
+            coordinator::run, guard, draws, tell(DustNotice::key, DustNotice::done), this::error,
+            () -> bookSettings.chances());
         lostBookOpen = new LostBookOpen<>(() -> categories, () -> enchantments, Rig::book, coordinator::run, guard,
-            draws, tell(LostBookNotice::key, LostBookNotice::opened), this::error);
+            draws, tell(LostBookNotice::key, LostBookNotice::opened), this::error, () -> bookSettings.chances());
         BiFunction<UUID, ScrollNotice, CompletableFuture<?>> tellScroll = tell(ScrollNotice::key, ScrollNotice::done);
         scrollApply = new ScrollApply<>(() -> scrollSettings,
             id -> enchantments.find(id).filter(definition -> definition.enabled()).isPresent(), draws,
-            Rig::changed, Rig::book, coordinator::run, guard, tellScroll, this::error);
+            Rig::changed, Rig::book, coordinator::run, guard, tellScroll, this::error,
+            () -> bookSettings.chances());
         scramblerShow = new ScramblerShow(() -> scramblerSettings, draws, online -> { },
             online -> bukkit.screen(area(online.getUniqueId())).top() == Board.Top.OWN,
             (online, reel) -> scramblerMenu.accept(online, reel));
@@ -312,9 +314,9 @@ final class Rig {
             });
         scramblerApply = new ScramblerApply<>(() -> categories, () -> enchantments, draws,
             (item, book) -> Stacks.held(Stacks.book(book) + "*" + item.getAmount()), coordinator::run, guard,
-            tellScrambler, this::error);
+            tellScrambler, this::error, () -> bookSettings.chances());
         purchase = new ShopPurchase<>(() -> categories, () -> enchantments, Rig::book, coordinator::run, guard, draws,
-            tell(ShopNotice::key, ShopNotice::bought), this::error);
+            tell(ShopNotice::key, ShopNotice::bought), this::error, () -> bookSettings.chances());
         itemPurchase = new ShopItemPurchase<>(this::offers, Rig::item, coordinator::run, guard,
             tell(ShopNotice::key, ShopNotice::bought), this::error);
         eligibility = new Eligibility(() -> enchantments, () -> GROUPS, () -> enchantSettings, line -> { });
@@ -333,7 +335,7 @@ final class Rig {
             return true;
         });
         redeem = new XpBottleRedeem<>(coordinator::run, guard, tellTinkerer, this::error);
-        sale = new TinkererSale<>(() -> tinkererFile, points -> Stacks.held(Stacks.bottle(points) + "*1"),
+        sale = new TinkererSale<>(this::tinkererRates, points -> Stacks.held(Stacks.bottle(points) + "*1"),
             (dust, count) -> Stacks.held(Stacks.dust(dust) + "*" + count), coordinator::run, guard, tellTinkerer,
             this::error);
         BiFunction<UUID, SlotCrystalNotice, CompletableFuture<?>> tellCrystal =
@@ -346,7 +348,7 @@ final class Rig {
             coordinator::run, guard, tellProtection, this::error);
         forge = new BlacksmithForge<>(Rig::piece, Rig::result, eligibility, () -> enchantments,
             () -> blacksmithSettings, () -> bookSettings.upgrade(), coordinator::run, guard, tellBlacksmith,
-            this::error);
+            this::error, () -> bookSettings.chances());
         events.add(new HandOpenListener<>(Stacks::lostBook, () -> standby,
             (player, slot, held, category) -> lostBookOpen.open(holder(player), slot, held, category)));
         events.add(new DustListener(dusts, books, () -> standby,
@@ -384,7 +386,15 @@ final class Rig {
 
     /** The items for sale besides books, as the categories, the enchantments and the shop settings now say. */
     ShopOffers offers() {
-        return ShopOffers.of(categories, enchantments, shopSettings);
+        return ShopOffers.of(categories, enchantments, shopSettings, bookSettings.chances());
+    }
+
+    /**
+     * The rates of the tinkerer in effect: those of the file, with mystery dust handed
+     * out while books have percents.
+     */
+    TinkererFile tinkererRates() {
+        return tinkererFile.withDust(bookSettings.chances());
     }
 
     /** The name of the item {@code offer} sells. */
@@ -419,7 +429,7 @@ final class Rig {
      * @param messages the messages of the menus
      */
     MenuParts menus(Menus menus, Messages messages) {
-        TinkererMenu tinkerer = new TinkererMenu(menus, () -> tinkererFile, Rig::payout, sale, Rig::holder, messages,
+        TinkererMenu tinkerer = new TinkererMenu(menus, this::tinkererRates, Rig::payout, sale, Rig::holder, messages,
             tellTinkerer, () -> standby);
         menus.register(tinkerer);
         events.addBefore(scrollListener, tinkerer);
@@ -713,6 +723,7 @@ final class Rig {
 
     private void readers() {
         when(books.read(any())).thenAnswer(call -> Stacks.book(call.<ItemStack>getArgument(0)));
+        when(books.sure()).thenAnswer(call -> !bookSettings.chances());
         when(books.name(anyString())).thenAnswer(call -> Component.text(call.<String>getArgument(0)));
         when(books.apply(any(Book.class), anyInt(), any(ItemStack.class), any(), anyBoolean())).thenAnswer(call -> {
             Book book = call.getArgument(0);

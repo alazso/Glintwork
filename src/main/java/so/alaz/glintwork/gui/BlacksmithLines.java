@@ -87,6 +87,18 @@ public final class BlacksmithLines {
         return lines;
     }
 
+    /**
+     * {@link #of(BlacksmithPlan)} while {@code chances} holds. Otherwise the line of the rates of a new book is
+     * left out.
+     *
+     * @param chances whether books have percents
+     */
+    public static List<Line> of(BlacksmithPlan plan, boolean chances) {
+        List<Line> lines = of(plan);
+        return chances ? lines
+            : lines.stream().filter(line -> !line.key().equals(BlacksmithKind.RATES_LINE)).toList();
+    }
+
     private static Line lost(BlacksmithPlan.Lost lost) {
         List<Line> parts = new ArrayList<>();
         if (lost.vanilla() > 0) {

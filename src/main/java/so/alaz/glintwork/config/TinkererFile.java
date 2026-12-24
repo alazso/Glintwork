@@ -30,8 +30,20 @@ import so.alaz.taffy.config.ConfigReader;
  * @param dustPercent the percent of each mystery dust a reward of {@link Reward#MYSTERY_DUST} pays, 1 to 100
  * @param books the rates of an enchantment book
  * @param items the rates of an enchanted item
+ * @param dust whether mystery dust is handed out. While it is not, an item whose reward is
+ *     {@link Reward#MYSTERY_DUST} cannot be sold
  */
-public record TinkererFile(String currency, int dustPercent, Rates books, Rates items) {
+public record TinkererFile(String currency, int dustPercent, Rates books, Rates items, boolean dust) {
+
+    /** A file under which mystery dust is handed out. */
+    public TinkererFile(String currency, int dustPercent, Rates books, Rates items) {
+        this(currency, dustPercent, books, items, true);
+    }
+
+    /** This file with mystery dust handed out or not. */
+    public TinkererFile withDust(boolean handedOut) {
+        return handedOut == dust ? this : new TinkererFile(currency, dustPercent, books, items, handedOut);
+    }
 
     /** The name of the file in the data folder and in the plugin jar. */
     public static final String NAME = "tinkerer.yml";
@@ -107,6 +119,29 @@ public record TinkererFile(String currency, int dustPercent, Rates books, Rates 
         public int baseOf(String id) {
             return bases.getOrDefault(id, 0);
         }
+    }
+
+    /**
+     * The warning for books that are paid in mystery dust while none is handed out, so that no book can be sold.
+     * Empty otherwise.
+     */
+    public Optional<String> dustWarning() {
+        return dust || books.reward() != Reward.MYSTERY_DUST ? Optional.empty()
+            : Optional.of("books.reward is mystery-dust, and no mystery dust is handed out while books.chances is"
+                + " false in config.yml, so the tinkerer takes no book. Set books.reward to xp-bottle or currency.");
+    }
+
+    /**
+     * The warnings of this file for a server on which books have percents or not: {@code unknown}, then
+     * {@link #dustWarning()} as it reads with mystery dust handed out only while {@code chances} holds.
+     *
+     * @param unknown the warnings of {@link #unknownEnchantments}
+     * @param chances whether books have percents
+     */
+    public List<String> warnings(List<String> unknown, boolean chances) {
+        List<String> warnings = new ArrayList<>(unknown);
+        withDust(chances).dustWarning().ifPresent(warnings::add);
+        return warnings;
     }
 
     /**

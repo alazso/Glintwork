@@ -27,6 +27,8 @@ public record ScrollNotice(boolean done, String key, Map<String, String> tags, M
     public static final String TRANSMOG_CLEARED = "scroll.applied.transmog-cleared";
     /** The key of the message for a black scroll whose book has no room in the inventory. */
     public static final String NO_ROOM = "scroll.no-room";
+    /** The key of the message for a black scroll that gave its book while books have no percents. */
+    public static final String BLACK_NO_CHANCES = "scroll.applied.black-no-chances";
     /** The key of the message for an item that could not be changed when the scroll was to be used. */
     public static final String UNCHANGED = "scroll.refused.unchanged";
     /** The key of the message for a scroll that was not used because the player has an exchange in flight. */
@@ -68,6 +70,21 @@ public record ScrollNotice(boolean done, String key, Map<String, String> tags, M
             return new ScrollNotice(true, TRANSMOG_CLEARED, Map.of(), Map.of());
         }
         return new ScrollNotice(true, key, Map.of("count", Integer.toString(count)), Map.of());
+    }
+
+    /**
+     * {@link #applied(ExchangeResult, ScrollApply.Plan)} while {@code chances} holds. Otherwise the message of a
+     * black scroll that went through is {@link #BLACK_NO_CHANCES}, which names no percent.
+     *
+     * @param chances whether books have percents
+     */
+    public static ScrollNotice applied(ExchangeResult result, ScrollApply.Plan plan, boolean chances) {
+        Book book = plan.book();
+        if (chances || !result.success() || book == null) {
+            return applied(result, plan);
+        }
+        return new ScrollNotice(true, BLACK_NO_CHANCES, Map.of("enchantment", book.enchantment(),
+            "level", Roman.of(book.level())), Map.of("enchantment", "enchant." + book.enchantment() + ".name"));
     }
 
     /**

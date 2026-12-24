@@ -7,6 +7,21 @@ All notable changes to Glintwork are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Book chances can be turned off. With `books.chances: false` in `config.yml`, every book that
+  may go on an item always goes on and never destroys, and no success or destroy percent shows
+  on a book, in a menu or in a message. The limit of an item, conflicts and permissions still
+  refuse a book. New books are stored with 100 success and 0 destroy, except that a book the
+  blacksmith makes from two books stores the lower success and the higher destroy of the two.
+  Books that exist already keep their stored percents, hidden, and those count again when the
+  key is set back to `true`; two such books with different stored percents look alike and do
+  not stack. The text on a book is brought in line when its holder joins, opens a container or
+  closes an inventory. The shop sells no dust and no scrambler while chances are off, and the
+  tinkerer takes no book that `tinkerer.yml` pays in mystery dust. Dust and scramblers that
+  players hold stay in their inventories and do nothing: a click with one is refused and
+  nothing is taken. The black scroll gives its book without percents. The default, `true`,
+  changes nothing, and a `config.yml` without the key reads as `true`. The key is read again at
+  `/glintwork reload`. New texts in `lang/en.yml` for the lines without percents are added to
+  an existing file.
 - Glintwork now keeps a database file, `glintwork.db`, in its folder, for kit cooldowns.
   Nothing is downloaded for it. A database that cannot be opened is named in one line of the
   server log, and the rest of the plugin runs as before. `/glintwork diagnostics` shows its
