@@ -6,7 +6,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,18 +50,6 @@ final class CeTinkerImport {
     private static final String MINECRAFT = "minecraft:";
     private static final int SHOWN = 10;
     private static final Pattern WHOLE = Pattern.compile("[0-9]{1,10}");
-
-    /** The path of the key of each vanilla enchantment CrazyEnchantments 2.9.0 reads by an old name. */
-    private static final Map<String, String> LEGACY = Map.ofEntries(
-        Map.entry("PROTECTION_ENVIRONMENTAL", "protection"), Map.entry("PROTECTION_FIRE", "fire_protection"),
-        Map.entry("PROTECTION_FALL", "feather_falling"), Map.entry("PROTECTION_EXPLOSIONS", "blast_protection"),
-        Map.entry("PROTECTION_PROJECTILE", "projectile_protection"), Map.entry("OXYGEN", "respiration"),
-        Map.entry("WATER_WORKER", "aqua_affinity"), Map.entry("DAMAGE_ALL", "sharpness"),
-        Map.entry("DAMAGE_UNDEAD", "smite"), Map.entry("DAMAGE_ARTHROPODS", "bane_of_arthropods"),
-        Map.entry("LOOT_BONUS_MOBS", "looting"), Map.entry("DIG_SPEED", "efficiency"),
-        Map.entry("DURABILITY", "unbreaking"), Map.entry("LOOT_BONUS_BLOCKS", "fortune"),
-        Map.entry("ARROW_DAMAGE", "power"), Map.entry("ARROW_KNOCKBACK", "punch"), Map.entry("ARROW_FIRE", "flame"),
-        Map.entry("ARROW_INFINITE", "infinity"), Map.entry("LUCK", "luck_of_the_sea"));
 
     private final CeSettingsDefaults defaults;
     private final CeAliases aliases;
@@ -261,12 +248,6 @@ final class CeTinkerImport {
         return stored.isEmpty() || !amount(value).equals(amount(stored.get()));
     }
 
-    /** The name CrazyEnchantments 2.9.0 reads for the vanilla enchantment with the key path {@code path}. */
-    private static String vanillaName(String path) {
-        return LEGACY.entrySet().stream().filter(entry -> entry.getValue().equals(path)).map(Map.Entry::getKey)
-            .findFirst().orElse(path.toUpperCase(Locale.ROOT));
-    }
-
     private void vanilla(ConfigurationSection vanilla, @Nullable YamlTarget target, Draft draft,
                          ImportReport.Builder report) {
         for (String key : vanilla.getKeys(false)) {
@@ -275,16 +256,16 @@ final class CeTinkerImport {
             if (value == null || value instanceof ConfigurationSection || !edited(path, value)) {
                 continue;
             }
-            String id = LEGACY.getOrDefault(key.toUpperCase(Locale.ROOT), key.toLowerCase(Locale.ROOT));
+            String id = CeVanillaNames.path(key);
             List<String> keys = server.stream().filter(known -> known.endsWith(":" + id))
                 .sorted(Comparator.comparing((String known) -> !known.startsWith(MINECRAFT))
                     .thenComparing(Comparator.naturalOrder())).toList();
             if (keys.isEmpty()) {
                 report.skipped(SOURCE + path + " names no enchantment of this server, so it is not imported.");
-            } else if (!vanillaName(id).equals(key)) {
-                report.skipped(SOURCE + path + " is not imported. CrazyEnchantments reads " + vanillaName(id) + " for "
-                    + keys.getFirst() + ", so this key paid nothing. Set " + ENTRIES + "." + keys.getFirst() + " in "
-                    + FILE + " by hand.");
+            } else if (!CeVanillaNames.name(id).equals(key)) {
+                report.skipped(SOURCE + path + " is not imported. CrazyEnchantments reads " + CeVanillaNames.name(id)
+                    + " for " + keys.getFirst() + ", so this key paid nothing. Set " + ENTRIES + "." + keys.getFirst()
+                    + " in " + FILE + " by hand.");
             } else {
                 set(path, value, keys, target, draft, report);
             }
@@ -435,7 +416,7 @@ final class CeTinkerImport {
             }
             String[] parts = path.split("\\.");
             if (path.startsWith(VANILLA + ".")) {
-                String id = LEGACY.getOrDefault(parts[2], parts[2].toLowerCase(Locale.ROOT));
+                String id = CeVanillaNames.path(parts[2]);
                 server.stream().filter(key -> key.endsWith(":" + id)).sorted().forEach(keys::add);
             } else if (path.startsWith(CRAZY + ".") && path.endsWith("." + ITEMS)) {
                 aliases.id(parts[2]).filter(known::contains).ifPresent(keys::add);
