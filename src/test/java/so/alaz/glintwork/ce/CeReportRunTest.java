@@ -89,7 +89,7 @@ class CeReportRunTest {
             () -> Set.of("sword"), () -> Set.of("common", "rare", "legendary")), new CeTextImport(aliases, defaults),
             new CeGroupImport(defaults, new TestMaterials()),
             new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
-            scheduler);
+            () -> false, scheduler);
         run = run(ZoneOffset.UTC);
     }
 
@@ -302,7 +302,7 @@ class CeReportRunTest {
     }
 
     @Test
-    void anOwnerWithKitsReadsWhichKitFilesAreWrittenAndThatTheCooldownsStayBehind() throws IOException {
+    void anOwnerWithKitsReadsWhichKitFilesAreWrittenAndThatTheCooldownsAreCarried() throws IOException {
         everything();
         Files.writeString(source.resolve("GKitz.yml"), "GKitz:\n  Knight:\n    Cooldown: 1d\n    Items:\n"
             + "      - 'Item:DIAMOND_SWORD, Viper:2'\n  Bandit:\n    Cooldown: 2d\n    Items:\n"
@@ -312,15 +312,13 @@ class CeReportRunTest {
         String knight = "Kit Knight is imported as kits/knight.yml: 1 item, 0 preview items, 0 commands, cooldown 1d.";
         String bandit = "Kit Bandit is imported as kits/bandit.yml: 1 item, 0 preview items, 0 commands, cooldown"
             + " 2d.";
-        String cooldowns = "Data.yml of CrazyEnchantments holds 1 kit cooldown of 1 player. They are not imported,"
-            + " so no wait of CrazyEnchantments carries over to an imported kit.";
+        String cooldowns = "1 running kit cooldown of 1 player is imported with its end time.";
 
         CeReportRun.Result preview = run.run(true).join();
 
-        assertThat(preview.report().imported()).contains(knight, bandit);
-        assertThat(preview.report().skipped()).contains(cooldowns);
+        assertThat(preview.report().imported()).contains(knight, bandit, cooldowns);
         assertThat(report(preview)).contains("== GKitz.yml ==\nImported:\n  + " + knight + "\n  + " + bandit
-            + "\n\n== Data.yml ==\nNot imported:\n  - " + cooldowns + "\n\n== Messages.yml ==\n");
+            + "\n\n== Data.yml ==\nImported:\n  + " + cooldowns + "\n\n== Messages.yml ==\n");
         assertThat(data.resolve("kits")).doesNotExist();
 
         CeReportRun.Result apply = run.run(false).join();
@@ -331,7 +329,8 @@ class CeReportRunTest {
         CeReportRun.Result again = run.run(false).join();
         assertThat(again.report().imported()).isEmpty();
         assertThat(report(again)).contains("== GKitz.yml ==\nNothing to import: it holds no kit that differs from the"
-            + " kits folder.\n");
+            + " kits folder.\n").contains("== Data.yml ==\nNothing to import: its running kit cooldowns were imported"
+            + " before.\n");
         Files.writeString(source.resolve("Data.yml"), "Players: {}\n");
         assertThat(report(run.run(true).join())).contains("== Data.yml ==\nIt holds no kit cooldowns.\n");
     }

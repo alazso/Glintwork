@@ -6,11 +6,12 @@ import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Kit cooldowns held in memory and nowhere else: {@link #save} always goes through, and a restart forgets every
- * wait. {@link SqlKitCooldowns} keeps its waits in one of these.
+ * Kit cooldowns held in memory and nowhere else: {@link #save} and {@link #merge} always go through, and a
+ * restart forgets every wait and every recorded import. {@link SqlKitCooldowns} keeps its waits in one of these.
  *
  * <p>Thread-safe: every method may be called from any thread.
  */
@@ -19,6 +20,7 @@ public final class MemoryKitCooldowns implements KitCooldowns {
     private final Clock clock;
     private final ConcurrentHashMap<Key, Long> ends = new ConcurrentHashMap<>();
     private final Set<Key> unsaved = ConcurrentHashMap.newKeySet();
+    private final ConcurrentHashMap<Key, Long> imports = new ConcurrentHashMap<>();
 
     /**
      * An empty store.
@@ -73,6 +75,28 @@ public final class MemoryKitCooldowns implements KitCooldowns {
         return running;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The future is complete when it is returned.
+     */
+    @Override
+    public CompletableFuture<Map<Key, Long>> imported() {
+        return CompletableFuture.completedFuture(Map.copyOf(imports));
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The future is complete when it is returned.
+     */
+    @Override
+    public CompletableFuture<Void> merge(Map<Key, Long> write, Map<Key, Long> record) {
+        later(write);
+        record.forEach((key, end) -> imports.merge(key, end, Math::max));
+        return CompletableFuture.completedFuture(null);
+    }
+
     /** The number of pairs with an end in memory, ended ones included. */
     public int size() {
         return ends.size();
@@ -93,6 +117,11 @@ public final class MemoryKitCooldowns implements KitCooldowns {
     boolean remove(Key key) {
         Long end = ends.remove(key);
         return end != null && end > clock.millis();
+    }
+
+    /** Sets each pair of {@code ends} to the later of its end there and the end it holds. */
+    void later(Map<Key, Long> ends) {
+        ends.forEach((key, end) -> this.ends.merge(key, end, Math::max));
     }
 
     /** Adds each end of {@code loaded} whose pair holds none yet. */

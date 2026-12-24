@@ -87,7 +87,13 @@ All notable changes to Glintwork are documented here. The format follows
   an import writes is listed in `received-kits.txt`, so a deleted kit file is not written
   again; a copy of `received-kits.txt` goes to `backups/import` first. A `GKitz.yml` that is
   not UTF-8 brings over no kit whose items or commands hold letters outside English, until it
-  is saved as UTF-8. The waits that `Data.yml` holds are not carried over.
+  is saved as UTF-8. The waits of `Data.yml` that still run are carried over with their end
+  times and need no `/glintwork reload`. Waits that have ended are left out, and so are waits
+  for a kit that is not imported or whose file was deleted. Each wait is taken once: a wait
+  ended with `/glintwork kits reset` stays ended at a later import, and no wait is shortened.
+  An import while CrazyEnchantments is still running says so in a note: run it once more after
+  removing CrazyEnchantments and restarting the server, so the waits of players who were online
+  are carried over too.
 
 ## [0.4.0] - 2026-12-23
 

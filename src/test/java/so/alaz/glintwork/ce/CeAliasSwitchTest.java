@@ -22,6 +22,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import so.alaz.glintwork.command.CeCommands;
 import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.taffy.platform.ImportReport;
@@ -33,8 +34,8 @@ class CeAliasSwitchTest {
     private static final String SHIPPED = CeConfigFixture.shipped("/config.yml");
     private static final String IMPORTED = "config.yml: import.ce-aliases false to true";
     private static final String ON = "import.ce-aliases is on: once the server has restarted without"
-        + " CrazyEnchantments, /ce, /enchanter, /tinkerer, /blacksmith and /bs run Glintwork commands, unless another"
-        + " plugin has the name. They ask for Glintwork permissions, which /glintwork import crazyenchantments"
+        + " CrazyEnchantments, /ce, /enchanter, /tinkerer, /blacksmith, /bs and /gkitz run Glintwork commands, unless"
+        + " another plugin has the name. They ask for Glintwork permissions, which /glintwork import crazyenchantments"
         + " permissions lists.";
     private static final String NOT_EDITED = "config.yml could not be edited, so import.ce-aliases is not set. For"
         + " /ce, /tinkerer and /blacksmith to run Glintwork commands, set import.ce-aliases to true in config.yml.";
@@ -282,7 +283,7 @@ class CeAliasSwitchTest {
         return new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, Set::of, Set::of),
             new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()),
             new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
-            scheduler);
+            () -> false, scheduler);
     }
 
     @Test
@@ -411,6 +412,36 @@ class CeAliasSwitchTest {
         assertThat(CeAliasSwitch.reloads(both)).isTrue();
         assertThat(CeAliasSwitch.reloads(importer.result.join())).isTrue();
         assertThat(CeAliasSwitch.reloads(counted)).isTrue();
+    }
+
+    @Test
+    void importedKitCooldownsAskForNoReload() {
+        String cooldowns = "3 running kit cooldowns of 2 players are imported with their end times.";
+        ImportReport only = ImportReport.builder().imported(cooldowns).imported(2).build();
+        ImportReport one = ImportReport.builder().imported("1 running kit cooldown of 1 player is imported with its"
+            + " end time.").build();
+        ImportReport withSwitch = ImportReport.builder().imported(cooldowns).imported(2).imported(IMPORTED).build();
+        ImportReport withFile = ImportReport.builder().imported(cooldowns).imported(2)
+            .imported("config.yml: enchanting.limit 10 to 6").build();
+
+        assertThat(CeAliasSwitch.reloads(only)).isFalse();
+        assertThat(CeAliasSwitch.reloads(one)).isFalse();
+        assertThat(CeAliasSwitch.reloads(withSwitch)).isFalse();
+        assertThat(CeAliasSwitch.restarts(withSwitch)).isTrue();
+        assertThat(CeAliasSwitch.reloads(withFile)).isTrue();
+        assertThat(CeAliasSwitch.restarts(only)).isFalse();
+    }
+
+    @Test
+    void theSwitchNamesEveryCommandNameItTurnsOn() {
+        assertThat(CeAliasSwitch.ON).contains("/ce, /enchanter, /tinkerer, /blacksmith, /bs and /gkitz run Glintwork"
+            + " commands");
+        assertThat(CeAliasSwitch.ON).isEqualTo(ON);
+        for (String label : List.of(CeCommands.MAIN.getFirst(), CeCommands.MAIN.get(1),
+            CeCommands.TINKERER.getFirst(), CeCommands.BLACKSMITH.getFirst(), CeCommands.BLACKSMITH.getLast(),
+            CeCommands.KITS.getFirst())) {
+            assertThat(CeAliasSwitch.ON).containsPattern("/" + label + "\\b");
+        }
     }
 
     @Test

@@ -74,6 +74,9 @@ final class CeReportText {
             if (CeAliasSwitch.restarts(flat)) {
                 lines.add(RESTART);
             }
+            if (!CeAliasSwitch.reloads(flat) && !CeAliasSwitch.restarts(flat)) {
+                lines.add(report.open() ? OPEN : "Nothing to do.");
+            }
         }
         return String.join("\n", lines) + "\n";
     }

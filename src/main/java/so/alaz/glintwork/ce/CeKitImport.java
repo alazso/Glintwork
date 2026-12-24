@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +17,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -158,14 +161,55 @@ final class CeKitImport {
     private record Read(String name, String id, Kit kit, List<String> skipped, List<String> notes) {
     }
 
+    /** What became of the file of a kit. */
+    private enum Outcome {
+        /** The file is created, or would be on a dry run, or holds the kit already. */
+        HELD,
+        /** The file exists and holds another kit, so it is left as it is. */
+        DIFFERS,
+        /** The kit has no file of its own: it was not written, or its file stays deleted. */
+        NONE
+    }
+
+    /**
+     * The kits of one run, as the import of their cooldowns needs them.
+     *
+     * @param ids the id of each kit name of {@code GKitz.yml} without a dot, in the order of the file
+     * @param kept the names of {@code ids} whose kit file the run created, would create on a dry run, found holding
+     *     the kit, or left as it is because it holds another kit
+     */
+    record Kits(Map<String, String> ids, Set<String> kept) {
+
+        /** The kits of a run that read no kit. */
+        static final Kits NONE = new Kits(Map.of(), Set.of());
+
+        Kits {
+            ids = Collections.unmodifiableMap(new LinkedHashMap<>(ids));
+            kept = Set.copyOf(kept);
+        }
+
+        /**
+         * The id of the kept kit {@code name} names: the kit of that exact name, or else the first kit in the order
+         * of the file whose name equals it without regard to case.
+         *
+         * @return the id, or empty when that kit is not kept or no kit has the name
+         */
+        Optional<String> id(String name) {
+            String match = ids.containsKey(name) ? name
+                : ids.keySet().stream().filter(name::equalsIgnoreCase).findFirst().orElse(null);
+            return match == null || !kept.contains(match) ? Optional.empty() : Optional.of(ids.get(match));
+        }
+    }
+
     /**
      * Imports the kits of {@code source} into {@code target}.
      *
      * @param dryRun whether nothing is written
      * @param report receives a line for each kit file written and for each value that is not carried over; the
      *     lines of the language file go to the report of the {@code lang} of {@code target}
+     * @return the kits of the run, the same on a dry run and an apply of the same files
      */
-    void run(Source source, Target target, boolean dryRun, ImportReport.Builder report) {
+    Kits run(Source source, Target target, boolean dryRun, ImportReport.Builder report) {
         YamlConfiguration yaml = source.kits();
         ConfigurationSection kits = yaml.getConfigurationSection(SECTION);
         List<String> names = new ArrayList<>();
@@ -181,12 +225,14 @@ final class CeKitImport {
             }
         }
         Map<String, String> ids = CeKitIds.assign(names);
-        Set<String> kept = Set.of();
-        if (names.isEmpty() && dotted.isEmpty()) {
+        boolean none = names.isEmpty() && dotted.isEmpty();
+        if (none) {
             report.warning(FILE + " of CrazyEnchantments holds no kits.");
-        } else {
-            kept = kits(source, target, Objects.requireNonNull(kits), names, ids, dotted, dryRun, report);
         }
+        Map<String, Outcome> outcomes = none ? Map.of()
+            : kits(source, target, Objects.requireNonNull(kits), names, ids, dotted, dryRun, report);
+        Set<String> held = names.stream().filter(name -> outcomes.get(name) == Outcome.HELD)
+            .collect(Collectors.toSet());
         for (String key : LAYOUT) {
             String path = SETTINGS + key;
             if (CeKeys.rule(FILE, path).filter(rule -> defaults.edited(rule, FILE, path, yaml.get(path))).isPresent()) {
@@ -194,7 +240,7 @@ final class CeKitImport {
             }
         }
         List<CeLangImport.KitText> texts = new ArrayList<>();
-        int time = kits == null ? 0 : texts(source, kits, names.stream().filter(kept::contains).toList(), ids, target,
+        int time = kits == null ? 0 : texts(source, kits, names.stream().filter(held::contains).toList(), ids, target,
             texts, report);
         if (time > 0) {
             report.skipped(CeKitLines.timeLore(time, target.code()));
@@ -202,6 +248,8 @@ final class CeKitImport {
         if (target.lang() != null) {
             lang.kits(yaml, source.latin1(), texts, target.lang(), dryRun, report);
         }
+        return new Kits(ids, names.stream().filter(name -> outcomes.getOrDefault(name, Outcome.NONE) != Outcome.NONE)
+            .collect(Collectors.toSet()));
     }
 
     /**
@@ -210,19 +258,18 @@ final class CeKitImport {
      * @param names the names of the kits, in the order of the file, without the names with a dot
      * @param ids the id of each of {@code names}
      * @param dotted the names with a dot, which are not imported
-     * @return the names of {@code names} whose kit file is created, or would be on a dry run, or holds the kit
-     *     already
+     * @return what became of the file of each of {@code names} that came to be written
      */
-    private Set<String> kits(Source source, Target target, ConfigurationSection kits, List<String> names,
-                             Map<String, String> ids, List<String> dotted, boolean dryRun,
-                             ImportReport.Builder report) {
+    private Map<String, Outcome> kits(Source source, Target target, ConfigurationSection kits, List<String> names,
+                                      Map<String, String> ids, List<String> dotted, boolean dryRun,
+                                      ImportReport.Builder report) {
         Set<String> received;
         try {
             received = target.store().received();
         } catch (IOException failure) {
             report.read(names.size() + dotted.size());
             report.skipped(CeKitLines.unreadRecord(message(failure)));
-            return Set.of();
+            return Map.of();
         }
         ConfigurationSection enchantments = source.enchantments();
         Map<String, String> displays = new LinkedHashMap<>();
@@ -238,7 +285,7 @@ final class CeKitImport {
         CeKitOptions options = new CeKitOptions(aliases, displays, registered, target.files(), patterns, server);
         boolean unsafe = source.config() == null || source.config().getBoolean(UNSAFE, true);
         List<String> record = new ArrayList<>();
-        Set<String> kept = new HashSet<>();
+        Map<String, Outcome> outcomes = new HashMap<>();
         for (String name : names) {
             report.read(1);
             String id = ids.get(name);
@@ -262,9 +309,7 @@ final class CeKitImport {
                 report.skipped(CeKitLines.empty(name));
                 continue;
             }
-            if (write(read, target.store(), received, dryRun, record, report)) {
-                kept.add(name);
-            }
+            outcomes.put(name, write(read, target.store(), received, dryRun, record, report));
         }
         for (String name : dotted) {
             report.read(1);
@@ -277,7 +322,7 @@ final class CeKitImport {
                 report.skipped(CeKitLines.unwrittenRecord(message(failure)));
             }
         }
-        return kept;
+        return outcomes;
     }
 
     /** Whether a text of the {@code Items}, {@code Fake-Items} or {@code Commands} of {@code kit} is not ASCII. */
@@ -479,9 +524,9 @@ final class CeKitImport {
      * Writes the kit file of {@code read} unless a file or a line of the record stands for it.
      *
      * @param record receives the names of the files to add to the record
-     * @return whether the kit file is created, or would be on a dry run, or holds the kit already
+     * @return what became of the kit file
      */
-    private boolean write(Read read, Store store, Set<String> received, boolean dryRun, List<String> record,
+    private Outcome write(Read read, Store store, Set<String> received, boolean dryRun, List<String> record,
                           ImportReport.Builder report) {
         String text = CeKitWriter.write(read.name(), read.kit());
         String file = read.id() + ".yml";
@@ -490,45 +535,45 @@ final class CeKitImport {
             parsed = parse(read.id(), text, read.kit());
         } catch (ConfigLoadException failure) {
             report.skipped(CeKitLines.unparsed(read.name(), problem(failure)));
-            return false;
+            return Outcome.NONE;
         }
         String existing;
         try {
             existing = store.read(read.id());
         } catch (IOException failure) {
             report.skipped(CeKitLines.unread(read.id(), message(failure)));
-            return false;
+            return Outcome.NONE;
         }
         if (existing != null) {
             if (!equal(read.id(), existing, parsed)) {
                 report.warning(CeKitLines.differs(read.name(), read.id()));
-                return false;
+                return Outcome.DIFFERS;
             }
             if (!received.contains(file)) {
                 record.add(file);
             }
-            return true;
+            return Outcome.HELD;
         }
         if (received.contains(file)) {
             report.warning(CeKitLines.deleted(read.name(), read.id()));
-            return false;
+            return Outcome.NONE;
         }
         if (!dryRun) {
             try {
                 if (!store.create(read.id(), text)) {
                     report.warning(CeKitLines.differs(read.name(), read.id()));
-                    return false;
+                    return Outcome.DIFFERS;
                 }
             } catch (IOException failure) {
                 report.skipped(CeKitLines.unwritten(read.id(), message(failure)));
-                return false;
+                return Outcome.NONE;
             }
         }
         record.add(file);
         Kit kit = read.kit();
         report.imported(CeKitLines.imported(read.name(), read.id(), kit.items().size(), kit.previewItems().size(),
             kit.commands().size(), CeKitWriter.cooldown(kit.cooldown())));
-        return true;
+        return Outcome.HELD;
     }
 
     /** Whether the kit file {@code existing} gives the kit {@code wanted}. */

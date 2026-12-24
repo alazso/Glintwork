@@ -44,7 +44,7 @@ final class CeKitLines {
      * after its first word when it would sort the line under another heading together with {@code before}, and to
      * three dots alone when its first word would.
      */
-    private static String quote(String before, String text) {
+    static String quote(String before, String text) {
         String flat = BREAKS.matcher(text).replaceAll(" ");
         String shown = flat.length() > LONGEST ? flat.substring(0, LONGEST - CUT.length()) + CUT : flat;
         if (neutral(before + shown)) {

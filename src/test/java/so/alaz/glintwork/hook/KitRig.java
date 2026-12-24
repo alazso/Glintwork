@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -136,6 +137,16 @@ final class KitRig {
         @Override
         public boolean reset(UUID player, String kit) {
             return memory.reset(player, kit);
+        }
+
+        @Override
+        public CompletableFuture<Map<Key, Long>> imported() {
+            return memory.imported();
+        }
+
+        @Override
+        public CompletableFuture<Void> merge(Map<Key, Long> write, Map<Key, Long> record) {
+            return memory.merge(write, record);
         }
     }
 }

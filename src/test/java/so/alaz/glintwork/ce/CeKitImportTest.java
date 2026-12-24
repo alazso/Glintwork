@@ -69,6 +69,7 @@ class CeKitImportTest {
     private @Nullable YamlConfiguration config;
     private @Nullable String enchantments = ENCHANTMENTS;
     private boolean latin1;
+    private CeKitImport.Kits kept = CeKitImport.Kits.NONE;
 
     private static String shaped(String kit, String pane, String armor, int slot) {
         return """
@@ -128,7 +129,7 @@ class CeKitImportTest {
         ImportReport.Builder report = ImportReport.builder();
         ConfigurationSection section = enchantments == null ? null
             : CeConfigFixture.parse(enchantments).getConfigurationSection("Enchantments");
-        kits().run(new CeKitImport.Source(CeConfigFixture.parse(gkitz), latin1, config, section),
+        kept = kits().run(new CeKitImport.Source(CeConfigFixture.parse(gkitz), latin1, config, section),
             new CeKitImport.Target(store, FILES::contains, new CeLangImport.Lang(lang, false, texts), "en"), dryRun,
             report);
         return report.build();
@@ -430,6 +431,64 @@ class CeKitImportTest {
         assertThat(texts.build().imported()).isEmpty();
         assertThat(lang.writes).isEqualTo(writes);
         assertThat(lang.text).isEqualTo(before);
+    }
+
+    @Test
+    void theKitsWhoseFileIsWrittenEqualOrLeftBecauseItDiffersAreKeptForTheirCooldowns() {
+        store.files.put("ranger", "config-version: 1\nitems:\n  - material: stone\n");
+        String gkitz = "GKitz:\n"
+            + "  Scout:\n    Cooldown: 1h\n    Items:\n      - 'Item:IRON_SPOON'\n"
+            + "  Ranger:\n    Display:\n      Name: '&aSecond'\n    Cooldown: 1h\n    Items:\n      - 'Item:BREAD'\n"
+            + "  Rogue:\n    Cooldown: 1h\n    Items:\n      - 'Item:BREAD'\n"
+            + "  Mr.Hero:\n    Cooldown: 1h\n    Items:\n      - 'Item:BREAD'\n";
+
+        run(gkitz, true);
+        CeKitImport.Kits preview = kept;
+        run(gkitz);
+
+        assertThat(kept).isEqualTo(preview);
+        assertThat(kept.ids()).containsExactly(Map.entry("Scout", "scout"), Map.entry("Ranger", "ranger"),
+            Map.entry("Rogue", "rogue"));
+        assertThat(kept.kept()).containsExactlyInAnyOrder("Ranger", "Rogue");
+        assertThat(texts.build().imported()).isEmpty();
+        assertThat(language().contains("kit.ranger")).isFalse();
+        run(gkitz);
+        assertThat(kept.kept()).containsExactlyInAnyOrder("Ranger", "Rogue");
+
+        store.files.remove("rogue");
+        run(gkitz);
+
+        assertThat(kept.kept()).containsExactly("Ranger");
+    }
+
+    @Test
+    void aKitThatTheRecordOrTheLettersOfItsFileRefusedIsNotKept() {
+        String gkitz = kit("Scout", "Cooldown: 1h\n" + items("Item:BREAD, Name:&aPain dor\u00e9"));
+        latin1 = true;
+        run(gkitz);
+        assertThat(kept.ids()).containsOnlyKeys("Scout");
+        assertThat(kept.kept()).isEmpty();
+
+        latin1 = false;
+        store.receivedFailure = new IOException("Access is denied");
+        run(gkitz);
+
+        assertThat(kept.ids()).containsOnlyKeys("Scout");
+        assertThat(kept.kept()).isEmpty();
+        store.receivedFailure = null;
+        run("Other: 1\n");
+        assertThat(kept).isEqualTo(CeKitImport.Kits.NONE);
+    }
+
+    @Test
+    void aKeptKitIsFoundByItsExactNameThenWithoutRegardToCase() {
+        CeKitImport.Kits kits = new CeKitImport.Kits(Map.of("Rogue", "rogue", "ROGUE", "rogue_2", "Scout", "scout"),
+            Set.of("Rogue", "Scout"));
+
+        assertThat(kits.id("Rogue")).hasValue("rogue");
+        assertThat(kits.id("ROGUE")).isEmpty();
+        assertThat(kits.id("scout")).hasValue("scout");
+        assertThat(kits.id("Miner")).isEmpty();
     }
 
     @Test

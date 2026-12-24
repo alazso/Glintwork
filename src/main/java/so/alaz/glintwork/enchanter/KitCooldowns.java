@@ -1,16 +1,18 @@
 package so.alaz.glintwork.enchanter;
 
+import java.util.Map;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * The waits between two claims of a kit: for a player and a kit, the time the wait ends, in milliseconds since
  * the epoch.
  *
- * <p>Every method may be called from any thread, answers from memory without waiting for the database, and
- * touches no Bukkit object. {@link #begin}, {@link #revert} and {@link #reset} change memory at once;
- * {@link #save} is what carries a pair to the database. A caller that changes a wait therefore calls
- * {@link #save} afterwards, and calls {@link #failed} when that call threw.
+ * <p>Every method may be called from any thread and touches no Bukkit object. Every method but {@link #imported}
+ * and {@link #merge} answers from memory without waiting for the database. {@link #begin}, {@link #revert} and
+ * {@link #reset} change memory at once; {@link #save} is what carries a pair to the database. A caller that
+ * changes a wait therefore calls {@link #save} afterwards, and calls {@link #failed} when that call threw.
  */
 public interface KitCooldowns {
 
@@ -91,4 +93,28 @@ public interface KitCooldowns {
      * @return whether a wait was running
      */
     boolean reset(UUID player, String kit);
+
+    /**
+     * The ends that imports recorded with {@link #merge}: for each pair, the latest end an import took. A wait an
+     * admin reset since leaves its recorded end as it is.
+     *
+     * <p>Unlike the other methods it may wait for the database: the future completes once the store has loaded
+     * its waits and read the record, and fails when the store is not open or the read fails.
+     *
+     * @return the recorded ends in milliseconds since the epoch
+     */
+    CompletableFuture<Map<Key, Long>> imported();
+
+    /**
+     * Takes the ends of an import. Each pair of {@code write} ends at the later of its end and the one it holds,
+     * and each pair of {@code record} is recorded for {@link #imported} at the later of its end and the recorded
+     * one. Neither ever lowers an end, so a wait begun in the meantime with a later end keeps it. Memory changes
+     * once the ends are stored: when the future fails, no wait changed.
+     *
+     * @param write the ends to start or extend waits with, in milliseconds since the epoch
+     * @param record the ends to record as imported, in milliseconds since the epoch
+     * @return a future that completes once both are stored, and fails when the store is not open or the write
+     *     fails
+     */
+    CompletableFuture<Void> merge(Map<Key, Long> write, Map<Key, Long> record);
 }
