@@ -47,8 +47,10 @@ class CeLineKindTest {
         assertThat(skipped(noted(CeKeys.CONFIG, "Settings.Prefix", "x"))).isEqualTo(CeLineKind.NOT_IMPORTED);
         assertThat(skipped("Viper: the chance 10/5 is not imported. The Glintwork enchantment has no single chance to"
             + " set.")).isEqualTo(CeLineKind.NOT_IMPORTED);
-        assertThat(skipped("Data.yml of CrazyEnchantments holds 3 kit cooldowns of 2 players. They are not imported,"
-            + " so no wait of CrazyEnchantments carries over to an imported kit.")).isEqualTo(CeLineKind.NOT_IMPORTED);
+        assertThat(skipped("3 kit cooldowns belong to kits that are not kits of Glintwork and are not imported: Villain"
+            + " and Warrior.")).isEqualTo(CeLineKind.NOT_IMPORTED);
+        assertThat(skipped("1 entry is no player id or no end time and is not imported."))
+            .isEqualTo(CeLineKind.NOT_IMPORTED);
         assertThat(skipped("Kit Scout, Items line 1: \"Hulk:1\" names hulk, which the Enchantments.yml of"
             + " CrazyEnchantments does not hold. The option is left out.")).isEqualTo(CeLineKind.NOT_IMPORTED);
         assertThat(skipped("BlockList.yml of CrazyEnchantments: DIAMOND_SWORD is an item and no block, so it is left"
@@ -64,12 +66,28 @@ class CeLineKindTest {
         assertThat(skipped("lang/fr.yml does not exist, so no name or description is imported. Create it, or set"
             + " locale.default to a language that has a file in lang, then import again."))
             .isEqualTo(CeLineKind.AGAIN);
+        assertThat(skipped("Data.yml holds 2 running kit cooldowns. The kit cooldown store is not open, so none is"
+            + " imported. Fix it and import again.")).isEqualTo(CeLineKind.AGAIN);
+        assertThat(skipped("Data.yml holds 1 running kit cooldown to import. It could not be saved: disk I/O error."
+            + " Fix it and import again.")).isEqualTo(CeLineKind.AGAIN);
+        assertThat(skipped("Data.yml holds 2 running kit cooldowns. The kit cooldown store did not answer in time, so"
+            + " none is imported. Import again.")).isEqualTo(CeLineKind.AGAIN);
+        assertThat(skipped("Data.yml holds 2 running kit cooldowns to import. The kit cooldown store did not answer in"
+            + " time, so they may not be saved. Import again: a later import takes only what is not saved."))
+            .isEqualTo(CeLineKind.AGAIN);
 
         assertThat(CeLineKind.of(false, "Messages.yml of CrazyEnchantments is not imported. Glintwork words its"
             + " messages in the files of its lang folder.")).isEqualTo(CeLineKind.NOTE);
         assertThat(CeLineKind.of(false, CeConfigImport.MONEY)).isEqualTo(CeLineKind.NOTE);
         assertThat(CeLineKind.of(false, CeTinkerImport.MONEY)).isEqualTo(CeLineKind.NOTE);
         assertThat(CeLineKind.of(false, "GKitz.yml of CrazyEnchantments holds no kits.")).isEqualTo(CeLineKind.NOTE);
+        assertThat(CeLineKind.of(false, "Data.yml holds 2 kit cooldowns that have ended. They are not imported."))
+            .isEqualTo(CeLineKind.NOTE);
+        assertThat(CeLineKind.of(false, "Data.yml holds 2 running kit cooldowns that end no later than the waits"
+            + " Glintwork holds for those players and kits. They are not imported, so those waits stay."))
+            .isEqualTo(CeLineKind.NOTE);
+        assertThat(CeLineKind.of(false, CeKitCooldowns.STANDBY)).isEqualTo(CeLineKind.NOTE);
+        assertThat(CeLineKind.open(CeKitCooldowns.STANDBY)).isFalse();
     }
 
     @Test

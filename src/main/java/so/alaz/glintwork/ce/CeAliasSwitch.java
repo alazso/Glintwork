@@ -28,8 +28,8 @@ public final class CeAliasSwitch implements Importer {
 
     static final String KEY = "import.ce-aliases";
     static final String ON = KEY + " is on: once the server has restarted without CrazyEnchantments, /ce,"
-        + " /enchanter, /tinkerer, /blacksmith and /bs run Glintwork commands, unless another plugin has the name."
-        + " They ask for Glintwork permissions, which /glintwork import crazyenchantments permissions lists.";
+        + " /enchanter, /tinkerer, /blacksmith, /bs and /gkitz run Glintwork commands, unless another plugin has the"
+        + " name. They ask for Glintwork permissions, which /glintwork import crazyenchantments permissions lists.";
     static final String NOT_EDITED = "config.yml could not be edited, so " + KEY + " is not set. For /ce, /tinkerer"
         + " and /blacksmith to run Glintwork commands, set " + KEY + " to true in config.yml.";
     static final String CHANGED = "config.yml changed while the import ran, so " + KEY + " is not set. Import again.";
@@ -180,11 +180,13 @@ public final class CeAliasSwitch implements Importer {
 
     /**
      * Whether an apply run with {@code report} changed a value that {@code /glintwork reload} puts in effect.
-     * {@code import.ce-aliases} is none: it is read when the server starts.
+     * {@code import.ce-aliases} is none: it is read when the server starts. Imported kit cooldowns are none either:
+     * they go into the kit cooldowns the server runs with.
      */
     public static boolean reloads(ImportReport report) {
         long switched = report.imported().stream().filter(line -> line.startsWith(LINE)).count();
-        return report.importedCount() > switched;
+        long cooldowns = report.imported().stream().mapToLong(CeKitCooldowns::imported).sum();
+        return report.importedCount() > switched + cooldowns;
     }
 
     /** Whether an apply run with {@code report} turned {@code import.ce-aliases} on, which a restart puts in effect. */

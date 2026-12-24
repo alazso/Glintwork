@@ -648,13 +648,17 @@ public final class GlintworkPlugin extends JavaPlugin {
         items = new ItemAccess(itemData,
             new ItemPresenter(lines, () -> settings.get().lore()));
         KitServer kitServer = BukkitKitServer.of(items);
+        Clock wallClock = Clock.systemUTC();
+        PoolLog.quiet();
+        SqlKitCooldowns kitWaits = kitCooldowns = SqlKitCooldowns.open(() -> Storage.start(this, errors,
+            SqlKitCooldowns.settings(), SqlKitCooldowns.MIGRATIONS, wallClock), wallClock, getLogger());
         CeImporter ceImporter = new CeImporter(
             folder.resolveSibling(CeStandby.PLUGIN), folder, new CeEnchantmentImport(aliases, defaults,
                 () -> catalog.groups().ids(), () -> catalog.categories().ids()), new CeTextImport(aliases, defaults),
             new CeGroupImport(defaults, materials), new CeConfigImport(settingsDefaults, ShopLayouts.ITEM),
             new CeFilesImport(settingsDefaults, aliases, defaults, materials, () -> catalog.enchantments().ids(),
-                serverEnchantments, kitServer, BukkitKitServer::bannerPattern),
-            () -> settings.get().locale().fallback(), scheduler);
+                serverEnchantments, kitServer, BukkitKitServer::bannerPattern, kitWaits, wallClock),
+            () -> settings.get().locale().fallback(), standby::active, scheduler);
         CeAliasSwitch ceSwitch = new CeAliasSwitch(ceImporter, folder.resolveSibling(CeStandby.PLUGIN), folder,
             scheduler.asyncExecutor());
         Importers importers = Importers.create(getLogger(), errors).register(ceSwitch);
@@ -685,10 +689,6 @@ public final class GlintworkPlugin extends JavaPlugin {
             getLogger().warning(reviews.unreadable() + " lines of " + TransactionLog.FILE_NAME
                 + " could not be read and are left out of /glintwork transactions.");
         }
-        Clock wallClock = Clock.systemUTC();
-        PoolLog.quiet();
-        SqlKitCooldowns kitWaits = kitCooldowns = SqlKitCooldowns.open(() -> Storage.start(this, errors,
-            SqlKitCooldowns.settings(), SqlKitCooldowns.MIGRATIONS, wallClock), wallClock, getLogger());
         EconomySettings money = settings.get().economy();
         economy = EconomyHook.start(this, errors, scheduler, money);
         currencies = new Currencies(new ServerXpBars(getServer()), economy::current);

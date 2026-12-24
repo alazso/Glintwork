@@ -591,6 +591,173 @@ class SqlKitCooldownsTest {
     }
 
     @Test
+    void importedReadsTheEndsThatImportsRecorded() throws SQLException {
+        KitStorageFixture.migrate(folder, clock);
+        KitStorageFixture.insertImport(folder, STEVE, "scout", now + HOUR);
+        KitStorageFixture.insertImport(folder, ALEX, "miner", now - DAY);
+
+        SqlKitCooldowns store = open();
+
+        assertThat(store.imported().join()).containsOnly(Map.entry(new Key(STEVE, "scout"), now + HOUR),
+            Map.entry(new Key(ALEX, "miner"), now - DAY));
+        assertThat(store.endsAt(STEVE, "scout")).isEmpty();
+        assertThat(KitStorageFixture.rows(folder)).isEmpty();
+    }
+
+    @Test
+    void theLoadDeletesAnImportedEndThatEndedEightDaysAgo() throws SQLException {
+        KitStorageFixture.migrate(folder, clock);
+        KitStorageFixture.insertImport(folder, STEVE, "scout", now - 8 * DAY);
+        KitStorageFixture.insertImport(folder, ALEX, "scout", now - 7 * DAY);
+
+        SqlKitCooldowns store = open();
+
+        assertThat(store.imported().join()).containsOnlyKeys(new Key(ALEX, "scout"));
+        assertThat(KitStorageFixture.imports(folder)).containsOnlyKeys(new Key(ALEX, "scout"));
+    }
+
+    @Test
+    void theImportBatchKeepsTheLargerValueInBothTables() throws SQLException {
+        SqlKitCooldowns store = open();
+        KitStorageFixture.insert(folder, STEVE, "scout", now + 5 * HOUR);
+        KitStorageFixture.insertImport(folder, STEVE, "scout", now + 5 * HOUR);
+
+        store.merge(Map.of(new Key(STEVE, "scout"), now + HOUR, new Key(ALEX, "scout"), now + 2 * HOUR),
+            Map.of(new Key(STEVE, "scout"), now + HOUR, new Key(ALEX, "scout"), now + 2 * HOUR)).join();
+        store.merge(Map.of(new Key(ALEX, "scout"), now + 3 * HOUR), Map.of(new Key(ALEX, "scout"),
+            now + 3 * HOUR)).join();
+
+        assertThat(KitStorageFixture.rows(folder)).containsOnly(Map.entry(new Key(STEVE, "scout"), now + 5 * HOUR),
+            Map.entry(new Key(ALEX, "scout"), now + 3 * HOUR));
+        assertThat(KitStorageFixture.imports(folder)).containsOnly(
+            Map.entry(new Key(STEVE, "scout"), now + 5 * HOUR), Map.entry(new Key(ALEX, "scout"), now + 3 * HOUR));
+        assertThat(store.endsAt(ALEX, "scout")).hasValue(now + 3 * HOUR);
+        assertThat(store.ready()).isTrue();
+    }
+
+    @Test
+    void theImportBatchNeverLowersALaterEnd() throws SQLException, InterruptedException {
+        SqlKitCooldowns store = open();
+        CountDownLatch release = KitStorageFixture.hold(storage(store));
+
+        store.begin(STEVE, "scout", now + 3 * HOUR);
+        store.save(STEVE, "scout");
+        store.begin(ALEX, "scout", now + HOUR);
+        store.save(ALEX, "scout");
+        CompletableFuture<Void> merge = store.merge(Map.of(new Key(STEVE, "scout"), now + HOUR,
+            new Key(ALEX, "scout"), now + 2 * HOUR), Map.of(new Key(STEVE, "scout"), now + HOUR));
+        store.begin(STEVE, "miner", now + 4 * HOUR);
+        store.save(STEVE, "miner");
+        CompletableFuture<Void> late = store.merge(Map.of(new Key(STEVE, "miner"), now + HOUR), Map.of());
+        release.countDown();
+        merge.join();
+        late.join();
+        KitStorageFixture.settle(storage(store));
+
+        assertThat(KitStorageFixture.rows(folder)).containsOnly(Map.entry(new Key(STEVE, "scout"), now + 3 * HOUR),
+            Map.entry(new Key(ALEX, "scout"), now + 2 * HOUR), Map.entry(new Key(STEVE, "miner"), now + 4 * HOUR));
+        assertThat(store.endsAt(STEVE, "scout")).hasValue(now + 3 * HOUR);
+        assertThat(store.endsAt(ALEX, "scout")).hasValue(now + 2 * HOUR);
+        assertThat(store.endsAt(STEVE, "miner")).hasValue(now + 4 * HOUR);
+        assertThat(KitStorageFixture.imports(folder)).containsOnly(Map.entry(new Key(STEVE, "scout"), now + HOUR));
+    }
+
+    @Test
+    void aShorterClaimSavedAfterTheImportBatchWasQueuedEndsWithTheImportedEnd() throws SQLException,
+        InterruptedException {
+        SqlKitCooldowns store = open();
+        CountDownLatch release = KitStorageFixture.hold(storage(store));
+
+        store.begin(ALEX, "scout", now + HOUR);
+        CompletableFuture<Void> merge = store.merge(Map.of(new Key(ALEX, "scout"), now + 2 * HOUR),
+            Map.of(new Key(ALEX, "scout"), now + 2 * HOUR));
+        store.save(ALEX, "scout");
+        release.countDown();
+        merge.join();
+        KitStorageFixture.settle(storage(store));
+
+        assertThat(KitStorageFixture.rows(folder)).containsOnly(Map.entry(new Key(ALEX, "scout"), now + 2 * HOUR));
+        assertThat(store.endsAt(ALEX, "scout")).hasValue(now + 2 * HOUR);
+        assertThat(store.ready()).isTrue();
+    }
+
+    @Test
+    void anImportedWaitThatWasResetKeepsItsRecordAfterARestart() throws SQLException {
+        SqlKitCooldowns first = open();
+        first.merge(Map.of(new Key(STEVE, "scout"), now + HOUR), Map.of(new Key(STEVE, "scout"), now + HOUR)).join();
+        assertThat(first.reset(STEVE, "scout")).isTrue();
+        first.close(DRAIN);
+
+        SqlKitCooldowns second = open();
+
+        assertThat(second.endsAt(STEVE, "scout")).isEmpty();
+        assertThat(second.imported().join()).containsExactly(Map.entry(new Key(STEVE, "scout"), now + HOUR));
+        assertThat(KitStorageFixture.rows(folder)).isEmpty();
+    }
+
+    @Test
+    void aClaimAfterTheImportBatchCommittedEndsAsTheClaimSetIt() throws SQLException {
+        SqlKitCooldowns store = open();
+        store.merge(Map.of(new Key(STEVE, "scout"), now + 3 * HOUR), Map.of()).join();
+
+        store.begin(STEVE, "scout", now + HOUR);
+        store.save(STEVE, "scout");
+        KitStorageFixture.settle(storage(store));
+
+        assertThat(KitStorageFixture.rows(folder)).containsOnly(Map.entry(new Key(STEVE, "scout"), now + HOUR));
+        assertThat(store.endsAt(STEVE, "scout")).hasValue(now + HOUR);
+    }
+
+    @Test
+    void anImportBatchThatFailsWritesNoTableAndStartsNoWait() throws SQLException {
+        KitStorageFixture.migrate(folder, clock);
+        FaultyDataSource source = KitStorageFixture.faulty(folder);
+        SqlKitCooldowns store = over(source);
+        source.faults().failMatching("kit_cooldowns", 1);
+
+        CompletableFuture<Void> merge = store.merge(Map.of(new Key(STEVE, "scout"), now + HOUR),
+            Map.of(new Key(STEVE, "scout"), now + HOUR));
+
+        assertThat(merge).failsWithin(Duration.ofSeconds(10));
+        assertThat(store.endsAt(STEVE, "scout")).isEmpty();
+        assertThat(KitStorageFixture.rows(folder)).isEmpty();
+        assertThat(KitStorageFixture.imports(folder)).isEmpty();
+        assertThat(store.ready()).isTrue();
+    }
+
+    @Test
+    void importedWaitsForTheLoad() throws SQLException, InterruptedException {
+        KitStorageFixture.migrate(folder, clock);
+        KitStorageFixture.insertImport(folder, STEVE, "scout", now + HOUR);
+        FaultyDataSource source = KitStorageFixture.faulty(folder);
+        Storage storage = KitStorageFixture.over(source, log.logger, clock);
+        storages.add(storage);
+        CountDownLatch release = KitStorageFixture.hold(storage);
+        SqlKitCooldowns store = SqlKitCooldowns.open(() -> CompletableFuture.completedFuture(storage), clock,
+            log.logger);
+
+        CompletableFuture<Map<Key, Long>> imported = store.imported();
+        assertThat(imported).isNotDone();
+        release.countDown();
+
+        assertThat(imported.join()).containsOnlyKeys(new Key(STEVE, "scout"));
+    }
+
+    @Test
+    void aStoreThatIsNotOpenFailsTheReadAndTheBatchOfAnImport() throws IOException {
+        Files.createDirectory(folder.resolve("glintwork.db"));
+        CompletableFuture<Storage> start = KitStorageFixture.start(folder, log.logger, clock);
+        SqlKitCooldowns store = SqlKitCooldowns.open(() -> start, clock, log.logger);
+        opened.add(store);
+        assertThat(store.opened().join()).isFalse();
+
+        assertThat(store.imported()).failsWithin(Duration.ofSeconds(10));
+        assertThat(store.merge(Map.of(new Key(STEVE, "scout"), now + HOUR), Map.of()))
+            .failsWithin(Duration.ofSeconds(10));
+        assertThat(store.endsAt(STEVE, "scout")).isEmpty();
+    }
+
+    @Test
     void theDiagnosticsShowTheStoreTheWaitsAndTheUnsavedPairs() {
         SqlKitCooldowns store = open();
         store.begin(STEVE, "scout", now + HOUR);

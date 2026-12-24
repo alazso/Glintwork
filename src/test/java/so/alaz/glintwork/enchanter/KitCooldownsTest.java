@@ -6,6 +6,7 @@ import static so.alaz.glintwork.enchanter.KitStorageFixture.NOON;
 import static so.alaz.glintwork.enchanter.KitStorageFixture.STEVE;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.OptionalLong;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -13,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.enchanter.KitCooldowns.Key;
 import so.alaz.glintwork.enchanter.KitStorageFixture.HandClock;
 
 class KitCooldownsTest {
@@ -127,6 +129,43 @@ class KitCooldownsTest {
         cooldowns.failed(STEVE, "scout");
 
         assertThat(cooldowns.unsaved()).isEqualTo(2);
+    }
+
+    @Test
+    void mergeKeepsTheLaterEndOfEachPair() {
+        cooldowns.begin(STEVE, "scout", now + 2 * HOUR);
+        cooldowns.begin(ALEX, "scout", now + HOUR);
+
+        cooldowns.merge(Map.of(new Key(STEVE, "scout"), now + HOUR, new Key(ALEX, "scout"), now + 3 * HOUR,
+            new Key(ALEX, "miner"), now + HOUR), Map.of()).join();
+
+        assertThat(cooldowns.endsAt(STEVE, "scout")).hasValue(now + 2 * HOUR);
+        assertThat(cooldowns.endsAt(ALEX, "scout")).hasValue(now + 3 * HOUR);
+        assertThat(cooldowns.endsAt(ALEX, "miner")).hasValue(now + HOUR);
+        assertThat(cooldowns.imported().join()).isEmpty();
+    }
+
+    @Test
+    void mergeRecordsTheLaterImportedEndWithoutStartingAWait() {
+        cooldowns.merge(Map.of(), Map.of(new Key(STEVE, "scout"), now + 2 * HOUR)).join();
+        cooldowns.merge(Map.of(), Map.of(new Key(STEVE, "scout"), now + HOUR, new Key(ALEX, "scout"),
+            now + HOUR)).join();
+
+        assertThat(cooldowns.imported().join()).containsOnly(Map.entry(new Key(STEVE, "scout"), now + 2 * HOUR),
+            Map.entry(new Key(ALEX, "scout"), now + HOUR));
+        assertThat(cooldowns.endsAt(STEVE, "scout")).isEmpty();
+        assertThat(cooldowns.size()).isZero();
+    }
+
+    @Test
+    void aResetLeavesTheImportedEndsAsTheyAre() {
+        cooldowns.merge(Map.of(new Key(STEVE, "scout"), now + HOUR), Map.of(new Key(STEVE, "scout"),
+            now + HOUR)).join();
+
+        assertThat(cooldowns.reset(STEVE, "scout")).isTrue();
+
+        assertThat(cooldowns.endsAt(STEVE, "scout")).isEmpty();
+        assertThat(cooldowns.imported().join()).containsOnly(Map.entry(new Key(STEVE, "scout"), now + HOUR));
     }
 
     @Test

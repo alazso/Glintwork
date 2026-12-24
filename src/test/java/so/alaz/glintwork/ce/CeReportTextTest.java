@@ -22,7 +22,7 @@ class CeReportTextTest {
 
     private static CeSection section(String file, boolean present, ImportReport.Builder lines) {
         return new CeSection(file, present, lines.build(),
-            file.equals(CeKits.DATA) ? CeKits.NO_COOLDOWNS : CeSection.NOTHING);
+            file.equals(CeKitCooldowns.FILE) ? CeKitCooldowns.NONE : CeSection.NOTHING);
     }
 
     private static CeReport small() {
@@ -234,6 +234,34 @@ class CeReportTextTest {
         assertThat(text(false, report, SAMPLE)).endsWith("\n== Next ==\nRestart the server without CrazyEnchantments"
             + " to put import.ce-aliases in effect.\n");
         assertThat(text(true, report, SAMPLE)).contains("\n== Next ==\nRun /glintwork import crazyenchantments apply");
+    }
+
+    @Test
+    void anApplyThatOnlyImportedKitCooldownsNamesNoReload() {
+        String line = "2 running kit cooldowns of 1 player are imported with their end times.";
+        CeReport report = new CeReport(List.of(section("Data.yml", true, ImportReport.builder().read(2)
+            .imported(line).imported(1))));
+        CeReport withKits = new CeReport(List.of(section("GKitz.yml", true, ImportReport.builder()
+            .imported("Kit Scout is imported as kits/scout.yml: 1 item, 0 preview items, 0 commands, cooldown 1h.")),
+            section("Data.yml", true, ImportReport.builder().read(2).imported(line).imported(1))));
+
+        assertThat(text(false, report, SAMPLE)).contains("Totals: 2 read, 2 changed, 0 not imported, 0 notes\n\n")
+            .contains("== Data.yml ==\nImported:\n  + " + line + "\n\n").endsWith("\n== Next ==\nNothing to do.\n");
+        assertThat(text(false, withKits, SAMPLE)).endsWith("\n== Next ==\nRun /glintwork reload to put the changed"
+            + " files in effect.\n");
+        assertThat(text(true, report, SAMPLE)).contains("\n== Next ==\nRun /glintwork import crazyenchantments apply");
+    }
+
+    @Test
+    void anApplyThatOnlyImportedKitCooldownsBesideALineToFixAsksForTheFix() {
+        String line = "1 running kit cooldown of 1 player is imported with its end time.";
+        CeReport report = new CeReport(List.of(
+            section("Tinker.yml", true, ImportReport.builder().warning("Tinker.yml of CrazyEnchantments has errors,"
+                + " so no tinkerer amount is imported: while parsing")),
+            section("Data.yml", true, ImportReport.builder().read(1).imported(line))));
+
+        assertThat(text(false, report, SAMPLE)).contains("== Data.yml ==\nImported:\n  + " + line + "\n\n")
+            .endsWith("\n== Next ==\nFix what the lines above name, then run the import again.\n");
     }
 
     @Test

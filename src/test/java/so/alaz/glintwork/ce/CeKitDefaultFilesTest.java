@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import so.alaz.glintwork.enchanter.Kit;
 import so.alaz.glintwork.enchanter.KitItem;
+import so.alaz.glintwork.enchanter.MemoryKitCooldowns;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.taffy.platform.ImportReport;
 
@@ -46,7 +47,7 @@ class CeKitDefaultFilesTest {
 
         ImportReport.Builder texts = ImportReport.builder();
         ImportReport.Builder report = ImportReport.builder();
-        CeKitFixture.kits().run(files, new CeKitImport.Target(store, SHIPPED::contains,
+        CeKitImport.Kits kits = CeKitFixture.kits().run(files, new CeKitImport.Target(store, SHIPPED::contains,
             new CeLangImport.Lang(lang, false, texts), "en"), false, report);
         ImportReport first = report.build();
 
@@ -64,10 +65,15 @@ class CeKitDefaultFilesTest {
                 .isNotEmpty().allMatch(KitItem::bypassPolicy);
         }
         assertThat(CeConfigFixture.parse(lang.text).contains("kit.hero")).isFalse();
+        assertThat(kits.kept()).containsExactlyInAnyOrder("Hero", "PeaceKeeper", "Villain");
+        MemoryKitCooldowns waits = new MemoryKitCooldowns(CeFilesFixture.CLOCK);
         ImportReport.Builder cooldowns = ImportReport.builder();
-        CeKits.cooldowns(read(folder, CeKits.DATA), cooldowns);
-        assertThat(cooldowns.build().skipped()).isEmpty();
-        assertThat(cooldowns.build().warnings()).isEmpty();
+        String nothing = new CeKitCooldowns(waits, CeFilesFixture.CLOCK).run(read(folder, CeKitCooldowns.FILE), kits,
+            false, cooldowns);
+        assertThat(cooldowns.build()).isEqualTo(ImportReport.builder().build());
+        assertThat(nothing).isEqualTo(CeKitCooldowns.NONE);
+        assertThat(waits.size()).isZero();
+        assertThat(waits.imported().join()).isEmpty();
 
         ImportReport.Builder again = ImportReport.builder();
         CeKitFixture.kits().run(files, new CeKitImport.Target(store, SHIPPED::contains,

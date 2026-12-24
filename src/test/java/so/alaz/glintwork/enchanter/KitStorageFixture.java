@@ -113,10 +113,19 @@ final class KitStorageFixture {
 
     /** The rows of the cooldown table, read through a connection of its own. */
     static Map<KitCooldowns.Key, Long> rows(Path folder) throws SQLException {
+        return rows(folder, "kit_cooldowns");
+    }
+
+    /** The rows of the table of imported ends, read through a connection of its own. */
+    static Map<KitCooldowns.Key, Long> imports(Path folder) throws SQLException {
+        return rows(folder, "kit_cooldown_imports");
+    }
+
+    private static Map<KitCooldowns.Key, Long> rows(Path folder, String table) throws SQLException {
         Map<KitCooldowns.Key, Long> rows = new LinkedHashMap<>();
         try (Connection connection = DriverManager.getConnection(url(folder));
              Statement statement = connection.createStatement();
-             ResultSet result = statement.executeQuery("SELECT player, kit, ends_at FROM kit_cooldowns")) {
+             ResultSet result = statement.executeQuery("SELECT player, kit, ends_at FROM " + table)) {
             while (result.next()) {
                 byte[] player = result.getBytes(1);
                 if (player.length != 16) {
@@ -132,9 +141,18 @@ final class KitStorageFixture {
 
     /** Writes one row into the cooldown table through a connection of its own. */
     static void insert(Path folder, UUID player, String kit, long endsAt) throws SQLException {
+        insert(folder, "kit_cooldowns", player, kit, endsAt);
+    }
+
+    /** Writes one row into the table of imported ends through a connection of its own. */
+    static void insertImport(Path folder, UUID player, String kit, long endsAt) throws SQLException {
+        insert(folder, "kit_cooldown_imports", player, kit, endsAt);
+    }
+
+    private static void insert(Path folder, String table, UUID player, String kit, long endsAt) throws SQLException {
         try (Connection connection = DriverManager.getConnection(url(folder));
              PreparedStatement statement = connection.prepareStatement(
-                 "INSERT INTO kit_cooldowns (player, kit, ends_at) VALUES (?, ?, ?)")) {
+                 "INSERT INTO " + table + " (player, kit, ends_at) VALUES (?, ?, ?)")) {
             statement.setBytes(1, ByteBuffer.allocate(16).putLong(player.getMostSignificantBits())
                 .putLong(player.getLeastSignificantBits()).array());
             statement.setString(2, kit);

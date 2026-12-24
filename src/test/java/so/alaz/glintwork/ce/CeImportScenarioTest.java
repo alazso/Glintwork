@@ -131,7 +131,7 @@ class CeImportScenarioTest {
         return new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, Set::of, Set::of),
             new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()),
             new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(),
-            () -> locale, mock(Scheduler.class)).work(false);
+            () -> locale, () -> false, mock(Scheduler.class)).work(false);
     }
 
     private void types(Consumer<Map<String, List<String>>> edit) throws IOException {
@@ -1102,7 +1102,7 @@ class CeImportScenarioTest {
         CeImporter importer = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, Set::of,
             Set::of), new CeTextImport(aliases, defaults), new CeGroupImport(defaults, new TestMaterials()),
             new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
-            scheduler);
+            () -> false, scheduler);
 
         ImportReport report = new CeAliasSwitch(importer, source, data, Runnable::run).detailed(false).join().flat();
 
@@ -1125,7 +1125,7 @@ class CeImportScenarioTest {
             () -> SHIPPED_CATEGORIES), new CeTextImport(aliases, defaults),
             new CeGroupImport(defaults, new TestMaterials()),
             new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(), () -> "en",
-            mock(Scheduler.class)).work(dryRun);
+            () -> false, mock(Scheduler.class)).work(dryRun);
     }
 
     /** The shop file of the data folder as a server reads it whose categories in effect are {@code current}. */

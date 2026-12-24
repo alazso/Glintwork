@@ -30,7 +30,8 @@ import so.alaz.taffy.storage.Tx;
  * Kit cooldowns kept in the SQLite database of the plugin. Every row of the table is loaded into memory when the
  * database opens, the questions are answered from memory, and {@link #save} queues a write on the database
  * thread. A wait that ended up to {@link #KEPT} ago stays in the table and in memory, so it runs again once a
- * clock that was ahead is set back.
+ * clock that was ahead is set back. The ends an import recorded are kept in a second table, which only
+ * {@link #imported} and {@link #merge} read and write, and its rows leave it {@link #KEPT} after their end too.
  *
  * <p>Until the database has opened and its waits are loaded, and for good when either fails, {@link #ready} is
  * false. A write that fails makes {@link #ready} false until a later write of the same pair goes through, and
@@ -47,7 +48,8 @@ public final class SqlKitCooldowns implements KitCooldowns {
     public static final String FILE = "glintwork.db";
 
     /** The migrations of the database, whose scripts are under {@code db/migration/sqlite}. */
-    public static final List<Migration> MIGRATIONS = List.of(new Migration(1, "kit_cooldowns"));
+    public static final List<Migration> MIGRATIONS = List.of(new Migration(1, "kit_cooldowns"),
+        new Migration(2, "kit_cooldown_imports"));
 
     /** How long a row stays in the table after its wait ended, so a clock that was ahead can be set back. */
     static final Duration KEPT = Duration.ofDays(7);
@@ -56,6 +58,8 @@ public final class SqlKitCooldowns implements KitCooldowns {
     static final Duration RETRY = Duration.ofSeconds(5);
 
     private static final String TABLE = "kit_cooldowns";
+    private static final String IMPORTS = "kit_cooldown_imports";
+    private static final String NOT_OPEN = "the kit cooldown store is not open";
 
     private final Clock clock;
     private final Logger logger;
@@ -150,6 +154,8 @@ public final class SqlKitCooldowns implements KitCooldowns {
                     return null;
                 });
                 tx.update("DELETE FROM " + table + " WHERE ends_at < ?",
+                    params -> params.integer(oldest));
+                tx.update("DELETE FROM " + tx.table(IMPORTS) + " WHERE ends_at < ?",
                     params -> params.integer(oldest));
                 tx.afterCommit(() -> {
                     memory.load(kept);
@@ -314,6 +320,70 @@ public final class SqlKitCooldowns implements KitCooldowns {
         boolean running = memory.remove(new Key(player, kit));
         save(player, kit);
         return running;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The future completes on a database thread.
+     */
+    @Override
+    public CompletableFuture<Map<Key, Long>> imported() {
+        return opened.thenCompose(open -> {
+            Storage storage = loaded;
+            if (storage == null) {
+                return CompletableFuture.failedFuture(new IllegalStateException(NOT_OPEN));
+            }
+            return storage.async(tx -> {
+                Map<Key, Long> ends = new HashMap<>();
+                tx.query("SELECT player, kit, ends_at FROM " + tx.table(IMPORTS), Tx.Binder.NONE, row -> {
+                    UUID player = row.uuid("player");
+                    String kit = row.text("kit");
+                    Long end = row.integer("ends_at");
+                    if (player != null && kit != null && end != null) {
+                        ends.put(new Key(player, kit), end);
+                    }
+                    return null;
+                });
+                return Map.copyOf(ends);
+            });
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Both maps go into the tables in one transaction, queued on the writer behind the writes queued before.
+     * The later ends of {@code write} go into memory once it commits, before the writes queued after it run, so
+     * those write what memory then holds. The future completes on a database thread.
+     */
+    @Override
+    public CompletableFuture<Void> merge(Map<Key, Long> write, Map<Key, Long> record) {
+        Map<Key, Long> writes = Map.copyOf(write);
+        Map<Key, Long> records = Map.copyOf(record);
+        return opened.thenCompose(open -> {
+            Storage storage = loaded;
+            if (storage == null) {
+                return CompletableFuture.failedFuture(new IllegalStateException(NOT_OPEN));
+            }
+            return storage.async(tx -> {
+                later(tx, TABLE, writes);
+                later(tx, IMPORTS, records);
+                tx.afterCommit(() -> memory.later(writes));
+                return null;
+            });
+        });
+    }
+
+    // The larger end stays: the import never lowers an end that a claim or an earlier import wrote.
+    private static void later(Tx tx, String table, Map<Key, Long> ends) throws SQLException {
+        if (ends.isEmpty()) {
+            return;
+        }
+        List<Tx.Binder> rows = new ArrayList<>(ends.size());
+        ends.forEach((key, end) -> rows.add(params -> params.uuid(key.player()).text(key.kit()).integer(end)));
+        tx.batch("INSERT INTO " + tx.table(table) + " (player, kit, ends_at) VALUES (?, ?, ?)"
+            + " ON CONFLICT (player, kit) DO UPDATE SET ends_at = MAX(ends_at, excluded.ends_at)", rows);
     }
 
     /** The number of pairs with an end in memory, ended ones included. */

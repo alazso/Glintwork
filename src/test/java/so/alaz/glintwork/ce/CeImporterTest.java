@@ -13,14 +13,18 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import so.alaz.glintwork.definition.MaterialSource;
 import so.alaz.glintwork.definition.TestMaterials;
+import so.alaz.glintwork.enchanter.MemoryKitCooldowns;
 import so.alaz.taffy.platform.ImportReport;
 import so.alaz.taffy.platform.Scheduler;
 
@@ -60,6 +64,8 @@ class CeImporterTest {
     private String locale = "en";
     private CeImporter importer;
     private Action beforeBlocks = () -> { };
+    private boolean standby;
+    private final MemoryKitCooldowns cooldowns = new MemoryKitCooldowns(CeFilesFixture.CLOCK);
 
     /** A step of a test that works on files. */
     private interface Action {
@@ -119,8 +125,9 @@ class CeImporterTest {
         importer = new CeImporter(source, data, new CeEnchantmentImport(aliases, defaults, () -> Set.of("sword"),
             () -> Set.of("common", "rare", "legendary")), new CeTextImport(aliases, defaults),
             new CeGroupImport(defaults, new TestMaterials()),
-            new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL), CeFilesFixture.files(new Blocks()),
-            () -> locale, mock(Scheduler.class));
+            new CeConfigImport(CeConfigFixture.DEFAULTS, CeConfigFixture.MATERIAL),
+            CeFilesFixture.files(new Blocks(), cooldowns, CeFilesFixture.CLOCK), () -> locale, () -> standby,
+            mock(Scheduler.class));
     }
 
     private void write(String text) throws IOException {
@@ -939,9 +946,15 @@ class CeImporterTest {
         assertThat(kits.lines().skipped()).containsExactly(HULK);
         assertThat(kits.lines().warnings()).isEmpty();
         assertThat(kits.lines().read()).isEqualTo(2);
-        assertThat(section(apply, "Data.yml").lines().skipped()).containsExactly("Data.yml of CrazyEnchantments holds 3"
-            + " kit cooldowns of 2 players. They are not imported, so no wait of CrazyEnchantments carries over to an"
-            + " imported kit.");
+        assertThat(section(apply, "Data.yml").lines().imported()).containsExactly("3 running kit cooldowns of 2"
+            + " players are imported with their end times.");
+        assertThat(section(apply, "Data.yml").lines().skipped()).isEmpty();
+        assertThat(cooldowns.endsAt(UUID.fromString("3c0f2a5e-1d2b-4c3d-8e4f-5a6b7c8d9e0f"), "knight"))
+            .hasValue(1_798_000_000_000L);
+        assertThat(cooldowns.endsAt(UUID.fromString("3c0f2a5e-1d2b-4c3d-8e4f-5a6b7c8d9e0f"), "bandit"))
+            .hasValue(1_798_000_000_001L);
+        assertThat(cooldowns.endsAt(UUID.fromString("7d1e3b6f-2e3c-4d4e-9f5a-6b7c8d9e0f1a"), "knight"))
+            .hasValue(1_798_000_000_002L);
         TreeMap<String, String> after = tree();
         assertThat(after.get("Glintwork/kits/knight.yml")).startsWith("# The kit Knight of the GKitz.yml of"
             + " CrazyEnchantments, as the import wrote it.\n").doesNotContain("order:")
@@ -960,7 +973,97 @@ class CeImporterTest {
 
         assertThat(again.flat().imported()).isEmpty();
         assertThat(section(again, "GKitz.yml").lines().skipped()).containsExactly(HULK);
+        assertThat(section(again, "Data.yml").lines().imported()).isEmpty();
+        assertThat(section(again, "Data.yml").nothing()).isEqualTo("Nothing to import: its running kit cooldowns were"
+            + " imported before.");
         assertThat(tree()).isEqualTo(after);
+    }
+
+    @Test
+    void thePreviewOfTheCooldownsWritesNoWait() throws IOException {
+        kits();
+
+        CeReport preview = importer.sections(true);
+
+        assertThat(section(preview, "Data.yml").lines().imported()).containsExactly("3 running kit cooldowns of 2"
+            + " players are imported with their end times.");
+        assertThat(cooldowns.size()).isZero();
+        assertThat(cooldowns.imported().join()).isEmpty();
+    }
+
+    @Test
+    void whileCrazyEnchantmentsRunsTheCooldownsGetANote() throws IOException {
+        kits();
+        standby = true;
+
+        CeReport report = importer.sections(true);
+
+        assertThat(section(report, "Data.yml").lines().warnings()).containsExactly("CrazyEnchantments is still"
+            + " running, so Data.yml may miss the waits of players who are online. After CrazyEnchantments is"
+            + " removed and the server restarted, run the import once more.");
+        assertThat(section(report, "Data.yml").lines().imported()).hasSize(1);
+        assertThat(importer.sections(false)).isEqualTo(report);
+        Files.delete(source.resolve("Data.yml"));
+        assertThat(section(importer.sections(true), "Data.yml").lines().warnings()).hasSize(1);
+        Files.writeString(source.resolve("GKitz.yml"), "GKitz: {}\n");
+        assertThat(section(importer.sections(true), "Data.yml").lines().warnings()).isEmpty();
+        standby = false;
+        kits();
+        assertThat(section(importer.sections(true), "Data.yml").lines().warnings()).isEmpty();
+    }
+
+    @Test
+    void theCooldownsOfAKitThatStaysDeletedOrIsNotImportedAreLeftOut() throws IOException {
+        kits();
+        importer.work(false);
+        Files.delete(data.resolve("kits/bandit.yml"));
+        Files.writeString(data.resolve("kits/knight.yml"), "config-version: 1\nitems:\n  - material: stone\n");
+        Files.writeString(source.resolve("Data.yml"), "3c0f2a5e-1d2b-4c3d-8e4f-5a6b7c8d9e0f:\n  GKitz:\n"
+            + "    Knight: 1799000000000\n    Bandit: 1799000000001\n    Thief: 1799000000002\n");
+
+        CeReport report = importer.sections(false);
+
+        assertThat(section(report, "Data.yml").lines().imported()).containsExactly("1 running kit cooldown of 1"
+            + " player is imported with its end time.");
+        assertThat(section(report, "Data.yml").lines().skipped()).containsExactly("2 kit cooldowns belong to kits that"
+            + " are not kits of Glintwork and are not imported: Bandit and Thief.");
+        assertThat(cooldowns.endsAt(UUID.fromString("3c0f2a5e-1d2b-4c3d-8e4f-5a6b7c8d9e0f"), "knight"))
+            .hasValue(1_799_000_000_000L);
+        assertThat(cooldowns.endsAt(UUID.fromString("3c0f2a5e-1d2b-4c3d-8e4f-5a6b7c8d9e0f"), "bandit"))
+            .hasValue(1_798_000_000_001L);
+    }
+
+    @Test
+    void aMissingGkitzFileImportsNoCooldown() throws IOException {
+        kits();
+        Files.delete(source.resolve("GKitz.yml"));
+
+        CeReport report = importer.sections(false);
+
+        assertThat(section(report, "Data.yml").lines().imported()).isEmpty();
+        assertThat(section(report, "Data.yml").lines().skipped()).containsExactly("3 kit cooldowns belong to kits that"
+            + " are not kits of Glintwork and are not imported: Knight and Bandit.");
+        assertThat(cooldowns.size()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"data-2.8.1.yml", "data-2.9.0.yml"})
+    void aFolderOfEitherVersionOfCrazyEnchantmentsCarriesItsRunningCooldowns(String file) throws IOException {
+        write(SOURCE);
+        Files.writeString(source.resolve("GKitz.yml"), "GKitz:\n  Hero:\n    Cooldown: '2d'\n    Items:\n"
+            + "      - 'Item:IRON_SWORD'\n  PeaceKeeper:\n    Cooldown: '1d'\n    Items:\n      - 'Item:BREAD'\n");
+        try (InputStream stream = getClass().getResourceAsStream("/ce/2.9.0/built/" + file)) {
+            Files.write(source.resolve("Data.yml"), stream.readAllBytes());
+        }
+        UUID player = UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5");
+
+        CeReport report = importer.sections(false);
+
+        assertThat(section(report, "Data.yml").lines().imported()).containsExactly("2 running kit cooldowns of 1"
+            + " player are imported with their end times.");
+        assertThat(cooldowns.endsAt(player, "hero")).hasValue(1_797_379_200_000L);
+        assertThat(cooldowns.endsAt(player, "peacekeeper")).hasValue(1_797_292_800_000L);
+        assertThat(CeAliasSwitch.reloads(report.flat())).isTrue();
     }
 
     @Test

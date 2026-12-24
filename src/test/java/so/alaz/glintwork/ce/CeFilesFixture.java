@@ -1,9 +1,14 @@
 package so.alaz.glintwork.ce;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import so.alaz.glintwork.definition.MaterialSource;
+import so.alaz.glintwork.enchanter.KitCooldowns;
+import so.alaz.glintwork.enchanter.MemoryKitCooldowns;
 
 /** What the tests of the import of {@code Tinker.yml}, {@code BlockList.yml} and {@code HeadMap.yml} share. */
 final class CeFilesFixture {
@@ -20,18 +25,26 @@ final class CeFilesFixture {
     /** The ids of every enchantment CrazyEnchantments 2.9.0 has, as Glintwork names them. */
     static final Set<String> CATALOG = Set.copyOf(CeAliases.load().all().values());
 
+    /** The time of the imports of the tests, before the end of every kit cooldown their files hold. */
+    static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-01T12:00:00Z"), ZoneOffset.UTC);
+
     private CeFilesFixture() {
     }
 
-    /** The import of the three files on a server with {@link #SERVER} and {@link #CATALOG}. */
+    /** The import of the files on a server with {@link #SERVER} and {@link #CATALOG}. */
     static CeFilesImport files() {
         return files(new TestBlocks());
     }
 
-    /** The import of the three files on a server with the types of {@code source}. */
+    /** The import of the files on a server with the types of {@code source}, with kit cooldowns in memory. */
     static CeFilesImport files(MaterialSource source) {
+        return files(source, new MemoryKitCooldowns(CLOCK), CLOCK);
+    }
+
+    /** The import of the files on a server with the types of {@code source} and the kit cooldowns {@code store}. */
+    static CeFilesImport files(MaterialSource source, KitCooldowns store, Clock clock) {
         return new CeFilesImport(CeConfigFixture.DEFAULTS, CeAliases.load(), CeDefaults.load(), source, () -> CATALOG,
-            SERVER, CeKitFixture.server(), CeKitFixture.PATTERNS::contains);
+            SERVER, CeKitFixture.server(), CeKitFixture.PATTERNS::contains, store, clock);
     }
 
     static MemoryFile tinkerer() {
