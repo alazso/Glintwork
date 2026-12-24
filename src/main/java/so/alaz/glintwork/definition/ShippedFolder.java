@@ -2,17 +2,21 @@ package so.alaz.glintwork.definition;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.Nullable;
+import so.alaz.taffy.config.AtomicWriter;
 
 /**
  * A folder of the data folder that gets each file of a folder of the plugin jar once. {@code index.txt} in the jar
@@ -83,11 +87,52 @@ public final class ShippedFolder {
         }
         beforeRecord.accept(List.copyOf(written));
         if (received.size() != before) {
-            List<String> lines = new ArrayList<>(header);
-            lines.addAll(received);
-            Files.write(recordFile, lines, StandardCharsets.UTF_8);
+            save(recordFile, received);
         }
         return List.copyOf(written);
+    }
+
+    /**
+     * The names the record file in {@code dataFolder} lists, sorted; none when there is no record file.
+     *
+     * @throws IOException when the record file cannot be read
+     */
+    public Set<String> received(Path dataFolder) throws IOException {
+        return names(dataFolder.resolve(record));
+    }
+
+    /**
+     * Adds {@code names} to the record file in {@code dataFolder}, which is written with its header and the names
+     * sorted, through a temporary file, after a copy of the record file as it was is put in {@code backups}. A record
+     * file that lists every name already is not written.
+     *
+     * @param keep the number of copies of the record file kept in {@code backups}, 1 to 1000
+     * @throws IOException when the record file cannot be read, copied or written, or changed while it was read
+     */
+    public void record(Path dataFolder, Collection<String> names, Path backups, int keep) throws IOException {
+        Path recordFile = dataFolder.resolve(record);
+        byte[] before = Files.isRegularFile(recordFile) ? Files.readAllBytes(recordFile) : null;
+        Set<String> received = new TreeSet<>();
+        if (before != null) {
+            String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(before)).toString();
+            lines(text).forEach(received::add);
+        }
+        if (received.addAll(names) && AtomicWriter.replace(recordFile, text(received),
+            before == null ? AtomicWriter.ABSENT : AtomicWriter.revision(before), backups, keep)
+            instanceof AtomicWriter.Conflict) {
+            throw new IOException(record + " changed while it was read");
+        }
+    }
+
+    private void save(Path recordFile, Set<String> received) throws IOException {
+        AtomicWriter.write(recordFile, text(received));
+    }
+
+    /** The text of the record file that lists {@code received}: the header, then one name a line. */
+    private String text(Set<String> received) {
+        List<String> lines = new ArrayList<>(header);
+        lines.addAll(received);
+        return String.join("\n", lines) + "\n";
     }
 
     /**
@@ -110,9 +155,13 @@ public final class ShippedFolder {
     public static Set<String> names(Path file) throws IOException {
         Set<String> names = new TreeSet<>();
         if (Files.isRegularFile(file)) {
-            Files.readAllLines(file, StandardCharsets.UTF_8).stream().map(String::strip)
-                .filter(line -> !line.isEmpty() && !line.startsWith("#")).forEach(names::add);
+            lines(Files.readString(file, StandardCharsets.UTF_8)).forEach(names::add);
         }
         return names;
+    }
+
+    /** The lines of {@code text} that are neither empty nor a comment, stripped. */
+    private static Stream<String> lines(String text) {
+        return text.lines().map(String::strip).filter(line -> !line.isEmpty() && !line.startsWith("#"));
     }
 }

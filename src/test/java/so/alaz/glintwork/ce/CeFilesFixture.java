@@ -30,7 +30,8 @@ final class CeFilesFixture {
 
     /** The import of the three files on a server with the types of {@code source}. */
     static CeFilesImport files(MaterialSource source) {
-        return new CeFilesImport(CeConfigFixture.DEFAULTS, CeAliases.load(), source, () -> CATALOG, SERVER);
+        return new CeFilesImport(CeConfigFixture.DEFAULTS, CeAliases.load(), CeDefaults.load(), source, () -> CATALOG,
+            SERVER, CeKitFixture.server(), CeKitFixture.PATTERNS::contains);
     }
 
     static MemoryFile tinkerer() {

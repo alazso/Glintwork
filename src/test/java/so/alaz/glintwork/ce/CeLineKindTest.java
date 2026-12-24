@@ -47,10 +47,10 @@ class CeLineKindTest {
         assertThat(skipped(noted(CeKeys.CONFIG, "Settings.Prefix", "x"))).isEqualTo(CeLineKind.NOT_IMPORTED);
         assertThat(skipped("Viper: the chance 10/5 is not imported. The Glintwork enchantment has no single chance to"
             + " set.")).isEqualTo(CeLineKind.NOT_IMPORTED);
-        assertThat(skipped("GKitz.yml of CrazyEnchantments holds 3 kits: Hero, PeaceKeeper, Villain. Kits are not"
-            + " imported in this version: Glintwork has no kits.")).isEqualTo(CeLineKind.NOT_IMPORTED);
         assertThat(skipped("Data.yml of CrazyEnchantments holds 3 kit cooldowns of 2 players. They are not imported,"
-            + " since kits are not.")).isEqualTo(CeLineKind.NOT_IMPORTED);
+            + " so no wait of CrazyEnchantments carries over to an imported kit.")).isEqualTo(CeLineKind.NOT_IMPORTED);
+        assertThat(skipped("Kit Scout, Items line 1: \"Hulk:1\" names hulk, which the Enchantments.yml of"
+            + " CrazyEnchantments does not hold. The option is left out.")).isEqualTo(CeLineKind.NOT_IMPORTED);
         assertThat(skipped("BlockList.yml of CrazyEnchantments: DIAMOND_SWORD is an item and no block, so it is left"
             + " out.")).isEqualTo(CeLineKind.NOT_IMPORTED);
 
@@ -126,8 +126,12 @@ class CeLineKindTest {
         assertThat(CeLineKind.open(noted(CeKeys.CONFIG, "Settings.Prefix", "x"))).isFalse();
         assertThat(CeLineKind.open("Messages.yml of CrazyEnchantments is not imported. Glintwork words its messages in"
             + " the files of its lang folder.")).isFalse();
-        assertThat(CeLineKind.of(false, "GKitz.yml of CrazyEnchantments holds the 3 kits it ships with: Hero,"
-            + " PeaceKeeper, Villain. Kits are not imported in this version: Glintwork has no kits."))
-            .isEqualTo(CeLineKind.NOTE);
+        assertThat(CeLineKind.open("kits/scout.yml could not be written: Access is denied. Fix it and import again."))
+            .isTrue();
+        assertThat(CeLineKind.open("received-kits.txt could not be read: Access is denied. No kit is imported. Fix it"
+            + " and import again.")).isTrue();
+        assertThat(CeLineKind.open("Kit Scout was imported before and kits/scout.yml is gone, so the kit stays"
+            + " deleted. To take it once more, remove the line scout.yml from received-kits.txt, then run the"
+            + " import.")).isFalse();
     }
 }

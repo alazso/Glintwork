@@ -36,7 +36,9 @@ import so.alaz.glintwork.enchanter.KitServer;
  * {@code Item} is the damage unless the {@code Damage} option comes after it. Any other name is a vanilla
  * enchantment, an enchantment of CrazyEnchantments, an item flag or a banner pattern, in this order.
  *
- * <p>A player head takes neither {@code Unbreakable-Item} nor an enchantment of CrazyEnchantments without a level.
+ * <p>An enchantment of CrazyEnchantments is carried only while the {@code Enchantments.yml} of the server holds its
+ * key, since CrazyEnchantments knows no other. A player head takes neither {@code Unbreakable-Item} nor an
+ * enchantment of CrazyEnchantments without a level.
  */
 final class CeKitOptions {
 
@@ -90,6 +92,7 @@ final class CeKitOptions {
 
     private final CeAliases aliases;
     private final Map<String, String> displays = new HashMap<>();
+    private final Predicate<String> registered;
     private final Predicate<String> files;
     private final Predicate<String> patterns;
     private final KitServer server;
@@ -98,13 +101,16 @@ final class CeKitOptions {
      * @param aliases the Glintwork id of each key of CrazyEnchantments
      * @param names the {@code Name} of each enchantment of the {@code Enchantments.yml} of the server, by its key of
      *     CrazyEnchantments
+     * @param registered whether the {@code Enchantments.yml} of the server holds a key of CrazyEnchantments, in the
+     *     letter case of {@link CeAliases#key}
      * @param files whether the enchantments folder of Glintwork holds the file of an id
      * @param patterns whether the server has a banner pattern with a key such as {@code minecraft:creeper}
      * @param server the items, enchantments and item flags of the server
      */
-    CeKitOptions(CeAliases aliases, Map<String, String> names, Predicate<String> files, Predicate<String> patterns,
-                 KitServer server) {
+    CeKitOptions(CeAliases aliases, Map<String, String> names, Predicate<String> registered, Predicate<String> files,
+                 Predicate<String> patterns, KitServer server) {
         this.aliases = Objects.requireNonNull(aliases, "aliases");
+        this.registered = Objects.requireNonNull(registered, "registered");
         this.files = Objects.requireNonNull(files, "files");
         this.patterns = Objects.requireNonNull(patterns, "patterns");
         this.server = Objects.requireNonNull(server, "server");
@@ -158,8 +164,17 @@ final class CeKitOptions {
         }
     }
 
-    /** The {@code Item} option split into its material, its word or number and its custom model data. */
-    private record Material(String id, String meta, @Nullable Float model) {
+    /**
+     * The value of an {@code Item} option or of {@code Display.Item}, split into its material, its word or number and
+     * its custom model data.
+     *
+     * @param id the material in lower case, with each run of spaces as one underscore and without the characters an
+     *     id cannot hold
+     * @param meta the text after the first {@code :} up to the next {@code :}, without a {@code #} and the whole
+     *     number after it, stripped; empty without a {@code :}
+     * @param model the whole number after {@code #}, or {@code null}
+     */
+    record Material(String id, String meta, @Nullable Float model) {
     }
 
     /**
@@ -224,8 +239,13 @@ final class CeKitOptions {
         return options;
     }
 
-    /** The material of an {@code Item} value, or {@code null} when it names none. */
-    private static @Nullable Material material(String value) {
+    /**
+     * The material of an {@code Item} value or of a {@code Display.Item}: the text before the first {@code :}, or
+     * before the first {@code #} when it has no {@code :}.
+     *
+     * @return {@code null} when the value names no material
+     */
+    static @Nullable Material material(String value) {
         String name = value;
         String meta = "";
         Float model = null;
@@ -509,6 +529,10 @@ final class CeKitOptions {
             String written = option.text().substring(0, option.value() == null ? option.text().length()
                 : option.text().indexOf(':')).strip();
             Optional<String> id = glintwork(written);
+            if (id.isPresent() && !registered.test(aliases.key(id.get()).orElse(id.get()))) {
+                lines.add(CeKitLines.unregistered(entry, option.text(), id.get()));
+                return;
+            }
             if (id.isPresent() && playerHead && option.valueOrEmpty().isEmpty()) {
                 lines.add(CeKitLines.level(entry, option.text()));
                 return;

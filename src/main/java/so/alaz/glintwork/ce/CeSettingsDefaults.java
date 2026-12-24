@@ -20,8 +20,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The value of every key in the default {@code config.yml}, {@code Tinker.yml}, {@code BlockList.yml} and
- * {@code HeadMap.yml} of CrazyEnchantments 2.9.0, by file and dotted path, and the values the default files of
- * CrazyEnchantments 2.8.1 have otherwise or in addition. The importer reads it to tell a value a server edited from a
+ * {@code HeadMap.yml} of CrazyEnchantments 2.9.0 and of each key of its default {@code GKitz.yml} that the importer
+ * compares, by file and dotted path, and the values the default files of CrazyEnchantments 2.8.1 have otherwise or
+ * in addition. The importer reads it to tell a value a server edited from a
  * default: a value equal to the default of either release is a default. A scalar is held as its text, a text or a
  * list of texts as {@code #} and the hash of its lines, a text that keeps its spaces as {@code #} and the hash of its
  * one line, and a list of names as its items joined by commas. A key under {@code Categories} is found under the

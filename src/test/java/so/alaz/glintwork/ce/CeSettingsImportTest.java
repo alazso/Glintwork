@@ -88,6 +88,23 @@ class CeSettingsImportTest {
     }
 
     @Test
+    void theKitsSwitchCarriesOverToKitsEnabled() {
+        source.set("Settings.GKitz.Enabled", true);
+        assertThat(run().imported()).isEmpty();
+
+        source.set("Settings.GKitz.Enabled", false);
+        ImportReport report = run();
+
+        assertThat(report.imported()).containsExactly("config.yml: kits.enabled true to false");
+        assertThat(report.skipped()).isEmpty();
+        assertThat(read().kits()).isFalse();
+        assertThat(config.text).isEqualTo(SHIPPED.replace("  enabled: true\n\n# The command names",
+            "  enabled: false\n\n# The command names"));
+        source.set("Settings.GKitz.Enabled", null);
+        assertThat(run().imported()).isEmpty();
+    }
+
+    @Test
     void anEditedLimitLowersTheBaseToIt() {
         source.set(LIMIT, 5);
 

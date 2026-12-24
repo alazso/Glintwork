@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -118,6 +119,27 @@ public final class KitLoader {
                 + failure.getMessage());
         }
         return folder;
+    }
+
+    /**
+     * The names of the kit files {@link #RECEIVED} in {@code dataFolder} lists, such as {@code hero.yml}.
+     *
+     * @throws IOException when the record file cannot be read
+     */
+    public static Set<String> received(Path dataFolder) throws IOException {
+        return SHIPPED.received(dataFolder);
+    }
+
+    /**
+     * Adds the kit files {@code names}, such as {@code hero.yml}, to {@link #RECEIVED} in {@code dataFolder}, so that
+     * none of them is written again once deleted, with a copy of the record as it was in {@code backups}, as
+     * {@link ShippedFolder#record} describes.
+     *
+     * @param keep the number of copies of the record kept in {@code backups}, 1 to 1000
+     * @throws IOException when the record file cannot be read, copied or written
+     */
+    public static void record(Path dataFolder, Collection<String> names, Path backups, int keep) throws IOException {
+        SHIPPED.record(dataFolder, names, backups, keep);
     }
 
     /**

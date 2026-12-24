@@ -10,9 +10,9 @@ import so.alaz.glintwork.config.TinkererFile;
 
 /**
  * What the import does with each key CrazyEnchantments 2.9.0 reads or ships in {@code config.yml},
- * {@code Tinker.yml}, {@code BlockList.yml} and {@code HeadMap.yml}, and with the version marker CrazyEnchantments
- * 2.8.1 writes in {@code Tinker.yml}. A key is a dotted path, and {@code *} in a pattern stands for one key of any
- * name.
+ * {@code Tinker.yml}, {@code BlockList.yml} and {@code HeadMap.yml}, with the version marker CrazyEnchantments
+ * 2.8.1 writes in {@code Tinker.yml}, and with the keys of {@code GKitz.yml} the import compares with their defaults.
+ * A key is a dotted path, and {@code *} in a pattern stands for one key of any name.
  */
 final class CeKeys {
 
@@ -24,6 +24,8 @@ final class CeKeys {
     static final String BLOCKS = "BlockList.yml";
     /** The file of CrazyEnchantments with the odds of mob heads. */
     static final String HEADS = "HeadMap.yml";
+    /** The file of CrazyEnchantments with its kits and the settings of its kit menu. */
+    static final String KITS = "GKitz.yml";
     /** What a note holds in place of the id of the category the key belongs to. */
     static final String ID = "<id>";
 
@@ -36,7 +38,8 @@ final class CeKeys {
     private static final String GLOW = "Glintwork has no glow setting for it.";
     private static final String SKULL = "Glintwork has no skull owner setting.";
     private static final String BOOK = "A book of Glintwork is always a glowing BOOK.";
-    private static final String KITS = "Glintwork has no kits.";
+    private static final String KITS_BUTTON = "Glintwork has no kits button in its shop: players open the kits with"
+        + " /glintwork kits.";
     private static final String POINTER = "The scrambler menu of Glintwork has no pointer.";
     private static final String SHOP_TEXT = "Glintwork writes the shop text and the price of this item itself.";
     private static final String BUTTON = "Glintwork has no such setting for a shop button.";
@@ -44,7 +47,7 @@ final class CeKeys {
     private static final String LOST_EFFECT = "Glintwork has one firework and one sound for lost books.";
 
     private static final Map<String, Table> TABLES = Map.of(CONFIG, config(), TINKER, tinker(), BLOCKS, blocks(),
-        HEADS, heads());
+        HEADS, heads(), KITS, kits());
 
     private CeKeys() {
     }
@@ -231,6 +234,14 @@ final class CeKeys {
         return table;
     }
 
+    private static Table kits() {
+        Table table = new Table();
+        table.read(SETTINGS + "GUI-Size");
+        table.importedText(SETTINGS + "Inventory-Name", SETTINGS + "GUI-Customization");
+        table.importedText("GKitz.*.Display.Name", "GKitz.*.Display.Lore");
+        return table;
+    }
+
     private static void general(Table table) {
         table.text("Glintwork has no prefix.", SETTINGS + "Prefix");
         table.imported("false", SETTINGS + "Toggle-Metrics");
@@ -242,10 +253,11 @@ final class CeKeys {
         table.text("Glintwork fills empty slots with filler in menus/shop.yml.", SETTINGS + "GUICustomization");
         table.noted(override("success"), SETTINGS + "CESuccessOverride");
         table.noted(override("destroy"), SETTINGS + "CEFailureOverride");
-        for (String key : List.of("InGUI", "Enabled", "Slot", "Item", "Glowing")) {
-            table.noted(KITS, SETTINGS + "GKitz." + key);
+        table.imported("true", SETTINGS + "GKitz.Enabled");
+        for (String key : List.of("InGUI", "Slot", "Item", "Glowing", "Player")) {
+            table.noted(KITS_BUTTON, SETTINGS + "GKitz." + key);
         }
-        table.text(KITS, SETTINGS + "GKitz.Name", SETTINGS + "GKitz.Lore");
+        table.text(KITS_BUTTON, SETTINGS + "GKitz.Name", SETTINGS + "GKitz.Lore");
     }
 
     private static String override(String key) {
@@ -267,8 +279,8 @@ final class CeKeys {
             "BlackScroll", "WhiteScroll", "TransmogScroll")) {
             table.noted(GLOW, SETTINGS + item + ".Glowing");
         }
-        for (String item : List.of("Scrambler", "Slot_Crystal", "GKitz", "ProtectionCrystal", "BlackSmith", "Tinker",
-            "Info", "Dust.SuccessDust", "Dust.DestroyDust", "BlackScroll", "WhiteScroll", "TransmogScroll")) {
+        for (String item : List.of("Scrambler", "Slot_Crystal", "ProtectionCrystal", "BlackSmith", "Tinker", "Info",
+            "Dust.SuccessDust", "Dust.DestroyDust", "BlackScroll", "WhiteScroll", "TransmogScroll")) {
             table.noted(SKULL, SETTINGS + item + ".Player");
         }
         for (String item : List.of("Scrambler", "Scrambler.GUI.Pointer", "BlackSmith", "Tinker", "Info")) {
@@ -371,7 +383,9 @@ final class CeKeys {
         table.noted(hand("reset", rage), OPTIONS + "Break-Rage-On-Damage");
         table.noted(hand("display", rage), OPTIONS + "Rage-Boss-Bar");
         table.noted(hand("step", rage), OPTIONS + "Rage-Increase");
-        table.noted("Glintwork never takes a level above the highest of an enchantment.",
+        table.noted("Glintwork has no switch for this. Books, the shop and the blacksmith stop at the highest level"
+            + " of an enchantment, and an item that already holds a higher level keeps it. Kits imported from"
+            + " GKitz.yml follow this value: with false their levels stop at MaxPower.",
             OPTIONS + "UnSafe-Enchantments");
         table.noted(hand("durability", "enchantments/blast.yml"), OPTIONS + "Blast-Full-Durability");
         table.noted(hand("durability", "enchantments/veinminer.yml"), OPTIONS + "VeinMiner-Full-Durability");

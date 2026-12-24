@@ -71,6 +71,23 @@ All notable changes to Glintwork are documented here. The format follows
   `/gkitz give <kit> [player]` claims a kit with every check and
   `/gkitz reset <kit> <player>` ends a wait. `/glintwork import crazyenchantments permissions`
   now maps the kit permissions of CrazyEnchantments, with kit names turned into kit ids.
+- The CrazyEnchantments import brings over kits. Each kit of `GKitz.yml` becomes a file of the
+  `kits` folder with its items, its preview items (`Fake-Items`), its commands, its cooldown,
+  its icon, its slot as the order of the menu and `Auto-Equip`. A cooldown such as `1d 12h` is
+  written as `36h`; a kit whose cooldown cannot be read is switched off, and the report says
+  so. Each item a claim gives that holds an enchantment of Glintwork gets
+  `bypass-policy: true`, so it is given as written; with `UnSafe-Enchantments: false` in the
+  `config.yml` of CrazyEnchantments its levels stop at `MaxPower`. An enchantment that the
+  `Enchantments.yml` of CrazyEnchantments does not hold is left out. An option of an item that
+  cannot be carried over is left out with a line in the report, and an item whose `Item` names
+  no item of the server is left out whole. The edited name or lore of a kit the import writes
+  goes to the language file as plain text where the file has none for that kit yet, and an
+  edited `Inventory-Name` to `gui.kits.title`. `Settings.GKitz.Enabled: false` becomes
+  `kits.enabled: false`. A kit file is only ever created, never replaced, and each kit file
+  an import writes is listed in `received-kits.txt`, so a deleted kit file is not written
+  again; a copy of `received-kits.txt` goes to `backups/import` first. A `GKitz.yml` that is
+  not UTF-8 brings over no kit whose items or commands hold letters outside English, until it
+  is saved as UTF-8. The waits that `Data.yml` holds are not carried over.
 
 ## [0.4.0] - 2026-12-23
 

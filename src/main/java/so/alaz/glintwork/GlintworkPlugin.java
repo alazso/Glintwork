@@ -105,6 +105,7 @@ import so.alaz.glintwork.enchanter.KitCommands;
 import so.alaz.glintwork.enchanter.KitGate;
 import so.alaz.glintwork.enchanter.KitLoader;
 import so.alaz.glintwork.enchanter.KitParser;
+import so.alaz.glintwork.enchanter.KitServer;
 import so.alaz.glintwork.enchanter.KitStore;
 import so.alaz.glintwork.enchanter.LostBookOpen;
 import so.alaz.glintwork.enchanter.MysteryDustOpen;
@@ -640,12 +641,19 @@ public final class GlintworkPlugin extends JavaPlugin {
         CeSettingsDefaults settingsDefaults = CeSettingsDefaults.load();
         Set<String> serverEnchantments = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT)
             .keyStream().map(NamespacedKey::asString).collect(Collectors.toSet());
+        CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
+            CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), folder.resolve(CeLore.FILE),
+                error -> errors.report("ce:lore", error)));
+        ItemData itemData = new ItemData(ceFormat);
+        items = new ItemAccess(itemData,
+            new ItemPresenter(lines, () -> settings.get().lore()));
+        KitServer kitServer = BukkitKitServer.of(items);
         CeImporter ceImporter = new CeImporter(
             folder.resolveSibling(CeStandby.PLUGIN), folder, new CeEnchantmentImport(aliases, defaults,
                 () -> catalog.groups().ids(), () -> catalog.categories().ids()), new CeTextImport(aliases, defaults),
             new CeGroupImport(defaults, materials), new CeConfigImport(settingsDefaults, ShopLayouts.ITEM),
-            new CeFilesImport(settingsDefaults, aliases, materials, () -> catalog.enchantments().ids(),
-                serverEnchantments),
+            new CeFilesImport(settingsDefaults, aliases, defaults, materials, () -> catalog.enchantments().ids(),
+                serverEnchantments, kitServer, BukkitKitServer::bannerPattern),
             () -> settings.get().locale().fallback(), scheduler);
         CeAliasSwitch ceSwitch = new CeAliasSwitch(ceImporter, folder.resolveSibling(CeStandby.PLUGIN), folder,
             scheduler.asyncExecutor());
@@ -654,10 +662,6 @@ public final class GlintworkPlugin extends JavaPlugin {
         Optional<Supplier<CompletableFuture<List<String>>>> grants =
             getServer().getPluginManager().getPlugin("LuckPerms") == null ? Optional.empty()
                 : Optional.of(new LuckPermsGrants(permissions, aliases)::lines);
-        CeItemFormat ceFormat = new CeItemFormat(aliases, mirror::active,
-            CeLore.load(aliases, folder.resolveSibling(CeStandby.PLUGIN), folder.resolve(CeLore.FILE),
-                error -> errors.report("ce:lore", error)));
-        ItemData itemData = new ItemData(ceFormat);
         ZoneId zone = ZoneId.systemDefault();
         CeReportRun ceRun = new CeReportRun(ceSwitch::detailed, new CeReportFiles(folder, zone),
             () -> ceItems(ceFormat, itemData), InstantSource.system(), zone, getPluginMeta().getVersion());
@@ -665,15 +669,13 @@ public final class GlintworkPlugin extends JavaPlugin {
             ? ceRun.run(dryRun).thenApply(result -> new ImportOutcome(result.report(), List.of(result.items()),
                 result.file(), result.problem(), result.open()))
             : importer.run(dryRun).thenApply(report -> new ImportOutcome(report, List.of(), null, null, false));
-        items = new ItemAccess(itemData,
-            new ItemPresenter(lines, () -> settings.get().lore()));
 
         eligibility = new Eligibility(catalog::enchantments, catalog::groups, () -> settings.get().enchant(),
             getLogger()::info);
         enchanter = new ItemEnchanter(items, eligibility);
         KitStore kitStore = kits = KitStore.load(new KitLoader(
             KitLoader.writeShipped(folder, this::getResource, getLogger()),
-            new KitParser(BukkitKitServer.of(items), eligibility), getLogger()), getLogger());
+            new KitParser(kitServer, eligibility), getLogger()), getLogger());
 
         TransactionLog transactionLog = new TransactionLog(folder.resolve(TransactionLog.FILE_NAME),
             scheduler::asyncOrRun, errors::report);
