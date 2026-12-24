@@ -2,7 +2,10 @@ package so.alaz.glintwork.hook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -20,6 +23,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithPlan;
 import so.alaz.glintwork.enchanter.BlacksmithSelection;
+import so.alaz.glintwork.enchanter.Kit;
+import so.alaz.glintwork.enchanter.KitClaim;
+import so.alaz.glintwork.enchanter.KitCooldowns;
+import so.alaz.glintwork.enchanter.KitGate;
+import so.alaz.glintwork.enchanter.KitItem;
 import so.alaz.glintwork.enchanter.ShopOffer;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.enchanter.TinkererSelection;
@@ -29,7 +37,8 @@ import so.alaz.taffy.test.RaceRunner;
 /**
  * Many threads starting the same exchanges at once, released together by Taffy's {@link RaceRunner}: of the
  * purchases, openings and clicks of one player that start before any of them ends, the guard lets exactly one
- * through, and the board ends with exactly that one done, whether it buys a book or another item of the shop. Two
+ * through, and the board ends with exactly that one done, whether it buys a book or another item of the shop or
+ * claims a kit. Two
  * clicks in one tick, each a round of two threads run {@link #ROUNDS} times, use one crystal of each kind, drink one
  * bottle of each kind, sell the picks of the tinkerer once and combine the selection of the blacksmith once.
  */
@@ -61,6 +70,65 @@ class RaceConservationTest {
         assertThat(started).containsOnlyOnce(true);
         Ledger.assertConserved(before, rig.board.snapshot(),
             Ledger.Outcome.none().pays(MONEY, "40").gives("book_viper_3_70_25*1"));
+        assertThat(rig.guard.held(Board.STEVE)).isFalse();
+    }
+
+    /** A kit of four pieces of armor and 70 bread with a wait of an hour, for a player without the bypass. */
+    @RepeatedTest(5)
+    void twoClicksInOneTickClaimOnce() throws Exception {
+        Rig rig = new Rig();
+        rig.bukkit.denied.add(KitGate.BYPASS);
+        KitRig.Store store = new KitRig.Store();
+        List<KitClaim.Claimed> claimed = Collections.synchronizedList(new ArrayList<>());
+        KitItem[] armor = KitRig.armor();
+        Map<String, Kit> kits = Map.of("scout", KitRig.kit("scout", KitRig.HOUR, true, List.of("say hi"), armor[0],
+            armor[1], armor[2], armor[3], KitRig.item("bread", 70)));
+        KitClaim<ItemStack> claim = KitRig.claim(rig, kits, store, claimed::add);
+        Ledger.Outcome once = Ledger.Outcome.none().gives("iron_helmet*1").gives("iron_chestplate*1")
+            .gives("iron_leggings*1").gives("iron_boots*1").gives("bread*70");
+        Ledger.Snapshot before = rig.board.snapshot();
+
+        List<Boolean> started = RaceRunner.race(CONTENDERS,
+            contender -> claim.claim(KitRig.receiver(rig, Board.Area.STEVE), "scout"));
+        rig.threads.drain();
+
+        assertThat(started).containsOnlyOnce(true);
+        Ledger.assertConserved(before, rig.board.snapshot(), once);
+        assertThat(rig.board.steve.get(KitRig.HEAD)).isEqualTo("iron_helmet*1");
+        assertThat(store.saves).containsExactly(new KitCooldowns.Key(Board.STEVE, "scout"));
+        assertThat(store.memory.size()).isEqualTo(1);
+        assertThat(claimed).hasSize(1);
+        assertThat(rig.told.stream().filter(Rig.Told::done)).hasSize(1);
+        assertThat(rig.guard.held(Board.STEVE)).isFalse();
+
+        assertThat(claim.claim(KitRig.receiver(rig, Board.Area.STEVE), "scout")).isTrue();
+        rig.threads.drain();
+
+        assertThat(rig.last()).map(Rig.Told::key).contains("kits.refused.cooldown.hours");
+        Ledger.assertConserved(before, rig.board.snapshot(), once);
+        assertThat(store.saves).hasSize(1);
+        assertThat(claimed).hasSize(1);
+        assertThat(rig.errors).isEmpty();
+    }
+
+    /** A claim and a free give of the same kit, started together: the hold of the player lets one of them start. */
+    @RepeatedTest(5)
+    void ofAClaimAndGivesOfAKitAtOnceOneGoesThrough() throws Exception {
+        Rig rig = new Rig();
+        KitRig.Store store = new KitRig.Store();
+        Map<String, Kit> kits = Map.of("snack", KitRig.kit("snack", KitRig.HOUR, false, List.of(),
+            KitRig.item("bread", 70)));
+        KitClaim<ItemStack> claim = KitRig.claim(rig, kits, store, done -> { });
+        Ledger.Snapshot before = rig.board.snapshot();
+
+        List<Boolean> started = RaceRunner.race(CONTENDERS, contender -> contender % 2 == 0
+            ? claim.claim(KitRig.receiver(rig, Board.Area.STEVE), "snack")
+            : claim.give(KitRig.receiver(rig, Board.Area.STEVE), "snack", ended -> { }));
+        rig.threads.drain();
+
+        assertThat(started).containsOnlyOnce(true);
+        Ledger.assertConserved(before, rig.board.snapshot(), Ledger.Outcome.none().gives("bread*70"));
+        assertThat(store.saves).hasSize(started.indexOf(true) % 2 == 0 ? 1 : 0);
         assertThat(rig.guard.held(Board.STEVE)).isFalse();
     }
 

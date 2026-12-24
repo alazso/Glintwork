@@ -223,4 +223,155 @@ class SlotGoodsTest {
         assertThatIllegalArgumentException().isThrownBy(() -> SlotGoods.of(slots).take(0, "dust*5", 0));
         assertThatIllegalArgumentException().isThrownBy(() -> SlotGoods.of(slots).build());
     }
+
+    private static final int HEAD = 39;
+    private static final int CHEST = 38;
+    private static final int LEGS = 37;
+    private static final int FEET = 36;
+
+    @Test
+    void anEquippedPieceGoesOnAnEmptySlotAndNeedsNoRoom() {
+        SlotGoods<String> goods = SlotGoods.of(slots).equip(HEAD, "iron_helmet*1").build();
+
+        assertThat(goods.check()).isEmpty();
+        goods.commit();
+
+        assertThat(slots.get(HEAD)).isEqualTo("iron_helmet*1");
+        assertThat(slots.slots).startsWith("dust*5", "sword*1", "dirt*64");
+        assertThat(slots.cursor).isEqualTo("book*1");
+        assertThat(goods.describe()).isEqualTo("equip iron_helmet*1@39");
+    }
+
+    @Test
+    void aWornPieceIsNeverReplaced() {
+        slots.set(HEAD, "carved_pumpkin*1");
+        SlotGoods<String> goods = SlotGoods.of(slots).equip(HEAD, "iron_helmet*1").build();
+
+        assertThat(goods.check()).map(Refusal::reason).contains(Reason.CAPACITY);
+        assertThat(slots.get(HEAD)).isEqualTo("carved_pumpkin*1");
+
+        slots.set(1, null);
+        assertThat(goods.check()).isEmpty();
+        goods.commit();
+
+        assertThat(slots.get(HEAD)).isEqualTo("carved_pumpkin*1");
+        assertThat(slots.slots).startsWith("dust*5", "iron_helmet*1", "dirt*64");
+    }
+
+    @Test
+    void ofTwoPiecesForOneSlotTheFirstGoesOnAndTheSecondToTheStorage() {
+        SlotGoods<String> goods = SlotGoods.of(slots).equip(HEAD, "iron_helmet*1").equip(HEAD, "gold_helmet*1")
+            .build();
+
+        assertThat(goods.check()).map(Refusal::reason).contains(Reason.CAPACITY);
+
+        slots.set(1, null);
+        assertThat(goods.check()).isEmpty();
+        goods.commit();
+
+        assertThat(slots.get(HEAD)).isEqualTo("iron_helmet*1");
+        assertThat(slots.slots).startsWith("dust*5", "gold_helmet*1", "dirt*64");
+    }
+
+    @Test
+    void capacityCountsOnlyThePiecesThatFallBack() {
+        slots.set(CHEST, "elytra*1");
+        slots.set(1, null);
+        SlotGoods<String> one = SlotGoods.of(slots).equip(HEAD, "iron_helmet*1").equip(CHEST, "iron_chestplate*1")
+            .equip(FEET, "iron_boots*1").build();
+        SlotGoods<String> two = SlotGoods.of(slots).equip(CHEST, "iron_chestplate*1").give("gem*1").build();
+
+        assertThat(one.check()).isEmpty();
+        assertThat(two.check()).map(Refusal::reason).contains(Reason.CAPACITY);
+        assertThat(slots.slots).startsWith("dust*5", null, "dirt*64");
+        assertThat(slots.get(HEAD)).isNull();
+    }
+
+    @Test
+    void aFullInventoryWithEmptyArmorTakesAnArmorKit() {
+        SlotGoods<String> goods = SlotGoods.of(slots).equip(HEAD, "iron_helmet*1").equip(CHEST, "iron_chestplate*1")
+            .equip(LEGS, "iron_leggings*1").equip(FEET, "iron_boots*1").build();
+
+        assertThat(goods.check()).isEmpty();
+        goods.commit();
+
+        assertThat(slots.slots).startsWith("dust*5", "sword*1", "dirt*64");
+        assertThat(List.of(slots.get(HEAD), slots.get(CHEST), slots.get(LEGS), slots.get(FEET)))
+            .containsExactly("iron_helmet*1", "iron_chestplate*1", "iron_leggings*1", "iron_boots*1");
+        assertThat(slots.get(40)).isNull();
+    }
+
+    @Test
+    void aRollbackTakesTheEquippedPiecesOffAgain() {
+        slots.set(LEGS, "leather_leggings*1");
+        SlotGoods<String> goods = SlotGoods.of(slots).equip(HEAD, "iron_helmet*1").equip(LEGS, "iron_leggings*1")
+            .take(1, "sword*1", 1).build();
+        slots.addFailure = new IllegalStateException("the slot is gone");
+
+        assertThatIllegalStateException().isThrownBy(goods::commit);
+        assertThat(slots.get(HEAD)).isEqualTo("iron_helmet*1");
+        assertThat(goods.rollback()).isTrue();
+
+        assertThat(slots.get(HEAD)).isNull();
+        assertThat(slots.get(LEGS)).isEqualTo("leather_leggings*1");
+        assertThat(slots.slots).startsWith("dust*5", "sword*1", "dirt*64");
+    }
+
+    @Test
+    void aSlotFilledSinceTheCheckIsNotOverwrittenByTheCommit() {
+        slots.set(1, null);
+        SlotGoods<String> roomy = SlotGoods.of(slots).equip(HEAD, "iron_helmet*1").build();
+        assertThat(roomy.check()).isEmpty();
+        slots.set(HEAD, "turtle_helmet*1");
+
+        roomy.commit();
+
+        assertThat(slots.get(HEAD)).isEqualTo("turtle_helmet*1");
+        assertThat(slots.slots).startsWith("dust*5", "iron_helmet*1", "dirt*64");
+
+        SlotGoods<String> tight = SlotGoods.of(slots).equip(CHEST, "iron_chestplate*1").build();
+        assertThat(tight.check()).isEmpty();
+        slots.set(CHEST, "elytra*1");
+
+        assertThatIllegalStateException().isThrownBy(tight::commit);
+        assertThat(tight.rollback()).isTrue();
+        assertThat(slots.get(CHEST)).isEqualTo("elytra*1");
+        assertThat(slots.slots).startsWith("dust*5", "iron_helmet*1", "dirt*64");
+    }
+
+    @Test
+    void piecesAndGiftsReachTheStorageInTheOrderTheyWereNamed() {
+        MemorySlots roomy = new MemorySlots(4);
+        roomy.set(HEAD, "leather_helmet*1");
+        SlotGoods<String> goods = SlotGoods.of(roomy).give("bread*1").equip(HEAD, "iron_helmet*1").give("gem*1")
+            .build();
+
+        goods.commit();
+
+        assertThat(roomy.slots).startsWith("bread*1", "iron_helmet*1", "gem*1", null);
+        assertThat(goods.describe()).isEqualTo("give bread*1; equip iron_helmet*1@39; give gem*1");
+    }
+
+    @Test
+    void anUndoTakesAnEquippedPieceOffWhileItIsStillWorn() {
+        SlotGoods<String> goods = SlotGoods.of(slots).equip(HEAD, "iron_helmet*1").build();
+        goods.commit();
+        slots.set(HEAD, "gold_helmet*1");
+
+        assertThat(goods.undo()).isFalse();
+        assertThat(slots.get(HEAD)).isEqualTo("gold_helmet*1");
+
+        slots.set(HEAD, "iron_helmet*1");
+        assertThat(goods.undo()).isTrue();
+        assertThat(slots.get(HEAD)).isNull();
+        assertThat(slots.slots).startsWith("dust*5", "sword*1", "dirt*64");
+    }
+
+    @Test
+    void anEquippedSlotIsNotTakenFromOrReplaced() {
+        assertThatIllegalArgumentException().isThrownBy(() -> SlotGoods.of(slots).take(HEAD, "cap*1", 1)
+            .equip(HEAD, "iron_helmet*1"));
+        assertThatIllegalArgumentException().isThrownBy(() -> SlotGoods.of(slots).equip(HEAD, "iron_helmet*1")
+            .replace(HEAD, "cap*1", "hat*1"));
+    }
 }

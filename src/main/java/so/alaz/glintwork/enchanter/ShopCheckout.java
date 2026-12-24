@@ -13,17 +13,18 @@ import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.hook.Exchange;
 import so.alaz.glintwork.hook.ExchangeResult;
 import so.alaz.glintwork.hook.Goods;
+import so.alaz.glintwork.hook.Refusal;
 
 /**
- * Runs one purchase of the shop for a player: holds the player in the guard, runs the exchange of the order and
- * tells the player how it ended. A player has one purchase in flight at a time, shared with every other exchange
- * that takes the same guard. The hold of the player ends when the notice is delivered, or when it cannot be handed
- * over.
+ * Runs one purchase of the shop or one grant of items for a player: holds the player in the guard, runs the
+ * exchange of the order or the grant and tells the player how it ended. A player has one purchase in flight at a
+ * time, shared with every other exchange that takes the same guard. The hold of the player ends when the notice is
+ * delivered, or when it cannot be handed over.
  */
 final class ShopCheckout {
 
     /** What a purchase does once its player holds the guard. */
-    sealed interface Step permits Refuse, Order {
+    sealed interface Step permits Refuse, Order, Grant {
     }
 
     /**
@@ -42,6 +43,17 @@ final class ShopCheckout {
      */
     record Order(String currency, int cost, Goods goods, Function<ExchangeResult, ShopNotice> notice)
         implements Step {
+    }
+
+    /**
+     * Runs one exchange without a price that gives {@code goods}.
+     *
+     * @param kind the name of the exchange in the log
+     * @param policy the rule of the caller, read once on the thread of the player before anything is touched
+     * @param notice what the player is told for the result of the exchange; may throw
+     */
+    record Grant(String kind, Supplier<Optional<Refusal>> policy, Goods goods,
+                 Function<ExchangeResult, ShopNotice> notice) implements Step {
     }
 
     private final String source;
@@ -88,15 +100,10 @@ final class ShopCheckout {
                         ? Exchange.items(player, name, ShopPurchase.KIND, Optional::empty, order.goods())
                         : Exchange.charge(player, name, ShopPurchase.KIND, order.currency(),
                             new BigDecimal(order.cost()), Optional::empty, order.goods());
-                    exchanges.apply(exchange).whenComplete((result, failure) -> {
-                        ShopNotice notice = ShopNotices.error();
-                        try {
-                            notice = notice(result, failure, order);
-                        } finally {
-                            finish(player, token, notice);
-                        }
-                    });
+                    exchange(player, token, exchange, order.notice());
                 }
+                case Grant grant -> exchange(player, token,
+                    Exchange.items(player, name, grant.kind(), grant.policy(), grant.goods()), grant.notice());
             }
         } catch (Throwable failure) {
             try {
@@ -108,7 +115,19 @@ final class ShopCheckout {
         return true;
     }
 
-    private ShopNotice notice(@Nullable ExchangeResult result, @Nullable Throwable failure, Order order) {
+    private void exchange(UUID player, long token, Exchange exchange, Function<ExchangeResult, ShopNotice> told) {
+        exchanges.apply(exchange).whenComplete((result, failure) -> {
+            ShopNotice notice = ShopNotices.error();
+            try {
+                notice = notice(result, failure, told);
+            } finally {
+                finish(player, token, notice);
+            }
+        });
+    }
+
+    private ShopNotice notice(@Nullable ExchangeResult result, @Nullable Throwable failure,
+                              Function<ExchangeResult, ShopNotice> told) {
         if (failure != null) {
             errors.accept(source + "exchange", failure);
             return ShopNotices.error();
@@ -117,7 +136,7 @@ final class ShopCheckout {
             if (result == null) {
                 throw new IllegalStateException("the exchange ended without a result");
             }
-            return order.notice().apply(result);
+            return told.apply(result);
         } catch (Throwable thrown) {
             errors.accept(source + "notice", thrown);
             return ShopNotices.error();
