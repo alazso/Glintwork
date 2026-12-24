@@ -1,5 +1,6 @@
 package so.alaz.glintwork.enchanter;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -55,13 +56,24 @@ public record KitItem(String material, @Nullable String item, int stackSize, int
     /** The armor pieces a claim can put on the player, by the ending of the item id. */
     public enum Armor {
         /** An item whose id ends in {@code _helmet}. */
-        HELMET,
+        HELMET(39),
         /** An item whose id ends in {@code _chestplate}. */
-        CHESTPLATE,
+        CHESTPLATE(38),
         /** An item whose id ends in {@code _leggings}. */
-        LEGGINGS,
+        LEGGINGS(37),
         /** An item whose id ends in {@code _boots}. */
-        BOOTS;
+        BOOTS(36);
+
+        private final int slot;
+
+        Armor(int slot) {
+            this.slot = slot;
+        }
+
+        /** The slot of the inventory of a player that wears this piece. */
+        public int slot() {
+            return slot;
+        }
 
         /** The piece the item type {@code material} is, or empty for any other item. */
         public static Optional<Armor> of(String material) {
@@ -86,6 +98,18 @@ public record KitItem(String material, @Nullable String item, int stackSize, int
     /** The inventory slots the amount fills when no stack of it is there yet. */
     public int stacks() {
         return (amount + stackSize - 1) / stackSize;
+    }
+
+    /**
+     * The size of each stack a claim gives for this entry, in the order they are given: stacks of
+     * {@link #stackSize()}, then one of what is left. As many as {@link #stacks()}, and together {@link #amount()}.
+     */
+    public List<Integer> amounts() {
+        List<Integer> amounts = new ArrayList<>();
+        for (int left = amount; left > 0; left -= stackSize) {
+            amounts.add(Math.min(left, stackSize));
+        }
+        return List.copyOf(amounts);
     }
 
     /** The armor piece this entry is when a claim may put it on: a single helmet, chestplate, leggings or boots. */

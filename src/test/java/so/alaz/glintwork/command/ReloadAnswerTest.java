@@ -46,7 +46,7 @@ class ReloadAnswerTest {
         GlintworkCommand command = new GlintworkCommand(null, null, null, null, null, null, null, null, null, null,
             null, null, messages, mock(Scheduler.class), new Random(1), List::of, () -> loaded,
             new GlintworkCommand.Tools(null, null, null, null, () -> false, null, null, null, null, null, null, null,
-                null, Optional.empty(), null, null, ZoneOffset.UTC, () -> withdrawn));
+                null, Optional.empty(), null, null, ZoneOffset.UTC, () -> withdrawn, null, null));
         CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
         ArgumentType<PlayerSelectorArgumentResolver> player = reader -> mock(PlayerSelectorArgumentResolver.class);
         try (MockedStatic<ArgumentTypes> types = mockStatic(ArgumentTypes.class)) {

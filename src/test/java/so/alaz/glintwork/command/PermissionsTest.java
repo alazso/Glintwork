@@ -8,6 +8,7 @@ import java.util.List;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.ce.CeFinalize;
+import so.alaz.glintwork.enchanter.KitGate;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.mechanic.Aura;
 import so.alaz.glintwork.mechanic.Flight;
@@ -42,6 +43,22 @@ class PermissionsTest {
             assertThat(yaml.getBoolean("permissions/" + permission + "/default")).isTrue();
         });
         assertThat(GlintworkCommand.BLACKSMITH).isEqualTo("glintwork.player.blacksmith");
+    }
+
+    @Test
+    void theKitMenuIsAPlayerPermissionThatEveryoneHas() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(GlintworkCommand.PLAYER_COMMANDS).contains("kits");
+        assertThat(yaml.getBoolean("permissions/glintwork.player.*/children/glintwork.player.kits")).isTrue();
+        assertThat(yaml.getBoolean("permissions/glintwork.player.kits/default")).isTrue();
+        assertThat(yaml.getString("permissions/glintwork.player.kits/description")).contains("/glintwork kits",
+            "glintwork.kit.<id>");
+        assertThat(yaml.contains("permissions/glintwork.admin.*/children/glintwork.player.kits")).isFalse();
     }
 
     @Test
@@ -148,5 +165,48 @@ class PermissionsTest {
         assertThat(java.util.Arrays.stream(CeFinalize.Result.values()).map(GlintworkCommand::finalizeKey))
             .doesNotHaveDuplicates().allMatch(key -> key.startsWith("command.import.finalize."))
             .contains("command.import.finalize.done", "command.import.finalize.wrong-code");
+    }
+
+    @Test
+    void theKitCommandsAreAdminPermissionsOfOperators() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(GlintworkCommand.KIT_COMMANDS).containsExactly("give", "claim", "reset");
+        assertThat(GlintworkCommand.KITS).isEqualTo("glintwork.admin.kits.");
+        for (String name : GlintworkCommand.KIT_COMMANDS) {
+            String permission = GlintworkCommand.KITS + name;
+            assertThat(yaml.getBoolean("permissions/glintwork.admin.*/children/" + permission)).as(name).isTrue();
+            assertThat(yaml.getString("permissions/" + permission + "/default")).as(name).isEqualTo("op");
+            assertThat(yaml.getString("permissions/" + permission + "/description")).as(name)
+                .contains("/glintwork kits " + name);
+            assertThat(yaml.contains("permissions/glintwork.player.*/children/" + permission)).as(name).isFalse();
+        }
+    }
+
+    @Test
+    void theKitPermissionDefaultsToOperatorsAndTheCooldownBypassToNobody() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(KitGate.ALL).isEqualTo("glintwork.kit.*");
+        assertThat(yaml.getString("permissions/" + KitGate.ALL + "/default")).isEqualTo("op");
+        assertThat(yaml.getString("permissions/" + KitGate.ALL + "/description")).contains("glintwork.kit.<id>");
+        assertThat(KitGate.BYPASS).isEqualTo("glintwork.bypass.kit-cooldown");
+        assertThat(yaml.getString("permissions/" + KitGate.BYPASS + "/default")).isEqualTo("false");
+        assertThat(yaml.getString("permissions/" + KitGate.BYPASS + "/description"))
+            .contains("Operators do not have it");
+        assertThat(yaml.getConfigurationSection("permissions").getKeys(false)).allSatisfy(permission -> {
+            assertThat(yaml.contains("permissions/" + permission + "/children/" + KitGate.BYPASS)).as(permission)
+                .isFalse();
+            assertThat(yaml.contains("permissions/" + permission + "/children/" + KitGate.ALL)).as(permission)
+                .isFalse();
+        });
     }
 }

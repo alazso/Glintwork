@@ -46,13 +46,26 @@ public final class ItemEnchanter {
      *     bypass is logged only when the item was changed
      */
     public Outcome add(@Nullable ItemStack item, String enchantment, int level, Applicant applicant, boolean bypass) {
+        return add(item, enchantment, level, applicant, bypass, true);
+    }
+
+    /**
+     * Puts {@code enchantment} at {@code level} on {@code item} when the policy allows it.
+     *
+     * @param bypass whether the route lets an applicant with the bypass permission past the rules
+     * @param logged whether a bypass that changed the item is logged; {@code false} for a route that logs what it
+     *     sets aside itself
+     * @return the verdict, and whether the item was written; an item whose data is of a newer layout is not
+     */
+    public Outcome add(@Nullable ItemStack item, String enchantment, int level, Applicant applicant, boolean bypass,
+                       boolean logged) {
         Eligibility.Request request = request(item, enchantment, level, applicant);
         Verdict verdict = eligibility.check(request, bypass);
         if (!verdict.allowed() || item == null || item.isEmpty()) {
             return new Outcome(verdict, false);
         }
         ItemAccess.Edit edit = items.edit(item, state -> state.with(enchantment, level));
-        if (edit == ItemAccess.Edit.CHANGED) {
+        if (logged && edit == ItemAccess.Edit.CHANGED) {
             eligibility.record(request, verdict);
         }
         return new Outcome(verdict, edit != ItemAccess.Edit.REFUSED);

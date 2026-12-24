@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import org.bukkit.plugin.Plugin;
+import so.alaz.glintwork.ce.CeKitIds;
 import so.alaz.glintwork.ce.CeNames;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.taffy.platform.CommandHelpers;
@@ -27,7 +28,7 @@ import so.alaz.taffy.platform.CommandHelpers;
 /**
  * The command names of CrazyEnchantments 2.9.0, which run the subcommands of {@code /glintwork}. Each takes its
  * arguments in the order CrazyEnchantments took them and asks for the permission of the Glintwork subcommand it
- * runs. {@code /gkitz} is not among them.
+ * runs. {@code /gkitz} opens the kit menu, and its {@code give} claims a kit with every check, never without them.
  */
 public final class CeCommands {
 
@@ -37,6 +38,8 @@ public final class CeCommands {
     public static final List<String> TINKERER = List.of("tinkerer", "tinker");
     /** The labels that open the blacksmith. */
     public static final List<String> BLACKSMITH = List.of("blacksmith", "bsmith", "bs");
+    /** The labels that open the kit menu and claim and reset kits. */
+    public static final List<String> KITS = List.of("gkitz");
     /** The subcommands of CrazyEnchantments that Glintwork has no command for. */
     public static final List<String> NONE = List.of("spawn", "debug", "migrate");
 
@@ -75,11 +78,20 @@ public final class CeCommands {
         /** A new argument named {@code player}. */
         RequiredArgumentBuilder<CommandSourceStack, ?> player();
 
+        /**
+         * A new argument named {@code player} that reads a player who may be offline as one string, as
+         * {@code kits reset} reads one, with the suggestions of that command.
+         */
+        RequiredArgumentBuilder<CommandSourceStack, String> playerName();
+
         /** The ids of the enchantments of Glintwork. */
         Collection<String> enchantments();
 
         /** The ids of the categories of Glintwork. */
         Collection<String> categories();
+
+        /** The ids of the kits of Glintwork. */
+        Collection<String> kits();
     }
 
     /**
@@ -100,8 +112,8 @@ public final class CeCommands {
     /**
      * The tree of {@code label}.
      *
-     * @throws IllegalArgumentException when {@code label} is not one of {@link #MAIN}, {@link #TINKERER} or
-     *     {@link #BLACKSMITH}
+     * @throws IllegalArgumentException when {@code label} is not one of {@link #MAIN}, {@link #TINKERER},
+     *     {@link #BLACKSMITH} or {@link #KITS}
      */
     public LiteralCommandNode<CommandSourceStack> tree(String label) {
         if (MAIN.contains(label)) {
@@ -113,6 +125,9 @@ public final class CeCommands {
         if (BLACKSMITH.contains(label)) {
             return menu(label, "blacksmith");
         }
+        if (KITS.contains(label)) {
+            return kits(label);
+        }
         throw new IllegalArgumentException(label + " is not a command name of CrazyEnchantments");
     }
 
@@ -123,7 +138,7 @@ public final class CeCommands {
     public Registered register(Commands registrar) {
         List<String> registered = new ArrayList<>();
         List<String> taken = new ArrayList<>();
-        for (List<String> labels : List.of(MAIN, TINKERER, BLACKSMITH)) {
+        for (List<String> labels : List.of(MAIN, TINKERER, BLACKSMITH, KITS)) {
             for (String label : labels) {
                 if (registrar.getDispatcher().getRoot().getChild(label) == null) {
                     registrar.register(tree(label), DESCRIPTION, List.of());
@@ -176,6 +191,24 @@ public final class CeCommands {
                 .then(targets.player().executes(targets.handler(name))));
         }
         return root.build();
+    }
+
+    /**
+     * The tree of {@code /gkitz}: alone it opens the kit menu, {@code give} with a kit and an optional player
+     * claims the kit with every check, and {@code reset} with a kit and a player ends a wait. A kit is named as
+     * CrazyEnchantments named it and read as {@link CeKitIds#id} gives its id.
+     */
+    private LiteralCommandNode<CommandSourceStack> kits(String label) {
+        SuggestionProvider<CommandSourceStack> kits = (context, builder) ->
+            CommandHelpers.suggest(builder, new TreeSet<>(targets.kits()));
+        Command<CommandSourceStack> claim = targets.handler("kits-claim");
+        return Commands.literal(label).requires(targets.requirement("kits")).executes(targets.handler("kits"))
+            .then(Commands.literal("give").requires(targets.requirement("kits", "claim"))
+                .then(word("kit", CeKitIds::id, kits).executes(claim).then(targets.player().executes(claim))))
+            .then(Commands.literal("reset").requires(targets.requirement("kits", "reset"))
+                .then(word("kit", CeKitIds::id, kits).then(targets.playerName()
+                    .executes(targets.handler("kits-reset")))))
+            .build();
     }
 
     private LiteralCommandNode<CommandSourceStack> main(String label) {

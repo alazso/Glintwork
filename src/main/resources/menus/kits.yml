@@ -1,0 +1,65 @@
+# The layout of the kit menu that /glintwork kits opens, and of the preview of one kit. This file places the lists
+# and the buttons and names the item each one shows. Names and lore are not written here. They are in the lang
+# files under gui.kits and gui.kit-preview, and the name and description of each kit under kit.
+# The menu lists every enabled kit, by the order key of its kit file, lower first, then by id. A left click on a
+# kit claims it and a right click shows what it gives. The preview button switches what a left click does, for
+# players who cannot right click, such as on a touch screen. The claim button of the preview claims the kit it
+# shows. Slots count from 0 at the top left, 9 to a row. /glintwork reload applies this file.
+# A mistake in this file never disables Glintwork. When the server starts with one, the kit menu stays closed until
+# the mistake is fixed and /glintwork reload is run, and /glintwork kits give, claim and reset keep working. The log
+# names the mistake. At a reload, a file with a mistake is not applied and the menus keep their last layout.
+config-version: 1
+
+# The number of rows of the list of kits, 1 to 6.
+rows: 4
+
+# The item in every slot that holds nothing else.
+filler: GRAY_STAINED_GLASS_PANE
+
+# The slots the list fills, in order, and the slot and the item that say there is no kit.
+list:
+  slots: [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25]
+  empty-slot: 13
+  empty-item: PAPER
+
+# The buttons. previous-page and next-page turn the pages, preview switches a left click between claiming a kit
+# and showing it, and close closes the menu. A button with no entry is not shown.
+buttons:
+  previous-page:
+    slot: 28
+    material: ARROW
+  preview:
+    slot: 30
+    material: SPYGLASS
+  close:
+    slot: 32
+    material: BARRIER
+  next-page:
+    slot: 34
+    material: ARROW
+
+# The preview of one kit: the items a claim gives, then the items the kit shows and never gives.
+preview:
+  rows: 6
+  filler: GRAY_STAINED_GLASS_PANE
+  list:
+    slots: [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34]
+    empty-slot: 22
+    empty-item: PAPER
+  # back returns to the list of kits, claim claims the kit shown, and the other buttons are as above.
+  buttons:
+    back:
+      slot: 45
+      material: ARROW
+    previous-page:
+      slot: 48
+      material: ARROW
+    claim:
+      slot: 49
+      material: LIME_DYE
+    next-page:
+      slot: 50
+      material: ARROW
+    close:
+      slot: 53
+      material: BARRIER

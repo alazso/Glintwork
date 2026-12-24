@@ -148,7 +148,7 @@ public final class CePermissions {
      * What the table says of the permission {@code key}, without regard to letter case. A line that names
      * {@code key} whole comes first, then a kit, a limit and a denied enchantment, then a wildcard. A limit or a
      * denied enchantment whose varying part is {@code *} is a wildcard, and one whose varying part holds a dot is
-     * not read.
+     * not read. A kit is filled in as {@link CeKitIds#id} gives its id, and {@code *} for a kit stays {@code *}.
      *
      * @param aliases gives the Glintwork id of a denied enchantment
      */
@@ -188,7 +188,8 @@ public final class CePermissions {
             return Optional.empty();
         }
         if (part.equals(KIT)) {
-            return Optional.of(row.nodes().isEmpty() ? new None() : filled(row, part, value));
+            return Optional.of(row.nodes().isEmpty() ? new None()
+                : filled(row, part, value.equals(ANY) ? ANY : CeKitIds.id(value)));
         }
         if (value.equals(ANY)) {
             return Optional.of(new Wildcard());
