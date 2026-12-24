@@ -127,11 +127,18 @@ policy:
 # and <destroy> the chance that a book that fails destroys, in percent, and <description> what the enchantment does.
 # In the messages, <enchantment> is the enchantment of the book, and in failed-slot <free> is the number of places
 # for enchantments the item has free after the one it lost.
+# lore-no-chances is the lore of a book while books.chances is off in config.yml. <success> and <destroy> are not
+# filled in then, in the name of the book either. Keep both out of name if you ever change books.chances: the name
+# of a book is written once, when the book is made. A book made while books.chances is off would show the tag as
+# text for good, and a book made before would keep its percent in its name.
 book:
   name: "<!italic><yellow><name> <level>"
   lore:
     - "<!italic><green><success>% success"
     - "<!italic><red><destroy>% destroy if it fails"
+    - "<!italic><gray><description>"
+    - "<!italic><dark_gray>Pick it up and click it on an item."
+  lore-no-chances:
     - "<!italic><gray><description>"
     - "<!italic><dark_gray>Pick it up and click it on an item."
   added: "<green><enchantment> <level> is on the item."
@@ -149,20 +156,23 @@ book:
 
 # A lost book. On the item, <category> is the name of its category. In the messages, <enchantment> is the name of
 # the enchantment of the book it held, <level> its level, <success> and <destroy> its percents, and <category> the
-# name of the category, or its id where no category has it.
+# name of the category, or its id where no category has it. opened-no-chances is told in place of opened while
+# books.chances is off.
 lost-book:
   name: "<!italic><yellow>Lost <category> book"
   lore:
     - "<!italic><gray>Holds one random enchantment of the category <category>."
     - "<!italic><dark_gray>Right click with it in your hand to open it."
   opened: "<green>The lost book held <enchantment> <level>. <gray>Success <success>%, destroy <destroy>% if it fails."
+  opened-no-chances: "<green>The lost book held <enchantment> <level>."
   unknown-category: "<red>There is no category <category>, so this lost book cannot be opened. Nothing was taken."
   category-empty: "<red>No enchantment of the category <category> is enabled, so this lost book cannot be opened. Nothing was taken."
   no-room: "<red>Free one slot of your inventory to open a lost book of a stack. Nothing was taken."
 
 # Dust. On the items, <percent> is the percent of the dust. In the messages, <enchantment> is the name of the
 # enchantment of the book, <level> its level, <percent> the percent of the dust, and <from> and <to> the rate of
-# the book before and after.
+# the book before and after. no-chances and no-chances-mystery are told while books.chances is off, the second
+# for a mystery dust that is clicked on a book or opened.
 dust:
   success:
     name: "<!italic><green>Success dust"
@@ -204,9 +214,12 @@ dust:
     success-full: "<red>The success rate of this book is 100% already. Nothing was taken."
     destroy-empty: "<red>The destroy rate of this book is 0% already. Nothing was taken."
     never-fails: "<red>This book always succeeds, so its destroy rate never counts. Nothing was taken."
+    no-chances: "<red>Books have no success or destroy percent on this server, so dust has no use. Nothing was taken."
+    no-chances-mystery: "<red>Books have no success or destroy percent on this server, so mystery dust is not opened. Nothing was taken."
 
 # Scrolls. In the messages, <enchantment> is the name of the enchantment of the book a black scroll gave, <level>
 # its level, <success> and <destroy> its percents, and <count> the number of enchantments of the item.
+# black-no-chances is told in place of black while books.chances is off.
 scroll:
   white:
     name: "<!italic><white>White scroll"
@@ -230,6 +243,7 @@ scroll:
   applied:
     white: "<green>The item is protected. The next book that would destroy it or take an enchantment off it uses up the protection instead."
     black: "<green>Took <enchantment> <level> off the item as a book. <gray>Success <success>%, destroy <destroy>% if it fails."
+    black-no-chances: "<green>Took <enchantment> <level> off the item as a book."
     transmog: "<green>The enchantments of the item are in order, and its name shows that it holds <count>."
     transmog-cleared: "<green>The item holds no enchantment, so the number after its name is gone."
   no-room: "<red>Free one slot of your inventory for the book of the black scroll. Nothing was taken."
@@ -249,6 +263,7 @@ scroll:
 
 # The scrambler. In the message of a used scrambler, <enchantment> is the name of the enchantment of the book,
 # <level> its level, <old_success> and <old_destroy> its percents before, and <success> and <destroy> its new ones.
+# refused.no-chances is told while books.chances is off.
 scrambler:
   name: "<!italic><yellow>Scrambler"
   lore:
@@ -262,6 +277,7 @@ scrambler:
     other-inventory: "<red>Move the book to your own inventory to use the scrambler on it. Nothing was taken."
     creative: "<red>The scrambler cannot be used from the creative inventory. Nothing was taken."
     stacked-book: "<red>The scrambler goes on a single book, not a stack. Nothing was taken."
+    no-chances: "<red>Books have no success or destroy percent on this server, so the scrambler has no use. Nothing was taken."
     unknown-enchantment: "<red>The enchantment of this book is unknown or switched off. Nothing was taken."
     no-category: "<red>No category offers the enchantment of this book. Nothing was taken."
 
@@ -311,6 +327,7 @@ protection-crystal:
 # The tinkerer. <count> is the number of stacks sold. In the lines of a payout, <points> is the experience points
 # of the bottle, <amount> the number of mystery dust or the amount of the currency, <percent> the percent of each
 # mystery dust and <currency> the name of the currency. The lines follow sold in chat and show on the menu.
+# refused.no-chances is told for a book that tinkerer.yml pays in mystery dust while books.chances is off.
 tinkerer:
   sold: "<green>Sold <count> stacks to the tinkerer. You got:"
   paid:
@@ -326,6 +343,7 @@ tinkerer:
     not-enchanted: "<red>This item has no enchantment, so the tinkerer does not buy it."
     worthless: "<red>The tinkerer pays nothing for this item."
     too-much: "<red>One sale cannot pay that much. Sell what you picked first."
+    no-chances: "<red>The tinkerer pays books in mystery dust, which is not handed out on this server, so it buys no book."
 
 # A bottle of experience from the tinkerer. <points> is the experience points it holds.
 xp-bottle:
@@ -338,11 +356,14 @@ xp-bottle:
 # The blacksmith. <enchantment> is the name of an enchantment, <level> a level, <success> and <destroy> the
 # percents of a book, <amount> the price, <currency> the name of the currency and <changes> how many changes
 # the first item got. A refusal of the policy uses the messages under policy, and an enchantment that may not
-# rise while books.upgrade is off uses book.not-upgrade.
+# rise while books.upgrade is off uses book.not-upgrade. book-no-chances and book-free-no-chances are told in
+# place of book and book-free while books.chances is off.
 blacksmith:
   done:
     book: "<green>The blacksmith made <enchantment> <level> for <amount> <currency>. <gray>Success <success>%, destroy <destroy>% if it fails."
     book-free: "<green>The blacksmith made <enchantment> <level>. <gray>Success <success>%, destroy <destroy>% if it fails."
+    book-no-chances: "<green>The blacksmith made <enchantment> <level> for <amount> <currency>."
+    book-free-no-chances: "<green>The blacksmith made <enchantment> <level>."
     item: "<green>The blacksmith made <changes> changes to your item for <amount> <currency>. The second item is used up."
     item-free: "<green>The blacksmith made <changes> changes to your item. The second item is used up."
   moved: "<red>A selected item moved or changed, so nothing was combined. Nothing was taken. Select the items again."
@@ -418,9 +439,10 @@ exchange:
 
 # What a buyer is told in chat. <enchantment> is the name of the enchantment of the book, <level> its level,
 # <success> and <destroy> its percents, <category> the name of the category, <amount> the price and <currency>
-# the name of the currency.
+# the name of the currency. bought-no-chances is told in place of bought while books.chances is off.
 shop:
   bought: "<green>You bought <enchantment> <level> for <amount> <currency>. <gray>Success <success>%, destroy <destroy>% if it fails."
+  bought-no-chances: "<green>You bought <enchantment> <level> for <amount> <currency>."
   category-empty: "<red>This category has no book for sale right now. Nothing was taken."
   category-changed: "<red>This category changed while the shop was open. Nothing was taken. Look at the price and click again."
   # An item other than a book. <amount> is the price, <currency> the name of the currency, <percent> the percent
@@ -449,7 +471,8 @@ gui:
     # and reads "Click to open.".
     # The button of a category that sells books. <category> is its name, <cost> the price of one book,
     # <currency> the name of the currency, and the other values are the ends of the ranges of categories.yml.
-    # lore-fail-slot is shown in place of lore while books.fail-takes-slot is on.
+    # lore-fail-slot is shown in place of lore while books.fail-takes-slot is on. lore-no-chances is shown in
+    # place of both while books.chances is off.
     category:
       name: "<category>"
       lore:
@@ -472,6 +495,13 @@ gui:
         - "<gray>A book that fails without destroying"
         - "<gray>takes one place for an enchantment"
         - "<gray>from the item, unless it raises a level."
+        - ""
+        - "<green>Click to buy one book."
+      lore-no-chances:
+        - "One random book of this category."
+        - ""
+        - "Price: <white><cost> <currency>"
+        - "Level: <white><level_min> to <level_max>"
         - ""
         - "<green>Click to buy one book."
     # The button of a category while none of its enchantments is enabled. It takes the same values.
@@ -672,6 +702,79 @@ gui:
       protection: "its protection crystal"
       slots: "its item value of <slots>"
       name: "its name"
+  # The kit menu of /glintwork kits. Where each button sits and which item it shows is in menus/kits.yml. The
+  # button of a kit is named by kit.name with <kit> its name, and its lore is each line of the description of the
+  # kit through kit.description, with <line> the line, then the lines of its state: ready, cooldown, locked when
+  # the player lacks the permission of the kit, unavailable when no kit can be claimed now, and preview-mode while
+  # a left click shows the preview. In cooldown, <days>, <hours>, <minutes> and <seconds> are the time left,
+  # rounded up; the key is chosen by the largest of them that is not zero. preview is the button that makes a left
+  # click show the preview, and claim-mode the same button while it does.
+  kits:
+    title: "Kits"
+    kit:
+      name: "<yellow><kit>"
+      description: "<gray><line>"
+      ready:
+        - ""
+        - "<green>Ready to claim."
+        - "<yellow>Left click to claim."
+        - "<yellow>Right click to preview."
+      cooldown:
+        days:
+          - ""
+          - "<red>Ready again in <days>d <hours>h."
+          - "<yellow>Right click to preview."
+        hours:
+          - ""
+          - "<red>Ready again in <hours>h <minutes>m."
+          - "<yellow>Right click to preview."
+        minutes:
+          - ""
+          - "<red>Ready again in <minutes>m."
+          - "<yellow>Right click to preview."
+        seconds:
+          - ""
+          - "<red>Ready again in <seconds>s."
+          - "<yellow>Right click to preview."
+      locked:
+        - ""
+        - "<red>You cannot claim this kit."
+        - "<yellow>Right click to preview."
+      unavailable:
+        - ""
+        - "<red>Kits cannot be claimed right now."
+        - "<yellow>Right click to preview."
+      preview-mode:
+        - ""
+        - "<yellow>Click to preview."
+    preview:
+      name: "<yellow>Preview kits"
+      lore:
+        - "<gray>Click here, then click a kit"
+        - "<gray>to see what it gives."
+    claim-mode:
+      name: "<green>Claim kits"
+      lore:
+        - "<gray>Click here, then click a kit"
+        - "<gray>to claim it."
+    empty:
+      name: "<gray>No kits yet"
+  # What one kit gives, opened from the kit menu. The title has <kit>, the name of the kit. Each item shows its
+  # own name and lore, then one line for each enchantment that is switched on, with <enchantment> its name:
+  # enchantment for one level, with <level>; enchantment-range for a level drawn from <min> to <max>; and
+  # enchantment-maybe for a level drawn from none up to <max>. amount shows <amount> when it is more than one stack.
+  kit-preview:
+    title: "<kit>"
+    enchantment: "<gray><enchantment> <level>"
+    enchantment-range: "<gray><enchantment> <min> to <max>"
+    enchantment-maybe: "<gray><enchantment> up to <max>, or none"
+    amount: "<gray>Amount: <white><amount>"
+    claim:
+      name: "<green>Claim <kit>"
+      lore:
+        - "<gray>Click to claim this kit."
+    empty:
+      name: "<gray>This kit gives no items"
   # The buttons that every menu with pages shares. <page> is the page the button turns to and <pages> the number of
   # pages.
   footer:
@@ -732,10 +835,45 @@ command:
     import: "Shows what an import from another plugin would change, or with apply makes the changes. With permissions it lists the permissions that stand for those of the other plugin, and with finalize it ends the fallback to CrazyEnchantments."
     info: "Opens the enchantment info, or shows one enchantment in chat."
     list: "Lists every enabled enchantment."
+    kits: "Opens the kit menu. With give, hands a kit to a player without the kit permission and without a wait. With claim, claims a kit for a player with every check. Both take the sender where no player is named. With reset, ends the wait of a player for a kit: reset needs the player, by name or by id, who may be offline."
   status:
     running: "<green>Glintwork runs, with <count> enchantments."
     standby: "<red>Glintwork stands by because CrazyEnchantments is on this server: no enchantment runs and no item is changed. Remove CrazyEnchantments and restart the server to run Glintwork."
   name-a-player: "<red>Name a player at the end of the command."
+  # What /glintwork kits give, claim and reset answer. <kit> is the name of the kit, or for unknown and withdrawn
+  # the id as it was typed, and <player> the player. <slots>, <days>, <hours>, <minutes> and <seconds> are as under
+  # kits above. <reference> is the name of the entry in /glintwork transactions. players-only and menu-denied are
+  # what /glintwork kits alone answers a sender who cannot open the kit menu: the console, or a player without
+  # glintwork.player.kits.
+  kits:
+    unknown: "<red>There is no kit named <kit>."
+    withdrawn: "<red>The file of the kit <kit> has a mistake, so the kit is not in use. /glintwork validate names the mistake."
+    unknown-player: "<red>This server has not seen a player named <player>. Nothing was changed."
+    given: "<green>You gave <kit> to <player>."
+    gone: "<red><kit> is switched off or its file is gone. Nothing was given."
+    changed: "<red><kit> was changed just now. Nothing was given. Run the command again."
+    broken: "<red><kit> could not be put together. Nothing was given. See the server log."
+    busy: "<red><player> is in the middle of another exchange. Nothing was given. Try again."
+    capacity: "<red><player> has no room for <kit>. It takes at most <slots> free slots. Nothing was given."
+    offline: "<red><player> left. Nothing was given."
+    dead: "<red><player> is dead right now. Nothing was given."
+    reverted: "<yellow><kit> could not be given to <player>. The items of <player> are as before."
+    needs-review: "<red><kit> could not be given to <player>, and not all items could be put back. See <reference> in /glintwork transactions."
+    failed: "<red><kit> could not be given to <player>. See the server log."
+    reset: "<green><player> can claim <kit> again."
+    no-cooldown: "<yellow><player> has no wait on <kit>."
+    unavailable: "<red>Kit cooldowns cannot be kept right now. Nothing was changed. See the server log."
+    players-only: "<red>Only a player can open the kit menu."
+    menu-denied: "<red>You may not open the kit menu."
+    claim:
+      done: "<green><player> claimed <kit>."
+      disabled: "<red>Kits are switched off. Nothing was given."
+      permission: "<red><player> may not claim <kit>. Nothing was given."
+      cooldown:
+        days: "<red><player> can claim <kit> again in <days>d <hours>h. Nothing was given."
+        hours: "<red><player> can claim <kit> again in <hours>h <minutes>m. Nothing was given."
+        minutes: "<red><player> can claim <kit> again in <minutes>m. Nothing was given."
+        seconds: "<red><player> can claim <kit> again in <seconds>s. Nothing was given."
   later: "<yellow>The result shows in the server console. A remote console only hears what a command says before it ends."
   ce:
     none: "<red>Glintwork has no /<command>. /glintwork help lists its commands."

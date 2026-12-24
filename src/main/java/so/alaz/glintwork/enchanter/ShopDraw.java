@@ -38,6 +38,25 @@ public final class ShopDraw {
     }
 
     /**
+     * {@link #draw(Category, List, RandomGenerator)} while {@code chances} holds. Otherwise the book has 100
+     * success and 0 destroy, and only the enchantment and the level are drawn.
+     *
+     * @param chances whether books have percents
+     * @throws IllegalArgumentException when the pool is empty
+     */
+    public static Book draw(Category category, List<EnchantmentDefinition> pool, RandomGenerator random,
+                            boolean chances) {
+        if (chances) {
+            return draw(category, pool, random);
+        }
+        if (pool.isEmpty()) {
+            throw new IllegalArgumentException("the category " + category.id() + " has no enchantment to draw");
+        }
+        EnchantmentDefinition definition = pool.get(random.nextInt(pool.size()));
+        return Book.sure(definition.id(), level(category, definition.maxLevel(), random));
+    }
+
+    /**
      * A level from the least level of {@code category} to the lower of its greatest level and {@code maxLevel}, or
      * {@code maxLevel} when that is under the least level of the category.
      */

@@ -20,6 +20,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.GlintworkPlugin;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.enchanter.KitGate;
 import so.alaz.glintwork.item.SlotLimit;
 
 class CePermissionsTest {
@@ -55,7 +56,8 @@ class CePermissionsTest {
         assertThat(table.rows()).isNotEmpty().allSatisfy(row -> assertThat(row.nodes()).allSatisfy(node -> {
             if (node.contains("<")) {
                 assertThat(Stream.of(SlotLimit.MAXIMUM_PERMISSION + "<n>", SlotLimit.BASE_PERMISSION + "<n>",
-                    GlintworkPlugin.DENY + "<enchantment>")).as(row.source()).contains(node);
+                    GlintworkPlugin.DENY + "<enchantment>", KitGate.PERMISSION + "<kit>")).as(row.source())
+                    .contains(node);
             } else {
                 assertThat(declared).as(row.source()).contains(node);
             }
@@ -132,14 +134,14 @@ class CePermissionsTest {
         assertThat(nodes("CrazyEnchantments.Book")).containsExactly("glintwork.admin.book");
         assertThat(nodes("crazyenchantments.player.*")).containsExactly("glintwork.player.tinkerer",
             "glintwork.player.blacksmith", "glintwork.player.shop", "glintwork.player.limit",
-            "glintwork.player.info");
+            "glintwork.player.info", "glintwork.player.kits");
         assertThat(nodes("crazyenchantments.admin")).containsExactly("glintwork.bypass.aura");
     }
 
     @Test
     void aPermissionWithoutAGlintworkOneGivesNone() {
-        assertThat(List.of("crazyenchantments.spawn", "crazyenchantments.bypass.limit", "crazyenchantments.gkitz",
-            "crazyenchantments.gkitz.pvp", "crazyenchantments.gkitz.reset", "crazyenchantments.access"))
+        assertThat(List.of("crazyenchantments.spawn", "crazyenchantments.bypass.limit", "crazyenchantments.gkitz.give",
+            "crazyenchantments.access"))
             .allSatisfy(key -> assertThat(table.match(key, aliases)).as(key).isEqualTo(new CePermissions.None()));
     }
 
@@ -166,7 +168,21 @@ class CePermissionsTest {
         assertThat(List.of("crazyenchantments.limit.*", "crazyenchantments.base-limit.*", "crazyenchantments.*.deny",
             "CrazyEnchantments.Limit.*"))
             .allSatisfy(key -> assertThat(table.match(key, aliases)).as(key).isEqualTo(new CePermissions.Wildcard()));
-        assertThat(table.match("crazyenchantments.gkitz.*", aliases)).isEqualTo(new CePermissions.None());
+        assertThat(nodes("crazyenchantments.gkitz.*")).containsExactly("glintwork.kit.*");
+    }
+
+    @Test
+    void aKitPermissionCarriesTheIdOfItsKitAndAnExactRowComesFirst() {
+        assertThat(nodes("crazyenchantments.gkitz")).containsExactly("glintwork.player.kits");
+        assertThat(nodes("crazyenchantments.gkitz.PeaceKeeper")).containsExactly("glintwork.kit.peacekeeper");
+        assertThat(nodes("crazyenchantments.gkitz.night-raid")).containsExactly("glintwork.kit.night_raid");
+        assertThat(nodes("crazyenchantments.gkitz.1st")).containsExactly("glintwork.kit.kit_1st");
+        assertThat(nodes("crazyenchantments.gkitz.reset")).containsExactly("glintwork.admin.kits.reset");
+        assertThat(nodes("crazyenchantments.gkitz.use")).containsExactly("glintwork.admin.kits.claim");
+        assertThat(table.match("crazyenchantments.gkitz.give", aliases)).isEqualTo(new CePermissions.None());
+        assertThat(nodes("crazyenchantments.bypass.gkitz")).containsExactly("glintwork.bypass.kit-cooldown",
+            "glintwork.kit.*");
+        assertThat(nodes("crazyenchantments.admin.*")).contains("glintwork.bypass.kit-cooldown", "glintwork.kit.*");
     }
 
     @Test
@@ -201,7 +217,10 @@ class CePermissionsTest {
             Map.entry("crazyenchantments.crystal", GlintworkCommand.ADMIN + "protectioncrystal"),
             Map.entry("crazyenchantments.bottle", GlintworkCommand.ADMIN + "xpbottle"),
             Map.entry("crazyenchantments.reload", GlintworkCommand.ADMIN + "reload"),
-            Map.entry("crazyenchantments.check", GlintworkCommand.ADMIN + "inspect"));
+            Map.entry("crazyenchantments.check", GlintworkCommand.ADMIN + "inspect"),
+            Map.entry("crazyenchantments.gkitz", "glintwork.player.kits"),
+            Map.entry("crazyenchantments.gkitz.use", GlintworkCommand.KITS + "claim"),
+            Map.entry("crazyenchantments.gkitz.reset", GlintworkCommand.KITS + "reset"));
 
         commands.forEach((permission, node) -> assertThat(nodes(permission)).as(permission).containsExactly(node));
         assertThat(GlintworkCommand.ADMIN_COMMANDS).contains("add", "remove", "book", "lostbook", "dust", "scroll",
@@ -212,7 +231,8 @@ class CePermissionsTest {
     void theShownTableKeepsTheOrderOfTheFileAndNamesWhatHasNoPermission() {
         assertThat(table.table()).hasSize(41).startsWith("crazyenchantments.gui: glintwork.player.shop")
             .contains("crazyenchantments.spawn: none", "crazyenchantments.admin.*: glintwork.admin.blacksmith,"
-                + " glintwork.bypass.aura, glintwork.bypass.wings")
+                + " glintwork.bypass.aura, glintwork.bypass.wings, glintwork.bypass.kit-cooldown, glintwork.kit.*",
+                "crazyenchantments.gkitz.give: none")
             .endsWith("crazyenchantments.access: none");
     }
 

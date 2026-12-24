@@ -1,6 +1,7 @@
 package so.alaz.glintwork.enchanter;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -30,6 +31,11 @@ public record BlacksmithNotice(boolean done, boolean reset, String key, Map<Stri
     public static final String ITEM = "blacksmith.done.item";
     /** The end of the key of the message of a combination that cost nothing, after {@link #BOOK} or {@link #ITEM}. */
     public static final String FREE = "-free";
+    /**
+     * The end of the key of the message of two books that were combined while books have no percents, after
+     * {@link #BOOK} and after {@link #FREE} where the combination cost nothing.
+     */
+    public static final String NO_CHANCES = "-no-chances";
     /** The key of the message for a selected item that moved or changed before the confirm. */
     public static final String MOVED = "blacksmith.moved";
     /** The key of the message for a result that is no longer the one the menu showed. */
@@ -100,6 +106,23 @@ public record BlacksmithNotice(boolean done, boolean reset, String key, Map<Stri
         tags.put("destroy", Integer.toString(book.destroy()));
         named.put("enchantment", "enchant." + book.enchantment() + ".name");
         return new BlacksmithNotice(true, true, BOOK + free, tags, named);
+    }
+
+    /**
+     * {@link #of(ExchangeResult, BlacksmithPlan)} while {@code chances} holds. Otherwise the message of two books
+     * that were combined has {@link #NO_CHANCES} after its key, and the notice holds no percent.
+     *
+     * @param chances whether books have percents
+     */
+    public static BlacksmithNotice of(ExchangeResult result, BlacksmithPlan plan, boolean chances) {
+        BlacksmithNotice notice = of(result, plan);
+        if (chances || !result.success() || plan.book() == null) {
+            return notice;
+        }
+        Map<String, String> tags = new LinkedHashMap<>(notice.tags());
+        tags.keySet().removeAll(List.of("success", "destroy"));
+        return new BlacksmithNotice(true, notice.reset(), notice.key() + NO_CHANCES, tags, notice.named(),
+            notice.selection());
     }
 
     /**

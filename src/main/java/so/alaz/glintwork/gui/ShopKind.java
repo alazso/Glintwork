@@ -14,6 +14,8 @@ public final class ShopKind {
     public static final String CATEGORY_TEXT = "gui." + MENU + ".category";
     /** The lang key of the lore a category button that buys shows while a failed book takes a place. */
     public static final String CATEGORY_FAIL_SLOT_LORE = CATEGORY_TEXT + ".lore-fail-slot";
+    /** The lang key of the lore a category button that buys shows while books have no percents. */
+    public static final String CATEGORY_NO_CHANCES_LORE = CATEGORY_TEXT + ".lore-no-chances";
     /** The lang key base of the icon of a category that sells nothing. */
     public static final String UNAVAILABLE_TEXT = "gui." + MENU + ".unavailable";
     /** The action of the button that opens the lost books for sale. */
@@ -46,6 +48,21 @@ public final class ShopKind {
     private static final String GROUP_PERMISSION = ShopOpener.PERMISSION + ".";
 
     private ShopKind() {
+    }
+
+    /**
+     * The lang key of the lore a category button that buys shows: {@link #CATEGORY_NO_CHANCES_LORE} while books
+     * have no percents, else {@link #CATEGORY_FAIL_SLOT_LORE} while a failed book takes a place, else the lore
+     * of {@link #CATEGORY_TEXT}.
+     *
+     * @param chances whether books have percents
+     * @param failTakesSlot whether a book that fails without destroying takes a place
+     */
+    public static String categoryLore(boolean chances, boolean failTakesSlot) {
+        if (!chances) {
+            return CATEGORY_NO_CHANCES_LORE;
+        }
+        return failTakesSlot ? CATEGORY_FAIL_SLOT_LORE : CATEGORY_TEXT + ".lore";
     }
 
     /** The action of the button that sells the category {@code categoryId}. */

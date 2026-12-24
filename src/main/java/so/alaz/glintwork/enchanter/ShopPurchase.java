@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
@@ -35,6 +36,7 @@ public final class ShopPurchase<I> {
     private final Supplier<EnchantmentRegistry> enchantments;
     private final Function<Book, I> items;
     private final RandomGenerator random;
+    private final BooleanSupplier chances;
     private final ShopCheckout checkout;
 
     /**
@@ -64,10 +66,31 @@ public final class ShopPurchase<I> {
                         Function<Exchange, CompletableFuture<ExchangeResult>> exchanges, PurchaseGuard guard,
                         RandomGenerator random, BiFunction<UUID, ShopNotice, CompletableFuture<?>> tell,
                         BiConsumer<String, Throwable> errors) {
+        this(categories, enchantments, items, exchanges, guard, random, tell, errors, () -> true);
+    }
+
+    /**
+     * @param categories the categories in effect
+     * @param enchantments the enchantments in effect
+     * @param items makes the item of a book
+     * @param exchanges runs an exchange and gives how it ended
+     * @param guard holds the purchase in flight of each player
+     * @param random draws the book
+     * @param tell delivers a notice to a player; its future completes, with a failure or without, once the notice
+     *     is delivered or cannot be
+     * @param errors takes each failure with the name of its source
+     * @param chances whether books have percents, read at each purchase
+     */
+    public ShopPurchase(Supplier<Categories> categories, Supplier<EnchantmentRegistry> enchantments,
+                        Function<Book, I> items,
+                        Function<Exchange, CompletableFuture<ExchangeResult>> exchanges, PurchaseGuard guard,
+                        RandomGenerator random, BiFunction<UUID, ShopNotice, CompletableFuture<?>> tell,
+                        BiConsumer<String, Throwable> errors, BooleanSupplier chances) {
         this.categories = categories;
         this.enchantments = enchantments;
         this.items = items;
         this.random = random;
+        this.chances = chances;
         this.checkout = new ShopCheckout("shop:", exchanges, guard, tell, errors);
     }
 
@@ -91,10 +114,11 @@ public final class ShopPurchase<I> {
             if (!category.equals(shown)) {
                 return new ShopCheckout.Refuse(ShopNotices.changed());
             }
-            Book book = ShopDraw.draw(category, pool, random);
+            boolean percents = chances.getAsBoolean();
+            Book book = ShopDraw.draw(category, pool, random, percents);
             Goods goods = SlotGoods.of(buyer.slots()).give(items.apply(book)).build();
             return new ShopCheckout.Order(category.currency(), category.cost(), goods,
-                result -> ShopNotices.of(result, category, book));
+                result -> ShopNotices.of(result, category, book, percents));
         });
     }
 }

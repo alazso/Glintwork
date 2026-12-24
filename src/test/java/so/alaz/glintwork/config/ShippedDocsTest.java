@@ -708,6 +708,34 @@ class ShippedDocsTest {
         assertThat(plugin.substring(hint, announced)).containsOnlyOnce(";").doesNotContain("return");
     }
 
+    @Test
+    void theKitMenuFileSaysWhatAMistakeDoesAndHowAToggleServesTouchScreens() throws IOException {
+        String text = comments("src/main/resources/menus/kits.yml");
+
+        assertThat(text).startsWith("# The layout of the kit menu that /glintwork kits opens")
+            .contains("Names and lore are not written here. They are in the lang files under gui.kits and"
+                + " gui.kit-preview, and the name and description of each kit under kit.")
+            .contains("A left click on a kit claims it and a right click shows what it gives.")
+            .contains("by the order key of its kit file, lower first, then by id.")
+            .contains("A mistake in this file never disables Glintwork. When the server starts with one, the kit"
+                + " menu stays closed until the mistake is fixed and /glintwork reload is run")
+            .contains("/glintwork kits give, claim and reset keep working")
+            .contains("At a reload, a file with a mistake is not applied and the menus keep their last layout.")
+            .contains("for players who cannot right click, such as on a touch screen");
+        assertThat(read("src/main/resources/menus/kits.yml").lines())
+            .allSatisfy(line -> assertThat(line.length()).isLessThanOrEqualTo(120));
+    }
+
+    @Test
+    void theConfigSaysPlayersClaimKitsFromTheMenuAndThatGkitzOpensIt() throws IOException {
+        String text = comments("src/main/resources/config.yml");
+
+        assertThat(text).contains("Kits: the files of the kits folder, claimed from the kit menu of /glintwork kits.")
+            .contains("Whether players can open the kit menu and claim kits, also through /glintwork kits claim.")
+            .contains("/gkitz opens the kit menu, /gkitz give claims a kit with every check and /gkitz reset ends"
+                + " a wait.");
+    }
+
     /** The description of the enchantment {@code id} in the shipped English language file. */
     private static String description(String id) {
         return YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml").toFile())

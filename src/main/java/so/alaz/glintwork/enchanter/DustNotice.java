@@ -77,6 +77,11 @@ public record DustNotice(boolean done, String key, Map<String, String> tags, Map
         return new DustNotice(false, Objects.requireNonNull(plan.message(), "message"), plan.tags(), Map.of());
     }
 
+    /** The notice with the message {@code key} for a dust that is not used. Nothing was taken. */
+    public static DustNotice refused(String key) {
+        return new DustNotice(false, key, Map.of(), Map.of());
+    }
+
     /** The notice for a try that failed before anything was taken. */
     public static DustNotice error() {
         return new DustNotice(false, Refusal.Reason.ERROR.key(), Map.of(), Map.of());

@@ -25,8 +25,10 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
@@ -60,6 +62,8 @@ import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.BlacksmithPlan;
 import so.alaz.glintwork.enchanter.DustApply;
 import so.alaz.glintwork.enchanter.DustNotice;
+import so.alaz.glintwork.enchanter.Kit;
+import so.alaz.glintwork.enchanter.KitClaim;
 import so.alaz.glintwork.enchanter.LostBookNotice;
 import so.alaz.glintwork.enchanter.LostBookOpen;
 import so.alaz.glintwork.enchanter.MysteryDustOpen;
@@ -90,6 +94,12 @@ import so.alaz.glintwork.gui.InfoFile;
 import so.alaz.glintwork.gui.InfoKind;
 import so.alaz.glintwork.gui.InfoLayouts;
 import so.alaz.glintwork.gui.InfoMenu;
+import so.alaz.glintwork.gui.KitPreviewKind;
+import so.alaz.glintwork.gui.KitPreviewMenu;
+import so.alaz.glintwork.gui.KitsFile;
+import so.alaz.glintwork.gui.KitsKind;
+import so.alaz.glintwork.gui.KitsLayouts;
+import so.alaz.glintwork.gui.KitsMenu;
 import so.alaz.glintwork.gui.ScramblerShow;
 import so.alaz.glintwork.gui.ShopFile;
 import so.alaz.glintwork.gui.ShopItemsKind;
@@ -189,6 +199,15 @@ final class Rig {
     volatile ShopSettings shopSettings = ShopSettings.DEFAULTS;
     volatile TinkererFile tinkererFile = tinkererFile();
     volatile InfoFile infoFile = infoFile(GROUPS.ids());
+    /** The kits in effect, by id, which a reload replaces as a whole. */
+    volatile Map<String, Kit> kits = Map.of();
+    volatile boolean kitsEnabled = true;
+    /** Whether {@code menus/kits.yml} read without a mistake, which lets the kit menu open. */
+    volatile boolean kitsOpen = true;
+    final KitRig.Store kitStore = new KitRig.Store();
+    final List<KitClaim.Claimed> kitClaims = Collections.synchronizedList(new ArrayList<>());
+    /** The materials of the item entries whose copy the preview of a kit asked for with a glint. */
+    final Set<String> kitGlints = ConcurrentHashMap.newKeySet();
     volatile BiConsumer<Player, TinkererNotice> tinkererAfter = (player, notice) -> { };
     volatile BiConsumer<Player, BlacksmithNotice> blacksmithAfter = (player, notice) -> { };
     final ReviewList reviews = new ReviewList(List.of(), line -> { }, line -> { },
@@ -233,8 +252,12 @@ final class Rig {
      * @param items what the buttons of the shop for items other than books need
      */
     record MenuParts(TinkererMenu tinkerer, BlacksmithMenu blacksmith, InfoMenu infoMenu, ShopItemsMenu shopItems,
-                     Map<String, ShopMenu.Feature> features, BiConsumer<Player, Route> info, ShopMenu.Items items) {
+                     Map<String, ShopMenu.Feature> features, BiConsumer<Player, Route> info, ShopMenu.Items items,
+                     KitsMenu kits) {
     }
+
+    /** The layout of the kit menu and of the preview of a kit, as the jar ships it. */
+    static final KitsFile KITS_FILE = kitsFile();
 
     /** The layout file of the shop the page of items for sale reads: its filler and the item of a lost book. */
     static final ShopFile SHOP_FILE = new ShopFile(3, "gray_stained_glass_pane", "barrier", List.of(), List.of());
@@ -271,13 +294,15 @@ final class Rig {
         dustApply = new DustApply<>((item, book) -> Stacks.held(Stacks.book(book) + "*" + item.getAmount()),
             coordinator::run, guard, tell(DustNotice::key, DustNotice::done), this::error);
         dustOpen = new MysteryDustOpen<>(() -> dustSettings, dust -> Stacks.held(Stacks.dust(dust) + "*1"),
-            coordinator::run, guard, draws, tell(DustNotice::key, DustNotice::done), this::error);
+            coordinator::run, guard, draws, tell(DustNotice::key, DustNotice::done), this::error,
+            () -> bookSettings.chances());
         lostBookOpen = new LostBookOpen<>(() -> categories, () -> enchantments, Rig::book, coordinator::run, guard,
-            draws, tell(LostBookNotice::key, LostBookNotice::opened), this::error);
+            draws, tell(LostBookNotice::key, LostBookNotice::opened), this::error, () -> bookSettings.chances());
         BiFunction<UUID, ScrollNotice, CompletableFuture<?>> tellScroll = tell(ScrollNotice::key, ScrollNotice::done);
         scrollApply = new ScrollApply<>(() -> scrollSettings,
             id -> enchantments.find(id).filter(definition -> definition.enabled()).isPresent(), draws,
-            Rig::changed, Rig::book, coordinator::run, guard, tellScroll, this::error);
+            Rig::changed, Rig::book, coordinator::run, guard, tellScroll, this::error,
+            () -> bookSettings.chances());
         scramblerShow = new ScramblerShow(() -> scramblerSettings, draws, online -> { },
             online -> bukkit.screen(area(online.getUniqueId())).top() == Board.Top.OWN,
             (online, reel) -> scramblerMenu.accept(online, reel));
@@ -289,9 +314,9 @@ final class Rig {
             });
         scramblerApply = new ScramblerApply<>(() -> categories, () -> enchantments, draws,
             (item, book) -> Stacks.held(Stacks.book(book) + "*" + item.getAmount()), coordinator::run, guard,
-            tellScrambler, this::error);
+            tellScrambler, this::error, () -> bookSettings.chances());
         purchase = new ShopPurchase<>(() -> categories, () -> enchantments, Rig::book, coordinator::run, guard, draws,
-            tell(ShopNotice::key, ShopNotice::bought), this::error);
+            tell(ShopNotice::key, ShopNotice::bought), this::error, () -> bookSettings.chances());
         itemPurchase = new ShopItemPurchase<>(this::offers, Rig::item, coordinator::run, guard,
             tell(ShopNotice::key, ShopNotice::bought), this::error);
         eligibility = new Eligibility(() -> enchantments, () -> GROUPS, () -> enchantSettings, line -> { });
@@ -310,7 +335,7 @@ final class Rig {
             return true;
         });
         redeem = new XpBottleRedeem<>(coordinator::run, guard, tellTinkerer, this::error);
-        sale = new TinkererSale<>(() -> tinkererFile, points -> Stacks.held(Stacks.bottle(points) + "*1"),
+        sale = new TinkererSale<>(this::tinkererRates, points -> Stacks.held(Stacks.bottle(points) + "*1"),
             (dust, count) -> Stacks.held(Stacks.dust(dust) + "*" + count), coordinator::run, guard, tellTinkerer,
             this::error);
         BiFunction<UUID, SlotCrystalNotice, CompletableFuture<?>> tellCrystal =
@@ -323,7 +348,7 @@ final class Rig {
             coordinator::run, guard, tellProtection, this::error);
         forge = new BlacksmithForge<>(Rig::piece, Rig::result, eligibility, () -> enchantments,
             () -> blacksmithSettings, () -> bookSettings.upgrade(), coordinator::run, guard, tellBlacksmith,
-            this::error);
+            this::error, () -> bookSettings.chances());
         events.add(new HandOpenListener<>(Stacks::lostBook, () -> standby,
             (player, slot, held, category) -> lostBookOpen.open(holder(player), slot, held, category)));
         events.add(new DustListener(dusts, books, () -> standby,
@@ -361,7 +386,15 @@ final class Rig {
 
     /** The items for sale besides books, as the categories, the enchantments and the shop settings now say. */
     ShopOffers offers() {
-        return ShopOffers.of(categories, enchantments, shopSettings);
+        return ShopOffers.of(categories, enchantments, shopSettings, bookSettings.chances());
+    }
+
+    /**
+     * The rates of the tinkerer in effect: those of the file, with mystery dust handed
+     * out while books have percents.
+     */
+    TinkererFile tinkererRates() {
+        return tinkererFile.withDust(bookSettings.chances());
     }
 
     /** The name of the item {@code offer} sells. */
@@ -396,7 +429,7 @@ final class Rig {
      * @param messages the messages of the menus
      */
     MenuParts menus(Menus menus, Messages messages) {
-        TinkererMenu tinkerer = new TinkererMenu(menus, () -> tinkererFile, Rig::payout, sale, Rig::holder, messages,
+        TinkererMenu tinkerer = new TinkererMenu(menus, this::tinkererRates, Rig::payout, sale, Rig::holder, messages,
             tellTinkerer, () -> standby);
         menus.register(tinkerer);
         events.addBefore(scrollListener, tinkerer);
@@ -423,16 +456,36 @@ final class Rig {
             offer -> Stacks.stack(itemName(offer) + "*1"), itemPurchase, BukkitSlots::new, () -> SHOP_FILE, messages,
             () -> standby);
         menus.register(shopItems);
+        KitClaim<ItemStack> kitClaim = new KitClaim<>(() -> kits, kitStore, KitRig.CLOCK, () -> enchantments,
+            (item, levels) -> KitRig.stacks(item, levels).map(texts -> texts.stream().map(Stacks::held).toList()),
+            random, () -> standby, () -> kitsEnabled, coordinator::run, guard, tell(ShopNotice::key,
+                ShopNotice::bought), kitClaims::add, this::error);
+        Function<Player, KitClaim.Receiver<ItemStack>> receivers = player -> new KitClaim.Receiver<>(
+            player.getUniqueId(), player.getName(), new BukkitSlots(player), player::hasPermission, () -> false);
+        KitsMenu kitsMenu = new KitsMenu(menus, () -> kits, kitClaim, receivers, new KitsMenu.Parts(() -> standby,
+            () -> kitsEnabled, () -> kitsOpen, messages, (icon, glow, name) -> Optional.empty()));
+        menus.register(kitsMenu);
+        menus.register(new KitPreviewMenu(menus, () -> kits, kitClaim, receivers, () -> enchantments,
+            (item, glint) -> {
+                if (glint) {
+                    kitGlints.add(item.material());
+                }
+                return Optional.of(Stacks.stack(item.material() + "*1"));
+            }, messages));
         return new MenuParts(tinkerer, blacksmith, info, shopItems, Map.of(
             BlacksmithKind.MENU, new ShopMenu.Feature(BlacksmithMenu.PERMISSION, blacksmith::open),
             ShopKind.TINKERER, new ShopMenu.Feature(TinkererMenu.PERMISSION, tinkerer::open)), info::open,
-            new ShopMenu.Items(this::offers, itemPurchase, shopItems::open, BukkitSlots::new));
+            new ShopMenu.Items(this::offers, itemPurchase, shopItems::open, BukkitSlots::new), kitsMenu);
     }
 
-    /** The layouts of the tinkerer, the blacksmith, the info menu and the page of items for sale, by kind. */
+    /**
+     * The layouts of the tinkerer, the blacksmith, the info menu, the page of items for sale, the kit menu and the
+     * preview of a kit, by kind.
+     */
     Map<String, MenuLayout> layouts() {
         return Map.of(TinkererKind.MENU, TinkererMenu.layout(), InfoKind.MENU, InfoLayouts.layout(infoFile),
-            BlacksmithKind.MENU, BlacksmithMenu.layout(), ShopItemsKind.MENU, ShopItemsMenu.layout(SHOP_FILE));
+            BlacksmithKind.MENU, BlacksmithMenu.layout(), ShopItemsKind.MENU, ShopItemsMenu.layout(SHOP_FILE),
+            KitsKind.MENU, KitsLayouts.list(KITS_FILE), KitPreviewKind.MENU, KitsLayouts.preview(KITS_FILE));
     }
 
     /**
@@ -642,6 +695,15 @@ final class Rig {
         }
     }
 
+    private static KitsFile kitsFile() {
+        try {
+            return KitsFile.read(StrictYaml.parse(resource("/" + KitsFile.NAME), KitsFile.NAME), KitsFile.NAME,
+                name -> Material.matchMaterial(name) != null);
+        } catch (ConfigLoadException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
     private static InfoFile infoFile(Set<String> groups) {
         try {
             return InfoFile.read(StrictYaml.parse(resource("/menus/info.yml"), InfoFile.NAME), InfoFile.NAME, groups,
@@ -661,6 +723,7 @@ final class Rig {
 
     private void readers() {
         when(books.read(any())).thenAnswer(call -> Stacks.book(call.<ItemStack>getArgument(0)));
+        when(books.sure()).thenAnswer(call -> !bookSettings.chances());
         when(books.name(anyString())).thenAnswer(call -> Component.text(call.<String>getArgument(0)));
         when(books.apply(any(Book.class), anyInt(), any(ItemStack.class), any(), anyBoolean())).thenAnswer(call -> {
             Book book = call.getArgument(0);

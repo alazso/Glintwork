@@ -30,6 +30,11 @@ public record Book(String enchantment, int level, int success, int destroy) {
         }
     }
 
+    /** A book of {@code enchantment} at {@code level} with 100 success and 0 destroy. */
+    public static Book sure(String enchantment, int level) {
+        return new Book(enchantment, level, 100, 0);
+    }
+
     /**
      * The outcome for one roll, with the odds of rolling success first and destroy only for a book that fails: a
      * roll under {@code success} succeeds, the rolls from {@code success} up to 100 fail, and the first

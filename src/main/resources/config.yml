@@ -107,6 +107,24 @@ books:
   fail-takes-slot: true
   # Whether a player in creative mode may apply a book.
   creative: false
+  # Whether books have a success percent and a destroy percent. Set it to false to turn both off: every book
+  # that may go on an item always goes on and never destroys, whatever percents it was made with, and no
+  # percent shows on a book, in a menu or in a message. The limit of an item, conflicts and permissions still
+  # refuse a book. While it is false:
+  # - A new book is stored with 100 success and 0 destroy, so it stays that way if you set this back to true.
+  #   A book the blacksmith makes from two books is the exception: it stores the lower success of the two
+  #   and the higher destroy of those that can fail. A book that exists already keeps its stored percents:
+  #   they are hidden, and they count again after you set this back to true. Two such books with different
+  #   stored percents look alike and do not stack. The text on a book a player holds is brought in line
+  #   when the player joins, opens a container or closes an inventory.
+  # - The shop sells no dust and no scrambler, and the tinkerer takes no book while tinkerer.yml pays books
+  #   in mystery-dust. Dust and scramblers that players hold stay in their inventories and do nothing: a
+  #   click with one is refused, a mystery dust is not opened, and nothing is taken.
+  # - The black scroll gives its book without drawing percents. books.fail-takes-slot, books.upgrade-destroy
+  #   and the white scroll have nothing to act on, since no book fails.
+  # /glintwork dust and /glintwork scrambler still give the items, and /glintwork book still stores the
+  # percents you type. This is read again at /glintwork reload.
+  chances: true
 
 # Lost books. A lost book names a category, and a right click with it in the hand turns it into one random
 # enabled book of that category, with a level, a success percent and a destroy percent from categories.yml.
@@ -221,7 +239,7 @@ info:
   # does. The click changes nothing: the book is not used, and a block that answers a click still gets it.
   book-right-click: true
 
-# Kits: the files of the kits folder, claimed from /glintwork kits.
+# Kits: the files of the kits folder, claimed from the kit menu of /glintwork kits.
 kits:
   # Whether players can open the kit menu and claim kits, also through /glintwork kits claim.
   # /glintwork kits give and reset work either way.
@@ -229,9 +247,10 @@ kits:
 
 # The command names of CrazyEnchantments, for a server that moved from it. With ce-aliases on, /ce, /enchanter
 # and /crazyenchantments run /glintwork with the arguments in the order CrazyEnchantments 2.9.0 took them, and
-# /tinkerer, /tinker, /blacksmith, /bsmith and /bs open the tinkerer and the blacksmith. A name another plugin
-# has stays with that plugin, and none is used while CrazyEnchantments is on the server. Each command asks for
-# the Glintwork permission of the command it runs: /glintwork import crazyenchantments permissions lists them.
+# /tinkerer, /tinker, /blacksmith, /bsmith and /bs open the tinkerer and the blacksmith. /gkitz opens the kit
+# menu, /gkitz give claims a kit with every check and /gkitz reset ends a wait. A name another plugin has stays
+# with that plugin, and none is used while CrazyEnchantments is on the server. Each command asks for the
+# Glintwork permission of the command it runs: /glintwork import crazyenchantments permissions lists them.
 # /glintwork import crazyenchantments apply turns this on. Read when the server starts.
 import:
   ce-aliases: false

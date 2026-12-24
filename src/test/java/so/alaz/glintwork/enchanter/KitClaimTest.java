@@ -405,6 +405,52 @@ class KitClaimTest {
     }
 
     @Test
+    void aClaimOfTheKitAMenuShowedRefusesAKitThatChangedOrWentSinceAndBuildsNothing() throws ConfigLoadException {
+        Kit shown = kits.get("scout");
+        Kit snack = kits.get("snack");
+        kits.put("scout", KitFixtures.kit("scout", SCOUT.replace("cooldown: 1h", "cooldown: 2h")));
+        kits.remove("snack");
+
+        assertThat(claim.claim(steve(), shown, ended::add)).isTrue();
+        assertThat(claim.claim(steve(), snack, ended::add)).isTrue();
+
+        assertThat(ended).extracting(ShopNotice::key).containsExactly("kits.refused.changed", "kits.refused.gone");
+        assertThat(notices).extracting(ShopNotice::key).containsExactly("kits.refused.changed", "kits.refused.gone");
+        assertThat(exchanges).isEmpty();
+        assertThat(built).isEmpty();
+        assertThat(guard.held(STEVE)).isFalse();
+    }
+
+    @Test
+    void aReloadWhileTheGateOfAMenuClaimIsAskedLeavesTheKitAsShownAndItsRuleRefusesIt() throws ConfigLoadException {
+        Kit shown = kits.get("scout");
+        Kit edited = KitFixtures.kit("scout", SCOUT.replace("cooldown: 1h", "cooldown: 2h"));
+        KitClaim.Receiver<String> steve = new KitClaim.Receiver<>(STEVE, "Steve", slots, permission -> {
+            kits.put("scout", edited);
+            return held.contains(permission);
+        }, () -> dead);
+
+        assertThat(claim.claim(steve, shown, ended::add)).isTrue();
+
+        assertThat(exchanges).singleElement().satisfies(exchange -> {
+            assertThat(exchange.goods().describe()).startsWith("kit scout until " + NOW.plus(Duration.ofHours(1)));
+            assertThat(exchange.policy().get()).map(Refusal::messageKey).contains("kits.refused.changed");
+        });
+    }
+
+    @Test
+    void aClaimOfTheKitAMenuShowedThatIsStillInEffectRunsAsAClaimByItsId() {
+        assertThat(claim.claim(steve(), kits.get("scout"), ended::add)).isTrue();
+
+        assertThat(exchanges).hasSize(1);
+        assertThat(exchanges.getFirst().kind()).isEqualTo("kit");
+        assertThat(ended).extracting(ShopNotice::key).containsExactly("kits.claimed");
+
+        held.clear();
+        assertThat(exchanges.getFirst().policy().get()).map(Refusal::messageKey).contains("kits.refused.permission");
+    }
+
+    @Test
     void theGateOfTheClaimIsThereForAMenu() {
         assertThat(claim.gate().refusal(new KitGate.Claimer(STEVE, held::contains), "scout")).isEmpty();
     }

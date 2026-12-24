@@ -5,6 +5,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
@@ -32,10 +33,13 @@ public final class ScramblerApply<I> {
 
     /** The name of the exchange in the log. */
     public static final String KIND = "scrambler";
+    /** The key of the message for a scrambler clicked on a book while books have no percents. */
+    public static final String NO_CHANCES = "scrambler.refused.no-chances";
 
     private final Supplier<Categories> categories;
     private final Supplier<EnchantmentRegistry> enchantments;
     private final RandomGenerator random;
+    private final BooleanSupplier chances;
     private final BiFunction<I, Book, I> rewrite;
     private final InPlaceExchange<ScramblerNotice> exchange;
 
@@ -105,10 +109,31 @@ public final class ScramblerApply<I> {
                           Function<Exchange, CompletableFuture<ExchangeResult>> exchanges, PurchaseGuard guard,
                           BiFunction<UUID, ScramblerNotice, CompletableFuture<?>> tell,
                           BiConsumer<String, Throwable> errors) {
+        this(categories, enchantments, random, rewrite, exchanges, guard, tell, errors, () -> true);
+    }
+
+    /**
+     * @param categories the categories in effect
+     * @param enchantments the enchantments in effect
+     * @param random draws the new rates
+     * @param rewrite gives the item of a book with new rates: the item it was, and the book it is to be
+     * @param exchanges runs an exchange and gives how it ended
+     * @param guard holds the exchange in flight of each player
+     * @param tell delivers a notice to a player; its future completes, with a failure or without, once the notice
+     *     is delivered or cannot be
+     * @param errors takes each failure with the name of its source
+     * @param chances whether books have percents, read at each click
+     */
+    public ScramblerApply(Supplier<Categories> categories, Supplier<EnchantmentRegistry> enchantments,
+                          RandomGenerator random, BiFunction<I, Book, I> rewrite,
+                          Function<Exchange, CompletableFuture<ExchangeResult>> exchanges, PurchaseGuard guard,
+                          BiFunction<UUID, ScramblerNotice, CompletableFuture<?>> tell,
+                          BiConsumer<String, Throwable> errors, BooleanSupplier chances) {
         this.categories = categories;
         this.enchantments = enchantments;
         this.random = random;
         this.rewrite = rewrite;
+        this.chances = chances;
         this.exchange = new InPlaceExchange<>(KIND, exchanges, guard, tell, errors, ScramblerNotice::error);
     }
 
@@ -135,11 +160,11 @@ public final class ScramblerApply<I> {
     }
 
     /**
-     * {@link #plan(Target, boolean, Categories, EnchantmentRegistry, RandomGenerator)} with the categories and the
-     * enchantments in effect.
+     * {@link #plan(Target, boolean, Categories, EnchantmentRegistry, RandomGenerator, boolean)} with the
+     * categories, the enchantments and the book chances in effect.
      */
     public Plan plan(Target target, boolean creativeClick) {
-        return plan(target, creativeClick, categories.get(), enchantments.get(), random);
+        return plan(target, creativeClick, categories.get(), enchantments.get(), random, chances.getAsBoolean());
     }
 
     /**
@@ -198,6 +223,21 @@ public final class ScramblerApply<I> {
         Book next = new Book(book.enchantment(), book.level(), within(category.get().success(), random),
             within(category.get().destroy(), random));
         return new Plan(Outcome.APPLIED, book, next, category.get(), null);
+    }
+
+    /**
+     * {@link #plan(Target, boolean, Categories, EnchantmentRegistry, RandomGenerator)} while {@code chances}
+     * holds. Otherwise a click that would be refused or applied is refused with {@link #NO_CHANCES}, and
+     * {@code random} is not asked.
+     *
+     * @param creativeClick whether the click was made in the creative inventory
+     * @param chances whether books have percents
+     */
+    public static Plan plan(Target target, boolean creativeClick, Categories categories,
+                            EnchantmentRegistry enchantments, RandomGenerator random, boolean chances) {
+        boolean used = target.book() != null && (target.own() || creativeClick);
+        return chances || !used ? plan(target, creativeClick, categories, enchantments, random)
+            : refused(NO_CHANCES);
     }
 
     private static int within(IntRange range, RandomGenerator random) {

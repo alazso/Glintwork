@@ -7,6 +7,21 @@ All notable changes to Glintwork are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Book chances can be turned off. With `books.chances: false` in `config.yml`, every book that
+  may go on an item always goes on and never destroys, and no success or destroy percent shows
+  on a book, in a menu or in a message. The limit of an item, conflicts and permissions still
+  refuse a book. New books are stored with 100 success and 0 destroy, except that a book the
+  blacksmith makes from two books stores the lower success and the higher destroy of the two.
+  Books that exist already keep their stored percents, hidden, and those count again when the
+  key is set back to `true`; two such books with different stored percents look alike and do
+  not stack. The text on a book is brought in line when its holder joins, opens a container or
+  closes an inventory. The shop sells no dust and no scrambler while chances are off, and the
+  tinkerer takes no book that `tinkerer.yml` pays in mystery dust. Dust and scramblers that
+  players hold stay in their inventories and do nothing: a click with one is refused and
+  nothing is taken. The black scroll gives its book without percents. The default, `true`,
+  changes nothing, and a `config.yml` without the key reads as `true`. The key is read again at
+  `/glintwork reload`. New texts in `lang/en.yml` for the lines without percents are added to
+  an existing file.
 - Glintwork now keeps a database file, `glintwork.db`, in its folder, for kit cooldowns.
   Nothing is downloaded for it. A database that cannot be opened is named in one line of the
   server log, and the rest of the plugin runs as before. `/glintwork diagnostics` shows its
@@ -22,7 +37,40 @@ All notable changes to Glintwork are documented here. The format follows
   break a rule of Glintwork, such as a level above the highest level, is a mistake unless the
   item has `bypass-policy: true`. A name or lore line with an old colour code (the section
   sign) is a mistake too. `/glintwork diagnostics` counts the kits and holds the kit files.
-  New in `config.yml`: `kits.enabled`. Kits cannot be claimed yet.
+  New in `config.yml`: `kits.enabled`.
+- Kit commands. `/glintwork kits give <kit> [player]` hands a kit to a player without asking
+  for the kit permission or the wait, and starts no wait. `/glintwork kits claim <kit>
+  [player]` claims a kit for a player as that player would: the player needs
+  `glintwork.kit.<id>`, a running wait refuses the claim, and the claim starts the wait.
+  `/glintwork kits reset <kit> <player>` ends a wait, also for a player who is offline, by
+  name or by id. A kit is given whole or not at all: an inventory without room refuses it,
+  nothing is dropped and no wait starts. With `auto-equip`, armor goes on only where the
+  armor slot is empty, and a worn piece is never replaced. A dead player gets no kit. The
+  commands of a kit run from the console once its items are given, and one that fails is
+  named in the server log. The sender reads how a give or a claim ended; a remote console
+  finds that line in the server console. `kits claim` follows `kits.enabled`, `kits give` and
+  `kits reset` work either way. A kit whose file has a mistake is answered with a line that
+  names `/glintwork validate`. Players claim on their own from the kit menu below. New
+  permissions: `glintwork.admin.kits.give`, `glintwork.admin.kits.claim` and
+  `glintwork.admin.kits.reset` (operators, part of `glintwork.admin.*`); `glintwork.kit.*`
+  (operators), where a `glintwork.kit.<id>` that is set for a player decides for that kit;
+  and `glintwork.bypass.kit-cooldown` (nobody by default, operators included), which lets a
+  player claim while a wait runs.
+- The kit menu. `/glintwork kits` opens it for a player with the new permission
+  `glintwork.player.kits` (everyone, part of `glintwork.player.*`). It lists every kit that is
+  switched on, and each kit says whether the player can claim it now, how long the wait still
+  runs, or that the player lacks its permission. A left click claims a kit and a right click
+  shows what it gives: the items of a claim, then the items it only shows, with the
+  enchantments and the amounts, as copies that no click can take. A button switches what a
+  left click does, for players who cannot right click, such as on a touch screen, and the
+  preview has a button that claims the kit. A kit that a reload changed or took away while
+  the menu was open is never given as it was shown. The new file `menus/kits.yml` lays out
+  both menus. A mistake found in it when the server starts keeps only the kit menu closed
+  until it is fixed and `/glintwork reload` is run; at a reload the menus keep their last
+  layout. The log names the mistake. With `import.ce-aliases`, `/gkitz` opens the menu,
+  `/gkitz give <kit> [player]` claims a kit with every check and
+  `/gkitz reset <kit> <player>` ends a wait. `/glintwork import crazyenchantments permissions`
+  now maps the kit permissions of CrazyEnchantments, with kit names turned into kit ids.
 
 ## [0.4.0] - 2026-12-23
 

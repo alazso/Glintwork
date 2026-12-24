@@ -58,7 +58,9 @@ class GrantLinesTest {
             group("staff", "crazyenchantments.admin")))
             .containsExactly("lp group staff permission set glintwork.bypass.aura true",
                 "lp group staff permission set glintwork.admin.blacksmith true",
-                "lp group staff permission set glintwork.bypass.wings true");
+                "lp group staff permission set glintwork.bypass.wings true",
+                "lp group staff permission set glintwork.bypass.kit-cooldown true",
+                "lp group staff permission set glintwork.kit.* true");
     }
 
     @Test
@@ -73,14 +75,14 @@ class GrantLinesTest {
     @Test
     void whatGetsNoCommandGetsALineThatSaysWhy() {
         assertThat(lines(new GrantLines.Held(true, "vip", "crazyenchantments.book", true, true, Map.of()),
-            group("vip", "crazyenchantments.*"), group("vip", "crazyenchantments.gkitz"),
+            group("vip", "crazyenchantments.*"), group("vip", "crazyenchantments.gkitz.give"),
             group("vip", "crazyenchantments.limit.5000"), group("vip", "crazyenchantments.nothing.deny"),
             user("Steve", "crazyenchantments.typo")))
             .containsExactly(
                 "group vip holds crazyenchantments.*: a wildcard has no line. Give the Glintwork permissions it"
                     + " should stand for by hand.",
                 "group vip holds crazyenchantments.book for a limited time: no line is written for it.",
-                "group vip holds crazyenchantments.gkitz: no Glintwork permission stands for it.",
+                "group vip holds crazyenchantments.gkitz.give: no Glintwork permission stands for it.",
                 "group vip holds crazyenchantments.limit.5000: Glintwork reads a number from 0 to 1000. Give"
                     + " glintwork.limit.<n> or glintwork.base-limit.<n> by hand.",
                 "group vip holds crazyenchantments.nothing.deny: nothing is not an enchantment of CrazyEnchantments"
@@ -90,14 +92,14 @@ class GrantLinesTest {
 
     @Test
     void commandsComeBeforeTheOtherLinesAndGroupsBeforePlayers() {
-        assertThat(lines(user("Alex", "crazyenchantments.gkitz"), user("Alex", "crazyenchantments.add"),
+        assertThat(lines(user("Alex", "crazyenchantments.gkitz.give"), user("Alex", "crazyenchantments.add"),
             group("b", "crazyenchantments.spawn"), group("b", "crazyenchantments.dust"),
             group("a", "crazyenchantments.scroll")))
             .containsExactly("lp group a permission set glintwork.admin.scroll true",
                 "lp group b permission set glintwork.admin.dust true",
                 "lp user Alex permission set glintwork.admin.add true",
                 "group b holds crazyenchantments.spawn: no Glintwork permission stands for it.",
-                "user Alex holds crazyenchantments.gkitz: no Glintwork permission stands for it.");
+                "user Alex holds crazyenchantments.gkitz.give: no Glintwork permission stands for it.");
     }
 
     @Test

@@ -154,6 +154,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             book.upgradeBreaksEnchantment() ? "enchantment" : "item");
         Boolean slot = or(reader, "books.fail-takes-slot", OptionTypes.bool(), book.failTakesSlot());
         Boolean creative = or(reader, "books.creative", OptionTypes.bool(), book.creative());
+        Boolean chances = or(reader, "books.chances", OptionTypes.bool(), book.chances());
         String language = or(reader, "locale.default", LANGUAGE, LocaleSettings.DEFAULTS.fallback());
         Boolean perPlayer = or(reader, "locale.per-player", OptionTypes.bool(), LocaleSettings.DEFAULTS.perPlayer());
         Boolean grindstone =
@@ -260,7 +261,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             LoreSettings.Sort.valueOf(sort.toUpperCase(Locale.ROOT)), glint),
             new EngineSettings(targets, blocks, mobs, alliesPerPlayer, alliesPerChunk),
             new EnchantSettings(baseLimit, limit, vanilla, permission, grindstone),
-            new BookSettings(upgrade, "enchantment".equals(loss), slot, creative),
+            new BookSettings(upgrade, "enchantment".equals(loss), slot, creative, chances),
             new LocaleSettings(language, perPlayer), new EconomySettings(provider, currency),
             new ShopSettings(table, shopItems),
             new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),

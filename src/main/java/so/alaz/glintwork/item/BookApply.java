@@ -63,7 +63,9 @@ public final class BookApply {
      * @param itemAmount the size of the stack of the item
      * @param verdict what the policy says about the enchantment of the book at its level on the item
      * @param creative whether the player is in creative mode
-     * @param roll gives a number from 0 inclusive to 100 exclusive; asked once, and only when nothing refuses
+     * @param settings the book rules. While their chances are off, a book that nothing refuses succeeds
+     * @param roll gives a number from 0 inclusive to 100 exclusive; asked once, and only when nothing refuses and
+     *     the chances of {@code settings} are on
      * @param free gives the places of the limit the item of a state has free for the applicant; asked only when a
      *     fail takes a place, with the state after it
      */
@@ -95,7 +97,8 @@ public final class BookApply {
         if (!verdict.allowed()) {
             return new Plan(Kind.REFUSED, state, verdict.messageKey(), details);
         }
-        return switch (book.band(roll.getAsDouble())) {
+        Book.Band band = settings.chances() ? book.band(roll.getAsDouble()) : Book.Band.SUCCESS;
+        return switch (band) {
             case SUCCESS -> new Plan(upgrade ? Kind.UPGRADED : Kind.ADDED,
                 state.with(book.enchantment(), book.level()), upgrade ? "book.upgraded" : "book.added", details);
             case FAIL -> {

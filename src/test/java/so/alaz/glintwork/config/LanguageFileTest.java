@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import so.alaz.glintwork.ce.CeFinalize;
 import so.alaz.glintwork.command.GlintworkCommand;
+import so.alaz.glintwork.command.KitDesk;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.Price;
@@ -51,6 +52,9 @@ import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.TraceLog;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.InfoKind;
+import so.alaz.glintwork.gui.KitButton;
+import so.alaz.glintwork.gui.KitPreviewKind;
+import so.alaz.glintwork.gui.KitsKind;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ShopItemsKind;
 import so.alaz.glintwork.gui.ShopKind;
@@ -262,6 +266,14 @@ class LanguageFileTest {
         wanted.addAll(List.of(KitGate.GONE, KitGate.CHANGED, KitGate.NO_PERMISSION, KitGate.UNAVAILABLE,
             KitNotices.CLAIMED, KitNotices.RECEIVED, KitNotices.DISABLED, KitNotices.REVERTED, KitNotices.CAPACITY,
             KitNotices.BROKEN, KitNotices.DEAD));
+        wanted.addAll(KitDesk.KEYS);
+        wanted.add("command.describe.kits");
+        wanted.add(GlintworkCommand.KITS_PLAYERS_ONLY);
+        wanted.addAll(Menus.keys(List.of(KitsKind.kind(), KitPreviewKind.kind())));
+        wanted.addAll(KitsKind.TEXTS);
+        wanted.addAll(KitButton.keys());
+        wanted.addAll(KitPreviewKind.TEXTS);
+        wanted.add("gui.kit-preview.claim.lore");
 
         assertThat(wanted).hasSizeGreaterThan(130).allSatisfy(key -> assertThat(english).contains(key));
     }
@@ -348,6 +360,7 @@ class LanguageFileTest {
         Map<String, String> lastLines = new TreeMap<>();
         lastLines.put(ShopKind.CATEGORY_TEXT + ".lore", "<green>Click to buy one book.");
         lastLines.put(ShopKind.CATEGORY_FAIL_SLOT_LORE, "<green>Click to buy one book.");
+        lastLines.put(ShopKind.CATEGORY_NO_CHANCES_LORE, "<green>Click to buy one book.");
         lastLines.put(ShopKind.SCRAMBLER_TEXT + ".lore", "<green>Click to buy one scrambler.");
         lastLines.put(ShopItemsKind.PRICE, "<green>Click to buy one.");
         Stream.concat(ShopKind.PAGES.stream(), Stream.of("blacksmith", ShopKind.TINKERER, ShopKind.INFO))
@@ -583,5 +596,56 @@ class LanguageFileTest {
         }
 
         assertThat(parsed).isEmpty();
+    }
+
+    @Test
+    void everyAnswerOfTheKitCommandsNamesOnlyWhatItIsGiven() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        Set<String> always = Set.of("kit", "player");
+
+        assertThat(KitDesk.KEYS).hasSizeGreaterThan(15).allSatisfy(key -> {
+            Set<String> allowed = new TreeSet<>(always);
+            if (key.equals("command.kits.capacity")) {
+                allowed.add("slots");
+            } else if (key.equals("command.kits.needs-review")) {
+                allowed.add("reference");
+            } else if (key.startsWith("command.kits.claim.cooldown.")) {
+                allowed.addAll(TimeLeft.of(1).tags().keySet());
+            }
+            assertThat(english).containsKey(key);
+            assertThat(allowed).as(key).containsAll(placeholders(english.get(key)));
+        });
+        assertThat(english.keySet().stream().filter(key -> key.startsWith("command.kits.")))
+            .containsExactlyInAnyOrderElementsOf(Stream.concat(KitDesk.KEYS.stream(),
+                Stream.of(GlintworkCommand.KITS_PLAYERS_ONLY, GlintworkCommand.KITS_MENU_DENIED)).toList());
+        assertThat(placeholders(english.get("command.kits.capacity"))).contains("slots", "player", "kit");
+        assertThat(placeholders(english.get("command.kits.claim.cooldown.days"))).contains("days", "hours");
+        assertThat(placeholders(english.get("command.kits.needs-review"))).contains("reference");
+        assertThat(english.get("command.describe.kits")).asString().contains("give", "claim", "reset");
+    }
+
+    @Test
+    void theLinesOfTheKitMenuNameOnlyWhatTheMenuGivesThem() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        Set<String> time = TimeLeft.of(1).tags().keySet();
+
+        assertThat(KitButton.keys()).hasSize(8).allSatisfy(key -> {
+            assertThat(english).containsKey(key);
+            assertThat(time).as(key).containsAll(placeholders(english.get(key)));
+        });
+        assertThat(placeholders(english.get("gui.kits.kit.cooldown.days"))).containsExactlyInAnyOrder("days",
+            "hours");
+        assertThat(placeholders(english.get("gui.kits.kit.name"))).containsExactly("kit");
+        assertThat(placeholders(english.get("gui.kits.kit.description"))).containsExactly("line");
+        assertThat(placeholders(english.get(KitPreviewKind.TITLE))).containsExactly("kit");
+        assertThat(placeholders(english.get(KitPreviewKind.ENCHANTMENT)))
+            .containsExactlyInAnyOrder("enchantment", "level");
+        assertThat(placeholders(english.get(KitPreviewKind.ENCHANTMENT_RANGE)))
+            .containsExactlyInAnyOrder("enchantment", "min", "max");
+        assertThat(placeholders(english.get(KitPreviewKind.ENCHANTMENT_MAYBE)))
+            .containsExactlyInAnyOrder("enchantment", "max");
+        assertThat(placeholders(english.get(KitPreviewKind.AMOUNT))).containsExactly("amount");
+        assertThat(placeholders(english.get("gui.kit-preview.claim.name"))).containsExactly("kit");
+        assertThat(english.get("command.describe.kits")).asString().startsWith("Opens the kit menu.");
     }
 }

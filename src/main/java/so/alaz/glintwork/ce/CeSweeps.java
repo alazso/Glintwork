@@ -304,7 +304,7 @@ public final class CeSweeps {
     }
 
     /** Whether the thread owns the block, both blocks or the entity that holds {@code container}. */
-    private boolean owned(Inventory container) {
+    public boolean owned(Inventory container) {
         if (container.getHolder(false) instanceof Entity entity) {
             return server.isOwnedByCurrentRegion(entity);
         }
