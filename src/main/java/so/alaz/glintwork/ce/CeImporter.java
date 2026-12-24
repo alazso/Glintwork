@@ -3,9 +3,11 @@ package so.alaz.glintwork.ce;
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -21,6 +23,7 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.config.TinkererFile;
+import so.alaz.glintwork.enchanter.KitLoader;
 import so.alaz.glintwork.gui.ShopFile;
 import so.alaz.taffy.config.AtomicWriter;
 import so.alaz.taffy.platform.ImportReport;
@@ -29,17 +32,18 @@ import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.Scheduler;
 
 /**
- * The import from the folder of CrazyEnchantments, which it only reads. It changes seven targets in the data folder
+ * The import from the folder of CrazyEnchantments, which it only reads. It changes nine targets in the data folder
  * of Glintwork: {@code categories.yml}, {@code config.yml}, {@code menus/shop.yml}, the definition files in the
  * {@code enchantments} folder, the language file of the default locale in the {@code lang} folder,
- * {@code groups.yml} and {@code tinkerer.yml}.
- * It keeps a copy of each file it changes in {@code backups/import}. {@code config.yml}, {@code Enchantments.yml},
- * {@code Enchantment-Types.yml}, {@code BlockList.yml}, {@code Tinker.yml} and {@code HeadMap.yml} are imported
- * apart and in that order, so that one of them missing or broken does not keep the others from being imported.
- * {@code groups.yml} is written once for {@code Enchantment-Types.yml} and {@code BlockList.yml} together, and the
- * language file once for the texts of {@code config.yml}, {@code Enchantments.yml} and {@code Tinker.yml}. When the
- * language file is not written, each of the three whose texts were staged for it gets a skipped line.
- * {@code GKitz.yml} and {@code Data.yml} are read and reported, and nothing of them is imported.
+ * {@code groups.yml}, {@code tinkerer.yml}, the kit files in the {@code kits} folder and {@code received-kits.txt}.
+ * It keeps a copy of each file it changes in {@code backups/import}; a kit file is only ever created, never changed.
+ * {@code config.yml}, {@code Enchantments.yml}, {@code Enchantment-Types.yml}, {@code BlockList.yml},
+ * {@code Tinker.yml}, {@code HeadMap.yml} and {@code GKitz.yml} are imported apart and in that order, so that one of
+ * them missing or broken does not keep the others from being imported. {@code groups.yml} is written once for
+ * {@code Enchantment-Types.yml} and {@code BlockList.yml} together, and the language file once for the texts of
+ * {@code config.yml}, {@code Enchantments.yml}, {@code Tinker.yml} and {@code GKitz.yml}. When the language file is
+ * not written, each of the four whose texts were staged for it gets a skipped line. {@code Data.yml} is read and
+ * reported, and nothing of it is imported.
  */
 public final class CeImporter implements Importer {
 
@@ -76,7 +80,7 @@ public final class CeImporter implements Importer {
      * @param text imports the names and descriptions of {@code Enchantments.yml}
      * @param groups imports {@code Enchantment-Types.yml}
      * @param config imports {@code config.yml}
-     * @param files imports {@code Tinker.yml}, {@code BlockList.yml} and {@code HeadMap.yml}
+     * @param files imports {@code Tinker.yml}, {@code BlockList.yml}, {@code HeadMap.yml} and {@code GKitz.yml}
      * @param locale gives the default locale as the settings write it
      * @param scheduler runs the file work off the server threads
      */
@@ -164,6 +168,17 @@ public final class CeImporter implements Importer {
     }
 
     /**
+     * What the import of {@code config.yml} leaves for the later steps.
+     *
+     * @param onDisk the ids of the categories {@code categories.yml} holds once the step is over, or none when the
+     *     step did not come to read it
+     * @param yaml the parsed {@code config.yml} of CrazyEnchantments, or {@code null} when it is missing or cannot be
+     *     read
+     */
+    private record Settings(Set<String> onDisk, @Nullable YamlConfiguration yaml) {
+    }
+
+    /**
      * Whether a staged file holds what the import staged.
      *
      * @param written whether the file was written, or would be on a dry run
@@ -216,6 +231,8 @@ public final class CeImporter implements Importer {
         ImportReport.Builder definitionTexts = ImportReport.builder();
         ImportReport.Builder tinker = ImportReport.builder();
         ImportReport.Builder tinkerTexts = ImportReport.builder();
+        ImportReport.Builder kits = ImportReport.builder();
+        ImportReport.Builder kitTexts = ImportReport.builder();
         StagedFile language = null;
         boolean others = false;
         String code = Messages.normalizeLocale(locale.get());
@@ -229,8 +246,9 @@ public final class CeImporter implements Importer {
         } catch (IOException failure) {
             settings.skipped(LANG + " could not be read: " + failure.getMessage());
         }
-        Set<String> onDisk = config(lang(language, others, settingsTexts), dryRun, backups, config, settings);
-        enchantments(lang(language, others, definitionTexts), dryRun, onDisk, backups, definitions);
+        Settings read = config(lang(language, others, settingsTexts), dryRun, backups, config, settings);
+        ConfigurationSection nodes = enchantments(lang(language, others, definitionTexts), dryRun, read.onDisk(),
+            backups, definitions);
         StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
         ImportReport.Builder types = ImportReport.builder();
         types(staged, types);
@@ -238,6 +256,8 @@ public final class CeImporter implements Importer {
         blocks(staged, backups, blocks);
         Committed committed = commit(staged, dryRun);
         tinker(lang(language, others, tinkerTexts), dryRun, backups, tinker);
+        String name = language == null ? LANG + "/" + code + ".yml" : language.name();
+        kits(read.yaml(), nodes, lang(language, others, kitTexts), name, dryRun, kits);
         Committed texts = language == null ? new Committed(false, null, false) : commit(language, dryRun);
         String held = language == null ? LANG : language.name();
         Set<String> shown = new LinkedHashSet<>();
@@ -253,12 +273,8 @@ public final class CeImporter implements Importer {
         ImportReport.Builder part = ImportReport.builder();
         heads(part);
         sections.add(section(CeKeys.HEADS, part.build()));
-        part = ImportReport.builder();
-        Parsed kits = optional(CeKits.KITS, "no kit", part);
-        if (kits != null) {
-            CeKits.kits(kits.yaml(), part);
-        }
-        sections.add(section(CeKits.KITS, part.build()));
+        sections.add(section(CeKeys.KITS, texts(kits.build(), kitTexts.build(), texts.written(),
+            texts.lost(held, "text of " + CeKeys.KITS), shown)));
         part = ImportReport.builder();
         Parsed data = optional(CeKits.DATA, "no kit cooldown", part);
         if (data != null) {
@@ -282,7 +298,8 @@ public final class CeImporter implements Importer {
 
     private CeSection section(String name, ImportReport lines) {
         return new CeSection(name, Files.isRegularFile(source.resolve(name)), lines,
-            name.equals(CeKits.DATA) ? CeKits.NO_COOLDOWNS : CeSection.NOTHING);
+            name.equals(CeKits.DATA) ? CeKits.NO_COOLDOWNS : name.equals(CeKeys.KITS) ? CeKitImport.NOTHING
+                : CeSection.NOTHING);
     }
 
     /** Writes the staged file {@code staged} unless the run is a dry run. */
@@ -406,20 +423,70 @@ public final class CeImporter implements Importer {
     }
 
     /**
+     * Imports {@code GKitz.yml} into the {@code kits} folder.
+     *
+     * @param settings the parsed {@code config.yml} of CrazyEnchantments, or {@code null}
+     * @param nodes the {@code Enchantments} section of its {@code Enchantments.yml}, or {@code null}
+     * @param lang where the texts go, which the step changes without writing the file, or {@code null} when no text
+     *     is imported
+     * @param name the name of the language file, such as {@code lang/en.yml}
+     */
+    private void kits(@Nullable YamlConfiguration settings, @Nullable ConfigurationSection nodes,
+                      CeLangImport.@Nullable Lang lang, String name, boolean dryRun, ImportReport.Builder report) {
+        Parsed parsed = optional(CeKeys.KITS, "no kit", report);
+        if (parsed == null) {
+            return;
+        }
+        Path folder = dataFolder.resolve(KitLoader.FOLDER);
+        Path definitions = dataFolder.resolve("enchantments");
+        CeKitImport.Store store = new CeKitImport.Store() {
+            @Override
+            public @Nullable String read(String id) throws IOException {
+                Path kit = folder.resolve(id + ".yml");
+                return Files.exists(kit) ? Files.readString(kit) : null;
+            }
+
+            @Override
+            public boolean create(String id, String text) throws IOException {
+                Files.createDirectories(folder);
+                try {
+                    AtomicWriter.create(folder.resolve(id + ".yml"), text);
+                    return true;
+                } catch (FileAlreadyExistsException taken) {
+                    return false;
+                }
+            }
+
+            @Override
+            public Set<String> received() throws IOException {
+                return KitLoader.received(dataFolder);
+            }
+
+            @Override
+            public void record(Collection<String> names) throws IOException {
+                KitLoader.record(dataFolder, names, dataFolder.resolve(BACKUPS), KEPT);
+            }
+        };
+        String file = name.substring(name.lastIndexOf('/') + 1);
+        String code = file.endsWith(".yml") ? file.substring(0, file.length() - ".yml".length()) : file;
+        files.kits(new CeKitImport.Source(parsed.yaml(), parsed.latin1(), settings, nodes),
+            new CeKitImport.Target(store, id -> Files.isRegularFile(definitions.resolve(id + ".yml")), lang, code),
+            dryRun, report);
+    }
+
+    /**
      * Imports the {@code config.yml} of CrazyEnchantments.
      *
      * @param lang where the texts go, which the step changes without writing the file, or {@code null} when no
      *     text is imported
      * @param wrap gives the file the step reads and writes in place of the {@code config.yml} of Glintwork
-     * @return the ids of the categories {@code categories.yml} holds once the step is over, or none when the step
-     *     did not come to read it
      */
-    private Set<String> config(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
-                               UnaryOperator<ImportFile> wrap, ImportReport.Builder report) {
+    private Settings config(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
+                            UnaryOperator<ImportFile> wrap, ImportReport.Builder report) {
         Path file = source.resolve(CONFIG);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no setting or category is imported.");
-            return Set.of();
+            return new Settings(Set.of(), null);
         }
         YamlConfiguration yaml = new YamlConfiguration();
         boolean latin1;
@@ -430,21 +497,21 @@ public final class CeImporter implements Importer {
         } catch (InvalidConfigurationException failure) {
             report.warning(CONFIG + " of CrazyEnchantments has errors, so no setting or category is imported: "
                 + failure.getMessage());
-            return Set.of();
+            return new Settings(Set.of(), null);
         } catch (IOException failure) {
             report.skipped(CONFIG + " of CrazyEnchantments could not be read: " + failure.getMessage());
-            return Set.of();
+            return new Settings(Set.of(), null);
         }
         try {
-            return config.run(yaml, latin1, new CeConfigImport.Targets(
+            return new Settings(config.run(yaml, latin1, new CeConfigImport.Targets(
                 file(dataFolder.resolve(CATEGORIES), CATEGORIES, backups),
                 wrap.apply(file(dataFolder.resolve(CONFIG), CONFIG, backups)),
-                file(dataFolder.resolve(SHOP), SHOP, backups)), lang, dryRun, report);
+                file(dataFolder.resolve(SHOP), SHOP, backups)), lang, dryRun, report), yaml);
         } catch (IOException failure) {
             report.skipped(CATEGORIES + ", " + CONFIG + (lang == null ? " or " + SHOP
                 : ", " + SHOP + " or " + lang.file().name()) + " could not be read or written: "
                 + failure.getMessage());
-            return Set.of();
+            return new Settings(Set.of(), yaml);
         }
     }
 
@@ -454,13 +521,15 @@ public final class CeImporter implements Importer {
      * @param lang where the names and descriptions go, which the step changes without writing the file, or
      *     {@code null} when no text is imported
      * @param onDisk the ids of the categories {@code categories.yml} holds
+     * @return the {@code Enchantments} section of the file, or {@code null} when it is missing or cannot be read
      */
-    private void enchantments(CeLangImport.@Nullable Lang lang, boolean dryRun, Set<String> onDisk, Path backups,
-                              ImportReport.Builder report) {
+    private @Nullable ConfigurationSection enchantments(CeLangImport.@Nullable Lang lang, boolean dryRun,
+                                                        Set<String> onDisk, Path backups,
+                                                        ImportReport.Builder report) {
         Path file = source.resolve(FILE);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no enchantment is imported.");
-            return;
+            return null;
         }
         ConfigurationSection section;
         boolean latin1;
@@ -473,14 +542,14 @@ public final class CeImporter implements Importer {
         } catch (InvalidConfigurationException failure) {
             report.warning(FILE + " of CrazyEnchantments has errors, so no enchantment is imported: "
                 + failure.getMessage());
-            return;
+            return null;
         } catch (IOException failure) {
             report.skipped(FILE + " could not be read or written: " + failure.getMessage());
-            return;
+            return null;
         }
         if (section == null) {
             report.warning(FILE + " of CrazyEnchantments has no Enchantments section.");
-            return;
+            return null;
         }
         Path folder = dataFolder.resolve("enchantments");
         enchantments.run(section, new CeEnchantmentImport.Store() {
@@ -496,13 +565,14 @@ public final class CeImporter implements Importer {
             }
         }, onDisk, dryRun, report);
         if (lang == null) {
-            return;
+            return section;
         }
         try {
             text.run(section, latin1, lang.file(), lang.others(), dryRun, lang.report());
         } catch (IOException failure) {
             report.skipped(lang.file().name() + " could not be read or written: " + failure.getMessage());
         }
+        return section;
     }
 
     /**

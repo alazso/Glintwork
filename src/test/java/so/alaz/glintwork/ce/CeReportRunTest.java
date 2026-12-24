@@ -302,22 +302,36 @@ class CeReportRunTest {
     }
 
     @Test
-    void anOwnerWithKitsReadsTheirNamesAndThatTheyStayBehind() throws IOException {
+    void anOwnerWithKitsReadsWhichKitFilesAreWrittenAndThatTheCooldownsStayBehind() throws IOException {
         everything();
-        Files.writeString(source.resolve("GKitz.yml"),
-            "GKitz:\n  Hero:\n    Cooldown: 1d\n  PeaceKeeper:\n    Cooldown: 1d\n  Villain:\n    Cooldown: 1d\n");
+        Files.writeString(source.resolve("GKitz.yml"), "GKitz:\n  Knight:\n    Cooldown: 1d\n    Items:\n"
+            + "      - 'Item:DIAMOND_SWORD, Viper:2'\n  Bandit:\n    Cooldown: 2d\n    Items:\n"
+            + "      - 'Item:BREAD, Amount:8'\n");
         Files.writeString(source.resolve("Data.yml"), "3c0f2a5e-1d2b-4c3d-8e4f-5a6b7c8d9e0f:\n  GKitz:\n"
-            + "    Hero: 1798000000000\n");
-        String kits = "GKitz.yml of CrazyEnchantments holds 3 kits: Hero, PeaceKeeper, Villain. Kits are not imported"
-            + " in this version: Glintwork has no kits.";
+            + "    Knight: 1798000000000\n");
+        String knight = "Kit Knight is imported as kits/knight.yml: 1 item, 0 preview items, 0 commands, cooldown 1d.";
+        String bandit = "Kit Bandit is imported as kits/bandit.yml: 1 item, 0 preview items, 0 commands, cooldown"
+            + " 2d.";
         String cooldowns = "Data.yml of CrazyEnchantments holds 1 kit cooldown of 1 player. They are not imported,"
-            + " since kits are not.";
+            + " so no wait of CrazyEnchantments carries over to an imported kit.";
 
-        CeReportRun.Result result = run.run(true).join();
+        CeReportRun.Result preview = run.run(true).join();
 
-        assertThat(result.report().skipped()).contains(kits, cooldowns);
-        assertThat(report(result)).contains("== GKitz.yml ==\nNot imported:\n  - " + kits + "\n\n== Data.yml ==\n"
-            + "Not imported:\n  - " + cooldowns + "\n\n== Messages.yml ==\n");
+        assertThat(preview.report().imported()).contains(knight, bandit);
+        assertThat(preview.report().skipped()).contains(cooldowns);
+        assertThat(report(preview)).contains("== GKitz.yml ==\nImported:\n  + " + knight + "\n  + " + bandit
+            + "\n\n== Data.yml ==\nNot imported:\n  - " + cooldowns + "\n\n== Messages.yml ==\n");
+        assertThat(data.resolve("kits")).doesNotExist();
+
+        CeReportRun.Result apply = run.run(false).join();
+
+        assertThat(apply.report().imported()).contains(knight, bandit);
+        assertThat(Files.readString(data.resolve("kits/knight.yml"))).contains("    bypass-policy: true\n");
+        assertThat(report(apply)).contains("Run /glintwork reload to put the changed files in effect.");
+        CeReportRun.Result again = run.run(false).join();
+        assertThat(again.report().imported()).isEmpty();
+        assertThat(report(again)).contains("== GKitz.yml ==\nNothing to import: it holds no kit that differs from the"
+            + " kits folder.\n");
         Files.writeString(source.resolve("Data.yml"), "Players: {}\n");
         assertThat(report(run.run(true).join())).contains("== Data.yml ==\nIt holds no kit cooldowns.\n");
     }

@@ -49,6 +49,8 @@ class CeKitOptionsTest {
     private static final Set<String> FILES = Set.of("overload", "hulk", "gears", "glowing", "implants", "rocket",
         "antigravity", "sticky_shot", "lightweight");
     private static final Map<String, String> NAMES = names();
+    private static final Set<String> REGISTERED = Set.of("OverLoad", "Hulk", "Gears", "Glowing", "Implants", "Rocket",
+        "AntiGravity", "Sticky-Shot", "LightWeight", "Mermaid");
 
     private CeKitOptions options = options(true);
 
@@ -78,7 +80,8 @@ class CeKitOptionsTest {
     }
 
     private static CeKitOptions options(boolean texts) {
-        return new CeKitOptions(CeAliases.load(), NAMES, FILES::contains, PATTERNS::contains, server(texts));
+        return new CeKitOptions(CeAliases.load(), NAMES, REGISTERED::contains, FILES::contains, PATTERNS::contains,
+            server(texts));
     }
 
     private CeKitOptions.Draft read(String text) {
@@ -452,6 +455,22 @@ class CeKitOptionsTest {
     }
 
     @Test
+    void anEnchantmentWithoutANodeInEnchantmentsYmlIsLeftOutByItsKeyAndByItsDisplayName() {
+        options = new CeKitOptions(CeAliases.load(), NAMES, Set.of("Overload", "Gears")::contains, FILES::contains,
+            PATTERNS::contains, server(true));
+
+        KitItem item = item("Item:IRON_BOOTS, Rocket:1, Gears:2", AT + "\"Rocket:1\" names rocket, which the"
+            + " Enchantments.yml of CrazyEnchantments does not hold. The option is left out.");
+        assertThat(item.enchantments()).containsExactly(fixed("gears", 2));
+        assertThat(item("Item:IRON_CHESTPLATE, Green_Giant:2", CeKitLines.unregistered(ENTRY, "Green_Giant:2",
+            "hulk")).enchantments()).isEmpty();
+        assertThat(item("Item:IRON_CHESTPLATE, OverLoad:3", CeKitLines.unregistered(ENTRY, "OverLoad:3",
+            "overload")).bypassPolicy()).isFalse();
+        assertThat(item("Item:PLAYER_HEAD, Hulk", CeKitLines.unregistered(ENTRY, "Hulk", "hulk")).enchantments())
+            .isEmpty();
+    }
+
+    @Test
     void aNameAloneIsLevelOne() {
         assertThat(item("Item:IRON_SWORD, Mending, Hulk, Unbreaking:").enchantments())
             .containsExactly(fixed("minecraft:mending", 1), fixed("hulk", 1), fixed("minecraft:unbreaking", 1));
@@ -604,7 +623,8 @@ class CeKitOptionsTest {
             "Item:PLAYER_HEAD, Player:https://textures.minecraft.net/texture/5e1a2b3c4d",
             "Item:BREAD, Amount:640");
         List<String> shown = List.of("Item:book, Name:&eRead me, Sticky-Shot:1, Implants:2");
-        options = new CeKitOptions(CeAliases.load(), NAMES, FILES::contains, PATTERNS::contains, server(true));
+        options = new CeKitOptions(CeAliases.load(), NAMES, REGISTERED::contains, FILES::contains, PATTERNS::contains,
+            server(true));
         List<KitItem> items = new ArrayList<>();
         given.forEach(text -> items.add(options.read(CeKitOptions.Source.ITEMS, "Scout", "scout", 1, text).item()));
         List<KitItem> previews = new ArrayList<>();

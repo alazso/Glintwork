@@ -46,6 +46,12 @@ class CeImporterTest {
     private static final String MESSAGES = "Messages.yml of CrazyEnchantments is not imported. Glintwork words its"
         + " messages in the files of its lang folder.";
     private static final String NO_CONFIG = "config.yml does not exist, so no setting or category is imported.";
+    private static final String KNIGHT = "Kit Knight is imported as kits/knight.yml: 2 items, 0 preview items, 1"
+        + " command, cooldown 1d.";
+    private static final String BANDIT = "Kit Bandit is imported as kits/bandit.yml: 1 item, 0 preview items, 0"
+        + " commands, cooldown 12h.";
+    private static final String HULK = "Kit Bandit, Items line 1: \"Hulk:2\" names hulk, which the Enchantments.yml"
+        + " of CrazyEnchantments does not hold. The option is left out.";
 
     @TempDir
     Path plugins;
@@ -822,13 +828,29 @@ class CeImporterTest {
         return report.sections().stream().filter(section -> section.file().equals(file)).findFirst().orElseThrow();
     }
 
+    /** Two kits, the name of one edited, and three of their cooldowns. */
     private void kits() throws IOException {
-        Files.createDirectories(source);
-        Files.writeString(source.resolve("GKitz.yml"),
-            "GKitz:\n  Hero:\n    Cooldown: 1d\n  PeaceKeeper:\n    Cooldown: 1d\n  Villain:\n    Cooldown: 1d\n");
+        write(SOURCE);
+        Files.writeString(source.resolve("GKitz.yml"), """
+            GKitz:
+              Knight:
+                Display:
+                  Item: DIAMOND_SWORD
+                  Name: '&cSir Knight'
+                Cooldown: '1d'
+                Items:
+                  - 'Item:DIAMOND_SWORD, Name:&cLong Edge, Sharpness:3, Viper:1-2'
+                  - 'Item:BREAD, Amount:16'
+                Commands:
+                  - '/ce book viper 1 1 %player%'
+              Bandit:
+                Time: '12h'
+                Items:
+                  - 'Item:IRON_SWORD, Hulk:2'
+            """);
         Files.writeString(source.resolve("Data.yml"), "3c0f2a5e-1d2b-4c3d-8e4f-5a6b7c8d9e0f:\n  GKitz:\n"
-            + "    Hero: 1798000000000\n    Villain: 1798000000001\nPlayers:\n"
-            + "  7d1e3b6f-2e3c-4d4e-9f5a-6b7c8d9e0f1a:\n    GKitz:\n      Hero: 1798000000002\n");
+            + "    Knight: 1798000000000\n    Bandit: 1798000000001\nPlayers:\n"
+            + "  7d1e3b6f-2e3c-4d4e-9f5a-6b7c8d9e0f1a:\n    GKitz:\n      Knight: 1798000000002\n");
     }
 
     @Test
@@ -876,7 +898,9 @@ class CeImporterTest {
             .containsExactly("Enchantments.yml", "Data.yml");
         assertThat(section(report, "Data.yml").nothing()).isEqualTo("It holds no kit cooldowns.");
         assertThat(section(report, "Data.yml").lines()).isEqualTo(ImportReport.builder().build());
-        assertThat(report.sections()).filteredOn(section -> !section.file().equals("Data.yml"))
+        assertThat(section(report, "GKitz.yml").nothing())
+            .isEqualTo("Nothing to import: it holds no kit that differs from the kits folder.");
+        assertThat(report.sections()).filteredOn(section -> !List.of("Data.yml", "GKitz.yml").contains(section.file()))
             .extracting(CeSection::nothing).containsOnly("Nothing to report.");
         assertThat(section(report, "Tinker.yml").lines()).isEqualTo(ImportReport.builder().build());
     }
@@ -900,7 +924,7 @@ class CeImporterTest {
     }
 
     @Test
-    void theKitsAndTheirCooldownsAreReportedAndNotImported() throws IOException {
+    void theKitsAreImportedAsKitFilesAndTheirCooldownsAreReported() throws IOException {
         kits();
         TreeMap<String, String> before = tree();
 
@@ -908,16 +932,114 @@ class CeImporterTest {
         assertThat(tree()).isEqualTo(before);
         CeReport apply = importer.sections(false);
 
-        assertThat(tree()).isEqualTo(before);
         assertThat(apply).isEqualTo(preview);
-        assertThat(section(apply, "GKitz.yml").lines().skipped()).containsExactly("GKitz.yml of CrazyEnchantments holds"
-            + " 3 kits: Hero, PeaceKeeper, Villain. Kits are not imported in this version: Glintwork has no kits.");
+        CeSection kits = section(apply, "GKitz.yml");
+        assertThat(kits.lines().imported()).containsExactly(KNIGHT, BANDIT,
+            "The name of kit Knight is written to lang/en.yml.");
+        assertThat(kits.lines().skipped()).containsExactly(HULK);
+        assertThat(kits.lines().warnings()).isEmpty();
+        assertThat(kits.lines().read()).isEqualTo(2);
         assertThat(section(apply, "Data.yml").lines().skipped()).containsExactly("Data.yml of CrazyEnchantments holds 3"
-            + " kit cooldowns of 2 players. They are not imported, since kits are not.");
-        assertThat(apply.flat().imported()).isEmpty();
-        assertThat(apply.flat().skipped()).hasSize(2);
-        assertThat(apply.flat().read()).isEqualTo(6);
-        assertThat(apply.flat().warnings()).hasSize(3);
+            + " kit cooldowns of 2 players. They are not imported, so no wait of CrazyEnchantments carries over to an"
+            + " imported kit.");
+        TreeMap<String, String> after = tree();
+        assertThat(after.get("Glintwork/kits/knight.yml")).startsWith("# The kit Knight of the GKitz.yml of"
+            + " CrazyEnchantments, as the import wrote it.\n").doesNotContain("order:")
+            .contains("cooldown: 1d\n").contains("icon:\n  material: diamond_sword\n")
+            .contains("      minecraft:sharpness: 3\n      viper: {min: 1, max: 2}\n    bypass-policy: true\n")
+            .contains("commands:\n  - \"ce book viper 1 1 <player>\"\n");
+        assertThat(after.get("Glintwork/kits/bandit.yml")).contains("cooldown: 12h\n")
+            .contains("  - material: iron_sword\n").doesNotContain("bypass-policy");
+        assertThat(after.get("Glintwork/received-kits.txt").lines().filter(line -> !line.startsWith("#")))
+            .containsExactly("bandit.yml", "knight.yml");
+        assertThat(after.get("Glintwork/lang/en.yml")).contains("\nkit.knight.name: \"Sir Knight\"\n");
+        assertThat(copies()).noneMatch(copy -> copy.contains("knight") || copy.contains("received"));
+        assertThat(after.get("CrazyEnchantments/GKitz.yml")).isEqualTo(before.get("CrazyEnchantments/GKitz.yml"));
+
+        CeReport again = importer.sections(false);
+
+        assertThat(again.flat().imported()).isEmpty();
+        assertThat(section(again, "GKitz.yml").lines().skipped()).containsExactly(HULK);
+        assertThat(tree()).isEqualTo(after);
+    }
+
+    @Test
+    void aKitFileTheOwnerEditedOrDeletedStaysAsItIs() throws IOException {
+        kits();
+        importer.work(false);
+        Files.writeString(data.resolve("kits/knight.yml"), "config-version: 1\nitems:\n  - material: stone\n");
+        Files.delete(data.resolve("kits/bandit.yml"));
+
+        CeReport report = importer.sections(false);
+
+        assertThat(section(report, "GKitz.yml").lines().imported()).isEmpty();
+        assertThat(section(report, "GKitz.yml").lines().warnings()).containsExactly("kits/knight.yml differs from the"
+            + " kit Knight of GKitz.yml and stays as it is, since the import never replaces a kit file. To take the kit"
+            + " of CrazyEnchantments, delete kits/knight.yml and its line in received-kits.txt, then run the import"
+            + " once more.", "Kit Bandit was imported before and kits/bandit.yml is gone, so the kit stays deleted."
+            + " To take it once more, remove the line bandit.yml from received-kits.txt, then run the import.");
+        assertThat(Files.readString(data.resolve("kits/knight.yml")))
+            .isEqualTo("config-version: 1\nitems:\n  - material: stone\n");
+        assertThat(data.resolve("kits/bandit.yml")).doesNotExist();
+    }
+
+    @Test
+    void aKitsFolderThatHoldsAFileOfTheSameIdKeepsIt() throws IOException {
+        kits();
+        Files.createDirectories(data.resolve("kits"));
+        Files.writeString(data.resolve("kits/knight.yml"), "config-version: 1\nitems:\n  - material: stone\n");
+
+        ImportReport report = importer.work(false);
+
+        assertThat(report.imported()).contains(BANDIT).doesNotContain(KNIGHT);
+        assertThat(report.warnings()).anyMatch(line -> line.startsWith("kits/knight.yml differs from the kit Knight"));
+        assertThat(Files.readString(data.resolve("kits/knight.yml")))
+            .isEqualTo("config-version: 1\nitems:\n  - material: stone\n");
+        assertThat(Files.readString(data.resolve("received-kits.txt")).lines()
+            .filter(line -> !line.startsWith("#"))).containsExactly("bandit.yml");
+        assertThat(report.imported()).noneMatch(line -> line.contains("kit Knight"));
+        assertThat(Files.readString(data.resolve("lang/en.yml"))).doesNotContain("kit.knight");
+    }
+
+    @Test
+    void anImportThatAddsToTheRecordOfKitFilesKeepsACopyOfTheRecordAsItWas() throws IOException {
+        kits();
+        Files.createDirectories(data);
+        Files.writeString(data.resolve("received-kits.txt"), "# The kit files.\nexample.yml\n");
+
+        importer.work(false);
+
+        assertThat(Files.readString(data.resolve("received-kits.txt")).lines()
+            .filter(line -> !line.startsWith("#"))).containsExactly("bandit.yml", "example.yml", "knight.yml");
+        assertThat(copies()).filteredOn(copy -> copy.contains("received-kits.txt")).singleElement()
+            .satisfies(copy -> assertThat(Files.readString(plugins.resolve(copy)))
+                .isEqualTo("# The kit files.\nexample.yml\n"));
+
+        importer.work(false);
+
+        assertThat(copies()).filteredOn(copy -> copy.contains("received-kits.txt")).hasSize(1);
+    }
+
+    @Test
+    void theKitSwitchAndUnsafeEnchantmentsOfConfigYmlReachTheKits() throws IOException {
+        kits();
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Settings.GKitz.Enabled", false);
+        yaml.set("Settings.EnchantmentOptions.UnSafe-Enchantments", false);
+        config(yaml);
+        Files.writeString(source.resolve("GKitz.yml"), Files.readString(source.resolve("GKitz.yml"))
+            .replace("Viper:1-2", "Viper:5-9"));
+
+        CeReport report = importer.sections(false);
+
+        assertThat(section(report, "config.yml").lines().imported()).contains("config.yml: kits.enabled true to false");
+        assertThat(section(report, "config.yml").lines().skipped())
+            .anyMatch(line -> line.contains("UnSafe-Enchantments") && line.endsWith("Kits imported from GKitz.yml"
+                + " follow this value: with false their levels stop at MaxPower."));
+        assertThat(section(report, "GKitz.yml").lines().warnings()).containsExactly("Kit Knight: 1 level is lowered to"
+            + " the MaxPower of its enchantment, since UnSafe-Enchantments is false.");
+        assertThat(Files.readString(data.resolve("kits/knight.yml"))).contains("      viper: {min: 5, max: 7}\n");
+        assertThat(Files.readString(data.resolve("config.yml"))).contains("kits:\n");
     }
 
     @Test

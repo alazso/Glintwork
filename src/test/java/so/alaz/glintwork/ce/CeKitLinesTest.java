@@ -47,7 +47,8 @@ class CeKitLinesTest {
             CeKitLines.colours(ENTRY, "Name:&xOdd"),
             CeKitLines.unbreakable(ENTRY, "Unbreakable-Item:maybe"),
             CeKitLines.noFile(ENTRY, "Hulk:1", "hulk"),
-            CeKitLines.placeholder(ENTRY, "Name:%player_name%"));
+            CeKitLines.placeholder(ENTRY, "Name:%player_name%"),
+            CeKitLines.unregistered(ENTRY, "Mermaid:1", "mermaid"));
         assertThat(lines).containsExactly(
             AT + "\"Sparkle:2\" names no option, enchantment or item flag. The option is left out.",
             AT + "\"Item:IRON_SPOON\" is no item of this server. The line is left out.",
@@ -62,7 +63,9 @@ class CeKitLinesTest {
             AT + "the text of \"Name:&xOdd\" could not be turned into tags. It is imported without its colours.",
             AT + "\"Unbreakable-Item:maybe\" is neither true nor false. The item is imported breakable.",
             AT + "\"Hulk:1\" names hulk, which has no file in the enchantments folder. The option is left out.",
-            AT + "the text of \"Name:%player_name%\" holds a placeholder, which a kit item shows as written.");
+            AT + "the text of \"Name:%player_name%\" holds a placeholder, which a kit item shows as written.",
+            AT + "\"Mermaid:1\" names mermaid, which the Enchantments.yml of CrazyEnchantments does not hold. The"
+                + " option is left out.");
         lines.forEach(CeKitLinesTest::notImported);
 
         List<String> hand = List.of(
@@ -143,6 +146,33 @@ class CeKitLinesTest {
     }
 
     @Test
+    void eachLineOfTheKitFilesTheRecordAndTheTextsIsWordForWordAndStandsUnderItsHeading() {
+        List<String> again = List.of(
+            CeKitLines.unread("scout", "Input length = 1"),
+            CeKitLines.unreadRecord("Access is denied"),
+            CeKitLines.unwrittenRecord("Disk full.\n"),
+            CeKitLines.latin1Text("Scout", "Name"),
+            CeKitLines.latin1Text("Scout", "Lore"),
+            CeKitLines.latin1Kit("Scout"));
+        assertThat(again).containsExactly(
+            "kits/scout.yml could not be read: Input length = 1. Fix it and import again.",
+            "received-kits.txt could not be read: Access is denied. No kit is imported. Fix it and import again.",
+            "received-kits.txt could not be written: Disk full. Fix it and import again.",
+            "GKitz.yml of CrazyEnchantments: GKitz.Scout.Display.Name holds letters outside English and GKitz.yml is"
+                + " not UTF-8, so it is not imported. Save GKitz.yml as UTF-8, then import again.",
+            "GKitz.yml of CrazyEnchantments: GKitz.Scout.Display.Lore holds letters outside English and GKitz.yml is"
+                + " not UTF-8, so it is not imported. Save GKitz.yml as UTF-8, then import again.",
+            "Kit Scout: Items, Fake-Items or Commands hold letters outside English and GKitz.yml is not UTF-8, so the"
+                + " kit is not imported. Save GKitz.yml as UTF-8, then import again.");
+        again.forEach(CeKitLinesTest::again);
+
+        String unplain = CeKitLines.unplain("Scout", "Lore", "kit.scout.description", "de");
+        assertThat(unplain).isEqualTo("GKitz.yml of CrazyEnchantments: GKitz.Scout.Display.Lore could not be written"
+            + " as plain text, so it is not imported. Set kit.scout.description in lang/de.yml by hand.");
+        byHand(unplain);
+    }
+
+    @Test
     void theImportedLinesCountEachPartAndNameTheTextsThatWereWritten() {
         assertThat(CeKitLines.imported("Scout", "scout", 4, 1, 1, "12h")).isEqualTo(
             "Kit Scout is imported as kits/scout.yml: 4 items, 1 preview item, 1 command, cooldown 12h.");
@@ -184,6 +214,12 @@ class CeKitLinesTest {
         note(CeKitLines.noCooldown(option));
         byHand(CeKitLines.trim(ENTRY, option));
         again(CeKitLines.dotted(option));
+        again(CeKitLines.latin1Text(option, "Name"));
+        again(CeKitLines.latin1Kit(option));
+        byHand(CeKitLines.unplain(option, "Name", "kit.scout.name", "en"));
+        notImported(CeKitLines.empty(option));
+        assertThat(CeKitLines.latin1Kit(option)).startsWith("Kit " + quoted + ": Items");
+        assertThat(CeKitLines.unplain(option, "Name", "kit.scout.name", "en")).contains("GKitz." + quoted + ".Display");
     }
 
     @Test

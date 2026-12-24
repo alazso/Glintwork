@@ -174,6 +174,12 @@ final class CeKitLines {
             + " is left out.";
     }
 
+    /** The option names the enchantment {@code id}, whose key the {@code Enchantments.yml} of the server lacks. */
+    static String unregistered(Entry entry, String option, String id) {
+        return option(entry, option) + " names " + id + ", which the Enchantments.yml of CrazyEnchantments does not"
+            + " hold. The option is left out.";
+    }
+
     /** The option names the enchantment {@code id} only without its hyphens. */
     static String hyphenated(Entry entry, String option, String id) {
         return option(entry, option) + " is not the name of an enchantment. The option is left out. To use " + id
@@ -227,6 +233,49 @@ final class CeKitLines {
     /** The kit file could not be written, with the message of the failure. */
     static String unwritten(String id, String message) {
         return file(id) + " could not be written: " + sentence(message) + " Fix it and import again.";
+    }
+
+    /** The kit file could not be read, with the message of the failure. */
+    static String unread(String id, String message) {
+        return file(id) + " could not be read: " + sentence(message) + " Fix it and import again.";
+    }
+
+    /** The record of the kit files the server received could not be read, so that no kit is imported. */
+    static String unreadRecord(String message) {
+        return "received-kits.txt could not be read: " + sentence(message) + " No kit is imported. Fix it and import"
+            + " again.";
+    }
+
+    /** The record of the kit files the server received could not be written. */
+    static String unwrittenRecord(String message) {
+        return "received-kits.txt could not be written: " + sentence(message) + " Fix it and import again.";
+    }
+
+    /**
+     * The edited name or description of a kit holds letters outside ASCII in a file that is not UTF-8.
+     *
+     * @param leaf {@code Name} or {@code Lore}
+     */
+    static String latin1Text(String kit, String leaf) {
+        return "GKitz.yml of CrazyEnchantments: GKitz." + quote(kit) + ".Display." + leaf + " holds letters outside"
+            + " English and GKitz.yml is not UTF-8, so it is not imported. Save GKitz.yml as UTF-8, then import again.";
+    }
+
+    /** The item strings or commands of a kit hold letters outside ASCII in a file that is not UTF-8. */
+    static String latin1Kit(String kit) {
+        return "Kit " + quote(kit) + ": Items, Fake-Items or Commands hold letters outside English and GKitz.yml is"
+            + " not UTF-8, so the kit is not imported. Save GKitz.yml as UTF-8, then import again.";
+    }
+
+    /**
+     * The edited name or description of a kit could not be written as plain text.
+     *
+     * @param leaf {@code Name} or {@code Lore}
+     * @param key the key of the text in the language file
+     */
+    static String unplain(String kit, String leaf, String key, String code) {
+        return "GKitz.yml of CrazyEnchantments: GKitz." + quote(kit) + ".Display." + leaf + " could not be written as"
+            + " plain text, so it is not imported. Set " + key + " in lang/" + code + ".yml by hand.";
     }
 
     /** The kit name holds a dot. */

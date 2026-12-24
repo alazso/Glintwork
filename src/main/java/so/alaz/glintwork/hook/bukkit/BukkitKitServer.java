@@ -39,6 +39,14 @@ public final class BukkitKitServer {
             text -> item(items, text));
     }
 
+    /**
+     * Whether the server has the banner pattern {@code key}, such as {@code minecraft:creeper}. Reads the registry
+     * only, so it may be asked from any thread.
+     */
+    public static boolean bannerPattern(String key) {
+        return has(RegistryKey.BANNER_PATTERN, key);
+    }
+
     private static Optional<KitServer.ItemType> material(String id) {
         Material material = Material.getMaterial(id.toUpperCase(Locale.ROOT));
         return material == null || material.isLegacy() || !material.isItem() || material.isAir() ? Optional.empty()

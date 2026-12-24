@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +24,7 @@ class CeSettingsDefaultsTest {
     private static final String FILE = CeConfigFixture.FILE;
     private static final String COST = "Categories.Common.Cost";
     private static final int TINKER_SIZE = 258;
+    private static final List<String> FILES = List.of(FILE, CeKeys.TINKER, CeKeys.BLOCKS, CeKeys.HEADS, CeKeys.KITS);
 
     private final CeSettingsDefaults defaults = CeConfigFixture.DEFAULTS;
 
@@ -59,6 +61,31 @@ class CeSettingsDefaultsTest {
         assertThat(defaults.paths(CeKeys.HEADS)).hasSize(6);
         assertThat(defaults.of(CeKeys.HEADS, "HeadOdds.ZOMBIE_HEAD")).contains("1.0");
         assertThat(defaults.of(CeKeys.HEADS, "HeadOdds.PIGLIN_HEAD")).contains("0.0");
+    }
+
+    @Test
+    void theTableHoldsTheMenuSettingsAndTheTextsOfTheDefaultKits() {
+        assertThat(defaults.paths(CeKeys.KITS)).containsExactly("Settings.GUI-Size", "Settings.Inventory-Name",
+            "Settings.GUI-Customization", "GKitz.Hero.Display.Name", "GKitz.Hero.Display.Lore",
+            "GKitz.PeaceKeeper.Display.Name", "GKitz.PeaceKeeper.Display.Lore", "GKitz.Villain.Display.Name",
+            "GKitz.Villain.Display.Lore");
+        assertThat(defaults.of(CeKeys.KITS, "Settings.GUI-Size")).contains("27");
+        assertThat(defaults.of(CeKeys.KITS, "GKitz.Hero.Display.Lore").orElseThrow()).matches("#[0-9a-f]{16}");
+        assertThat(defaults.of(CeKeys.KITS, "GKitz.Hero.Cooldown")).isEmpty();
+    }
+
+    /** The lines of the table for the default file {@code file}: for GKitz.yml, those of the keys with a rule. */
+    private static List<String> table(String file, YamlConfiguration yaml) {
+        if (!file.equals(CeKeys.KITS)) {
+            return CeConfigFixture.table(file, yaml);
+        }
+        YamlConfiguration kept = new YamlConfiguration();
+        yaml.getValues(true).forEach((path, value) -> {
+            if (!(value instanceof ConfigurationSection) && CeKeys.rule(file, path).isPresent()) {
+                kept.set(path, value);
+            }
+        });
+        return CeConfigFixture.table(file, kept);
     }
 
     @Test
@@ -179,10 +206,10 @@ class CeSettingsDefaultsTest {
             .filter(line -> line.startsWith("#")).toList();
 
         List<String> corrected = new ArrayList<>(header);
-        for (String file : List.of(FILE, CeKeys.TINKER, CeKeys.BLOCKS, CeKeys.HEADS)) {
+        for (String file : FILES) {
             YamlConfiguration yaml = new YamlConfiguration();
             yaml.loadFromString(Files.readString(Path.of(source, file)));
-            corrected.addAll(CeConfigFixture.table(file, yaml));
+            corrected.addAll(table(file, yaml));
         }
 
         assertThat(CeConfigFixture.shipped("/ce-settings-defaults.properties").lines().toList())
@@ -198,10 +225,10 @@ class CeSettingsDefaultsTest {
 
         List<String> corrected = new ArrayList<>(CeConfigFixture.shipped(TABLE_281).lines()
             .filter(line -> line.startsWith("#")).toList());
-        for (String file : List.of(FILE, CeKeys.TINKER, CeKeys.BLOCKS, CeKeys.HEADS)) {
+        for (String file : FILES) {
             YamlConfiguration yaml = new YamlConfiguration();
             yaml.loadFromString(Files.readString(Path.of(source, file)));
-            CeConfigFixture.table(file, yaml).stream().filter(line -> !newest.contains(line)).forEach(corrected::add);
+            table(file, yaml).stream().filter(line -> !newest.contains(line)).forEach(corrected::add);
         }
 
         assertThat(CeConfigFixture.shipped(TABLE_281).lines().toList())

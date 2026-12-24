@@ -13,7 +13,8 @@ import org.junit.jupiter.api.Test;
 class CeKeysTest {
 
     private static final String FILE = CeKeys.CONFIG;
-    private static final List<String> FILES = List.of(CeKeys.CONFIG, CeKeys.TINKER, CeKeys.BLOCKS, CeKeys.HEADS);
+    private static final List<String> FILES = List.of(CeKeys.CONFIG, CeKeys.TINKER, CeKeys.BLOCKS, CeKeys.HEADS,
+        CeKeys.KITS);
     private static final Pattern BY_HAND = Pattern.compile("Set (\\S+) in config\\.yml by hand\\.");
 
     private static boolean matches(CeKeys.Rule rule, String path) {
@@ -83,8 +84,8 @@ class CeKeysTest {
                 assertThat(rule.absent()).as(rule.pattern()).isNull();
             }
         }
-        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(115)
-            .filteredOn(rule -> rule.shape() == CeKeys.Shape.VALUE).hasSize(78)
+        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(116)
+            .filteredOn(rule -> rule.shape() == CeKeys.Shape.VALUE).hasSize(79)
             .allSatisfy(rule -> assertThat(rule.absent() == null).as(rule.pattern())
                 .isEqualTo(rule.pattern().endsWith("Dust.PercentRange.Min")
                     || rule.pattern().equals("Categories.*.Item")));
@@ -129,6 +130,40 @@ class CeKeysTest {
         assertThat(marker.kind()).isEqualTo(CeKeys.Kind.MARKER);
         assertThat(marker.note()).isNull();
         assertThat(marker.absent()).isNull();
+    }
+
+    @Test
+    void unsafeEnchantmentsSaysWhatGlintworkDoesWithLevelsAndKits() {
+        assertThat(CeKeys.rule(FILE, "Settings.EnchantmentOptions.UnSafe-Enchantments").orElseThrow().note())
+            .isEqualTo("Glintwork has no switch for this. Books, the shop and the blacksmith stop at the highest"
+                + " level of an enchantment, and an item that already holds a higher level keeps it. Kits imported"
+                + " from GKitz.yml follow this value: with false their levels stop at MaxPower.");
+    }
+
+    @Test
+    void theKitsSwitchIsImportedAndTheKitsButtonIsNot() {
+        CeKeys.Rule enabled = CeKeys.rule(FILE, "Settings.GKitz.Enabled").orElseThrow();
+        assertThat(enabled.kind()).isEqualTo(CeKeys.Kind.IMPORTED);
+        assertThat(enabled.absent()).isEqualTo("true");
+        for (String key : List.of("InGUI", "Slot", "Item", "Glowing", "Name", "Lore", "Player")) {
+            CeKeys.Rule rule = CeKeys.rule(FILE, "Settings.GKitz." + key).orElseThrow();
+            assertThat(rule.kind()).as(key).isEqualTo(CeKeys.Kind.NOTED);
+            assertThat(rule.note()).as(key).isEqualTo("Glintwork has no kits button in its shop: players open the"
+                + " kits with /glintwork kits.");
+        }
+        assertThat(CeKeys.all(FILE)).noneMatch(rule -> String.valueOf(rule.note()).contains("Glintwork has no kits."));
+    }
+
+    @Test
+    void theKeysOfGkitzThatTheImportComparesWithTheirDefaultsHaveTheirRules() {
+        assertThat(CeKeys.all(CeKeys.KITS)).extracting(CeKeys.Rule::pattern).containsExactly("Settings.GUI-Size",
+            "Settings.Inventory-Name", "Settings.GUI-Customization", "GKitz.*.Display.Name", "GKitz.*.Display.Lore");
+        assertThat(CeKeys.all(CeKeys.KITS)).allMatch(rule -> rule.kind() == CeKeys.Kind.IMPORTED);
+        assertThat(CeKeys.rule(CeKeys.KITS, "GKitz.Scout.Display.Lore").orElseThrow().shape())
+            .isEqualTo(CeKeys.Shape.TEXT);
+        assertThat(CeKeys.rule(CeKeys.KITS, "Settings.GUI-Size").orElseThrow().shape())
+            .isEqualTo(CeKeys.Shape.VALUE);
+        assertThat(CeKeys.rule(CeKeys.KITS, "GKitz.Scout.Cooldown")).isEmpty();
     }
 
     @Test

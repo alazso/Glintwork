@@ -65,6 +65,22 @@ final class CeLangImport {
     record Lang(ImportFile file, boolean others, ImportReport.Builder report) {
     }
 
+    /**
+     * The texts of one imported kit, each as MiniMessage text without a style, which the language file takes only
+     * where it lacks their key.
+     *
+     * @param kit the name of the kit in {@code GKitz.yml}
+     * @param id the id of the kit file
+     * @param name the name of the kit, or {@code null}
+     * @param description the lines of its description, at least one, or {@code null}
+     */
+    record KitText(String kit, String id, @Nullable String name, @Nullable List<String> description) {
+
+        KitText {
+            description = description == null ? null : List.copyOf(description);
+        }
+    }
+
     /** How a text is written. */
     enum Form {
         /** One text on one line. */
@@ -162,6 +178,7 @@ final class CeLangImport {
             NONE));
         entries.add(new Entry(tinker, settings + "BottleOptions.Name", "xp-bottle.name", Form.LINE, false, NONE));
         entries.add(new Entry(tinker, settings + "BottleOptions.Lore", "xp-bottle.lore", Form.LINES, false, TOTAL));
+        entries.add(new Entry(CeKeys.KITS, settings + "Inventory-Name", "gui.kits.title", Form.LINE, true, NONE));
         return List.copyOf(entries);
     }
 
@@ -210,7 +227,7 @@ final class CeLangImport {
                 }
             }
         }
-        write(CeKeys.CONFIG, texts, lang, dryRun, report);
+        write(CeKeys.CONFIG, texts, List.of(), lang, dryRun, report);
     }
 
     /**
@@ -232,7 +249,25 @@ final class CeLangImport {
             collect(source, entry, entry.pattern(), entry.key(), latin1, lang,
                 entry.names().contains(POINTS) ? other : null, texts, report);
         }
-        write(CeKeys.TINKER, texts, lang, dryRun, report);
+        write(CeKeys.TINKER, texts, List.of(), lang, dryRun, report);
+    }
+
+    /**
+     * Imports the edited title of the kit menu of the parsed {@code GKitz.yml} {@code source}, and the texts
+     * {@code kits} of the imported kits.
+     *
+     * @param latin1 whether the file was read as Latin-1, so that a letter outside ASCII may be wrong
+     * @param lang where the texts go
+     * @param dryRun whether nothing is written
+     * @param report receives a skipped line for each text that is not carried over
+     */
+    void kits(YamlConfiguration source, boolean latin1, List<KitText> kits, Lang lang, boolean dryRun,
+              ImportReport.Builder report) {
+        List<Text> texts = new ArrayList<>();
+        for (Entry entry : entries(CeKeys.KITS)) {
+            collect(source, entry, entry.pattern(), entry.key(), latin1, lang, null, texts, report);
+        }
+        write(CeKeys.KITS, texts, kits, lang, dryRun, report);
     }
 
     private static String start(String file) {
@@ -317,11 +352,12 @@ final class CeLangImport {
     }
 
     /**
-     * Sets {@code texts}, the edited texts of the file {@code source} of CrazyEnchantments, in the language file.
-     * Without a text, the language file is not read.
+     * Sets {@code texts}, the edited texts of the file {@code source} of CrazyEnchantments, in the language file,
+     * and each text of {@code kits} whose key the file lacks. Without a text, the language file is not read.
      */
-    private void write(String source, List<Text> texts, Lang lang, boolean dryRun, ImportReport.Builder report) {
-        if (texts.isEmpty()) {
+    private void write(String source, List<Text> texts, List<KitText> kits, Lang lang, boolean dryRun,
+                       ImportReport.Builder report) {
+        if (texts.isEmpty() && kits.isEmpty()) {
             return;
         }
         String name = lang.file().name();
@@ -380,22 +416,48 @@ final class CeLangImport {
             if (wanted.equals(held)) {
                 continue;
             }
-            Map<String, Object> expected = leaves(current);
-            expected.put(edit.key(), wanted);
-            Optional<String> changed = wanted instanceof String written ? LangEdit.set(text, edit.key(), written)
-                : LangEdit.setLines(text, edit.key(), lines(wanted));
-            YamlConfiguration check = changed.map(CeLangImport::parse).orElse(null);
-            if (check == null || !expected.equals(leaves(check))) {
-                report.skipped(name + ": " + edit.key() + " could not be set. The file writes it in a form the"
-                    + " import does not change. Set it by hand.");
+            String changed = set(text, current, edit.key(), wanted);
+            if (changed == null) {
+                report.skipped(unset(name, edit.key()));
                 continue;
             }
-            text = changed.get();
-            current = check;
+            text = changed;
+            current = Objects.requireNonNull(parse(changed));
             accepted.add(edit);
             imported.add(line);
         }
-        if (accepted.isEmpty()) {
+        int kitTexts = 0;
+        for (KitText kit : kits) {
+            boolean named = false;
+            boolean described = false;
+            String nameKey = "kit." + kit.id() + ".name";
+            if (kit.name() != null && !current.contains(nameKey)) {
+                String changed = set(text, current, nameKey, kit.name());
+                if (changed == null) {
+                    report.skipped(unset(name, nameKey));
+                } else {
+                    text = changed;
+                    current = Objects.requireNonNull(parse(changed));
+                    named = true;
+                }
+            }
+            String descriptionKey = "kit." + kit.id() + ".description";
+            if (kit.description() != null && !current.contains(descriptionKey)) {
+                String changed = set(text, current, descriptionKey, kit.description());
+                if (changed == null) {
+                    report.skipped(unset(name, descriptionKey));
+                } else {
+                    text = changed;
+                    current = Objects.requireNonNull(parse(changed));
+                    described = true;
+                }
+            }
+            if (named || described) {
+                imported.add(CeKitLines.texts(kit.kit(), code(name), named, described));
+                kitTexts++;
+            }
+        }
+        if (accepted.isEmpty() && kitTexts == 0) {
             return;
         }
         try {
@@ -410,6 +472,32 @@ final class CeLangImport {
         }
         imported.forEach(lang.report()::imported);
         warn(source, accepted, lang);
+    }
+
+    /**
+     * {@code text}, the language file that parses to {@code current}, with the key {@code key} set to
+     * {@code wanted}, a text or a list of texts.
+     *
+     * @return {@code null} when the file writes the key in a form the import does not change
+     */
+    private static @Nullable String set(String text, YamlConfiguration current, String key, Object wanted) {
+        Map<String, Object> expected = leaves(current);
+        expected.put(key, wanted);
+        Optional<String> changed = wanted instanceof String written ? LangEdit.set(text, key, written)
+            : LangEdit.setLines(text, key, lines(wanted));
+        YamlConfiguration check = changed.map(CeLangImport::parse).orElse(null);
+        return check == null || !expected.equals(leaves(check)) ? null : changed.get();
+    }
+
+    private static String unset(String name, String key) {
+        return name + ": " + key + " could not be set. The file writes it in a form the import does not change. Set"
+            + " it by hand.";
+    }
+
+    /** The code of the language of the language file {@code name}, such as {@code en} for {@code lang/en.yml}. */
+    private static String code(String name) {
+        String file = name.substring(name.lastIndexOf('/') + 1);
+        return file.endsWith(".yml") ? file.substring(0, file.length() - ".yml".length()) : file;
     }
 
     /** Reports the warnings that hold once the texts {@code accepted} of the file {@code source} are written. */

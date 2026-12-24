@@ -17,7 +17,7 @@ import so.alaz.taffy.platform.ImportReport;
 /**
  * Carries the settings a server edited under {@code Settings} of the {@code config.yml} of CrazyEnchantments over
  * to the {@code config.yml} of Glintwork, for the settings that mean the same in both: the limit and the base
- * limit of enchantments on an item, eight switches, the loss of a failed upgrade and the currency of the
+ * limit of enchantments on an item, nine switches, the loss of a failed upgrade and the currency of the
  * blacksmith. A value is written only when it differs from what the file of Glintwork has.
  */
 final class CeSettingsImport {
@@ -51,6 +51,7 @@ final class CeSettingsImport {
         new Switch("ProtectionCrystal.Lose-Protection-On-Death",
             key("protection-crystals", "lose-protection-on-death"), "true", "false",
             settings -> settings.protectionCrystals().loseOnDeath()),
+        new Switch("GKitz.Enabled", key("kits", "enabled"), "true", "false", Settings::kits),
         new Switch("Toggle-Metrics", METRICS, "true", "false", Settings::metrics));
 
     private final CeSettingsDefaults defaults;
