@@ -75,7 +75,8 @@ public final class DustListener implements Listener {
         }
         Book book = books.read(clicked).orElse(null);
         DustApply.Plan plan = DustApply.plan(dust.get(), new DustApply.Target(book, clicked.getAmount(),
-            dusts.read(clicked).isPresent(), inventory.equals(player.getInventory())), click == ClickType.CREATIVE);
+            dusts.read(clicked).isPresent(), inventory.equals(player.getInventory())), click == ClickType.CREATIVE,
+            !books.sure());
         if (plan.cancels(click == ClickType.CREATIVE)) {
             event.setCancelled(true);
         }

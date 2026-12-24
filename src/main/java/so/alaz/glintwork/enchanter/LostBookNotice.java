@@ -1,6 +1,7 @@
 package so.alaz.glintwork.enchanter;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.hook.ExchangeResult;
@@ -23,6 +24,8 @@ public record LostBookNotice(boolean opened, String key, Map<String, String> tag
     public static final String OPENED = "lost-book.opened";
     /** The key of the message for a lost book of a category that is not in effect. */
     public static final String UNKNOWN = "lost-book.unknown-category";
+    /** The key of the message for a lost book that was opened while books have no percents. */
+    public static final String OPENED_NO_CHANCES = "lost-book.opened-no-chances";
     /** The key of the message for a lost book of a category with no enabled enchantment. */
     public static final String EMPTY = "lost-book.category-empty";
     /** The key of the message for a stack of lost books in an inventory with no room for the drawn book. */
@@ -56,6 +59,22 @@ public record LostBookNotice(boolean opened, String key, Map<String, String> tag
         tags.putAll(result.tags());
         tags.putIfAbsent("reason", "");
         return new LostBookNotice(false, result.messageKey(), tags, Map.of());
+    }
+
+    /**
+     * {@link #of(ExchangeResult, Category, Book)} while {@code chances} holds. Otherwise the message of a lost
+     * book that was opened is {@link #OPENED_NO_CHANCES}, and the notice holds no percent.
+     *
+     * @param chances whether books have percents
+     */
+    public static LostBookNotice of(ExchangeResult result, Category category, Book book, boolean chances) {
+        LostBookNotice notice = of(result, category, book);
+        if (chances || !result.success()) {
+            return notice;
+        }
+        Map<String, String> tags = new LinkedHashMap<>(notice.tags());
+        tags.keySet().removeAll(List.of("success", "destroy"));
+        return new LostBookNotice(true, OPENED_NO_CHANCES, tags, notice.named());
     }
 
     /** The notice for a lost book whose category {@code id} is not in effect. Nothing was taken. */

@@ -107,6 +107,24 @@ books:
   fail-takes-slot: true
   # Whether a player in creative mode may apply a book.
   creative: false
+  # Whether books have a success percent and a destroy percent. Set it to false to turn both off: every book
+  # that may go on an item always goes on and never destroys, whatever percents it was made with, and no
+  # percent shows on a book, in a menu or in a message. The limit of an item, conflicts and permissions still
+  # refuse a book. While it is false:
+  # - A new book is stored with 100 success and 0 destroy, so it stays that way if you set this back to true.
+  #   A book the blacksmith makes from two books is the exception: it stores the lower success of the two
+  #   and the higher destroy of those that can fail. A book that exists already keeps its stored percents:
+  #   they are hidden, and they count again after you set this back to true. Two such books with different
+  #   stored percents look alike and do not stack. The text on a book a player holds is brought in line
+  #   when the player joins, opens a container or closes an inventory.
+  # - The shop sells no dust and no scrambler, and the tinkerer takes no book while tinkerer.yml pays books
+  #   in mystery-dust. Dust and scramblers that players hold stay in their inventories and do nothing: a
+  #   click with one is refused, a mystery dust is not opened, and nothing is taken.
+  # - The black scroll gives its book without drawing percents. books.fail-takes-slot, books.upgrade-destroy
+  #   and the white scroll have nothing to act on, since no book fails.
+  # /glintwork dust and /glintwork scrambler still give the items, and /glintwork book still stores the
+  # percents you type. This is read again at /glintwork reload.
+  chances: true
 
 # Lost books. A lost book names a category, and a right click with it in the hand turns it into one random
 # enabled book of that category, with a level, a success percent and a destroy percent from categories.yml.

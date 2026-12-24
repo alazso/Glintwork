@@ -41,6 +41,7 @@ public final class BlacksmithForge<I> {
     private final Supplier<EnchantmentRegistry> enchantments;
     private final Supplier<BlacksmithSettings> prices;
     private final BooleanSupplier upgrade;
+    private final BooleanSupplier chances;
     private final Function<Exchange, CompletableFuture<ExchangeResult>> exchanges;
     private final PurchaseGuard guard;
     private final BiFunction<UUID, BlacksmithNotice, CompletableFuture<?>> tell;
@@ -78,6 +79,31 @@ public final class BlacksmithForge<I> {
                            Function<Exchange, CompletableFuture<ExchangeResult>> exchanges, PurchaseGuard guard,
                            BiFunction<UUID, BlacksmithNotice, CompletableFuture<?>> tell,
                            BiConsumer<String, Throwable> errors) {
+        this(pieces, results, eligibility, enchantments, prices, upgrade, exchanges, guard, tell, errors, () -> true);
+    }
+
+    /**
+     * @param pieces reads a stack as the blacksmith sees it
+     * @param results makes the result of a plan from a copy of the first item: a new stack of one item, never the
+     *     one given
+     * @param eligibility the policy for putting an enchantment on an item
+     * @param enchantments the enchantments in effect
+     * @param prices the prices in effect
+     * @param upgrade whether an enchantment an item holds may rise, as {@code books.upgrade} says
+     * @param exchanges runs an exchange and gives how it ended
+     * @param guard holds the exchange in flight of each player
+     * @param tell delivers a notice to a player; its future completes, with a failure or without, once the notice
+     *     is delivered or cannot be
+     * @param errors takes each failure with the name of its source
+     * @param chances whether books have percents, as {@code books.chances} says
+     */
+    public BlacksmithForge(Function<I, BlacksmithPlan.Piece> pieces, BiFunction<I, BlacksmithPlan, I> results,
+                           Eligibility eligibility, Supplier<EnchantmentRegistry> enchantments,
+                           Supplier<BlacksmithSettings> prices, BooleanSupplier upgrade,
+                           Function<Exchange, CompletableFuture<ExchangeResult>> exchanges, PurchaseGuard guard,
+                           BiFunction<UUID, BlacksmithNotice, CompletableFuture<?>> tell,
+                           BiConsumer<String, Throwable> errors, BooleanSupplier chances) {
+        this.chances = chances;
         this.pieces = pieces;
         this.results = results;
         this.eligibility = eligibility;
@@ -206,6 +232,11 @@ public final class BlacksmithForge<I> {
         return goods.take(first.slot(), first.snapshot(), BlacksmithPlan.PAIR).give(result).build();
     }
 
+    /** Whether books have no percents, so that no text of a combination names one. */
+    public boolean sure() {
+        return !chances.getAsBoolean();
+    }
+
     private static <I> boolean holds(Slots<I> slots, BlacksmithSelection.Pick<I> pick) {
         return slots.same(slots.get(pick.slot()), pick.snapshot());
     }
@@ -217,7 +248,7 @@ public final class BlacksmithForge<I> {
             return BlacksmithNotice.error();
         }
         try {
-            return BlacksmithNotice.of(result, plan);
+            return BlacksmithNotice.of(result, plan, chances.getAsBoolean());
         } catch (Throwable thrown) {
             errors.accept(KIND + ":notice", thrown);
             return BlacksmithNotice.error();

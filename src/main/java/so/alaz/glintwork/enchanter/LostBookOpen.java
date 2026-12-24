@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
@@ -35,6 +36,7 @@ public final class LostBookOpen<I> {
     private final Supplier<EnchantmentRegistry> enchantments;
     private final Function<Book, I> items;
     private final RandomGenerator random;
+    private final BooleanSupplier chances;
     private final InPlaceExchange<LostBookNotice> exchange;
 
     /**
@@ -64,10 +66,31 @@ public final class LostBookOpen<I> {
                         Function<Exchange, CompletableFuture<ExchangeResult>> exchanges, PurchaseGuard guard,
                         RandomGenerator random, BiFunction<UUID, LostBookNotice, CompletableFuture<?>> tell,
                         BiConsumer<String, Throwable> errors) {
+        this(categories, enchantments, items, exchanges, guard, random, tell, errors, () -> true);
+    }
+
+    /**
+     * @param categories the categories in effect
+     * @param enchantments the enchantments in effect
+     * @param items makes the item of a book
+     * @param exchanges runs an exchange and gives how it ended
+     * @param guard holds the exchange in flight of each player
+     * @param random draws the book
+     * @param tell delivers a notice to a player; its future completes, with a failure or without, once the notice
+     *     is delivered or cannot be
+     * @param errors takes each failure with the name of its source
+     * @param chances whether books have percents, read at each opening
+     */
+    public LostBookOpen(Supplier<Categories> categories, Supplier<EnchantmentRegistry> enchantments,
+                        Function<Book, I> items,
+                        Function<Exchange, CompletableFuture<ExchangeResult>> exchanges, PurchaseGuard guard,
+                        RandomGenerator random, BiFunction<UUID, LostBookNotice, CompletableFuture<?>> tell,
+                        BiConsumer<String, Throwable> errors, BooleanSupplier chances) {
         this.categories = categories;
         this.enchantments = enchantments;
         this.items = items;
         this.random = random;
+        this.chances = chances;
         this.exchange = new InPlaceExchange<>(KIND, exchanges, guard, tell, errors, LostBookNotice::error);
     }
 
@@ -94,9 +117,11 @@ public final class LostBookOpen<I> {
             if (pool.isEmpty()) {
                 return InPlaceExchange.Step.stop(LostBookNotice.empty(drawn));
             }
-            Book book = ShopDraw.draw(drawn, pool, random);
+            boolean percents = chances.getAsBoolean();
+            Book book = ShopDraw.draw(drawn, pool, random, percents);
             Goods goods = InPlaceExchange.turn(holder.slots(), slot, held, items.apply(book));
-            return InPlaceExchange.Step.exchange(goods, result -> LostBookNotice.of(result, drawn, book));
+            return InPlaceExchange.Step.exchange(goods,
+                result -> LostBookNotice.of(result, drawn, book, percents));
         });
     }
 }

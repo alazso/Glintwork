@@ -53,6 +53,7 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
     private final BiConsumer<Player, Route> info;
     private final Items items;
     private final BooleanSupplier failTakesSlot;
+    private final BooleanSupplier chances;
 
     /**
      * A feature button that opens a menu of its own.
@@ -93,6 +94,30 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
                     Supplier<ShopFile> file, Messages messages, ShopPurchase<ItemStack> purchase,
                     Map<String, Feature> features, BiConsumer<Player, Route> info, Items items,
                     BooleanSupplier failTakesSlot) {
+        this(kind, categories, enchantments, file, messages, purchase, features, info, items, failTakesSlot,
+            () -> true);
+    }
+
+    /**
+     * @param kind the kind {@link ShopKind#kind} gave
+     * @param categories the categories in effect
+     * @param enchantments the enchantments in effect
+     * @param file the layout file in effect
+     * @param messages the language files
+     * @param purchase buys a book of a category
+     * @param features the feature buttons that open a menu, by action. Each reads its name and lore from
+     *     {@code gui.shop.<action>} of the language file
+     * @param info opens the enchantment info for a player, with the route its back button opens
+     * @param items what the buttons of the other items for sale need
+     * @param failTakesSlot whether a book that fails without destroying takes a place of a new enchantment, read at
+     *     each draw
+     * @param chances whether books have percents, read at each draw
+     */
+    public ShopMenu(MenuKind kind, Supplier<Categories> categories, Supplier<EnchantmentRegistry> enchantments,
+                    Supplier<ShopFile> file, Messages messages, ShopPurchase<ItemStack> purchase,
+                    Map<String, Feature> features, BiConsumer<Player, Route> info, Items items,
+                    BooleanSupplier failTakesSlot, BooleanSupplier chances) {
+        this.chances = chances;
         this.kind = kind;
         this.categories = categories;
         this.enchantments = enchantments;
@@ -117,8 +142,8 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
 
     /**
      * Draws the button of each category the menu has an action for. A category with an enabled enchantment is a
-     * button that buys; one with none is an icon that does nothing. While a failed book takes a place, a category
-     * button that buys shows the lore of {@link ShopKind#CATEGORY_FAIL_SLOT_LORE}. Each feature button that the
+     * button that buys; one with none is an icon that does nothing. A category button that buys shows the lore
+     * {@link ShopKind#categoryLore} names. Each feature button that the
      * layout places, that opens a menu and whose permission the viewer has is drawn with the item of the layout. The
      * info button is drawn for a viewer with {@link InfoMenu#PERMISSION}. Each button of {@link ShopKind#PAGES} and
      * the scrambler button that the layout places, whose permission the viewer has and that sells at least one item
@@ -145,10 +170,11 @@ public final class ShopMenu implements Menu<ShopMenu.State> {
                     }
                 }).with(resolvers);
                 List<ItemLayout> placed = frame.layout().items(action);
-                if (failTakesSlot.getAsBoolean() && !placed.isEmpty()) {
+                String lore = ShopKind.categoryLore(chances.getAsBoolean(), failTakesSlot.getAsBoolean());
+                if (!lore.equals(ShopKind.CATEGORY_TEXT + ".lore") && !placed.isEmpty()) {
                     buy = buy.icon(new Icon.Button(placed.getFirst().material(), 1,
                         frame.text().label(frame.locale(), ShopKind.CATEGORY_TEXT + ".name", resolvers),
-                        frame.text().lines(frame.locale(), ShopKind.CATEGORY_FAIL_SLOT_LORE, resolvers), false));
+                        frame.text().lines(frame.locale(), lore, resolvers), false));
                 }
                 frame.action(action, buy);
             } else {

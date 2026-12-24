@@ -26,6 +26,8 @@ public final class TinkererPayout {
     public static final String NEWER = "tinkerer.refused.newer";
     /** The key of the message for an item without an enchantment. */
     public static final String NOT_ENCHANTED = "tinkerer.refused.not-enchanted";
+    /** The key of the message for a book that is paid in mystery dust while none is handed out. */
+    public static final String NO_DUST = "tinkerer.refused.no-chances";
     /** The key of the message for an item that would pay nothing. */
     public static final String WORTHLESS = "tinkerer.refused.worthless";
     /** The key of the message for an item that would take a total above what one sale pays. */
@@ -162,7 +164,8 @@ public final class TinkererPayout {
      * What {@code item} pays under {@code rates}. A token other than a book and an item of a newer Glintwork cannot
      * be sold, nor can an item without an enchantment. A book pays by the rates of books and any other item by the
      * rates of items: the base, plus for each enchantment its own base and its amount per level times its level, all
-     * times the size of the stack. A stack that pays nothing, or more than one sale pays, cannot be sold.
+     * times the size of the stack. A stack that pays nothing, or more than one sale pays, cannot be sold, nor can
+     * a stack paid in mystery dust while the rates hand none out.
      */
     public static Appraisal appraise(Item item, TinkererFile rates) {
         switch (item.kind()) {
@@ -179,6 +182,9 @@ public final class TinkererPayout {
             }
         }
         TinkererFile.Rates kind = item.kind() == Kind.BOOK ? rates.books() : rates.items();
+        if (kind.reward() == Reward.MYSTERY_DUST && !rates.dust()) {
+            return Appraisal.refused(NO_DUST);
+        }
         long amount;
         try {
             long each = kind.base();

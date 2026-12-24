@@ -49,6 +49,19 @@ public final class ShopOffers {
         return new ShopOffers(entries);
     }
 
+    /**
+     * {@link #of(Categories, EnchantmentRegistry, ShopSettings)} while {@code chances} holds. Otherwise each item
+     * that {@link ShopItem#needsChances needs book chances} is left out as well.
+     *
+     * @param chances whether books have percents
+     */
+    public static ShopOffers of(Categories categories, EnchantmentRegistry enchantments, ShopSettings settings,
+                                boolean chances) {
+        ShopOffers all = of(categories, enchantments, settings);
+        return chances ? all
+            : new ShopOffers(all.entries.stream().filter(entry -> !entry.offer().item().needsChances()).toList());
+    }
+
     /** The items the shop button {@code group} sells, in order. */
     public List<Entry> group(String group) {
         return entries.stream().filter(entry -> entry.offer().item().group().equals(group)).toList();

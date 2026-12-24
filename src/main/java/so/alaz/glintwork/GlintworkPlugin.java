@@ -22,6 +22,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -204,6 +205,7 @@ import so.alaz.glintwork.ce.CeSweeps;
 import so.alaz.glintwork.ce.CeTextImport;
 import so.alaz.glintwork.ce.FinalizeConfirm;
 import so.alaz.glintwork.item.BookListener;
+import so.alaz.glintwork.item.BookLoreListener;
 import so.alaz.glintwork.item.LostBookData;
 import so.alaz.glintwork.item.LostBookEffects;
 import so.alaz.glintwork.item.LostBookItems;
@@ -671,12 +673,16 @@ public final class GlintworkPlugin extends JavaPlugin {
         RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
         books = new BookItems(items, new BookData(ceFormat), eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
+        BooleanSupplier chances = () -> settings.get().books().chances();
+        Supplier<TinkererFile> tinkererRates = () -> tinkererFile.get().withDust(chances.getAsBoolean());
         shopFile.get().warnings().forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
         Originals.hint(catalog.arrivedOriginals(), shopFile.get().sells(Originals.CATEGORY))
             .ifPresent(getLogger()::info);
         catalog.announced();
         tinkererWarnings(tinkererFile.get())
             .forEach(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
+        tinkererRates.get().dustWarning()
+            .ifPresent(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
         infoFile.get().warnings().forEach(warning -> getLogger().warning(InfoFile.NAME + ": " + warning));
         headsFile.get().warnings().forEach(warning -> getLogger().warning(HeadsFile.NAME + ": " + warning));
         EntityThread entity = EntityThread.on(scheduler, getServer());
@@ -715,7 +721,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 if (notice.opened()) {
                     lostBookEffects.play(online, notice.tags().getOrDefault("category", ""));
                 }
-            }), errors::report);
+            }), errors::report, chances);
         getServer().getPluginManager().registerEvents(lostBookEffects, this);
         getServer().getPluginManager().registerEvents(new HandOpenListener<>(lostBooks::read, standby::active,
             (player, slot, held, category) -> lostBookOpen.open(holder(player), slot, held, category)), this);
@@ -729,7 +735,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         DustApply<ItemStack> dustApply = new DustApply<>(books::rewrite, exchanges::run, shopGuard, tellDust,
             errors::report);
         MysteryDustOpen<ItemStack> dustOpen = new MysteryDustOpen<>(() -> settings.get().dust(),
-            dust -> dusts.create(dust, 1), exchanges::run, shopGuard, random, tellDust, errors::report);
+            dust -> dusts.create(dust, 1), exchanges::run, shopGuard, random, tellDust, errors::report, chances);
         getServer().getPluginManager().registerEvents(new DustListener(dusts, books, standby::active,
             (player, slot, clicked, cursor, dust, book, plan) ->
                 dustApply.apply(holder(player), slot, clicked, cursor, dust, book, plan)), this);
@@ -756,7 +762,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             errors::report);
         getServer().getPluginManager().registerEvents(new HandOpenListener<>(bottles::read, standby::active,
             (player, slot, held, points) -> redeem.open(holder(player), slot, held, points)), this);
-        TinkererSale<ItemStack> sale = new TinkererSale<>(tinkererFile, points -> bottles.create(points, 1),
+        TinkererSale<ItemStack> sale = new TinkererSale<>(tinkererRates, points -> bottles.create(points, 1),
             dusts::create, exchanges::run, shopGuard, tellTinkerer, errors::report);
         TinkererReader tinkererReader = new TinkererReader(books::read, token, items);
         stackText = item -> {
@@ -768,7 +774,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 name == null ? null : PlainTextComponentSerializer.plainText().serialize(name),
                 tinkererReader.apply(item).enchantments(), data);
         };
-        TinkererMenu tinkererMenu = tinkerer = new TinkererMenu(shopMenus, tinkererFile, tinkererReader, sale,
+        TinkererMenu tinkererMenu = tinkerer = new TinkererMenu(shopMenus, tinkererRates, tinkererReader, sale,
             this::holder, messages, tellTinkerer, standby::active);
         shopMenus.register(tinkererMenu);
         getServer().getPluginManager().registerEvents(tinkererMenu, this);
@@ -780,7 +786,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             });
         ScrollApply<ItemStack> scrollApply = new ScrollApply<>(() -> settings.get().scrolls(),
             id -> catalog.enchantments().find(id).filter(EnchantmentDefinition::enabled).isPresent(), random,
-            scrolls::change, books::create, exchanges::run, shopGuard, tellScroll, errors::report);
+            scrolls::change, books::create, exchanges::run, shopGuard, tellScroll, errors::report, chances);
         Predicate<ItemStack> enchantable = item -> {
             ItemGroups loaded = catalog.groups();
             String material = ServerMaterials.id(item.getType());
@@ -799,7 +805,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             messenger.tell(player, notice.key(), notice.tags(), notice.named(),
                 online -> scramblerShow.show(online, notice));
         ScramblerApply<ItemStack> scramblerApply = new ScramblerApply<>(catalog::categories, catalog::enchantments,
-            random, books::rewrite, exchanges::run, shopGuard, tellScrambler, errors::report);
+            random, books::rewrite, exchanges::run, shopGuard, tellScrambler, errors::report, chances);
         getServer().getPluginManager().registerEvents(new ScramblerListener(scramblers, books, dusts, scrolls, token,
             standby::active, scramblerApply::plan, (player, slot, clicked, cursor, plan) ->
                 scramblerApply.apply(holder(player), slot, clicked, cursor, plan),
@@ -843,13 +849,14 @@ public final class GlintworkPlugin extends JavaPlugin {
         BlacksmithMenu blacksmith = new BlacksmithMenu(shopMenus, standby::active, messages,
             new BlacksmithForge<>(smithItems::piece, smithItems::result, eligibility, catalog::enchantments,
                 () -> settings.get().blacksmith(), () -> settings.get().books().upgrade(), exchanges::run, shopGuard,
-                tellBlacksmith, errors::report),
+                tellBlacksmith, errors::report, chances),
             tellBlacksmith, errors::report);
         shopMenus.register(blacksmith);
         getServer().getPluginManager().registerEvents(new BlacksmithListener(shopMenus, blacksmith), this);
         Function<Player, Slots<ItemStack>> buyerSlots = player -> new BukkitSlots(player, stackText);
         Supplier<ShopOffers> shopOffers =
-            () -> ShopOffers.of(catalog.categories(), catalog.enchantments(), settings.get().shop());
+            () -> ShopOffers.of(catalog.categories(), catalog.enchantments(), settings.get().shop(),
+                chances.getAsBoolean());
         Function<ShopOffer, ItemStack> shopItems = offer -> switch (offer.item()) {
             case LOST_BOOK -> lostBooks.create(offer.category(), 1);
             case SUCCESS_DUST -> dusts.create(new Dust(Dust.Kind.SUCCESS, offer.percent()), 1);
@@ -869,13 +876,16 @@ public final class GlintworkPlugin extends JavaPlugin {
         shopMenus.register(shopItemsMenu);
         shopMenus.register(new ShopMenu(ShopKind.kind(shopCategories), catalog::categories, catalog::enchantments,
             shopFile, messages, new ShopPurchase<>(catalog::categories, catalog::enchantments, books::create,
-                exchanges::run, shopGuard, random, messenger::tell, errors::report),
+                exchanges::run, shopGuard, random, messenger::tell, errors::report, chances),
             Map.of(BlacksmithKind.MENU, new ShopMenu.Feature(BlacksmithMenu.PERMISSION, blacksmith::open),
                 ShopKind.TINKERER, new ShopMenu.Feature(TinkererMenu.PERMISSION, tinkererMenu::open)),
             infoMenu::open, new ShopMenu.Items(shopOffers, itemPurchase, shopItemsMenu::open, buyerSlots),
-            () -> settings.get().books().failTakesSlot()));
+            () -> settings.get().books().failTakesSlot(), chances));
         getServer().getPluginManager().registerEvents(new BookListener(books, messages, standby::active, token),
             this);
+        BookLoreListener bookLore = new BookLoreListener(books::refreshed, standby::active, shopGuard::held,
+            top -> CeSweeps.container(top) && sweeps.owned(top), scheduler::entity);
+        getServer().getPluginManager().registerEvents(bookLore, this);
         getServer().getPluginManager().registerEvents(new BookInfoListener(books::read,
             id -> catalog.enchantments().find(id), () -> settings.get().info().bookRightClick(), standby::active,
             InfoMenu.PERMISSION, infoText, new Cooldown(InstantSource.system(), Duration.ofSeconds(1))), this);
@@ -914,14 +924,15 @@ public final class GlintworkPlugin extends JavaPlugin {
             crystals, protectionCrystals, bottles, eligibility, messages,
             scheduler, () -> ThreadLocalRandom.current().nextLong(), () -> {
                 List<String> configProblems = new ArrayList<>();
-                EnchantSettings limits = settings.get().enchant();
+                Settings onDisk = settings.get();
                 try {
-                    limits = Settings.read(configFile.load(), ConfigLoader.FILE_NAME,
-                        warning -> configProblems.add(ConfigLoader.FILE_NAME + ": " + warning)).enchant();
+                    onDisk = Settings.read(configFile.load(), ConfigLoader.FILE_NAME,
+                        warning -> configProblems.add(ConfigLoader.FILE_NAME + ": " + warning));
                 } catch (ConfigLoadException failure) {
                     configProblems.add(ConfigLoader.FILE_NAME + ": " + failure.getMessage());
                 }
-                List<String> problems = fileProblems(catalog, kitStore, limits);
+                boolean chancesOnDisk = onDisk.books().chances();
+                List<String> problems = fileProblems(catalog, kitStore, onDisk.enchant());
                 problems.addAll(configProblems);
                 try {
                     ShopFile.read(shopYaml.load(), ShopFile.NAME, shopCategories, catalog.categoryIdsOnDisk(),
@@ -931,7 +942,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                     problems.add(message.startsWith(ShopFile.NAME) ? message : ShopFile.NAME + ": " + message);
                 }
                 try {
-                    tinkererWarnings(TinkererFile.read(tinkererYaml.load(), TinkererFile.NAME))
+                    TinkererFile read = TinkererFile.read(tinkererYaml.load(), TinkererFile.NAME);
+                    read.warnings(tinkererWarnings(read), chancesOnDisk)
                         .forEach(warning -> problems.add(TinkererFile.NAME + ": " + warning));
                 } catch (ConfigLoadException failure) {
                     if (failure.problems().isEmpty()) {
@@ -971,6 +983,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                     tinkererWarnings(tinkererFile.get())
                         .forEach(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
                 }
+                tinkererRates.get().dustWarning()
+                    .ifPresent(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
                 boolean infoLoaded = infoFile.reload();
                 boolean headsLoaded = headsFile.reload();
                 if (headsLoaded) {
@@ -993,6 +1007,8 @@ public final class GlintworkPlugin extends JavaPlugin {
                 }
                 getServer().getOnlinePlayers().forEach(player ->
                     shopMenus.session(player.getUniqueId()).ifPresent(shopMenus::rerenderLater));
+                getServer().getOnlinePlayers().forEach(player ->
+                    scheduler.entity(player, () -> bookLore.own(player)));
                 wornSweep.run();
                 summons.dismissWhere(id -> catalog.enchantments().find(id).filter(EnchantmentDefinition::enabled)
                     .isEmpty(), Allies.Removal.RELOAD);

@@ -1,6 +1,7 @@
 package so.alaz.glintwork.enchanter;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.hook.ExchangeResult;
@@ -17,6 +18,8 @@ public final class ShopNotices {
     public static final String EMPTY = "shop.category-empty";
     /** The key of the message for a category that changed after its button was drawn. */
     public static final String CHANGED = "shop.category-changed";
+    /** The key of the message for a book that was bought while books have no percents. */
+    public static final String BOUGHT_NO_CHANCES = "shop.bought-no-chances";
     /** The start of the key of the display name of a currency, followed by its id. */
     public static final String CURRENCY = "exchange.currency.";
     /** The start of the key of the message for an item that was bought, followed by the id of the item. */
@@ -51,6 +54,22 @@ public final class ShopNotices {
             return new ShopNotice(true, BOUGHT, tags, named);
         }
         return failure(result);
+    }
+
+    /**
+     * {@link #of(ExchangeResult, Category, Book)} while {@code chances} holds. Otherwise the message of a book
+     * that was bought is {@link #BOUGHT_NO_CHANCES}, and the notice holds no percent.
+     *
+     * @param chances whether books have percents
+     */
+    public static ShopNotice of(ExchangeResult result, Category category, Book book, boolean chances) {
+        ShopNotice notice = of(result, category, book);
+        if (chances || !result.success()) {
+            return notice;
+        }
+        Map<String, String> tags = new LinkedHashMap<>(notice.tags());
+        tags.keySet().removeAll(List.of("success", "destroy"));
+        return new ShopNotice(true, BOUGHT_NO_CHANCES, tags, notice.named());
     }
 
     /**

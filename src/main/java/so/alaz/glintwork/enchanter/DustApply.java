@@ -26,6 +26,8 @@ public final class DustApply<I> {
 
     /** The name of the exchange in the log. */
     public static final String KIND = "dust";
+    /** The key of the message for a success or destroy dust clicked on a book while books have no percents. */
+    public static final String NO_CHANCES = "dust.refused.no-chances";
 
     private final BiFunction<I, Book, I> rewrite;
     private final InPlaceExchange<DustNotice> exchange;
@@ -148,6 +150,21 @@ public final class DustApply<I> {
         return book.destroy() <= 0 ? refused("dust.refused.destroy-empty")
             : applied(new Book(book.enchantment(), book.level(), book.success(),
                 Math.max(0, book.destroy() - dust.percent())));
+    }
+
+    /**
+     * {@link #plan(Dust, Target, boolean)} while {@code chances} holds. Otherwise a success or destroy dust
+     * clicked on a book is refused with {@link #NO_CHANCES}, and a mystery dust clicked on a book with
+     * {@link MysteryDustOpen#NO_CHANCES}, whatever the book and wherever it is.
+     *
+     * @param creativeClick whether the click was made in the creative inventory
+     * @param chances whether books have percents
+     */
+    public static Plan plan(Dust dust, Target target, boolean creativeClick, boolean chances) {
+        if (chances || dust.kind() == Dust.Kind.FAILED || target.dust() || target.book() == null) {
+            return plan(dust, target, creativeClick);
+        }
+        return refused(dust.kind() == Dust.Kind.MYSTERY ? MysteryDustOpen.NO_CHANCES : NO_CHANCES);
     }
 
     private static Plan refused(String message) {

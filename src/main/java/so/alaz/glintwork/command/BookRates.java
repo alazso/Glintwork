@@ -33,6 +33,22 @@ public final class BookRates {
         return new Book(definition.id(), level, clamp(drawnSuccess), clamp(drawnDestroy));
     }
 
+    /**
+     * {@link #draw(EnchantmentDefinition, int, Categories, Integer, Integer, RandomGenerator)} while
+     * {@code chances} holds. Otherwise a percent that is not given is not drawn: the book gets 100 success and
+     * 0 destroy in its place.
+     *
+     * @param chances whether books have percents
+     */
+    public static Book draw(EnchantmentDefinition definition, int level, Categories categories,
+                            Integer success, Integer destroy, RandomGenerator random, boolean chances) {
+        if (chances) {
+            return draw(definition, level, categories, success, destroy, random);
+        }
+        return new Book(definition.id(), level, clamp(success != null ? success : 100),
+            clamp(destroy != null ? destroy : 0));
+    }
+
     private static int within(IntRange range, RandomGenerator random) {
         return range.min() + random.nextInt(range.max() - range.min() + 1);
     }

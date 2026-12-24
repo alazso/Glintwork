@@ -1,6 +1,8 @@
 package so.alaz.glintwork.item;
 
 import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.persistence.PersistentDataContainerView;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -10,7 +12,10 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.config.BookSettings;
 import so.alaz.glintwork.definition.ServerMaterials;
@@ -18,6 +23,9 @@ import so.alaz.taffy.platform.Messages;
 
 /** Makes enchantment books and applies one to an item. Call it on a thread that may touch the items. */
 public final class BookItems {
+
+    /** The key of the mark of a book item whose lore shows no percent. */
+    public static final NamespacedKey PLAIN = new NamespacedKey(ItemData.NAMESPACE, "book_plain");
 
     private final ItemAccess items;
     private final BookData bookData;
@@ -30,6 +38,14 @@ public final class BookItems {
     /** The number of books used up since the plugin started. */
     public long applied() {
         return applied.sum();
+    }
+
+    /**
+     * Whether books have no percents, as {@code books.chances} says: every book that is not refused goes on the
+     * item, and no book shows a percent.
+     */
+    public boolean sure() {
+        return !settings.get().chances();
     }
 
     /**
@@ -59,7 +75,7 @@ public final class BookItems {
     public record Applied(BookApply.Plan plan, @Nullable ItemStack item) {
     }
 
-    /** A new book item. */
+    /** A new book item. Its lore names the percents of the book only while books have percents. */
     public ItemStack create(Book book) {
         ItemStack item = new ItemStack(Material.BOOK);
         dress(item, book);
@@ -69,7 +85,8 @@ public final class BookItems {
 
     /**
      * A copy of the book item {@code item} that is the book {@code book}, with the name and the lore of that
-     * book. The foreign book data of the copy is brought in line with it.
+     * book. The foreign book data of the copy is brought in line with it. The lore names the percents of the book
+     * only while books have percents.
      */
     public ItemStack rewrite(ItemStack item, Book book) {
         ItemStack changed = item.clone();
@@ -78,16 +95,72 @@ public final class BookItems {
     }
 
     private void dress(ItemStack item, Book book) {
-        item.editPersistentDataContainer(data -> bookData.write(data, book));
-        TagResolver[] tags = {
+        boolean sure = sure();
+        item.editPersistentDataContainer(data -> {
+            bookData.write(data, book);
+            mark(data, sure);
+        });
+        item.setData(DataComponentTypes.CUSTOM_NAME, messages.render((Locale) null, "book.name", tags(book, sure)));
+        item.lore(lore(book, sure));
+    }
+
+    /** The values the name and the lore of {@code book} name: its two percents only while books have percents. */
+    private TagResolver[] tags(Book book, boolean sure) {
+        if (sure) {
+            return new TagResolver[] {
+                Placeholder.component("name", name(book.enchantment())),
+                Placeholder.unparsed("level", Roman.of(book.level())),
+                Placeholder.component("description", description(book.enchantment())),
+            };
+        }
+        return new TagResolver[] {
             Placeholder.component("name", name(book.enchantment())),
             Placeholder.unparsed("level", Roman.of(book.level())),
             Placeholder.unparsed("success", Integer.toString(book.success())),
             Placeholder.unparsed("destroy", Integer.toString(book.destroy())),
             Placeholder.component("description", description(book.enchantment())),
         };
-        item.setData(DataComponentTypes.CUSTOM_NAME, messages.render((Locale) null, "book.name", tags));
-        item.lore(messages.lines(null, "book.lore", tags));
+    }
+
+    private List<Component> lore(Book book, boolean sure) {
+        return messages.lines(null, sure ? "book.lore-no-chances" : "book.lore", tags(book, sure));
+    }
+
+    private static void mark(PersistentDataContainer data, boolean sure) {
+        if (sure) {
+            data.set(PLAIN, PersistentDataType.BYTE, (byte) 1);
+        } else if (data.has(PLAIN)) {
+            data.remove(PLAIN);
+        }
+    }
+
+    /** The lore of the item of {@code book}, as the book chances in effect have it. */
+    List<Component> lore(Book book) {
+        return lore(book, sure());
+    }
+
+    /**
+     * A copy of the book item {@code item} with the lore the book chances in effect give it, or {@code null} when
+     * the item is no book or shows that lore already. Only the lore and {@link #PLAIN} differ on the copy: the
+     * book it is, its percents and its foreign book data stay as they are.
+     */
+    public @Nullable ItemStack refreshed(@Nullable ItemStack item) {
+        if (item == null || item.isEmpty()) {
+            return null;
+        }
+        PersistentDataContainerView held = item.getPersistentDataContainer();
+        boolean sure = sure();
+        if (held.has(PLAIN) == sure) {
+            return null;
+        }
+        Optional<Book> book = bookData.read(held);
+        if (book.isEmpty()) {
+            return null;
+        }
+        ItemStack changed = item.clone();
+        changed.lore(lore(book.get(), sure));
+        changed.editPersistentDataContainer(data -> mark(data, sure));
+        return changed;
     }
 
     /** The book {@code item} is, or empty. */
