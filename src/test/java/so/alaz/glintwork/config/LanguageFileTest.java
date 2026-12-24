@@ -52,6 +52,9 @@ import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.TraceLog;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.InfoKind;
+import so.alaz.glintwork.gui.KitButton;
+import so.alaz.glintwork.gui.KitPreviewKind;
+import so.alaz.glintwork.gui.KitsKind;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ShopItemsKind;
 import so.alaz.glintwork.gui.ShopKind;
@@ -265,6 +268,12 @@ class LanguageFileTest {
             KitNotices.BROKEN, KitNotices.DEAD));
         wanted.addAll(KitDesk.KEYS);
         wanted.add("command.describe.kits");
+        wanted.add(GlintworkCommand.KITS_PLAYERS_ONLY);
+        wanted.addAll(Menus.keys(List.of(KitsKind.kind(), KitPreviewKind.kind())));
+        wanted.addAll(KitsKind.TEXTS);
+        wanted.addAll(KitButton.keys());
+        wanted.addAll(KitPreviewKind.TEXTS);
+        wanted.add("gui.kit-preview.claim.lore");
 
         assertThat(wanted).hasSizeGreaterThan(130).allSatisfy(key -> assertThat(english).contains(key));
     }
@@ -606,10 +615,36 @@ class LanguageFileTest {
             assertThat(allowed).as(key).containsAll(placeholders(english.get(key)));
         });
         assertThat(english.keySet().stream().filter(key -> key.startsWith("command.kits.")))
-            .containsExactlyInAnyOrderElementsOf(KitDesk.KEYS);
+            .containsExactlyInAnyOrderElementsOf(Stream.concat(KitDesk.KEYS.stream(),
+                Stream.of(GlintworkCommand.KITS_PLAYERS_ONLY, GlintworkCommand.KITS_MENU_DENIED)).toList());
         assertThat(placeholders(english.get("command.kits.capacity"))).contains("slots", "player", "kit");
         assertThat(placeholders(english.get("command.kits.claim.cooldown.days"))).contains("days", "hours");
         assertThat(placeholders(english.get("command.kits.needs-review"))).contains("reference");
         assertThat(english.get("command.describe.kits")).asString().contains("give", "claim", "reset");
+    }
+
+    @Test
+    void theLinesOfTheKitMenuNameOnlyWhatTheMenuGivesThem() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        Set<String> time = TimeLeft.of(1).tags().keySet();
+
+        assertThat(KitButton.keys()).hasSize(8).allSatisfy(key -> {
+            assertThat(english).containsKey(key);
+            assertThat(time).as(key).containsAll(placeholders(english.get(key)));
+        });
+        assertThat(placeholders(english.get("gui.kits.kit.cooldown.days"))).containsExactlyInAnyOrder("days",
+            "hours");
+        assertThat(placeholders(english.get("gui.kits.kit.name"))).containsExactly("kit");
+        assertThat(placeholders(english.get("gui.kits.kit.description"))).containsExactly("line");
+        assertThat(placeholders(english.get(KitPreviewKind.TITLE))).containsExactly("kit");
+        assertThat(placeholders(english.get(KitPreviewKind.ENCHANTMENT)))
+            .containsExactlyInAnyOrder("enchantment", "level");
+        assertThat(placeholders(english.get(KitPreviewKind.ENCHANTMENT_RANGE)))
+            .containsExactlyInAnyOrder("enchantment", "min", "max");
+        assertThat(placeholders(english.get(KitPreviewKind.ENCHANTMENT_MAYBE)))
+            .containsExactlyInAnyOrder("enchantment", "max");
+        assertThat(placeholders(english.get(KitPreviewKind.AMOUNT))).containsExactly("amount");
+        assertThat(placeholders(english.get("gui.kit-preview.claim.name"))).containsExactly("kit");
+        assertThat(english.get("command.describe.kits")).asString().startsWith("Opens the kit menu.");
     }
 }

@@ -95,9 +95,10 @@ import so.alaz.taffy.platform.Scheduler;
  * {@code protectioncrystal}, {@code xpbottle}, {@code give}, {@code reload}, {@code validate}, {@code inspect},
  * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}, {@code tinkerer}, {@code info},
  * {@code list}, {@code limit}, {@code import}, {@code help}, {@code blacksmith} and {@code kits}. {@code info} and
- * {@code list} only read, and work while Glintwork stands by. {@code kits give} hands a kit to a player without the
- * kit permission and without a wait, {@code kits claim} claims one for a player with every check, and
- * {@code kits reset} ends the wait of a player, online or not, for a kit. {@code tinkerer} and {@code blacksmith}
+ * {@code list} only read, and work while Glintwork stands by. {@code kits} alone opens the kit menu for the player
+ * who runs it. {@code kits give} hands a kit to a player without the kit permission and without a wait,
+ * {@code kits claim} claims one for a player with every check, and {@code kits reset} ends the wait of a player,
+ * online or not, for a kit. {@code tinkerer} and {@code blacksmith}
  * open the menu for the player who runs them, or with {@code [player]} for another player.
  * {@code import <source> permissions} lists the
  * permissions that stand for those of the other plugin. {@code import finalize} shows a code, and with that code
@@ -132,12 +133,19 @@ public final class GlintworkCommand {
     public static final String TINKERER_OTHERS = ADMIN + "tinkerer";
     /** The permission for {@code blacksmith} with a player. */
     public static final String BLACKSMITH_OTHERS = ADMIN + "blacksmith";
+    /** The permission for {@code kits} alone, which opens the kit menu for the player who runs it. */
+    public static final String KITS_MENU = "glintwork.player.kits";
+    /** The key of the answer to a sender who is no player and runs {@code kits} alone. */
+    public static final String KITS_PLAYERS_ONLY = "command.kits.players-only";
+    /** The key of the answer to a player without {@link #KITS_MENU} who runs {@code kits} alone. */
+    public static final String KITS_MENU_DENIED = "command.kits.menu-denied";
     /** The start of the permission of each subcommand of {@code kits}, followed by its name. */
     public static final String KITS = ADMIN + "kits.";
     /** The subcommands of {@code kits}, each with its own permission. */
     public static final List<String> KIT_COMMANDS = List.of("give", "claim", "reset");
     /** The subcommands every player may use, besides {@code help}. */
-    public static final List<String> PLAYER_COMMANDS = List.of("blacksmith", "info", "limit", "list", "tinkerer");
+    public static final List<String> PLAYER_COMMANDS =
+        List.of("blacksmith", "info", "kits", "limit", "list", "tinkerer");
     /** The admin subcommands. */
     public static final List<String> ADMIN_COMMANDS =
         List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "slotcrystal", "protectioncrystal",
@@ -228,6 +236,7 @@ public final class GlintworkCommand {
      * @param zone the time zone of the server, in which the transactions are shown
      * @param withdrawnKits gives the ids of the kits the last reload withdrew, because their file has an error
      * @param kits what the kits subcommands run
+     * @param kitsMenu opens the kit menu for a player
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
@@ -236,7 +245,7 @@ public final class GlintworkCommand {
                         ImportRunner imports, CePermissions permissions,
                         Optional<Supplier<CompletableFuture<List<String>>>> grants, CeFinalize ceFinalize,
                         Supplier<CommandSender> console, ZoneId zone, Supplier<List<String>> withdrawnKits,
-                        KitOrders<Player> kits) {
+                        KitOrders<Player> kits, Consumer<Player> kitsMenu) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -268,6 +277,7 @@ public final class GlintworkCommand {
                 || source.getSender().hasPermission(TINKERER)
                 || source.getSender().hasPermission(INFO) || source.getSender().hasPermission(LIST)
                 || source.getSender().hasPermission(LIMIT)
+                || source.getSender().hasPermission(KITS_MENU)
                 || source.getSender().hasPermission(TINKERER_OTHERS)
                 || source.getSender().hasPermission(BLACKSMITH_OTHERS)
                 || ADMIN_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(ADMIN + name))
@@ -387,14 +397,34 @@ public final class GlintworkCommand {
     }
 
     /**
-     * The {@code kits} subcommand: {@code give} and {@code claim} with a kit and an optional player, and
-     * {@code reset} with a kit and a player, who is named by text since the player may be offline; an online name
-     * that does not read as one unquoted text is suggested in quotes. Each asks its own permission, and the
-     * branch shows to a sender who holds one of them.
+     * The {@code kits} subcommand: alone, it opens the kit menu for the player who runs it; {@code give} and
+     * {@code claim} with a kit and an optional player, and {@code reset} with a kit and a player, who is named by
+     * text since the player may be offline; an online name that does not read as one unquoted text is suggested in
+     * quotes. Each of the three asks its own permission, and the branch shows to a player with {@link #KITS_MENU}
+     * and to a sender who holds one of them.
      */
     private LiteralArgumentBuilder<CommandSourceStack> kitsBranch() {
         SuggestionProvider<CommandSourceStack> kits = (context, builder) ->
             CommandHelpers.suggest(builder, tools.kits().ids());
+        return Commands.literal("kits")
+            .requires(source -> source.getExecutor() instanceof Player && source.getSender().hasPermission(KITS_MENU)
+                || KIT_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(KITS + name)))
+            .executes(this::kitsMenu)
+            .then(Commands.literal("give").requires(CommandHelpers.permission(KITS + "give"))
+                .then(word("kit", kits).executes(context -> kit(context, false))
+                    .then(player().executes(context -> kit(context, false)))))
+            .then(Commands.literal("claim").requires(CommandHelpers.permission(KITS + "claim"))
+                .then(word("kit", kits).executes(context -> kit(context, true))
+                    .then(player().executes(context -> kit(context, true)))))
+            .then(Commands.literal("reset").requires(CommandHelpers.permission(KITS + "reset"))
+                .then(word("kit", kits).then(playerName().executes(this::kitReset))));
+    }
+
+    /**
+     * A new argument named {@code player} that reads a player, who may be offline, by name or by id as one string,
+     * and suggests the names of the players online, each in quotes where it does not read as one unquoted string.
+     */
+    private static RequiredArgumentBuilder<CommandSourceStack, String> playerName() {
         SuggestionProvider<CommandSourceStack> online = (context, builder) -> {
             String typed = builder.getRemainingLowerCase();
             String start = typed.startsWith("\"") ? typed.substring(1) : typed;
@@ -404,17 +434,7 @@ public final class GlintworkCommand {
                 .forEach(name -> builder.suggest(argument(name)));
             return builder.buildFuture();
         };
-        return Commands.literal("kits")
-            .requires(source -> KIT_COMMANDS.stream().anyMatch(name -> source.getSender().hasPermission(KITS + name)))
-            .then(Commands.literal("give").requires(CommandHelpers.permission(KITS + "give"))
-                .then(word("kit", kits).executes(context -> kit(context, false))
-                    .then(player().executes(context -> kit(context, false)))))
-            .then(Commands.literal("claim").requires(CommandHelpers.permission(KITS + "claim"))
-                .then(word("kit", kits).executes(context -> kit(context, true))
-                    .then(player().executes(context -> kit(context, true)))))
-            .then(Commands.literal("reset").requires(CommandHelpers.permission(KITS + "reset"))
-                .then(word("kit", kits).then(Commands.argument("player", StringArgumentType.string())
-                    .suggests(online).executes(this::kitReset))));
+        return Commands.argument("player", StringArgumentType.string()).suggests(online);
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> admin(String name) {
@@ -471,6 +491,11 @@ public final class GlintworkCommand {
             }
 
             @Override
+            public RequiredArgumentBuilder<CommandSourceStack, String> playerName() {
+                return GlintworkCommand.playerName();
+            }
+
+            @Override
             public Collection<String> enchantments() {
                 return new TreeSet<>(catalog.enchantments().ids());
             }
@@ -478,6 +503,11 @@ public final class GlintworkCommand {
             @Override
             public Collection<String> categories() {
                 return new TreeSet<>(catalog.categories().ids());
+            }
+
+            @Override
+            public Collection<String> kits() {
+                return new TreeSet<>(tools.kits().ids());
             }
         };
     }
@@ -503,6 +533,9 @@ public final class GlintworkCommand {
             case "inspect" -> this::inspect;
             case "tinkerer" -> this::tinkerer;
             case "blacksmith" -> this::blacksmith;
+            case "kits" -> this::kitsMenu;
+            case "kits-claim" -> context -> kit(context, true);
+            case "kits-reset" -> this::kitReset;
             default -> throw new IllegalArgumentException("/glintwork has no " + name);
         };
     }
@@ -535,6 +568,20 @@ public final class GlintworkCommand {
 
     private int blacksmith(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         return open(context, BLACKSMITH, tools.blacksmith(), "command.name-a-player");
+    }
+
+    /**
+     * Opens the kit menu for the player who runs the command. A player without {@link #KITS_MENU}, whom the branch
+     * shows for a kit subcommand, is told that the menu is not open to them, and any other sender that only a player
+     * opens it.
+     */
+    private int kitsMenu(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        if (source.getExecutor() instanceof Player && !source.getSender().hasPermission(KITS_MENU)) {
+            send(source.getSender(), KITS_MENU_DENIED, Map.of());
+            return 0;
+        }
+        return open(context, KITS_MENU, tools.kitsMenu(), KITS_PLAYERS_ONLY);
     }
 
     /**

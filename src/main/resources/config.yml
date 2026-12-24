@@ -221,17 +221,18 @@ info:
   # does. The click changes nothing: the book is not used, and a block that answers a click still gets it.
   book-right-click: true
 
-# Kits: the files of the kits folder, given and claimed with /glintwork kits give and /glintwork kits claim.
+# Kits: the files of the kits folder, claimed from the kit menu of /glintwork kits.
 kits:
-  # Whether kits can be claimed, also through /glintwork kits claim.
+  # Whether players can open the kit menu and claim kits, also through /glintwork kits claim.
   # /glintwork kits give and reset work either way.
   enabled: true
 
 # The command names of CrazyEnchantments, for a server that moved from it. With ce-aliases on, /ce, /enchanter
 # and /crazyenchantments run /glintwork with the arguments in the order CrazyEnchantments 2.9.0 took them, and
-# /tinkerer, /tinker, /blacksmith, /bsmith and /bs open the tinkerer and the blacksmith. A name another plugin
-# has stays with that plugin, and none is used while CrazyEnchantments is on the server. Each command asks for
-# the Glintwork permission of the command it runs: /glintwork import crazyenchantments permissions lists them.
+# /tinkerer, /tinker, /blacksmith, /bsmith and /bs open the tinkerer and the blacksmith. /gkitz opens the kit
+# menu, /gkitz give claims a kit with every check and /gkitz reset ends a wait. A name another plugin has stays
+# with that plugin, and none is used while CrazyEnchantments is on the server. Each command asks for the
+# Glintwork permission of the command it runs: /glintwork import crazyenchantments permissions lists them.
 # /glintwork import crazyenchantments apply turns this on. Read when the server starts.
 import:
   ce-aliases: false

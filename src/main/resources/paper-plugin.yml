@@ -161,6 +161,7 @@ permissions:
       glintwork.player.list: true
       glintwork.player.limit: true
       glintwork.player.blacksmith: true
+      glintwork.player.kits: true
   glintwork.player.help:
     description: Lets /glintwork help list the subcommands the sender may use.
     default: true
@@ -187,6 +188,9 @@ permissions:
     default: true
   glintwork.player.info:
     description: Lets a player browse and search the enchantment info, read /glintwork info <id> and right-click a book for its description.
+    default: true
+  glintwork.player.kits:
+    description: Lets a player open the kit menu with /glintwork kits and claim from it. Each kit also needs glintwork.kit.<id>.
     default: true
   glintwork.player.list:
     description: Lets /glintwork list show every enabled enchantment.

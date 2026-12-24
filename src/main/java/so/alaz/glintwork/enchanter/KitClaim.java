@@ -175,7 +175,7 @@ public final class KitClaim<I> {
      * @return {@code false} when the player has an exchange in flight, so that nothing was done
      */
     public boolean claim(Receiver<I> receiver, String kitId) {
-        return claim(receiver, kitId, checkout);
+        return claim(receiver, kitId, null, checkout);
     }
 
     /**
@@ -189,13 +189,34 @@ public final class KitClaim<I> {
      */
     public boolean claim(Receiver<I> receiver, String kitId, Consumer<ShopNotice> ended) {
         Objects.requireNonNull(ended, "ended");
-        return claim(receiver, kitId, new ShopCheckout(SOURCE, exchanges, guard, (player, notice) -> {
-            report(ended, notice);
-            return tell.apply(player, notice);
-        }, errors));
+        return claim(receiver, kitId, null, reporting(ended));
     }
 
-    private boolean claim(Receiver<I> receiver, String kitId, ShopCheckout desk) {
+    /**
+     * Claims {@code shown}, the kit as a menu drew it, for {@code receiver} as {@link #claim(Receiver, String)}
+     * claims a kit by its id, and tells the caller how the claim ended. A kit of that id that is gone, switched off
+     * or no longer equal to {@code shown} refuses the claim before any item is made. The items, the wait and the
+     * rule of the exchange are those of {@code shown}, so a kit replaced later is refused by that rule. Never throws.
+     *
+     * @param ended takes the notice the receiver is told, once, on the thread the claim ended on; a failure of it
+     *     is reported and changes nothing else
+     * @return {@code false} when the player has an exchange in flight, so that nothing was done and
+     *     {@code ended} is not called
+     */
+    public boolean claim(Receiver<I> receiver, Kit shown, Consumer<ShopNotice> ended) {
+        Objects.requireNonNull(shown, "shown");
+        Objects.requireNonNull(ended, "ended");
+        return claim(receiver, shown.id(), shown, reporting(ended));
+    }
+
+    private ShopCheckout reporting(Consumer<ShopNotice> ended) {
+        return new ShopCheckout(SOURCE, exchanges, guard, (player, notice) -> {
+            report(ended, notice);
+            return tell.apply(player, notice);
+        }, errors);
+    }
+
+    private boolean claim(Receiver<I> receiver, String kitId, @Nullable Kit shown, ShopCheckout desk) {
         KitGate.Claimer claimer = new KitGate.Claimer(receiver.id(), receiver.permission());
         return desk.run(receiver.id(), receiver.name(), () -> {
             if (standby.getAsBoolean()) {
@@ -204,8 +225,8 @@ public final class KitClaim<I> {
             if (!enabled.getAsBoolean()) {
                 return new ShopCheckout.Refuse(KitNotices.disabled());
             }
-            Optional<Refusal> refused = gate.refusal(claimer, kitId);
-            Kit kit = kits.get().get(kitId);
+            Optional<Refusal> refused = shown == null ? gate.refusal(claimer, kitId) : gate.refusal(claimer, shown);
+            Kit kit = shown == null ? kits.get().get(kitId) : shown;
             if (refused.isPresent() || kit == null) {
                 return new ShopCheckout.Refuse(KitNotices.refused(
                     refused.orElseGet(() -> Refusal.policy(KitGate.GONE, Map.of())), kitId));

@@ -23,6 +23,7 @@ import org.bukkit.inventory.meta.trim.ArmorTrim;
 import org.bukkit.inventory.meta.trim.TrimMaterial;
 import org.bukkit.inventory.meta.trim.TrimPattern;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.enchanter.Kit;
 import so.alaz.glintwork.enchanter.KitClaim;
 import so.alaz.glintwork.enchanter.KitItem;
 import so.alaz.taffy.platform.ItemBuilder;
@@ -30,10 +31,11 @@ import so.alaz.taffy.platform.ItemSource;
 import so.alaz.taffy.platform.SkullBuilder;
 
 /**
- * Makes the stacks of a kit item entry. The stacks of one entry are equal items: the item of the entry with its
- * name, lore, flags, trim, model, head, unbreakable mark and damage, the vanilla enchantments at the drawn levels,
- * also above the highest level of the enchantment, and the Glintwork enchantments written through
- * {@link ItemEnchanter}. Needs a server. Call it on a thread that may make items.
+ * Makes the stacks of a kit item entry, the copies the preview of a kit shows and the items of the kit menu. The
+ * stacks of one entry are equal items: the item of the entry with its name, lore, flags, trim, model, head,
+ * unbreakable mark and damage, the vanilla enchantments at the drawn levels, also above the highest level of the
+ * enchantment, and the Glintwork enchantments written through {@link ItemEnchanter}. Needs a server. Call it on a
+ * thread that may make items.
  */
 public final class KitItems implements KitClaim.Stacks<ItemStack> {
 
@@ -122,6 +124,74 @@ public final class KitItems implements KitClaim.Stacks<ItemStack> {
             stacks.add(stack);
         }
         return Optional.of(stacks);
+    }
+
+    /**
+     * The copy of {@code item} the preview of a kit shows: the item of the entry with its name, lore, flags, trim,
+     * model and head, as {@link BlacksmithItems#display} copies a stack, with no enchantment and no stored
+     * enchantment, and a glint when {@code glint} holds or the item the entry names carries an enchantment itself.
+     * Empty, with no warning, when the server no longer has the item. A model that is no key and a trim the server
+     * lacks are left out.
+     *
+     * @param glint whether the enchantments the entry names make the copy glint
+     */
+    public Optional<ItemStack> preview(KitItem item, boolean glint) {
+        ItemStack base = base(item);
+        if (base == null) {
+            return Optional.empty();
+        }
+        boolean enchanted = glint || !base.getEnchantments().isEmpty()
+            || base.hasData(DataComponentTypes.STORED_ENCHANTMENTS);
+        ItemBuilder builder = new ItemBuilder(base);
+        NamespacedKey model = item.itemModel() == null ? null : NamespacedKey.fromString(item.itemModel());
+        if (model != null) {
+            builder.itemModel(model);
+        }
+        if (!item.customModelData().isEmpty()) {
+            builder.customModelData(item.customModelData(), logger);
+        }
+        KitItem.Trim trim = item.trim();
+        if (trim != null) {
+            TrimMaterial material = registered(RegistryKey.TRIM_MATERIAL, trim.material());
+            TrimPattern pattern = registered(RegistryKey.TRIM_PATTERN, trim.pattern());
+            if (material != null && pattern != null) {
+                builder.trim(new ArmorTrim(material, pattern));
+            }
+        }
+        ItemStack made = builder.build();
+        dress(made, item);
+        ItemStack copy = BlacksmithItems.display(made);
+        copy.unsetData(DataComponentTypes.ENCHANTMENTS);
+        copy.unsetData(DataComponentTypes.STORED_ENCHANTMENTS);
+        if (enchanted) {
+            copy.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+        }
+        copy.setAmount(1);
+        return Optional.of(copy);
+    }
+
+    /**
+     * The item of a kit in the kit menu when its icon names an item model or custom model data: the material of the
+     * icon with that model, named {@code name}, with a glint when {@code glow} holds. Empty for an icon without
+     * either, which the menu draws by its material, and for a material the server does not have as an item.
+     */
+    public Optional<ItemStack> icon(Kit.Icon icon, boolean glow, Component name) {
+        if (icon.itemModel() == null && icon.customModelData().isEmpty()) {
+            return Optional.empty();
+        }
+        Material material = Material.matchMaterial(icon.material());
+        if (material == null || !material.isItem() || material.isAir()) {
+            return Optional.empty();
+        }
+        ItemBuilder builder = new ItemBuilder(material).name(name).glow(glow);
+        NamespacedKey model = icon.itemModel() == null ? null : NamespacedKey.fromString(icon.itemModel());
+        if (model != null) {
+            builder.itemModel(model);
+        }
+        if (!icon.customModelData().isEmpty()) {
+            builder.customModelData(icon.customModelData(), logger);
+        }
+        return Optional.of(builder.build());
     }
 
     /** One stack of the item of the entry, with its head, or {@code null} when the server has no such item. */

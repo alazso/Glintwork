@@ -39,7 +39,7 @@ import so.alaz.taffy.config.ConfigReader;
  * @param protection how effects on another entity respect other plugins
  * @param relations who counts as a friend
  * @param imports the switches the import from another plugin sets
- * @param kits whether kits can be claimed
+ * @param kits whether players can open the kit menu and claim kits
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
 public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings enchant, BookSettings books,
