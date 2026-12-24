@@ -15,6 +15,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -40,7 +41,7 @@ class CeCommandsTest {
 
     private static final Set<String> PATHS = Set.of("", "help", "info", "limit", "reload", "add", "remove", "book",
         "lostbook", "dust", "scroll", "protectioncrystal", "scrambler", "slotcrystal", "xpbottle", "inspect",
-        "tinkerer", "blacksmith", "tinkerer player", "blacksmith player");
+        "tinkerer", "blacksmith", "tinkerer player", "blacksmith player", "kits", "kits claim", "kits reset");
 
     private final Set<String> granted = new HashSet<>(PATHS);
     private final List<Call> calls = new ArrayList<>();
@@ -105,6 +106,11 @@ class CeCommandsTest {
         }
 
         @Override
+        public RequiredArgumentBuilder<CommandSourceStack, String> playerName() {
+            return RequiredArgumentBuilder.argument("player", StringArgumentType.string());
+        }
+
+        @Override
         public Collection<String> enchantments() {
             return List.of("gears", "sticky_shot", "an_original");
         }
@@ -113,12 +119,18 @@ class CeCommandsTest {
         public Collection<String> categories() {
             return List.of("rare", "common");
         }
+
+        @Override
+        public Collection<String> kits() {
+            return List.of("scout", "peacekeeper", "night_raid");
+        }
     }
 
     @BeforeEach
     void register() {
         commands = new CeCommands(new Fake(), new CeNames(CeAliases.load()));
-        for (List<String> labels : List.of(CeCommands.MAIN, CeCommands.TINKERER, CeCommands.BLACKSMITH)) {
+        for (List<String> labels : List.of(CeCommands.MAIN, CeCommands.TINKERER, CeCommands.BLACKSMITH,
+            CeCommands.KITS)) {
             labels.forEach(label -> dispatcher.getRoot().addChild(commands.tree(label)));
         }
     }
@@ -325,7 +337,9 @@ class CeCommandsTest {
             Map.entry("ce check", "inspect"), Map.entry("ce checkenchants Steve", "inspect"),
             Map.entry("tinkerer", "tinkerer"), Map.entry("tinker", "tinkerer"),
             Map.entry("blacksmith", "blacksmith"), Map.entry("bs", "blacksmith"),
-            Map.entry("tinkerer -p Steve", "tinkerer player"), Map.entry("bsmith --player Steve", "blacksmith player"));
+            Map.entry("tinkerer -p Steve", "tinkerer player"), Map.entry("bsmith --player Steve", "blacksmith player"),
+            Map.entry("gkitz", "kits"), Map.entry("gkitz give Scout", "kits claim"),
+            Map.entry("gkitz give Scout Steve", "kits claim"), Map.entry("gkitz reset Scout Steve", "kits reset"));
 
         rows.forEach((line, path) -> {
             granted.addAll(PATHS);
@@ -379,6 +393,8 @@ class CeCommandsTest {
             .containsExactly("--player <player>", "-p <player>");
         assertThat(Usage.of(commands.tree("bs"), source)).extracting(Usage.Line::text)
             .containsExactly("--player <player>", "-p <player>");
+        assertThat(Usage.of(commands.tree("gkitz"), source)).extracting(Usage.Line::text)
+            .containsExactly("give <kit> [player]", "reset <kit> <player>");
     }
 
     @Test
@@ -400,9 +416,43 @@ class CeCommandsTest {
     }
 
     @Test
-    void gkitzAndAnyOtherNameHaveNoTree() {
-        assertThatIllegalArgumentException().isThrownBy(() -> commands.tree("gkitz"));
-        assertThat(dispatcher.getRoot().getChild("gkitz")).isNull();
+    void gkitzAloneOpensTheKitMenu() throws Exception {
+        assertThat(run("gkitz").handler()).isEqualTo("kits");
+    }
+
+    @Test
+    void theGkitzGiveNameRunsTheCheckedClaimAndNeverTheFreeGive() throws Exception {
+        Call own = run("gkitz give PeaceKeeper");
+        assertThat(own.handler()).isEqualTo("kits-claim");
+        assertThat(own.text("kit")).isEqualTo("peacekeeper");
+
+        Call named = run("gkitz give Night-Raid Steve");
+        assertThat(named.handler()).isEqualTo("kits-claim");
+        assertThat(named.text("kit")).isEqualTo("night_raid");
+        assertThat(named.text("player")).isEqualTo("Steve");
+    }
+
+    @Test
+    void gkitzResetEndsTheWaitOfANamedPlayer() throws Exception {
+        Call call = run("gkitz reset PeaceKeeper Steve");
+
+        assertThat(call.handler()).isEqualTo("kits-reset");
+        assertThat(call.text("kit")).isEqualTo("peacekeeper");
+        assertThat(call.text("player")).isEqualTo("Steve");
+        assertThatThrownBy(() -> dispatcher.execute("gkitz reset PeaceKeeper", source))
+            .isInstanceOf(CommandSyntaxException.class);
+    }
+
+    @Test
+    void theKitsOfGlintworkAreSuggestedAfterGkitz() {
+        assertThat(suggestions("gkitz give ")).containsExactlyInAnyOrder("night_raid", "peacekeeper", "scout");
+        assertThat(suggestions("gkitz reset p")).containsExactly("peacekeeper");
+    }
+
+    @Test
+    void anyOtherNameHasNoTree() {
+        assertThatIllegalArgumentException().isThrownBy(() -> commands.tree("kit"));
+        assertThat(dispatcher.getRoot().getChild("kit")).isNull();
     }
 
     private static Commands registrar(String... taken) {
@@ -423,13 +473,13 @@ class CeCommandsTest {
         CeCommands.Registered labels = commands.register(registrar);
 
         assertThat(labels.registered()).containsExactly("enchanter", "crazyenchantments", "tinkerer", "tinker",
-            "blacksmith", "bsmith");
+            "blacksmith", "bsmith", "gkitz");
         assertThat(labels.taken()).containsExactly("ce", "bs");
         ArgumentCaptor<LiteralCommandNode<CommandSourceStack>> nodes =
             ArgumentCaptor.forClass(LiteralCommandNode.class);
-        verify(registrar, times(6)).register(nodes.capture(), anyString(), any(Collection.class));
+        verify(registrar, times(7)).register(nodes.capture(), anyString(), any(Collection.class));
         assertThat(nodes.getAllValues()).extracting(LiteralCommandNode::getName).containsExactly("enchanter",
-            "crazyenchantments", "tinkerer", "tinker", "blacksmith", "bsmith");
+            "crazyenchantments", "tinkerer", "tinker", "blacksmith", "bsmith", "gkitz");
     }
 
     @Test
@@ -438,8 +488,8 @@ class CeCommandsTest {
 
         commands.register(registrar("bs"), () -> true, log::add);
 
-        assertThat(log).containsExactly("/ce, /enchanter, /crazyenchantments, /tinkerer, /tinker, /blacksmith, /bsmith"
-            + " run Glintwork commands (import.ce-aliases).",
+        assertThat(log).containsExactly("/ce, /enchanter, /crazyenchantments, /tinkerer, /tinker, /blacksmith, /bsmith,"
+            + " /gkitz run Glintwork commands (import.ce-aliases).",
             "Another plugin has /bs, so import.ce-aliases leaves it alone.");
     }
 
@@ -449,13 +499,13 @@ class CeCommandsTest {
 
         commands.register(registrar(), () -> true, log::add);
         commands.register(registrar("ce", "enchanter", "crazyenchantments", "tinkerer", "tinker", "blacksmith",
-            "bsmith"), () -> true, log::add);
+            "bsmith", "gkitz"), () -> true, log::add);
 
         assertThat(log).hasSize(3);
-        assertThat(log.get(0)).endsWith("/bs run Glintwork commands (import.ce-aliases).");
+        assertThat(log.get(0)).endsWith("/bs, /gkitz run Glintwork commands (import.ce-aliases).");
         assertThat(log.get(1)).isEqualTo("/bs runs Glintwork commands (import.ce-aliases).");
         assertThat(log.get(2)).isEqualTo("Another plugin has /ce, /enchanter, /crazyenchantments, /tinkerer, /tinker,"
-            + " /blacksmith, /bsmith, so import.ce-aliases leaves them alone.");
+            + " /blacksmith, /bsmith, /gkitz, so import.ce-aliases leaves them alone.");
     }
 
     @Test

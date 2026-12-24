@@ -46,6 +46,22 @@ class PermissionsTest {
     }
 
     @Test
+    void theKitMenuIsAPlayerPermissionThatEveryoneHas() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(GlintworkCommand.PLAYER_COMMANDS).contains("kits");
+        assertThat(yaml.getBoolean("permissions/glintwork.player.*/children/glintwork.player.kits")).isTrue();
+        assertThat(yaml.getBoolean("permissions/glintwork.player.kits/default")).isTrue();
+        assertThat(yaml.getString("permissions/glintwork.player.kits/description")).contains("/glintwork kits",
+            "glintwork.kit.<id>");
+        assertThat(yaml.contains("permissions/glintwork.admin.*/children/glintwork.player.kits")).isFalse();
+    }
+
+    @Test
     void openingAMenuForAnotherPlayerIsAnAdminPermissionOfOperators() throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.options().pathSeparator('/');

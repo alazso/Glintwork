@@ -46,6 +46,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import so.alaz.glintwork.ce.CeAliases;
+import so.alaz.glintwork.ce.CeNames;
 import so.alaz.glintwork.enchanter.ShopNotice;
 import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.Scheduler;
@@ -64,6 +66,7 @@ class KitsCommandTest {
     private final List<Runnable> ticks = new ArrayList<>();
     private final List<Runnable> retired = new ArrayList<>();
     private final List<String> orders = new ArrayList<>();
+    private final List<Player> opened = new ArrayList<>();
     private final CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
     private boolean standby;
     private List<String> withdrawn = List.of();
@@ -120,7 +123,7 @@ class KitsCommandTest {
         GlintworkCommand command = new GlintworkCommand(null, null, null, null, null, null, null, null, null, null,
             null, null, messages, scheduler, new Random(1), List::of, () -> true, new GlintworkCommand.Tools(null,
                 null, null, null, () -> standby, null, null, null, null, null, null, null, null, Optional.empty(),
-                null, () -> console, ZoneOffset.UTC, () -> withdrawn, kits));
+                null, () -> console, ZoneOffset.UTC, () -> withdrawn, kits, opened::add));
         PlayerSelectorArgumentResolver named = mock(PlayerSelectorArgumentResolver.class);
         when(named.resolve(any())).thenReturn(List.of(steve));
         ArgumentType<PlayerSelectorArgumentResolver> player = reader -> {
@@ -130,6 +133,8 @@ class KitsCommandTest {
         try (MockedStatic<ArgumentTypes> types = mockStatic(ArgumentTypes.class)) {
             types.when(ArgumentTypes::player).thenReturn(player);
             dispatcher.getRoot().addChild(command.tree());
+            dispatcher.getRoot().addChild(new CeCommands(command.targets(), new CeNames(CeAliases.load()))
+                .tree("gkitz"));
         }
     }
 
@@ -191,11 +196,92 @@ class KitsCommandTest {
         assertThat(kitsNode().getChild("claim").canUse(giver)).isFalse();
         assertThat(kitsNode().getChild("reset").canUse(giver)).isFalse();
         assertThat(Usage.of(dispatcher.getRoot().getChild("glintwork"), giver)).extracting(Usage.Line::text)
-            .containsExactly("kits <give> <kit> [player]");
+            .containsExactly("kits [give] <kit> [player]");
         assertThat(Usage.of(dispatcher.getRoot().getChild("glintwork"), resetter)).extracting(Usage.Line::text)
-            .containsExactly("kits <reset> <kit> <player>");
+            .containsExactly("kits [reset] <kit> <player>");
         assertThat(Usage.of(dispatcher.getRoot().getChild("glintwork"), source(admin(Player.class))))
-            .extracting(Usage.Line::text).containsExactly("kits <give|claim|reset> <kit> [player]");
+            .extracting(Usage.Line::text).containsExactly("kits [give|claim|reset] <kit> [player]");
+    }
+
+    @Test
+    void aPlayerWithTheKitMenuPermissionOpensTheMenuAndSeesNoSubcommand() throws CommandSyntaxException {
+        Player player = sender(Player.class, "glintwork.player.kits");
+        CommandSourceStack source = source(player);
+
+        assertThat(dispatcher.getRoot().getChild("glintwork").canUse(source)).isTrue();
+        assertThat(kitsNode().canUse(source)).isTrue();
+        assertThat(Usage.of(dispatcher.getRoot().getChild("glintwork"), source)).extracting(Usage.Line::text)
+            .containsExactly("kits");
+        assertThat(dispatcher.execute("glintwork kits", source)).isEqualTo(1);
+        assertThatThrownBy(() -> dispatcher.execute("glintwork kits claim example", source))
+            .isInstanceOf(CommandSyntaxException.class);
+
+        assertThat(opened).containsExactly(player);
+        assertThat(orders).isEmpty();
+    }
+
+    @Test
+    void aPlayerWithoutTheKitMenuPermissionCannotOpenIt() {
+        CommandSourceStack source = source(sender(Player.class, "glintwork.player.help"));
+
+        assertThatThrownBy(() -> dispatcher.execute("glintwork kits", source))
+            .isInstanceOf(CommandSyntaxException.class);
+        assertThat(opened).isEmpty();
+    }
+
+    @Test
+    void aPlayerWhoHoldsOnlyAnAdminKitPermissionIsToldThatTheKitMenuIsNotForThem() throws CommandSyntaxException {
+        Player resetter = sender(Player.class, "glintwork.admin.kits.reset");
+
+        assertThat(dispatcher.execute("glintwork kits", source(resetter))).isZero();
+        assertThat(dispatcher.execute("gkitz", source(resetter))).isZero();
+
+        assertThat(said(resetter)).containsExactly("You may not open the kit menu.", "You may not open the kit menu.");
+        assertThat(opened).isEmpty();
+    }
+
+    @Test
+    void gkitzGiveRunsTheCheckedClaimAndAsksItsPermission() throws CommandSyntaxException {
+        ConsoleCommandSender claimer = sender(ConsoleCommandSender.class, "glintwork.admin.kits.claim");
+        CommandSourceStack giver = source(sender(ConsoleCommandSender.class, "glintwork.admin.kits.give"));
+
+        assertThat(dispatcher.execute("gkitz give Example Steve", source(claimer))).isEqualTo(1);
+        ticks.forEach(Runnable::run);
+
+        assertThat(orders).containsExactly("claim example Steve");
+        assertThat(said(claimer)).containsExactly("You gave Scout Kit to Steve.");
+        assertThatThrownBy(() -> dispatcher.execute("gkitz give Example Steve", giver))
+            .isInstanceOf(CommandSyntaxException.class);
+        assertThat(orders).containsExactly("claim example Steve");
+    }
+
+    @Test
+    void gkitzAloneOpensTheKitMenuAndResetEndsAWait() throws Exception {
+        Player player = sender(Player.class, "glintwork.player.kits");
+        ConsoleCommandSender resetter = sender(ConsoleCommandSender.class, "glintwork.admin.kits.reset");
+        Server server = mock(Server.class);
+        doReturn(List.of(steve)).when(server).getOnlinePlayers();
+        when(resetter.getServer()).thenReturn(server);
+        answer = notice(true, "command.kits.reset");
+
+        assertThat(dispatcher.execute("gkitz", source(player))).isEqualTo(1);
+        assertThat(suggested("gkitz reset example st", resetter)).containsExactly("Steve");
+        assertThat(dispatcher.execute("gkitz reset Example Steve", source(resetter))).isEqualTo(1);
+
+        assertThat(opened).containsExactly(player);
+        assertThat(orders).containsExactly("reset example Steve");
+        assertThatThrownBy(() -> dispatcher.execute("gkitz reset example Steve", source(player)))
+            .isInstanceOf(CommandSyntaxException.class);
+    }
+
+    @Test
+    void theConsoleIsToldThatOnlyAPlayerOpensTheKitMenu() throws CommandSyntaxException {
+        ConsoleCommandSender own = admin(ConsoleCommandSender.class);
+
+        assertThat(dispatcher.execute("glintwork kits", source(own))).isZero();
+
+        assertThat(said(own)).containsExactly("Only a player can open the kit menu.");
+        assertThat(opened).isEmpty();
     }
 
     @Test

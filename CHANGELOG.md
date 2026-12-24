@@ -35,13 +35,27 @@ All notable changes to Glintwork are documented here. The format follows
   named in the server log. The sender reads how a give or a claim ended; a remote console
   finds that line in the server console. `kits claim` follows `kits.enabled`, `kits give` and
   `kits reset` work either way. A kit whose file has a mistake is answered with a line that
-  names `/glintwork validate`. There is no kit menu yet, so a player cannot claim alone: an
-  admin, the console or another plugin runs `kits claim` for the player. New permissions:
-  `glintwork.admin.kits.give`, `glintwork.admin.kits.claim` and
+  names `/glintwork validate`. Players claim on their own from the kit menu below. New
+  permissions: `glintwork.admin.kits.give`, `glintwork.admin.kits.claim` and
   `glintwork.admin.kits.reset` (operators, part of `glintwork.admin.*`); `glintwork.kit.*`
   (operators), where a `glintwork.kit.<id>` that is set for a player decides for that kit;
   and `glintwork.bypass.kit-cooldown` (nobody by default, operators included), which lets a
   player claim while a wait runs.
+- The kit menu. `/glintwork kits` opens it for a player with the new permission
+  `glintwork.player.kits` (everyone, part of `glintwork.player.*`). It lists every kit that is
+  switched on, and each kit says whether the player can claim it now, how long the wait still
+  runs, or that the player lacks its permission. A left click claims a kit and a right click
+  shows what it gives: the items of a claim, then the items it only shows, with the
+  enchantments and the amounts, as copies that no click can take. A button switches what a
+  left click does, for players who cannot right click, such as on a touch screen, and the
+  preview has a button that claims the kit. A kit that a reload changed or took away while
+  the menu was open is never given as it was shown. The new file `menus/kits.yml` lays out
+  both menus. A mistake found in it when the server starts keeps only the kit menu closed
+  until it is fixed and `/glintwork reload` is run; at a reload the menus keep their last
+  layout. The log names the mistake. With `import.ce-aliases`, `/gkitz` opens the menu,
+  `/gkitz give <kit> [player]` claims a kit with every check and
+  `/gkitz reset <kit> <player>` ends a wait. `/glintwork import crazyenchantments permissions`
+  now maps the kit permissions of CrazyEnchantments, with kit names turned into kit ids.
 
 ## [0.4.0] - 2026-12-23
 

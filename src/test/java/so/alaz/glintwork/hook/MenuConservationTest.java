@@ -22,6 +22,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.Server;
@@ -51,6 +52,7 @@ import so.alaz.glintwork.config.ShopItem;
 import so.alaz.glintwork.config.ShopItemSettings;
 import so.alaz.glintwork.config.ShopSettings;
 import so.alaz.glintwork.definition.Price;
+import so.alaz.glintwork.enchanter.Kit;
 import so.alaz.glintwork.enchanter.ScramblerReel;
 import so.alaz.glintwork.enchanter.ShopDraw;
 import so.alaz.glintwork.enchanter.ShopFixtures;
@@ -58,6 +60,7 @@ import so.alaz.glintwork.enchanter.ShopNotice;
 import so.alaz.glintwork.enchanter.ShopNotices;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.gui.BlacksmithKind;
+import so.alaz.glintwork.gui.KitPreviewKind;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ScramblerMenu;
 import so.alaz.glintwork.gui.ShopFile;
@@ -97,7 +100,8 @@ import so.alaz.taffy.platform.ThreadTag;
  * the button that opens the dust; the page of the dust with one dust priced in money and one in levels; the page of
  * the lost books with one priced in money and one of a category without an enabled enchantment, which is no
  * button. The tinkerer is under test with its rewards in a bottle, in dust and in money, the blacksmith with a pair
- * of books priced in levels and two items priced in money, and the info menu as a display menu. Every token that is
+ * of books priced in levels and two items priced in money, the info menu as a display menu, and the kit menu and the
+ * preview of a kit with one kit, whose claim moves no money and whose preview shows copies. Every token that is
  * no book is also pressed in the inventory below the tinkerer and the blacksmith, which refuse it, and their
  * confirm then leaves it where it is. The blacksmith draws its copies through {@link DisplayCopies}; the tinkerer
  * draws its picks with data components, which need a running server, so a drawing after a pick fails, after the
@@ -216,7 +220,7 @@ class MenuConservationTest {
     /** Every menu of Glintwork. */
     static List<MenuCase> menus() {
         return List.of(shopMenu(), shopDust(), shopLostBooks(), scramblerMenu(), tinkererBottle(), tinkererDust(),
-            tinkererMoney(), blacksmithBooks(), blacksmithItems(), infoMenu());
+            tinkererMoney(), blacksmithBooks(), blacksmithItems(), infoMenu(), kitsMenu(), kitPreview());
     }
 
     /**
@@ -410,6 +414,51 @@ class MenuConservationTest {
             button -> Optional.empty(), (shop, target, press) -> Ledger.Outcome.none());
     }
 
+    /** The kit both kit menus are under test with: eight bread and an iron sword, a wait of an hour. */
+    static final Kit SCOUT = KitRig.kit("scout", KitRig.HOUR, false, List.of(), KitRig.item("bread", 8),
+        KitRig.item("iron_sword", 1));
+    /** The slot of the first kit of the list, and of the first item of the preview. */
+    static final int KIT = 10;
+    /** What a claim of {@link #SCOUT} gives. */
+    private static final Ledger.Outcome SCOUT_ITEMS = Ledger.Outcome.none().gives("bread*8").gives("iron_sword*1");
+
+    /**
+     * The list of kits with {@link #SCOUT}: a left click on the kit, with or without shift, claims it, which moves
+     * no money; a right click opens its preview on a later tick, and the toggle and the close button change nothing
+     * on the board.
+     */
+    static MenuCase kitsMenu() {
+        int size = Rig.KITS_FILE.list().rows() * 9;
+        Target kit = new Target("kit", KIT);
+        return new MenuCase("kits", Shop::openKits, size, List.of(kit, new Target("preview-toggle", 30),
+            new Target("close", 32), FILLER_PANE, MenuCase.below(size)), List.of(kit), button -> Optional.empty(),
+            (shop, target, press) -> target.equals(kit) && press.plain()
+                && (press.click() == ClickType.LEFT || press.click() == ClickType.SHIFT_LEFT) ? SCOUT_ITEMS
+                : Ledger.Outcome.none());
+    }
+
+    /**
+     * The preview of {@link #SCOUT}, opened by a right click in the list: its two items are copies that no press
+     * takes, and any plain click on the claim button claims the kit.
+     */
+    static MenuCase kitPreview() {
+        int size = Rig.KITS_FILE.preview().rows() * 9;
+        Target claim = new Target("claim", 49);
+        return new MenuCase("kit-preview", Shop::openKitPreview, size, List.of(new Target("item", KIT),
+            new Target("second-item", KIT + 1), claim, new Target("back", 45), new Target("close", 53), FILLER_PANE,
+            MenuCase.below(size)), List.of(claim), button -> Optional.empty(),
+            (shop, target, press) -> target.equals(claim) && press.plain() ? SCOUT_ITEMS : Ledger.Outcome.none());
+    }
+
+    /** {@code kits} with the wait of each an hour longer, as a reload that edits every kit file gives them. */
+    static Map<String, Kit> slower(Map<String, Kit> kits) {
+        Map<String, Kit> edited = new HashMap<>();
+        kits.values().forEach(kit -> edited.put(kit.id(), new Kit(kit.id(), kit.enabled(), kit.order(),
+            kit.cooldown().plusHours(1), kit.autoEquip(), kit.icon(), kit.items(), kit.previewItems(), kit.commands(),
+            kit.setAside())));
+        return Map.copyOf(edited);
+    }
+
     /** The menus of Glintwork over a rig, none open. */
     static final class Shop {
 
@@ -420,6 +469,11 @@ class MenuConservationTest {
         final Rig.MenuParts parts;
 
         Shop() {
+            this(folder);
+        }
+
+        /** @param lang the folder the language files are copied to */
+        Shop(Path lang) {
             Plugin plugin = mock(Plugin.class);
             when(plugin.getName()).thenReturn("Glintwork");
             when(plugin.namespace()).thenReturn("glintwork");
@@ -431,7 +485,7 @@ class MenuConservationTest {
                     return CompletableFuture.completedFuture(task.apply(rig.bukkit.player(Rig.area(player))));
                 }
             };
-            Messages messages = messages();
+            Messages messages = messages(lang);
             MenuLayout layout = MenuLayout.of(ShopKind.MENU, ROWS).filler(Material.GRAY_STAINED_GLASS_PANE)
                 .items(List.of(button("rare", RARE), button("common", COMMON),
                     feature(ShopKind.LOST_BOOKS, LOST_BOOKS, Material.BOOKSHELF),
@@ -510,6 +564,32 @@ class MenuConservationTest {
             opened();
         }
 
+        /** Puts {@link #SCOUT} in effect, unless kits are in effect already, and opens the kit menu for Steve. */
+        void openKits() {
+            if (rig.kits.isEmpty()) {
+                rig.kits = Map.of(SCOUT.id(), SCOUT);
+            }
+            parts.kits().open(rig.bukkit.player(Board.Area.STEVE));
+            opened();
+        }
+
+        /** Opens the kit menu for Steve and the preview of its first kit, by a right click on it. */
+        void openKitPreview() {
+            openKits();
+            rig.act(Board.Area.STEVE, Press.RIGHT, KIT);
+            opened();
+            assertThat(menus.session(Board.STEVE).map(MenuSession::id)).contains(KitPreviewKind.MENU);
+        }
+
+        /** The lore lines, as plain text, of the item on {@code slot} of the menu Steve has open. */
+        List<String> lines(int slot) {
+            Inventory view = menus.session(Board.STEVE).orElseThrow().getInventory();
+            Icon icon = testing.icon(view, slot);
+            List<Component> lines = icon instanceof Icon.Real real ? real.extraLore()
+                : ((Icon.Button) icon).lore();
+            return lines.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList();
+        }
+
         private void opened(int... slots) {
             tick();
             testing.advance(SETTLED);
@@ -579,10 +659,10 @@ class MenuConservationTest {
             return ItemLayout.of(action, List.of(slot), material).action(action);
         }
 
-        private static Messages messages() {
+        private static Messages messages(Path lang) {
             Logger logger = Logger.getAnonymousLogger();
             logger.setUseParentHandlers(false);
-            return Messages.load(folder, () -> MenuConservationTest.class.getResourceAsStream("/lang/en.yml"), logger,
+            return Messages.load(lang, () -> MenuConservationTest.class.getResourceAsStream("/lang/en.yml"), logger,
                 "en", true);
         }
     }
@@ -1062,7 +1142,7 @@ class MenuConservationTest {
         QUIT,
         /** The plugin is disabled. */
         STOP,
-        /** The categories and the prices of the other items are reloaded higher. */
+        /** The categories and the prices of the other items are reloaded higher, and every kit is edited. */
         RELOAD,
         /** The server goes on standby. */
         STANDBY,
@@ -1153,6 +1233,7 @@ class MenuConservationTest {
             case RELOAD -> {
                 rig.categories = Rig.categories(90);
                 rig.shopSettings = raised(rig.shopSettings);
+                rig.kits = slower(rig.kits);
             }
             case STANDBY -> rig.standby = true;
             case SPENT -> {
