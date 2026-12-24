@@ -33,6 +33,8 @@ import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.BlacksmithPlan;
 import so.alaz.glintwork.enchanter.DustNotice;
+import so.alaz.glintwork.enchanter.KitGate;
+import so.alaz.glintwork.enchanter.KitNotices;
 import so.alaz.glintwork.enchanter.ProtectionCrystalNotice;
 import so.alaz.glintwork.enchanter.ScramblerNotice;
 import so.alaz.glintwork.enchanter.TinkererNotice;
@@ -42,6 +44,7 @@ import so.alaz.glintwork.enchanter.ShopButtonView;
 import so.alaz.glintwork.enchanter.ShopNotices;
 import so.alaz.glintwork.enchanter.ShopOffer;
 import so.alaz.glintwork.enchanter.SlotCrystalNotice;
+import so.alaz.glintwork.enchanter.TimeLeft;
 import so.alaz.glintwork.engine.Attempt;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
@@ -253,6 +256,12 @@ class LanguageFileTest {
         categories.loadFromString(String.join("\n", Files.readAllLines(Path.of("src/main/resources/categories.yml"))));
         categories.getConfigurationSection("categories").getKeys(false)
             .forEach(id -> wanted.add("category." + id + ".name"));
+        for (TimeLeft.Unit unit : TimeLeft.Unit.values()) {
+            wanted.add(KitGate.COOLDOWN + unit.key());
+        }
+        wanted.addAll(List.of(KitGate.GONE, KitGate.CHANGED, KitGate.NO_PERMISSION, KitGate.UNAVAILABLE,
+            KitNotices.CLAIMED, KitNotices.RECEIVED, KitNotices.DISABLED, KitNotices.REVERTED, KitNotices.CAPACITY,
+            KitNotices.BROKEN, KitNotices.DEAD));
 
         assertThat(wanted).hasSizeGreaterThan(130).allSatisfy(key -> assertThat(english).contains(key));
     }
@@ -394,6 +403,41 @@ class LanguageFileTest {
         assertThat(placeholders(english.get("command.limit.max.base"))).containsExactlyInAnyOrder("max");
         assertThat(placeholders(english.get("command.limit.newer"))).containsExactlyInAnyOrder("item", "player");
         assertThat(placeholders(english.get("book.failed-slot"))).containsExactlyInAnyOrder("free");
+    }
+
+    @Test
+    void theKitMessagesNameTheKitAndTheTimeLeftTheirCodeGives() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+
+        assertThat(placeholders(english.get(KitGate.COOLDOWN + "days"))).containsExactlyInAnyOrder("kit", "days",
+            "hours");
+        assertThat(placeholders(english.get(KitGate.COOLDOWN + "hours"))).containsExactlyInAnyOrder("kit", "hours",
+            "minutes");
+        assertThat(placeholders(english.get(KitGate.COOLDOWN + "minutes"))).containsExactlyInAnyOrder("kit",
+            "minutes");
+        assertThat(placeholders(english.get(KitGate.COOLDOWN + "seconds"))).containsExactlyInAnyOrder("kit",
+            "seconds");
+        assertThat(placeholders(english.get(KitNotices.CAPACITY))).containsExactlyInAnyOrder("kit", "slots");
+        for (String key : List.of(KitNotices.CLAIMED, KitNotices.RECEIVED, KitNotices.REVERTED, KitNotices.BROKEN,
+            KitNotices.DEAD, KitGate.NO_PERMISSION, KitGate.CHANGED)) {
+            assertThat(placeholders(english.get(key))).as(key).containsExactly("kit");
+        }
+        for (String key : List.of(KitNotices.DISABLED, KitGate.GONE, KitGate.UNAVAILABLE)) {
+            assertThat(placeholders(english.get(key))).as(key).isEmpty();
+        }
+    }
+
+    @Test
+    void theSectionOfTheKitNamesHoldsNoMessage() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+
+        assertThat(english.keySet().stream().filter(key -> key.startsWith("kit.")))
+            .isNotEmpty()
+            .allSatisfy(key -> assertThat(key).matches("kit\\.[a-z][a-z0-9_]{0,63}\\.(name|description)"));
+        assertThat(List.of(KitGate.GONE, KitGate.CHANGED, KitGate.NO_PERMISSION, KitGate.UNAVAILABLE,
+            KitGate.COOLDOWN, KitNotices.CLAIMED, KitNotices.RECEIVED, KitNotices.DISABLED, KitNotices.REVERTED,
+            KitNotices.CAPACITY, KitNotices.BROKEN, KitNotices.DEAD))
+            .allSatisfy(key -> assertThat(key).startsWith("kits."));
     }
 
     @Test

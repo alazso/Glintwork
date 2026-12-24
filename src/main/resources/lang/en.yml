@@ -362,12 +362,34 @@ blacksmith:
 
 # Kits, the files of the kits folder. The name of a kit is kit.<id>.name, one plain text, and its description is
 # kit.<id>.description, a list of lines. A kit without a name here is shown by its id in title case, and a kit
-# without a description has none.
+# without a description has none. Nothing else is read from this section.
 kit:
   example:
     name: "Scout Kit"
     description:
       - "Light armor for a first trip."
+
+# What a player reads about a kit. <kit> is the name of the kit. <days>, <hours>, <minutes> and <seconds> are the
+# time left of a wait, rounded up; the key is chosen by the largest of them that is not zero. <slots> is the
+# number of free inventory slots that is enough for the kit.
+kits:
+  claimed: "<green>You claimed <kit>."
+  received: "<green>You received <kit>."
+  disabled: "<red>Kits are switched off."
+  reverted: "<yellow><kit> could not be given. Your items are as before and no wait started."
+  refused:
+    gone: "<red>This kit is no longer there."
+    changed: "<red><kit> was changed just now. Nothing was given and no wait started. Claim it again."
+    permission: "<red>You cannot claim <kit>."
+    cooldown:
+      days: "<red>You can claim <kit> again in <days>d <hours>h."
+      hours: "<red>You can claim <kit> again in <hours>h <minutes>m."
+      minutes: "<red>You can claim <kit> again in <minutes>m."
+      seconds: "<red>You can claim <kit> again in <seconds>s."
+    capacity: "<red>Your inventory has no room for <kit>. It takes at most <slots> free slots. Nothing was given and no wait started."
+    unavailable: "<red>Kits cannot be claimed right now. Tell an admin."
+    broken: "<red><kit> could not be put together. Tell an admin."
+    dead: "<red>You cannot get <kit> while you are dead. Nothing was given and no wait started."
 
 # The end of an exchange that did not go through. <currency> is the name of the currency, <amount> the price or
 # the payout, <reason> what the economy or an error said and <reference> the name of the entry in

@@ -10,20 +10,24 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Goods that are items of one player: stacks taken from named slots, stacks replaced where they are, and stacks
- * given. A slot changes hands only while it holds exactly the stack it was built with.
+ * Goods that are items of one player: stacks taken from named slots, stacks replaced where they are, stacks given
+ * and stacks put on. A slot changes hands only while it holds exactly the stack it was built with, and a stack is
+ * put on a slot only while that slot is empty.
  *
  * @param <I> the type of an item stack
  */
 public final class SlotGoods<I> implements Goods {
 
+    private static final int STORAGE = Integer.MIN_VALUE;
+
     private final Slots<I> slots;
     private final List<Take<I>> takes;
     private final List<Replace<I>> replaces;
-    private final List<I> gives;
+    private final List<Give<I>> gives;
     private @Nullable Object mark;
     private boolean committed;
     private Map<Integer, I> placed = Map.of();
+    private Map<Integer, I> worn = Map.of();
 
     private record Take<I>(int slot, I expected, int amount) {
     }
@@ -31,7 +35,25 @@ public final class SlotGoods<I> implements Goods {
     private record Replace<I>(int slot, I expected, I result) {
     }
 
-    private SlotGoods(Slots<I> slots, List<Take<I>> takes, List<Replace<I>> replaces, List<I> gives) {
+    /**
+     * A stack the player gets.
+     *
+     * @param slot the slot the stack is put on while that slot is empty, or {@link #STORAGE} for a stack that only
+     *     goes to the storage slots
+     */
+    private record Give<I>(int slot, I item) {
+    }
+
+    /**
+     * Where each given stack goes, as the slots stand.
+     *
+     * @param worn the stacks put on a slot, by slot
+     * @param stored the stacks for the storage slots, in the order they were named
+     */
+    private record Split<I>(Map<Integer, I> worn, List<I> stored) {
+    }
+
+    private SlotGoods(Slots<I> slots, List<Take<I>> takes, List<Replace<I>> replaces, List<Give<I>> gives) {
         this.slots = slots;
         this.takes = List.copyOf(takes);
         this.replaces = List.copyOf(replaces);
@@ -53,8 +75,9 @@ public final class SlotGoods<I> implements Goods {
         private final Slots<I> slots;
         private final List<Take<I>> takes = new ArrayList<>();
         private final List<Replace<I>> replaces = new ArrayList<>();
-        private final List<I> gives = new ArrayList<>();
+        private final List<Give<I>> gives = new ArrayList<>();
         private final Set<Integer> named = new HashSet<>();
+        private final Set<Integer> equipped = new HashSet<>();
 
         private Builder(Slots<I> slots) {
             this.slots = slots;
@@ -87,7 +110,22 @@ public final class SlotGoods<I> implements Goods {
 
         /** Gives {@code item} to the storage slots. */
         public Builder<I> give(I item) {
-            gives.add(item);
+            gives.add(new Give<>(STORAGE, item));
+            return this;
+        }
+
+        /**
+         * Puts {@code item} on {@code slot} when that slot is empty at the commit and no earlier stack of these
+         * goods goes on it, and gives it to the storage slots otherwise. A stack the slot holds is never replaced.
+         *
+         * @throws IllegalArgumentException when the slot is the cursor, or is taken from or replaced
+         */
+        public Builder<I> equip(int slot, I item) {
+            if (slot < 0 || named.contains(slot)) {
+                throw new IllegalArgumentException("the slot " + slot + " cannot be put on");
+            }
+            equipped.add(slot);
+            gives.add(new Give<>(slot, item));
             return this;
         }
 
@@ -104,7 +142,7 @@ public final class SlotGoods<I> implements Goods {
         }
 
         private void name(int slot) {
-            if (!named.add(slot)) {
+            if (equipped.contains(slot) || !named.add(slot)) {
                 throw new IllegalArgumentException("the slot " + slot + " is named twice");
             }
         }
@@ -129,7 +167,24 @@ public final class SlotGoods<I> implements Goods {
             }
             writes.put(replace.slot(), Optional.of(replace.result()));
         }
-        return slots.fits(writes, gives) ? Optional.empty() : Optional.of(Refusal.of(Refusal.Reason.CAPACITY));
+        Split<I> split = split();
+        split.worn().forEach((slot, item) -> writes.put(slot, Optional.of(item)));
+        return slots.fits(writes, split.stored()) ? Optional.empty()
+            : Optional.of(Refusal.of(Refusal.Reason.CAPACITY));
+    }
+
+    /** Sorts the given stacks by the slots as they are now: an empty slot takes the first stack named for it. */
+    private Split<I> split() {
+        Map<Integer, I> on = new LinkedHashMap<>();
+        List<I> stored = new ArrayList<>();
+        for (Give<I> give : gives) {
+            if (give.slot() != STORAGE && slots.get(give.slot()) == null && !on.containsKey(give.slot())) {
+                on.put(give.slot(), give.item());
+            } else {
+                stored.add(give.item());
+            }
+        }
+        return new Split<>(on, stored);
     }
 
     @Override
@@ -141,7 +196,10 @@ public final class SlotGoods<I> implements Goods {
         for (Replace<I> replace : replaces) {
             slots.set(replace.slot(), replace.result());
         }
-        placed = Map.copyOf(slots.add(gives));
+        Split<I> split = split();
+        split.worn().forEach(slots::set);
+        placed = Map.copyOf(slots.add(split.stored()));
+        worn = Map.copyOf(split.worn());
         mark = null;
         committed = true;
     }
@@ -163,7 +221,8 @@ public final class SlotGoods<I> implements Goods {
 
     /**
      * Takes back the last commit. The given stacks are taken out of the slots the commit put them in first, while
-     * each of those slots holds at least what the commit added to it. Then each stack taken from a slot goes back
+     * each of those slots holds at least what the commit added to it, and each stack the commit put on a slot is
+     * taken off while that slot holds it. Then each stack taken from a slot goes back
      * to that slot while the slot holds what the commit left there, and to the storage slots otherwise, and each
      * replaced stack goes back while its slot holds the stack that replaced it. Nothing is written unless all of
      * that can be done. A commit that did not go through has nothing to take back.
@@ -185,6 +244,12 @@ public final class SlotGoods<I> implements Goods {
                 return false;
             }
             writes.put(put.getKey(), Optional.ofNullable(slots.less(now, added)));
+        }
+        for (Map.Entry<Integer, I> put : worn.entrySet()) {
+            if (!slots.same(slots.get(put.getKey()), put.getValue())) {
+                return false;
+            }
+            writes.put(put.getKey(), Optional.empty());
         }
         for (Replace<I> replace : replaces) {
             if (!slots.same(held(writes, replace.slot()), replace.result())) {
@@ -242,7 +307,8 @@ public final class SlotGoods<I> implements Goods {
             + "@" + take.slot()));
         replaces.forEach(replace -> parts.add("replace " + slots.describe(replace.expected()) + "@" + replace.slot()
             + " with " + slots.describe(replace.result())));
-        gives.forEach(give -> parts.add("give " + slots.describe(give)));
+        gives.forEach(give -> parts.add(give.slot() == STORAGE ? "give " + slots.describe(give.item())
+            : "equip " + slots.describe(give.item()) + "@" + give.slot()));
         return String.join("; ", parts);
     }
 }

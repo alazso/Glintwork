@@ -55,13 +55,24 @@ public record KitItem(String material, @Nullable String item, int stackSize, int
     /** The armor pieces a claim can put on the player, by the ending of the item id. */
     public enum Armor {
         /** An item whose id ends in {@code _helmet}. */
-        HELMET,
+        HELMET(39),
         /** An item whose id ends in {@code _chestplate}. */
-        CHESTPLATE,
+        CHESTPLATE(38),
         /** An item whose id ends in {@code _leggings}. */
-        LEGGINGS,
+        LEGGINGS(37),
         /** An item whose id ends in {@code _boots}. */
-        BOOTS;
+        BOOTS(36);
+
+        private final int slot;
+
+        Armor(int slot) {
+            this.slot = slot;
+        }
+
+        /** The slot of the inventory of a player that wears this piece. */
+        public int slot() {
+            return slot;
+        }
 
         /** The piece the item type {@code material} is, or empty for any other item. */
         public static Optional<Armor> of(String material) {
