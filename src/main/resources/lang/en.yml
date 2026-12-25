@@ -566,8 +566,9 @@ gui:
     info:
       name: "<yellow>Enchantment info"
       lore:
-        - "Every enchantment, what it does,"
-        - "its levels and its chances."
+        - "What goes on the item in your"
+        - "hand, and every enchantment with"
+        - "its levels and chances."
         - ""
         - "<yellow>Click to open."
   # The page of the items one shop button sells. Each item shows its own name and lore, then the lines of price.
@@ -659,8 +660,9 @@ gui:
     # and <max> the most it may hold. vanilla shows while vanilla enchantments take places, with <vanilla> their
     # number. ready names how many enchantments can go on it now and rise how many on it can rise, as <count>. open
     # and again say what a click does. none, token, newer, stack and nothing say why no list shows. hint is the last
-    # line of an enchantment of its list.
+    # line of an enchantment of its list. name is the name of the button while the hand is empty.
     held:
+      name: "<yellow>Your item"
       places: "<gray>Places: <white><used></white> of <white><limit></white> used, <white><free></white> free"
       numbers: "<gray>Base <white><base></white>, item <white><slots></white>, at most <white><max></white>"
       vanilla: "<gray>Vanilla enchantments use <white><vanilla></white> of them."
@@ -705,6 +707,28 @@ gui:
         only: "<yellow>Click to show only these."
         shown: "<green>Shown alone. Click to show every part."
         full: "<red>The item has no free place."
+    # The buttons of the parts of the list of the held item. <count> is the number of enchantments in the part,
+    # <raise> the number of those on the item that can rise, and <ready> the number that can go on it now.
+    on-item:
+      name: "<yellow>On this item: <count>"
+      lore:
+        - "The enchantments it holds."
+        - "Can rise: <white><raise>"
+    fits:
+      name: "<yellow>Fits: <count>"
+      lore:
+        - "They fit this item and nothing"
+        - "on it is in the way."
+        - "Can go on now: <white><ready>"
+    conflicts:
+      name: "<yellow>Conflicts: <count>"
+      lore:
+        - "They fit this item, but one on"
+        - "it is in the way."
+    no-fit:
+      name: "<yellow>Does not fit: <count>"
+      lore:
+        - "They go on other items."
   # The blacksmith. The selected items and the result show their own name and lore. In the lines,
   # <enchantment> is the name of an enchantment, <level>, <from> and <to> levels, <cost> and <amount> prices,
   # <currency> the name of the currency, <success> and <destroy> the percents of a book, and <reason> why an
@@ -890,7 +914,7 @@ command:
     status: "Says whether Glintwork runs or stands by."
     transactions: "Lists the transactions that need an admin, or marks one resolved."
     import: "Shows what an import from another plugin would change, or with apply makes the changes. With permissions it lists the permissions that stand for those of the other plugin, and with finalize it ends the fallback to CrazyEnchantments."
-    info: "Opens the enchantment info, or shows one enchantment in chat."
+    info: "Opens the enchantment info, on the item in your hand when it has a list, or shows one enchantment in chat."
     list: "Lists every enabled enchantment."
     kits: "Opens the kit menu. With give, hands a kit to a player without the kit permission and without a wait. With claim, claims a kit for a player with every check. Both take the sender where no player is named. With reset, ends the wait of a player for a kit: reset needs the player, by name or by id, who may be offline."
   status:

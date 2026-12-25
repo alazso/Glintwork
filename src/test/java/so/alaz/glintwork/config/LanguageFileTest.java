@@ -250,6 +250,7 @@ class LanguageFileTest {
             InfoKind.SEARCH_TITLE, InfoKind.QUESTION, InfoKind.BLANK, "gui.info.search.lore", "gui.info.empty.name",
             "gui.info.empty.lore", ShopKind.INFO_TEXT + ".name", ShopKind.INFO_TEXT + ".lore"));
         wanted.addAll(HeldText.KEYS);
+        wanted.addAll(InfoKind.TEXTS);
         for (HeldMark mark : HeldMark.values()) {
             wanted.add(mark.key());
         }
@@ -758,5 +759,39 @@ class LanguageFileTest {
         assertThat(placeholders(english.get("gui.info.held.entry.on-item"))).containsExactlyInAnyOrder("name",
             "level");
         assertThat(english.get("book.creative")).asString().contains("creative mode");
+    }
+
+    @Test
+    void theButtonsOfTheHeldItemNameOnlyTheCountsTheMenuGivesThem() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        Set<String> counts = Set.of("count", "raise", "ready");
+        List<String> keys = new ArrayList<>(InfoKind.TEXTS);
+        for (HeldPart part : HeldPart.values()) {
+            keys.add("gui.info." + part.id() + ".name");
+        }
+
+        assertThat(Menus.keys(List.of(InfoKind.kind()))).contains("gui.info.held.name", "gui.info.on-item.name",
+            "gui.info.fits.name", "gui.info.conflicts.name", "gui.info.no-fit.name");
+        assertThat(keys).hasSize(8).allSatisfy(key -> {
+            assertThat(english).containsKey(key);
+            assertThat(counts).as(key).containsAll(placeholders(english.get(key)));
+        });
+        for (HeldPart part : HeldPart.values()) {
+            assertThat(placeholders(english.get("gui.info." + part.id() + ".name"))).containsExactly("count");
+        }
+        assertThat(placeholders(english.get("gui.info.on-item.lore"))).containsExactly("raise");
+        assertThat(placeholders(english.get("gui.info.fits.lore"))).containsExactly("ready");
+        assertThat(placeholders(english.get("gui.info.held.name"))).isEmpty();
+        assertThat(english).doesNotContainKey("gui.info.held.lore");
+    }
+
+    @Test
+    void theInfoCommandAndTheShopButtonNameTheItemInTheHand() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+
+        assertThat(english.get("command.describe.info")).isEqualTo("Opens the enchantment info, on the item in your "
+            + "hand when it has a list, or shows one enchantment in chat.");
+        assertThat(english.get("gui.shop.info.lore")).isEqualTo(List.of("What goes on the item in your",
+            "hand, and every enchantment with", "its levels and chances.", "", "<yellow>Click to open."));
     }
 }

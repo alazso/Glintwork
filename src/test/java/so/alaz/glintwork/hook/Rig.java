@@ -109,6 +109,7 @@ import so.alaz.glintwork.gui.ShopMenu;
 import so.alaz.glintwork.gui.TinkererKind;
 import so.alaz.glintwork.gui.TinkererMenu;
 import so.alaz.glintwork.info.Cooldown;
+import so.alaz.glintwork.info.HeldText;
 import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.item.Book;
 import so.alaz.glintwork.item.BookInfoListener;
@@ -196,6 +197,10 @@ final class Rig {
     volatile ProtectionCrystalSettings protectionSettings = ProtectionCrystalSettings.DEFAULTS;
     volatile BlacksmithSettings blacksmithSettings = BlacksmithSettings.DEFAULTS;
     volatile InfoSettings infoSettings = InfoSettings.DEFAULTS;
+    /** The time the gate of the details an entry of the info menu puts in chat reads. */
+    volatile Instant infoClock = Instant.EPOCH;
+    /** The items, as {@link Stacks#text} names them, the info menu copied to show, in the order it copied them. */
+    final List<String> infoCopies = Collections.synchronizedList(new ArrayList<>());
     volatile ShopSettings shopSettings = ShopSettings.DEFAULTS;
     volatile TinkererFile tinkererFile = tinkererFile();
     volatile InfoFile infoFile = infoFile(GROUPS.ids());
@@ -450,7 +455,10 @@ final class Rig {
         };
         InfoMenu info = new InfoMenu(menus, new Prompts(menus, PromptMode.ANVIL, BedrockPlayers.NONE,
             (task, delay) -> nextTick.add(task)), () -> enchantments, () -> GROUPS, () -> categories, () -> infoFile,
-            new InfoText(messages));
+            new InfoText(messages), new InfoMenu.Parts(Rig::piece, this::infoCopy, eligibility,
+                () -> bookSettings, () -> infoSettings.openOnHeldItem(), () -> standby,
+                (player, task) -> nextTick.add(task), new Cooldown(() -> infoClock, Duration.ofSeconds(1)),
+                new HeldText(messages, new InfoText(messages))));
         menus.register(info);
         ShopItemsMenu shopItems = new ShopItemsMenu(menus, this::offers, () -> categories,
             offer -> Stacks.stack(itemName(offer) + "*1"), itemPurchase, BukkitSlots::new, () -> SHOP_FILE, messages,
@@ -602,6 +610,12 @@ final class Rig {
     private static ItemStack changed(ItemStack stack, ItemState next) {
         return Stacks.held(Stacks.gear(Stacks.material(stack), next, Stacks.arranged(stack)) + "*"
             + stack.getAmount());
+    }
+
+    /** A clone of {@code stack}, written down in {@link #infoCopies}. */
+    private ItemStack infoCopy(ItemStack stack) {
+        infoCopies.add(Stacks.text(stack));
+        return stack.clone();
     }
 
     /** {@code stack} as the blacksmith reads it. */

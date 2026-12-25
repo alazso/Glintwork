@@ -210,6 +210,7 @@ import so.alaz.glintwork.hook.bukkit.BukkitTeams;
 import so.alaz.glintwork.hook.bukkit.DamageWatch;
 import so.alaz.glintwork.item.BlacksmithItems;
 import so.alaz.glintwork.info.Cooldown;
+import so.alaz.glintwork.info.HeldText;
 import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.item.BookInfoListener;
 import so.alaz.glintwork.item.BookData;
@@ -717,8 +718,13 @@ public final class GlintworkPlugin extends JavaPlugin {
         Prompts prompts = new Prompts(shopMenus, PromptMode.ANVIL,
             bedrock == null ? BedrockPlayers.NONE : bedrock::bedrock, scheduler::delayedAsync);
         InfoText infoText = new InfoText(messages);
+        Predicate<@Nullable ItemStack> token = new Tokens(ceFormat);
+        BlacksmithItems smithItems = new BlacksmithItems(items, books, token);
         InfoMenu infoMenu = new InfoMenu(shopMenus, prompts, catalog::enchantments, catalog::groups,
-            catalog::categories, infoFile, infoText);
+            catalog::categories, infoFile, infoText, new InfoMenu.Parts(smithItems::piece, BlacksmithItems::display,
+                eligibility, () -> settings.get().books(), () -> settings.get().info().openOnHeldItem(),
+                standby::active, scheduler::entity, new Cooldown(InstantSource.system(), Duration.ofSeconds(1)),
+                new HeldText(messages, infoText)));
         shopMenus.register(infoMenu);
         PurchaseGuard shopGuard = new PurchaseGuard();
         CeMirror ceMirror = mirror;
@@ -773,7 +779,6 @@ public final class GlintworkPlugin extends JavaPlugin {
         SlotCrystalItems crystals = new SlotCrystalItems(new SlotCrystalData(ceFormat), items, messages);
         ProtectionCrystalItems protectionCrystals =
             new ProtectionCrystalItems(new ProtectionCrystalData(ceFormat), items, messages);
-        Predicate<@Nullable ItemStack> token = new Tokens(ceFormat);
         BiFunction<UUID, TinkererNotice, CompletableFuture<?>> tellTinkerer = (player, notice) ->
             messenger.tell(player, notice.key(), notice.tags(), notice.named(), online -> {
                 notice.lines().forEach(line -> messenger.send(online, line.key(), line.tags(), line.named()));
@@ -870,7 +875,6 @@ public final class GlintworkPlugin extends JavaPlugin {
         BiFunction<UUID, BlacksmithNotice, CompletableFuture<?>> tellBlacksmith = (player, notice) ->
             messenger.tell(player, notice.key(), notice.tags(), notice.named(),
                 online -> BlacksmithMenu.after(shopMenus, online, notice));
-        BlacksmithItems smithItems = new BlacksmithItems(items, books, token);
         BlacksmithMenu blacksmith = new BlacksmithMenu(shopMenus, standby::active, messages,
             new BlacksmithForge<>(smithItems::piece, smithItems::result, eligibility, catalog::enchantments,
                 () -> settings.get().blacksmith(), () -> settings.get().books().upgrade(), exchanges::run, shopGuard,

@@ -1,8 +1,11 @@
 # The layout of the enchantment info that /glintwork info opens. This file places the list and the buttons and
 # names the item each one shows. Names and lore are not written here. They are in the lang files under gui.info,
 # and the details of an enchantment under info.
-# The menu lists the item groups of groups.yml first. A click on a group lists its enabled enchantments, and the
-# search button lists those whose name holds what the player types.
+# A player who holds an item that has enchantments, or that an enchantment fits, sees that item first: what is on
+# it, what fits it, what cannot share it with what is on it, and what does not fit it. A click on one of those puts
+# its details in chat. info.open-on-held-item in config.yml switches that off. Back lists the item groups of
+# groups.yml. A click on a group lists its enabled enchantments, and the search button lists those whose name holds
+# what the player types.
 # Slots count from 0 at the top left, 9 to a row. /glintwork reload applies this file.
 # At a reload, a file with a mistake is not applied and the menu keeps its last layout. When the server starts,
 # a mistake in this file disables Glintwork until it is fixed, as one in shop.yml does. The log names the mistake.
@@ -43,6 +46,17 @@ groups:
   fishing_rod: FISHING_ROD
   damaged_items: ANVIL
 
+# The item of each enchantment in the list of the held item: on-item for one on the item, inactive for one on the
+# item that is switched off or that no file has, fits for one that fits it, conflicts for one that cannot share it
+# with one on it, and no-fit for one that does not fit it. Each key may be left out: on-item then shows the item of
+# enchantment above, inactive a WRITABLE_BOOK, fits a BOOK, conflicts a RED_DYE and no-fit a GRAY_DYE.
+entries:
+  on-item: ENCHANTED_BOOK
+  inactive: WRITABLE_BOOK
+  fits: BOOK
+  conflicts: RED_DYE
+  no-fit: GRAY_DYE
+
 # The slots the list fills, in order, and the slot and the item that say the list is empty.
 list:
   slots: [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41,
@@ -51,11 +65,30 @@ list:
   empty-item: PAPER
 
 # The buttons. back returns to the list the menu was opened from, previous-page and next-page turn the pages,
-# search asks for a part of a name, and close closes the menu. A button with no entry is not shown.
+# search asks for a part of a name, and close closes the menu. held shows the item in the main hand and the places
+# it uses; a click lists what goes on it, and on that list reads the item again. Its material shows while the hand
+# is empty. on-item, fits, conflicts and no-fit show how many enchantments each part of that list holds; a click
+# shows that part alone, and a second click every part. A part with none ignores a click. They show only on the
+# list of the held item. A button with no entry is not shown.
 buttons:
   back:
     slot: 45
     material: ARROW
+  held:
+    slot: 4
+    material: ITEM_FRAME
+  on-item:
+    slot: 2
+    material: ENCHANTED_BOOK
+  fits:
+    slot: 3
+    material: BOOK
+  conflicts:
+    slot: 5
+    material: RED_DYE
+  no-fit:
+    slot: 6
+    material: GRAY_DYE
   previous-page:
     slot: 48
     material: ARROW

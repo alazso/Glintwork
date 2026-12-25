@@ -1,6 +1,7 @@
 package so.alaz.glintwork.gui;
 
 import java.util.List;
+import so.alaz.glintwork.info.HeldPart;
 import so.alaz.taffy.gui.MenuKind;
 
 /** The id, the actions and the text keys of the enchantment info menu. */
@@ -10,9 +11,26 @@ public final class InfoKind {
     public static final String MENU = "info";
     /** The action of the button that asks for a part of a name to search for. Its text is {@code gui.info.search}. */
     public static final String SEARCH = "search";
-    /** The buttons {@code menus/info.yml} may place: the search and the footer actions. */
-    public static final List<String> BUTTONS =
-        List.of(MenuKind.BACK, MenuKind.PREVIOUS_PAGE, SEARCH, MenuKind.NEXT_PAGE, MenuKind.CLOSE);
+    /** The action of the button that shows the item in the main hand. Its name is {@code gui.info.held.name}. */
+    public static final String HELD = "held";
+    /** The action of the button that shows only the enchantments on the held item. */
+    public static final String ON_ITEM = HeldPart.ON_ITEM.id();
+    /** The action of the button that shows only the enchantments that fit the held item. */
+    public static final String FITS = HeldPart.FITS.id();
+    /** The action of the button that shows only the enchantments a conflict keeps off the held item. */
+    public static final String CONFLICTS = HeldPart.CONFLICTS.id();
+    /** The action of the button that shows only the enchantments that do not fit the held item. */
+    public static final String NO_FIT = HeldPart.NO_FIT.id();
+    /** The buttons {@code menus/info.yml} may place: the search, the held item, its parts and the footer actions. */
+    public static final List<String> BUTTONS = List.of(MenuKind.BACK, MenuKind.PREVIOUS_PAGE, SEARCH, HELD, ON_ITEM,
+        FITS, CONFLICTS, NO_FIT, MenuKind.NEXT_PAGE, MenuKind.CLOSE);
+    /**
+     * The lore keys of the four part buttons. Taffy reads them with their names, and {@code Menus.keys} lists only
+     * the names.
+     */
+    public static final List<String> TEXTS = List.of("gui." + MENU + "." + ON_ITEM + ".lore",
+        "gui." + MENU + "." + FITS + ".lore", "gui." + MENU + "." + CONFLICTS + ".lore",
+        "gui." + MENU + "." + NO_FIT + ".lore");
     /** The lang key base of the button of an item group. */
     public static final String GROUP_TEXT = "gui." + MENU + ".group";
     /** The lang key of the title of the enchantments of one item group. */
