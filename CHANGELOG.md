@@ -4,110 +4,127 @@ All notable changes to Glintwork are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows
 [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-25
 
 ### Added
 - Book chances can be turned off. With `books.chances: false` in `config.yml`, every book that
   may go on an item always goes on and never destroys, and no success or destroy percent shows
-  on a book, in a menu or in a message. The limit of an item, conflicts and permissions still
-  refuse a book. New books are stored with 100 success and 0 destroy, except that a book the
-  blacksmith makes from two books stores the lower success and the higher destroy of the two.
-  Books that exist already keep their stored percents, hidden, and those count again when the
-  key is set back to `true`; two such books with different stored percents look alike and do
-  not stack. The text on a book is brought in line when its holder joins, opens a container or
-  closes an inventory. The shop sells no dust and no scrambler while chances are off, and the
-  tinkerer takes no book that `tinkerer.yml` pays in mystery dust. Dust and scramblers that
-  players hold stay in their inventories and do nothing: a click with one is refused and
-  nothing is taken. The black scroll gives its book without percents. The default, `true`,
-  changes nothing, and a `config.yml` without the key reads as `true`. The key is read again at
-  `/glintwork reload`. New texts in `lang/en.yml` for the lines without percents are added to
-  an existing file.
+  to a player on a book, in a menu or in a message. The limit of an item, conflicts and
+  permissions still refuse a book. New books are stored with 100 success and 0 destroy, with
+  two exceptions: `/glintwork book` stores the percents typed with it, and a book the
+  blacksmith makes from two books stores the lower success of the two and the higher destroy of
+  those that can fail. Books that exist already keep their stored percents, hidden, and those
+  count again when the key is set back to `true`; two such books with different stored percents
+  look alike and do not stack. The text on a book is brought in line for the players online at
+  `/glintwork reload`, and when its holder joins, opens a container or a menu, closes an
+  inventory, or picks up or selects a book. The shop sells no dust and no scrambler while
+  chances are off, and the tinkerer takes no book that `tinkerer.yml` pays in mystery dust; the
+  server log and `/glintwork validate` warn about such a `books.reward`. `/glintwork dust` and
+  `/glintwork scrambler` still give their items. Dust and scramblers that players hold stay in
+  their inventories and do nothing: a click with one is refused and nothing is taken. The black
+  scroll gives its book without percents. The default, `true`, changes nothing, and a
+  `config.yml` without the key reads as `true`. The key is read again at `/glintwork reload`.
+  New texts in `lang/en.yml` for the lines without percents are added to an existing file.
 - Glintwork now keeps a database file, `glintwork.db`, in its folder, for kit cooldowns.
   Nothing is downloaded for it. A database that cannot be opened is named in one line of the
-  server log, and the rest of the plugin runs as before. `/glintwork diagnostics` shows its
-  state under Kits.
+  server log, and until it is fixed and the server restarts, kits with a cooldown cannot be
+  claimed and `/glintwork kits reset` is refused; kits without a cooldown, `/glintwork kits
+  give` and the rest of the plugin run as before. A save that fails is named in the log too,
+  and kits with a cooldown cannot be claimed until a save goes through, which Glintwork keeps
+  trying. `/glintwork diagnostics` shows its state under Kits.
 - Kit files. Each file of the new `kits` folder is one kit: the items it gives, with
   enchantments at one level or at a level drawn anew for each claim, a cooldown, an icon for
-  the menu and commands to run. `kits/example.yml` is written once, switched off, as an example
-  to copy: a deleted example stays deleted. `/glintwork validate` names each mistake in a kit
-  file with the file and the key, and checks the kits against the enchantment files as they
-  now read, so its answer holds for the reload that follows. A kit file with a mistake gives
-  no kit until it is fixed, also when the mistake comes in with a `/glintwork reload`, which
-  then names the kits it withdrew, and the other kits still load. An item whose enchantments
-  break a rule of Glintwork, such as a level above the highest level, is a mistake unless the
-  item has `bypass-policy: true`. A name or lore line with an old colour code (the section
-  sign) is a mistake too. `/glintwork diagnostics` counts the kits and holds the kit files.
-  New in `config.yml`: `kits.enabled`.
+  the menu and commands to run, which may name `<player>` and `<uuid>`. The name and
+  description of a kit are `kit.<id>.name` and `kit.<id>.description` in the language file, and
+  a kit without a name shows its id in title case. `kits/example.yml` is written once, switched
+  off, as an example to copy: a deleted example stays deleted. `/glintwork validate` names each
+  mistake in a kit file with the file and the key, and checks the kits against the enchantment
+  files as they now read, so its answer holds for the reload that follows. A kit file with a
+  mistake gives no kit until it is fixed, also when the mistake comes in with a `/glintwork
+  reload`, which then names the kits it withdrew, and the other kits still load. An item whose
+  enchantments break a rule of Glintwork, such as a level above the highest level, is a mistake
+  unless the item has `bypass-policy: true`, and each load names in the server log every kit
+  whose `bypass-policy` sets a rule aside. An enchantment that is switched off is a warning,
+  not a mistake, and a claim leaves it out. A name or lore line with an old colour code (the
+  section sign) is a mistake too. `/glintwork diagnostics` counts the kits and holds the kit
+  files. New in `config.yml`: `kits.enabled`.
 - Kit commands. `/glintwork kits give <kit> [player]` hands a kit to a player without asking
   for the kit permission or the wait, and starts no wait. `/glintwork kits claim <kit>
-  [player]` claims a kit for a player as that player would: the player needs
-  `glintwork.kit.<id>`, a running wait refuses the claim, and the claim starts the wait.
-  `/glintwork kits reset <kit> <player>` ends a wait, also for a player who is offline, by
-  name or by id. A kit is given whole or not at all: an inventory without room refuses it,
-  nothing is dropped and no wait starts. With `auto-equip`, armor goes on only where the
-  armor slot is empty, and a worn piece is never replaced. A dead player gets no kit. The
-  commands of a kit run from the console once its items are given, and one that fails is
-  named in the server log. The sender reads how a give or a claim ended; a remote console
-  finds that line in the server console. `kits claim` follows `kits.enabled`, `kits give` and
-  `kits reset` work either way. A kit whose file has a mistake is answered with a line that
-  names `/glintwork validate`. Players claim on their own from the kit menu below. New
-  permissions: `glintwork.admin.kits.give`, `glintwork.admin.kits.claim` and
-  `glintwork.admin.kits.reset` (operators, part of `glintwork.admin.*`); `glintwork.kit.*`
-  (operators), where a `glintwork.kit.<id>` that is set for a player decides for that kit;
-  and `glintwork.bypass.kit-cooldown` (nobody by default, operators included), which lets a
-  player claim while a wait runs.
+  [player]` claims a kit for a player with the checks of a claim, without asking
+  `glintwork.player.kits`: the player needs `glintwork.kit.<id>`, a running wait refuses the
+  claim, and the claim starts the wait. `/glintwork kits reset <kit> <player>` ends a wait,
+  also for a player who is offline, by name or by id. A kit whose file has `enabled: false` is
+  neither given nor claimed. A kit is given whole or not at all: an inventory without room
+  refuses it, nothing is dropped and no wait starts. With `auto-equip`, armor goes on only
+  where the armor slot is empty, and a worn piece is never replaced. A dead player gets no kit.
+  The commands of a kit run from the console once its items are given, and one the server does
+  not have, or one that ends in an exception, is named in the server log with the kit and the
+  player. The sender reads how a give or a claim ended; a remote console finds that line in the
+  server console. With `kits.enabled: false` the kit menu stays closed, a player who tries to
+  open it reads that kits are switched off, and every claim is refused; `kits give` and `kits
+  reset` work either way. A kit that the last `/glintwork reload` withdrew for a mistake in its
+  file is answered with a line that names `/glintwork validate`. Players claim on their own
+  from the kit menu below. New permissions: `glintwork.admin.kits.give`,
+  `glintwork.admin.kits.claim` and `glintwork.admin.kits.reset` (operators, part of
+  `glintwork.admin.*`); `glintwork.kit.*` (operators), where a `glintwork.kit.<id>` that is set
+  for a player decides for that kit; and `glintwork.bypass.kit-cooldown` (nobody by default,
+  operators included), which lets a player claim while a wait runs.
 - The kit menu. `/glintwork kits` opens it for a player with the new permission
   `glintwork.player.kits` (everyone, part of `glintwork.player.*`). It lists every kit that is
   switched on, and each kit says whether the player can claim it now, how long the wait still
   runs, or that the player lacks its permission. A left click claims a kit and a right click
   shows what it gives: the items of a claim, then the items it only shows, with the
-  enchantments and the amounts, as copies that no click can take. A button switches what a
-  left click does, for players who cannot right click, such as on a touch screen, and the
-  preview has a button that claims the kit. A kit that a reload changed or took away while
-  the menu was open is never given as it was shown. The new file `menus/kits.yml` lays out
-  both menus. A mistake found in it when the server starts keeps only the kit menu closed
-  until it is fixed and `/glintwork reload` is run; at a reload the menus keep their last
-  layout. The log names the mistake. With `import.ce-aliases`, `/gkitz` opens the menu,
-  `/gkitz give <kit> [player]` claims a kit with every check and
-  `/gkitz reset <kit> <player>` ends a wait. `/glintwork import crazyenchantments permissions`
-  now maps the kit permissions of CrazyEnchantments, with kit names turned into kit ids.
+  enchantments and the amounts, as copies that no click can take. A button switches what a left
+  click does, for players who cannot right click, such as on a touch screen, and the preview
+  has a button that claims the kit. A kit that a reload changed or took away while the menu was
+  open is never given as it was shown. The new file `menus/kits.yml` lays out both menus. A
+  mistake found in it when the server starts keeps only the kit menu closed until it is fixed
+  and `/glintwork reload` is run; at a reload the menus keep their last layout. The log names
+  the mistake. With `import.ce-aliases`, `/gkitz` opens the menu, `/gkitz give <kit> [player]`
+  claims a kit with every check and `/gkitz reset <kit> <player>` ends a wait. `/glintwork
+  import crazyenchantments permissions` now maps the kit permissions of CrazyEnchantments, with
+  kit names turned into kit ids.
 - The CrazyEnchantments import brings over kits. Each kit of `GKitz.yml` becomes a file of the
   `kits` folder with its items, its preview items (`Fake-Items`), its commands, its cooldown,
-  its icon, its slot as the order of the menu and `Auto-Equip`. A cooldown such as `1d 12h` is
-  written as `36h`; a kit whose cooldown cannot be read is switched off, and the report says
-  so. Each item a claim gives that holds an enchantment of Glintwork gets
+  its icon, its slot as the order of the menu and `Auto-Equip`. A kit whose name holds a dot,
+  or that has no item and no command to carry over, is not imported, and the report says so;
+  two kit names that make the same id get `_2`, `_3` and so on, with a note. A cooldown such as
+  `1d 12h` is written as `36h`; a kit whose cooldown cannot be read is switched off, and the
+  report says so. Each item a claim gives that holds an enchantment of Glintwork gets
   `bypass-policy: true`, so it is given as written; with `UnSafe-Enchantments: false` in the
   `config.yml` of CrazyEnchantments its levels stop at `MaxPower`. An enchantment that the
   `Enchantments.yml` of CrazyEnchantments does not hold is left out. An option of an item that
   cannot be carried over is left out with a line in the report, and an item whose `Item` names
   no item of the server is left out whole. The edited name or lore of a kit the import writes
   goes to the language file as plain text where the file has none for that kit yet, and an
-  edited `Inventory-Name` to `gui.kits.title`. `Settings.GKitz.Enabled: false` becomes
-  `kits.enabled: false`. A kit file is only ever created, never replaced, and each kit file
-  an import writes is listed in `received-kits.txt`, so a deleted kit file is not written
-  again; a copy of `received-kits.txt` goes to `backups/import` first. A `GKitz.yml` that is
-  not UTF-8 brings over no kit whose items or commands hold letters outside English, until it
-  is saved as UTF-8. The waits of `Data.yml` that still run are carried over with their end
-  times and need no `/glintwork reload`. Waits that have ended are left out, and so are waits
-  for a kit that is not imported or whose file was deleted. Each wait is taken once: a wait
-  ended with `/glintwork kits reset` stays ended at a later import, and no wait is shortened.
-  An import while CrazyEnchantments is still running says so in a note: run it once more after
-  removing CrazyEnchantments and restarting the server, so the waits of players who were online
-  are carried over too.
-- The enchantment info opens on the item in the main hand when it holds enchantments or an
-  enchantment fits it, unless Glintwork stands by. Its title shows the places the item uses of
-  its limit, and it lists the enchantments on the item and whether a book or the blacksmith can
-  raise each, those that fit it and whether they can go on now, those that cannot share it with
-  one on it, and those that do not fit it. Enchantments on the item that are switched off or
-  that no file has are listed too, and they still take a place. The list follows the rules
-  books and the blacksmith follow and changes nothing. A click on an enchantment of that list
-  puts its details in chat. Back lists the item groups as before. `info.open-on-held-item` in
-  `config.yml` switches the start off; a `config.yml` without it reads as `true`. New in
-  `menus/info.yml`: the `entries` items, the `held` button that shows the item and its places,
-  and the `on-item`, `fits`, `conflicts` and `no-fit` buttons that show one part at a time. A
-  server that updates keeps its `menus/info.yml`, so the new buttons show once they are added
-  under `buttons` and `/glintwork reload` runs. New texts in `lang/en.yml` are added to an
-  existing file.
+  edited `Inventory-Name` to `gui.kits.title`. `Settings.GKitz.Enabled: false` in the
+  `config.yml` of CrazyEnchantments becomes `kits.enabled: false`. A kit file is only ever
+  created, never replaced, and each kit file an import writes is listed in `received-kits.txt`,
+  so a deleted kit file is not written again; a copy of `received-kits.txt` goes to
+  `backups/import` first. A `GKitz.yml` that is not UTF-8 brings over no kit whose items or
+  commands hold letters outside English, until it is saved as UTF-8. The waits of `Data.yml`
+  that still run are carried over with their end times and need no `/glintwork reload`. Waits
+  that have ended are left out, and so are waits for a kit that the import left out or whose
+  file was deleted; a kit file of the same id that was there already and stays as it is gets
+  the waits. Each wait is taken once: a wait ended with `/glintwork kits reset` stays ended at
+  a later import, and no wait is shortened. An import while CrazyEnchantments is still running
+  says so in a note: run it once more after removing CrazyEnchantments and restarting the
+  server, so the waits of players who were online are carried over too.
+- The enchantment info opens on the item in the main hand when it holds enchantments of
+  Glintwork or one fits it, unless Glintwork stands by. A book, dust, scroll or other item of
+  Glintwork, a stack of more than one item and an item that a newer Glintwork wrote open the
+  item groups. Its title shows the places the item uses of its limit, and it lists the
+  enchantments on the item and whether a book or the blacksmith can raise each, those that fit
+  it and whether they can go on now, those that cannot share it with one on it, and those that
+  do not fit it. Enchantments on the item that are switched off or that no file has are listed
+  too, and they still take a place. The list follows the rules books and the blacksmith follow
+  and changes nothing. A click on an enchantment of that list puts its details in chat. Back
+  lists the item groups as before. `info.open-on-held-item` in `config.yml` switches the start
+  off; a `config.yml` without it reads as `true`. New in `menus/info.yml`: the `entries` items,
+  the `held` button that shows the item and its places, and the `on-item`, `fits`, `conflicts`
+  and `no-fit` buttons that show one part at a time. A server that updates keeps its
+  `menus/info.yml`, so the new buttons show once they are added under `buttons` and `/glintwork
+  reload` runs. New texts in `lang/en.yml` are added to an existing file.
 
 ## [0.4.0] - 2026-12-23
 
