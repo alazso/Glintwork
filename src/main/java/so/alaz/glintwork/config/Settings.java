@@ -202,10 +202,12 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             crystals.loseOnDeath());
         if (reader.value("info") != null && !reader.isSection("info")) {
             reader.error("info", "is " + ConfigReader.describe(reader.value("info"))
-                + ", which is not a section", "write book-right-click beneath it");
+                + ", which is not a section", "write book-right-click and open-on-held-item beneath it");
         }
         Boolean bookRightClick =
             or(reader, "info.book-right-click", OptionTypes.bool(), InfoSettings.DEFAULTS.bookRightClick());
+        Boolean openOnHeldItem =
+            or(reader, "info.open-on-held-item", OptionTypes.bool(), InfoSettings.DEFAULTS.openOnHeldItem());
         BlacksmithSettings smith = BlacksmithSettings.DEFAULTS;
         if (reader.value("blacksmith") != null && !reader.isSection("blacksmith")) {
             reader.error("blacksmith", "is " + ConfigReader.describe(reader.value("blacksmith"))
@@ -266,7 +268,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new ShopSettings(table, shopItems),
             new LostBookSettings(sound, firework), new DustSettings(dustSuccess, dustDestroy, dustFailed, dustLowest),
             new ScrollSettings(blackSuccess, blackDestroy), new ScramblerSettings(animation, animationTicks),
-            new ProtectionCrystalSettings(crystalSuccess, loseOnDeath), new InfoSettings(bookRightClick),
+            new ProtectionCrystalSettings(crystalSuccess, loseOnDeath),
+            new InfoSettings(bookRightClick, openOnHeldItem),
             new BlacksmithSettings(smithCurrency, smithLevel, smithEnchantment),
             new ProtectionSettings(ProtectionSettings.Fallback.valueOf(fallback.toUpperCase(Locale.ROOT))),
             new RelationSettings(RelationSettings.Teams.of(teams)), new ImportSettings(ceAliases), kits, metrics);

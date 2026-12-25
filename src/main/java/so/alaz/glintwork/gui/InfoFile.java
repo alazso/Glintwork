@@ -15,6 +15,7 @@ import so.alaz.glintwork.definition.Strict;
 import so.alaz.glintwork.engine.OptionType;
 import so.alaz.glintwork.engine.OptionTypes;
 import so.alaz.glintwork.engine.Suggest;
+import so.alaz.glintwork.info.HeldMark;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigReader;
 
@@ -30,12 +31,13 @@ import so.alaz.taffy.config.ConfigReader;
  * @param list the slots of the list, in the order it fills them
  * @param emptySlot the slot that says the list is empty, one of {@code list}, or {@code null} for none
  * @param emptyItem the material of that slot
+ * @param entries the materials of the entries of the list of the held item
  * @param buttons the buttons, each on its own slot outside the list
  * @param warnings one line for each entry of {@code groups} that names no item group in effect
  */
 public record InfoFile(int rows, String filler, String enchantment, String group, Map<String, String> groups,
-                       List<Integer> list, @Nullable Integer emptySlot, String emptyItem, List<ShopFile.Button> buttons,
-                       List<String> warnings) {
+                       List<Integer> list, @Nullable Integer emptySlot, String emptyItem, Entries entries,
+                       List<ShopFile.Button> buttons, List<String> warnings) {
 
     /** The name of the file in the data folder and in the plugin jar. */
     public static final String NAME = "menus/info.yml";
@@ -45,7 +47,8 @@ public record InfoFile(int rows, String filler, String enchantment, String group
     public static final int VERSION = 1;
 
     private static final List<String> KEYS = List.of(VERSION_KEY, "rows", "filler", "enchantment", "group", "groups",
-        "list", "slots", "empty-slot", "empty-item", "buttons", "slot", "material");
+        "list", "slots", "empty-slot", "empty-item", "entries", "on-item", "inactive", "fits", "conflicts", "no-fit",
+        "buttons", "slot", "material");
     private static final int MAX_ROWS = 6;
     private static final int ROW = 9;
 
@@ -100,6 +103,7 @@ public record InfoFile(int rows, String filler, String enchantment, String group
         }
         String emptyItem = reader.value("list.empty-item") == null ? "PAPER"
             : material(reader, "list.empty-item", material);
+        Entries entries = entries(reader, enchantment == null ? Entries.ENCHANTED : enchantment, material);
         List<ShopFile.Button> buttons = new ArrayList<>();
         for (String name : reader.children("buttons")) {
             String path = "buttons." + name;
@@ -120,7 +124,8 @@ public record InfoFile(int rows, String filler, String enchantment, String group
         } catch (ConfigLoadException failure) {
             throw ConfigLoadException.withProblems(fileName + ": " + failure.getMessage(), failure.problems());
         }
-        return new InfoFile(rows, filler, enchantment, group, groups, list, emptySlot, emptyItem, buttons, warnings);
+        return new InfoFile(rows, filler, enchantment, group, groups, list, emptySlot, emptyItem, entries, buttons,
+            warnings);
     }
 
     /**
@@ -137,6 +142,28 @@ public record InfoFile(int rows, String filler, String enchantment, String group
         }
         return members.stream().map(member -> member.toUpperCase(Locale.ROOT)).filter(material).findFirst()
             .orElse(group);
+    }
+
+    private static Entries entries(ConfigReader reader, String enchantment, Predicate<String> material) {
+        Entries defaults = Entries.defaults(enchantment);
+        if (reader.value("entries") != null && !reader.isSection("entries")) {
+            reader.error("entries", "is " + ConfigReader.describe(reader.value("entries"))
+                + ", which is not a group of keys", "put on-item, inactive, fits, conflicts and no-fit beneath it");
+            return defaults;
+        }
+        return new Entries(entry(reader, "on-item", defaults.onItem(), material),
+            entry(reader, "inactive", defaults.inactive(), material), entry(reader, "fits", defaults.fits(), material),
+            entry(reader, "conflicts", defaults.conflicts(), material),
+            entry(reader, "no-fit", defaults.noFit(), material));
+    }
+
+    private static String entry(ConfigReader reader, String key, String fallback, Predicate<String> material) {
+        String path = "entries." + key;
+        if (reader.value(path) == null) {
+            return fallback;
+        }
+        String name = material(reader, path, material);
+        return name == null ? fallback : name;
     }
 
     private static List<Integer> slots(ConfigReader reader, int size, Map<Integer, String> taken) {
@@ -203,5 +230,37 @@ public record InfoFile(int rows, String filler, String enchantment, String group
             return null;
         }
         return type.read(reader, path);
+    }
+
+    /**
+     * The material of each kind of entry in the list of the held item, as {@code entries} of the file names them.
+     *
+     * @param onItem the material of an enchantment on the item that does something
+     * @param inactive the material of an enchantment on the item that is switched off or that no file has
+     * @param fits the material of an enchantment that fits the item, whether or not it can go on now
+     * @param conflicts the material of an enchantment that cannot share the item with one on it
+     * @param noFit the material of an enchantment that does not fit the item
+     */
+    public record Entries(String onItem, String inactive, String fits, String conflicts, String noFit) {
+
+        private static final String ENCHANTED = "ENCHANTED_BOOK";
+
+        /** The materials of a file that leaves every key of {@code entries} out, with its enchantment material. */
+        static Entries defaults(String enchantment) {
+            return new Entries(enchantment, "WRITABLE_BOOK", "BOOK", "RED_DYE", "GRAY_DYE");
+        }
+
+        /** The material of an entry with {@code mark}. */
+        public String material(HeldMark mark) {
+            if (mark.inactive()) {
+                return inactive;
+            }
+            return switch (mark.part()) {
+                case ON_ITEM -> onItem;
+                case FITS -> fits;
+                case CONFLICTS -> conflicts;
+                case NO_FIT -> noFit;
+            };
+        }
     }
 }

@@ -13,6 +13,8 @@ import java.util.stream.Collectors;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.info.HeldMark;
+import so.alaz.glintwork.info.HeldPart;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
 import so.alaz.taffy.config.StrictYaml;
@@ -30,6 +32,8 @@ class InfoFileTest {
         enchantment: ENCHANTED_BOOK
         group: BOOK
         """;
+    /** The {@code menus/info.yml} that Glintwork 0.4.0 wrote. */
+    private static final String OLD_FILE = "src/test/resources/menus/info-0.4.0.yml";
     private static final String LIST = """
         list:
           slots: [0, 1, 2, 3]
@@ -62,10 +66,92 @@ class InfoFileTest {
             .allSatisfy(slot -> assertThat(slot).isBetween(9, 44));
         assertThat(file.emptySlot()).isEqualTo(22);
         assertThat(file.emptyItem()).isEqualTo("PAPER");
+        assertThat(file.entries()).isEqualTo(
+            new InfoFile.Entries("ENCHANTED_BOOK", "WRITABLE_BOOK", "BOOK", "RED_DYE", "GRAY_DYE"));
         assertThat(file.buttons()).extracting(ShopFile.Button::action)
-            .containsExactly(MenuKind.BACK, MenuKind.PREVIOUS_PAGE, InfoKind.SEARCH, MenuKind.NEXT_PAGE,
-                MenuKind.CLOSE);
-        assertThat(file.buttons()).extracting(ShopFile.Button::slot).containsExactly(45, 48, 49, 50, 53);
+            .containsExactly(MenuKind.BACK, InfoKind.HELD, InfoKind.ON_ITEM, InfoKind.FITS, InfoKind.CONFLICTS,
+                InfoKind.NO_FIT, MenuKind.PREVIOUS_PAGE, InfoKind.SEARCH, MenuKind.NEXT_PAGE, MenuKind.CLOSE);
+        assertThat(file.buttons()).extracting(ShopFile.Button::slot)
+            .containsExactly(45, 4, 2, 3, 5, 6, 48, 49, 50, 53);
+        assertThat(file.buttons()).extracting(ShopFile.Button::material).containsExactly("ARROW", "ITEM_FRAME",
+            "ENCHANTED_BOOK", "BOOK", "RED_DYE", "GRAY_DYE", "ARROW", "SPYGLASS", "ARROW", "BARRIER");
+        assertThat(file.buttons()).extracting(ShopFile.Button::slot).doesNotContain(0);
+    }
+
+    @Test
+    void aFileWithoutEntriesReadsWithTheDefaults() throws Exception {
+        InfoFile small = read(HEAD.replace("ENCHANTED_BOOK", "KNOWLEDGE_BOOK") + LIST);
+        InfoFile old = InfoFile.read(StrictYaml.parse(Files.readString(Path.of(OLD_FILE)), InfoFile.NAME),
+            InfoFile.NAME, groups(), MATERIAL);
+
+        assertThat(small.entries()).isEqualTo(
+            new InfoFile.Entries("KNOWLEDGE_BOOK", "WRITABLE_BOOK", "BOOK", "RED_DYE", "GRAY_DYE"));
+        assertThat(old.entries()).isEqualTo(
+            new InfoFile.Entries("ENCHANTED_BOOK", "WRITABLE_BOOK", "BOOK", "RED_DYE", "GRAY_DYE"));
+        assertThat(old.buttons()).extracting(ShopFile.Button::action).containsExactly(MenuKind.BACK,
+            MenuKind.PREVIOUS_PAGE, InfoKind.SEARCH, MenuKind.NEXT_PAGE, MenuKind.CLOSE);
+        assertThat(old.warnings()).isEmpty();
+    }
+
+    @Test
+    void eachEntryKeyMayBeLeftOutAndEachMarkShowsTheItemOfItsPart() throws Exception {
+        InfoFile file = read(HEAD + LIST + "entries: {inactive: BARRIER, no-fit: STICK}\n");
+        InfoFile.Entries entries = file.entries();
+
+        assertThat(entries).isEqualTo(new InfoFile.Entries("ENCHANTED_BOOK", "BARRIER", "BOOK", "RED_DYE", "STICK"));
+        assertThat(entries.material(HeldMark.RAISE)).isEqualTo("ENCHANTED_BOOK");
+        assertThat(entries.material(HeldMark.HIGHEST)).isEqualTo("ENCHANTED_BOOK");
+        assertThat(entries.material(HeldMark.DISABLED)).isEqualTo("BARRIER");
+        assertThat(entries.material(HeldMark.UNKNOWN)).isEqualTo("BARRIER");
+        assertThat(entries.material(HeldMark.READY)).isEqualTo("BOOK");
+        assertThat(entries.material(HeldMark.FULL)).isEqualTo("BOOK");
+        assertThat(entries.material(HeldMark.DENIED)).isEqualTo("BOOK");
+        assertThat(entries.material(HeldMark.CONFLICT)).isEqualTo("RED_DYE");
+        assertThat(entries.material(HeldMark.NO_FIT)).isEqualTo("STICK");
+    }
+
+    @Test
+    void aMistakeUnderEntriesNamesItsKey() {
+        assertThat(paths(HEAD + LIST + "entries: {fits: BOOK_OF_NOTHING}\n")).containsExactly("entries.fits");
+        assertThat(paths(HEAD + LIST + "entries: 3\n")).containsExactly("entries");
+        assertThat(paths(HEAD + LIST + "entries: {colour: RED_DYE}\n")).containsExactly("entries.colour");
+        List<ConfigProblem> fit = catchThrowableOfType(ConfigLoadException.class,
+            () -> read(HEAD + LIST + "entries: {fit: BOOK}\n")).problems();
+        assertThat(fit).singleElement().satisfies(problem -> {
+            assertThat(problem.path()).isEqualTo("entries.fit");
+            assertThat(problem.fix()).contains("rename it to fits");
+        });
+        List<ConfigProblem> group = catchThrowableOfType(ConfigLoadException.class,
+            () -> read(HEAD + LIST + "entries: 3\n")).problems();
+        assertThat(group).singleElement().satisfies(problem -> {
+            assertThat(problem.message()).contains("which is not a group of keys");
+            assertThat(problem.fix()).contains("on-item, inactive, fits, conflicts and no-fit");
+        });
+        assertThat(catchThrowableOfType(ConfigLoadException.class,
+            () -> read(HEAD + LIST + "entries: {fits: BOOK_OF_NOTHING}\n")).problems())
+            .singleElement().satisfies(problem -> assertThat(problem.fix()).contains("such as BOOK"));
+    }
+
+    @Test
+    void aHoldButtonIsOfferedTheNameHeld() {
+        List<ConfigProblem> problems = catchThrowableOfType(ConfigLoadException.class,
+            () -> read(HEAD + LIST + "buttons: {hold: {slot: 4, material: ITEM_FRAME}}\n")).problems();
+
+        assertThat(problems).singleElement().satisfies(problem -> {
+            assertThat(problem.path()).isEqualTo("buttons.hold");
+            assertThat(problem.fix()).isEqualTo("rename it to held, or remove it");
+        });
+    }
+
+    @Test
+    void theHeldAndPartButtonsAreReadLikeTheOthers() throws Exception {
+        InfoFile file = read(HEAD + LIST + "buttons: {held: {slot: 9, material: ITEM_FRAME}, "
+            + "no-fit: {slot: 10, material: GRAY_DYE}}\n");
+
+        assertThat(file.buttons()).extracting(ShopFile.Button::action).containsExactly(InfoKind.HELD,
+            InfoKind.NO_FIT);
+        assertThat(paths(HEAD + LIST + "buttons: {held: {slot: 9, material: ITEM_FRAME}, "
+            + "fits: {slot: 9, material: BOOK}}\n")).containsExactly("buttons.fits.slot");
     }
 
     @Test
@@ -113,12 +199,20 @@ class InfoFileTest {
     }
 
     @Test
-    void theKindHasTheSearchAndTheFooter() {
+    void theKindHasTheSearchTheHeldItemItsPartsAndTheFooter() {
         MenuKind kind = InfoKind.kind();
 
         assertThat(kind.id()).isEqualTo("info");
         assertThat(kind.paged()).isTrue();
         assertThat(kind.actions()).containsExactlyElementsOf(InfoKind.BUTTONS);
+        assertThat(InfoKind.BUTTONS).containsExactly(MenuKind.BACK, MenuKind.PREVIOUS_PAGE, InfoKind.SEARCH,
+            InfoKind.HELD, InfoKind.ON_ITEM, InfoKind.FITS, InfoKind.CONFLICTS, InfoKind.NO_FIT, MenuKind.NEXT_PAGE,
+            MenuKind.CLOSE);
         assertThat(kind.textBases(InfoKind.SEARCH)).containsExactly("gui.info.search");
+        assertThat(kind.textBases(InfoKind.HELD)).containsExactly("gui.info.held");
+        assertThat(List.of(InfoKind.ON_ITEM, InfoKind.FITS, InfoKind.CONFLICTS, InfoKind.NO_FIT))
+            .containsExactlyElementsOf(Arrays.stream(HeldPart.values()).map(HeldPart::id).toList());
+        assertThat(InfoKind.TEXTS).containsExactly("gui.info.on-item.lore", "gui.info.fits.lore",
+            "gui.info.conflicts.lore", "gui.info.no-fit.lore");
     }
 }

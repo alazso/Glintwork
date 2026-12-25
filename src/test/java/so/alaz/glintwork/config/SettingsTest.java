@@ -212,16 +212,23 @@ class SettingsTest {
 
     @Test
     void theInfoSettingsAreRead() throws Exception {
-        assertThat(read("config-version: 1\n").info()).isEqualTo(new InfoSettings(true));
-        assertThat(read("info: {book-right-click: false}\n").info()).isEqualTo(new InfoSettings(false));
+        assertThat(InfoSettings.DEFAULTS).isEqualTo(new InfoSettings(true, true));
+        assertThat(read("config-version: 1\n").info()).isEqualTo(new InfoSettings(true, true));
+        assertThat(read("info: {book-right-click: false}\n").info()).isEqualTo(new InfoSettings(false, true));
+        assertThat(read("info: {open-on-held-item: false}\n").info()).isEqualTo(new InfoSettings(true, false));
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("info: {book-right-click: often}\n"))
             .problems()).extracting(ConfigProblem::path).containsExactly("info.book-right-click");
+        assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("info: {open-on-held-item: ask}\n"))
+            .problems()).extracting(ConfigProblem::path).containsExactly("info.open-on-held-item");
     }
 
     @Test
     void anInfoThatIsNoSectionIsAnError() {
         assertThat(catchThrowableOfType(ConfigLoadException.class, () -> read("info: false\n"))
-            .problems()).extracting(ConfigProblem::path).containsExactly("info");
+            .problems()).singleElement().satisfies(problem -> {
+                assertThat(problem.path()).isEqualTo("info");
+                assertThat(problem.fix()).isEqualTo("write book-right-click and open-on-held-item beneath it");
+            });
     }
 
     @Test

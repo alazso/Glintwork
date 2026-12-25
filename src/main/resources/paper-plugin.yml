@@ -187,7 +187,7 @@ permissions:
     description: Lets a player open the tinkerer with /glintwork tinkerer or the shop and sell books and enchanted items to it.
     default: true
   glintwork.player.info:
-    description: Lets a player browse and search the enchantment info, read /glintwork info <id> and right-click a book for its description.
+    description: Lets a player browse and search the enchantment info, see what goes on the item in their hand, read /glintwork info <id> and right-click a book for its description.
     default: true
   glintwork.player.kits:
     description: Lets a player open the kit menu with /glintwork kits and claim from it. Each kit also needs glintwork.kit.<id>.

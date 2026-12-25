@@ -60,6 +60,9 @@ import so.alaz.glintwork.enchanter.ShopNotice;
 import so.alaz.glintwork.enchanter.ShopNotices;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.gui.BlacksmithKind;
+import so.alaz.glintwork.gui.InfoFile;
+import so.alaz.glintwork.gui.InfoKind;
+import so.alaz.glintwork.gui.InfoLayouts;
 import so.alaz.glintwork.gui.KitPreviewKind;
 import so.alaz.glintwork.gui.ScramblerKind;
 import so.alaz.glintwork.gui.ScramblerMenu;
@@ -220,7 +223,7 @@ class MenuConservationTest {
     /** Every menu of Glintwork. */
     static List<MenuCase> menus() {
         return List.of(shopMenu(), shopDust(), shopLostBooks(), scramblerMenu(), tinkererBottle(), tinkererDust(),
-            tinkererMoney(), blacksmithBooks(), blacksmithItems(), infoMenu(), kitsMenu(), kitPreview());
+            tinkererMoney(), blacksmithBooks(), blacksmithItems(), infoMenu(), infoHeld(), kitsMenu(), kitPreview());
     }
 
     /**
@@ -404,14 +407,34 @@ class MenuConservationTest {
     }
 
     /**
-     * The enchantment info, which moves no item and no currency: a press on a group, the search button or the
-     * close button opens or closes a menu on a later tick, and changes nothing on the board.
+     * The enchantment info with an empty main hand, which opens on the item groups and moves no item and no
+     * currency: a press on a group, the search button or the close button opens or closes a menu on a later tick,
+     * the held button only shows that the hand is empty, and nothing changes on the board.
      */
     static MenuCase infoMenu() {
         int size = 6 * 9;
-        return new MenuCase("info", Shop::openInfo, size, List.of(new Target("group", 10),
-            new Target("search", 49), new Target("close", 53), FILLER_PANE, MenuCase.below(size)), List.of(),
-            button -> Optional.empty(), (shop, target, press) -> Ledger.Outcome.none());
+        return new MenuCase("info", shop -> {
+            shop.rig.board.steve.set(shop.rig.board.held, null);
+            shop.openInfo();
+        }, size, List.of(new Target("group", 10), new Target("held", 4), new Target("search", 49),
+            new Target("close", 53), FILLER_PANE, MenuCase.below(size)), List.of(), button -> Optional.empty(),
+            (shop, target, press) -> Ledger.Outcome.none());
+    }
+
+    /**
+     * The enchantment info with a sword of viper I in the main hand, which opens on the sword and moves no item and
+     * no currency: a press on a part button shows one part, the held button reads the sword again on a later tick,
+     * an entry puts its details in chat, and the sword stays where it is.
+     */
+    static MenuCase infoHeld() {
+        int size = 6 * 9;
+        return new MenuCase("info-held", shop -> {
+            shop.rig.board.steve.set(shop.rig.board.held, "sword+viper:1*1");
+            shop.openInfo();
+        }, size, List.of(new Target("on-item", 2), new Target("fits", 3), new Target("held", 4),
+            new Target("conflicts", 5), new Target("no-fit", 6), new Target("entry", 10), new Target("search", 49),
+            new Target("close", 53), FILLER_PANE, MenuCase.below(size)), List.of(), button -> Optional.empty(),
+            (shop, target, press) -> Ledger.Outcome.none());
     }
 
     /** The kit both kit menus are under test with: eight bread and an iron sword, a wait of an hour. */
@@ -467,6 +490,7 @@ class MenuConservationTest {
         final Menus menus;
         final ScramblerMenu scrambler;
         final Rig.MenuParts parts;
+        private final Map<String, MenuLayout> layouts = new HashMap<>();
 
         Shop() {
             this(folder);
@@ -491,7 +515,7 @@ class MenuConservationTest {
                     feature(ShopKind.LOST_BOOKS, LOST_BOOKS, Material.BOOKSHELF),
                     feature(ShopKind.DUST, DUST, Material.GLOWSTONE_DUST),
                     feature(ShopKind.SCRAMBLER, SCRAMBLER, Material.SUNFLOWER)));
-            Map<String, MenuLayout> layouts = new HashMap<>(rig.layouts());
+            layouts.putAll(rig.layouts());
             layouts.put(ShopKind.MENU, layout);
             layouts.put(ScramblerKind.MENU, ScramblerMenu.layout());
             testing = new MenuTesting(Menus.Parts.of(plugin, messages, (player, task) -> rig.nextTick.add(task),
@@ -562,6 +586,13 @@ class MenuConservationTest {
         void openInfo() {
             parts.info().accept(rig.bukkit.player(Board.Area.STEVE), null);
             opened();
+        }
+
+        /** Puts {@code file} in effect as {@code menus/info.yml}, as a reload that applies it does. */
+        void infoFile(InfoFile file) {
+            rig.infoFile = file;
+            layouts.put(InfoKind.MENU, InfoLayouts.layout(file));
+            menus.reload(layouts);
         }
 
         /** Puts {@link #SCOUT} in effect, unless kits are in effect already, and opens the kit menu for Steve. */

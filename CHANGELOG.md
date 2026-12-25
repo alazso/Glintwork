@@ -94,6 +94,20 @@ All notable changes to Glintwork are documented here. The format follows
   An import while CrazyEnchantments is still running says so in a note: run it once more after
   removing CrazyEnchantments and restarting the server, so the waits of players who were online
   are carried over too.
+- The enchantment info opens on the item in the main hand when it holds enchantments or an
+  enchantment fits it, unless Glintwork stands by. Its title shows the places the item uses of
+  its limit, and it lists the enchantments on the item and whether a book or the blacksmith can
+  raise each, those that fit it and whether they can go on now, those that cannot share it with
+  one on it, and those that do not fit it. Enchantments on the item that are switched off or
+  that no file has are listed too, and they still take a place. The list follows the rules
+  books and the blacksmith follow and changes nothing. A click on an enchantment of that list
+  puts its details in chat. Back lists the item groups as before. `info.open-on-held-item` in
+  `config.yml` switches the start off; a `config.yml` without it reads as `true`. New in
+  `menus/info.yml`: the `entries` items, the `held` button that shows the item and its places,
+  and the `on-item`, `fits`, `conflicts` and `no-fit` buttons that show one part at a time. A
+  server that updates keeps its `menus/info.yml`, so the new buttons show once they are added
+  under `buttons` and `/glintwork reload` runs. New texts in `lang/en.yml` are added to an
+  existing file.
 
 ## [0.4.0] - 2026-12-23
 
