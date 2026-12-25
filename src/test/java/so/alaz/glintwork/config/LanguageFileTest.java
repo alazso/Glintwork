@@ -2,6 +2,7 @@ package so.alaz.glintwork.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -30,6 +31,7 @@ import so.alaz.glintwork.command.GlintworkCommand;
 import so.alaz.glintwork.command.KitDesk;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.Categories;
+import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.BlacksmithPlan;
@@ -62,8 +64,15 @@ import so.alaz.glintwork.gui.TinkererKind;
 import so.alaz.glintwork.hook.ExchangeOutcome;
 import so.alaz.glintwork.hook.ExchangeResult;
 import so.alaz.glintwork.hook.Refusal;
+import so.alaz.glintwork.info.HeldEntry;
+import so.alaz.glintwork.info.HeldMark;
+import so.alaz.glintwork.info.HeldPart;
+import so.alaz.glintwork.info.HeldPlan;
+import so.alaz.glintwork.info.HeldText;
+import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.Scroll;
+import so.alaz.glintwork.item.SlotLimit;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.glintwork.mechanic.Rage;
 import so.alaz.glintwork.mechanic.RageView;
@@ -240,6 +249,10 @@ class LanguageFileTest {
         wanted.addAll(List.of(InfoKind.GROUP_TEXT + ".name", InfoKind.GROUP_TEXT + ".lore", InfoKind.GROUP_TITLE,
             InfoKind.SEARCH_TITLE, InfoKind.QUESTION, InfoKind.BLANK, "gui.info.search.lore", "gui.info.empty.name",
             "gui.info.empty.lore", ShopKind.INFO_TEXT + ".name", ShopKind.INFO_TEXT + ".lore"));
+        wanted.addAll(HeldText.KEYS);
+        for (HeldMark mark : HeldMark.values()) {
+            wanted.add(mark.key());
+        }
         EngineTypes types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
         types.triggers().ids().forEach(id -> wanted.add("info.trigger." + id));
@@ -647,5 +660,103 @@ class LanguageFileTest {
         assertThat(placeholders(english.get(KitPreviewKind.AMOUNT))).containsExactly("amount");
         assertThat(placeholders(english.get("gui.kit-preview.claim.name"))).containsExactly("kit");
         assertThat(english.get("command.describe.kits")).asString().startsWith("Opens the kit menu.");
+    }
+
+    /**
+     * Renders every text of the held item from a language file in which each of its keys reads as the key followed
+     * by every placeholder any of them names, and gives for each key the placeholders that were filled in. A line
+     * that holds text but no key of {@code keys} comes from a key that is not listed, and is given as its own text
+     * with no placeholder.
+     */
+    private Map<String, Set<String>> heldPlaceholders(Map<String, Object> english, List<String> keys)
+        throws Exception {
+        Set<String> candidates = new TreeSet<>();
+        keys.forEach(key -> candidates.addAll(placeholders(english.get(key))));
+        YamlConfiguration probe = new YamlConfiguration();
+        probe.loadFromString(Files.readString(LANG.resolve("en.yml")));
+        for (String key : keys) {
+            StringBuilder text = new StringBuilder(key);
+            candidates.forEach(tag -> text.append('~').append(tag).append("=<").append(tag).append('>'));
+            probe.set(key, text.toString());
+        }
+        byte[] file = probe.saveToString().getBytes(StandardCharsets.UTF_8);
+        Logger logger = Logger.getAnonymousLogger();
+        logger.setUseParentHandlers(false);
+        Files.createDirectories(folder.resolve("probe"));
+        Messages messages = Messages.load(folder.resolve("probe"), () -> new ByteArrayInputStream(file), logger, "en",
+            true);
+        HeldText text = new HeldText(messages, new InfoText(messages));
+        EnchantmentDefinition viper = new EnchantmentDefinition("viper", true, 3, Set.of("sword"), Set.of(),
+            Set.of(), Set.of(), List.of(), List.of(), null);
+        List<HeldEntry> entries = new ArrayList<>();
+        for (HeldMark mark : HeldMark.values()) {
+            boolean held = mark.part() == HeldPart.ON_ITEM;
+            String other = mark == HeldMark.STUCK_CONFLICT || mark == HeldMark.CONFLICT ? "wither" : null;
+            entries.add(new HeldEntry(mark == HeldMark.UNKNOWN ? "gone" : "viper",
+                mark == HeldMark.UNKNOWN ? null : viper, mark, held ? 2 : 0, other));
+        }
+        HeldPlan full = new HeldPlan(HeldPlan.Status.READY,
+            new SlotLimit(8, SlotLimit.BASE_KEY, 2, 10, SlotLimit.MAXIMUM_KEY), 10, 1, entries);
+        List<Component> rendered = new ArrayList<>(List.of(text.title(null, full)));
+        for (HeldPlan.Status status : HeldPlan.Status.values()) {
+            HeldPlan plan = status == HeldPlan.Status.READY ? full : new HeldPlan(status, null, 0, 0, List.of());
+            rendered.add(text.title(null, plan));
+            rendered.addAll(text.held(null, plan, true, true, false));
+            rendered.addAll(text.held(null, plan, true, true, true));
+        }
+        for (HeldPart part : HeldPart.values()) {
+            rendered.addAll(text.part(null, full, part, null));
+            rendered.addAll(text.part(null, full, part, part));
+        }
+        for (HeldEntry entry : entries) {
+            rendered.add(text.name(null, entry, null));
+            rendered.addAll(text.lore(null, entry, null));
+            rendered.addAll(text.chat(null, entry, null));
+        }
+        Map<String, Set<String>> given = new TreeMap<>();
+        for (Component line : rendered) {
+            String plain = PlainTextComponentSerializer.plainText().serialize(line);
+            String[] parts = plain.split("~");
+            if (parts.length < 2) {
+                if (!plain.isBlank()) {
+                    given.computeIfAbsent(plain, key -> new TreeSet<>());
+                }
+                continue;
+            }
+            Set<String> filled = given.computeIfAbsent(parts[0], key -> new TreeSet<>());
+            for (int index = 1; index < parts.length; index++) {
+                String tag = parts[index].substring(0, parts[index].indexOf('='));
+                if (!parts[index].endsWith("=<" + tag + ">")) {
+                    filled.add(tag);
+                }
+            }
+        }
+        return given;
+    }
+
+    @Test
+    void theLinesOfTheHeldItemNameOnlyWhatTheirCodeGives() throws Exception {
+        Map<String, Object> english = entries(LANG.resolve("en.yml"));
+        List<String> keys = new ArrayList<>(HeldText.KEYS);
+        for (HeldMark mark : HeldMark.values()) {
+            keys.add(mark.key());
+        }
+
+        Map<String, Set<String>> given = heldPlaceholders(english, keys);
+
+        assertThat(given.keySet()).containsExactlyInAnyOrderElementsOf(keys);
+        assertThat(keys).hasSizeGreaterThan(30).allSatisfy(key ->
+            assertThat(given.get(key)).as(key).isEqualTo(placeholders(english.get(key))));
+        assertThat(placeholders(english.get("gui.info.held-title"))).containsExactlyInAnyOrder("used", "limit");
+        assertThat(placeholders(english.get("gui.info.held.places"))).containsExactlyInAnyOrder("used", "limit",
+            "free");
+        assertThat(placeholders(english.get("gui.info.held.numbers"))).containsExactlyInAnyOrder("base", "slots",
+            "max");
+        assertThat(placeholders(english.get(HeldMark.STUCK_CONFLICT.key()))).containsExactlyInAnyOrder("level",
+            "max", "other");
+        assertThat(placeholders(english.get(HeldMark.CONFLICT.key()))).containsExactly("other");
+        assertThat(placeholders(english.get("gui.info.held.entry.on-item"))).containsExactlyInAnyOrder("name",
+            "level");
+        assertThat(english.get("book.creative")).asString().contains("creative mode");
     }
 }

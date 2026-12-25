@@ -648,6 +648,63 @@ gui:
       name: "<gray>Nothing to show"
       lore:
         - "No enabled enchantment matches."
+    # The held item: the item in the main hand. held-title is the title over its list, with <used> the places of
+    # its limit in use and <limit> the places it may hold, and held-title-none the title while the hand holds no
+    # item with a list.
+    held-title: "Your item: <used>/<limit> places"
+    held-title-none: "Your item"
+    # The button of the held item. Over an item it shows a copy of the item with its own name and lore, and these
+    # lines under it. In places, <free> is the places free. numbers shows to a player with glintwork.player.limit,
+    # with <base> the places every item has, <slots> what slot crystals added and failed books took on this item,
+    # and <max> the most it may hold. vanilla shows while vanilla enchantments take places, with <vanilla> their
+    # number. ready names how many enchantments can go on it now and rise how many on it can rise, as <count>. open
+    # and again say what a click does. none, token, newer, stack and nothing say why no list shows. hint is the last
+    # line of an enchantment of its list.
+    held:
+      places: "<gray>Places: <white><used></white> of <white><limit></white> used, <white><free></white> free"
+      numbers: "<gray>Base <white><base></white>, item <white><slots></white>, at most <white><max></white>"
+      vanilla: "<gray>Vanilla enchantments use <white><vanilla></white> of them."
+      ready: "<gray>Can go on now: <white><count>"
+      rise: "<gray>Can rise: <white><count>"
+      open: "<yellow>Click to see what goes on it."
+      again: "<yellow>Click to read your item again."
+      none: "<gray>Hold an item in your main hand to see what goes on it."
+      token: "<gray>This is not an item to enchant. Hold the item you want to enchant."
+      newer: "<red>A newer Glintwork wrote this item, so it cannot be read."
+      stack: "<gray>This is a stack. Hold one item to see what goes on it."
+      nothing: "<gray>No enchantment goes on this item."
+      hint: "<yellow>Click for this in chat."
+      # The name of an enchantment of the held item, with <name> its name and <level> its level on the item, as
+      # items show it. on-item and fits show in the color of its rarest category, the level too, where they set no
+      # color of their own. inactive is one on the item that is switched off or that no file has.
+      entry:
+        on-item: "<name> <level>"
+        inactive: "<gray><name> <level>"
+        fits: "<name>"
+        conflicts: "<red><name>"
+        no-fit: "<gray><name>"
+      # The first line of an enchantment of the held item, which says what it is to this item. <level> is its level
+      # on the item, <max> its highest level and <other> the name of the enchantment on the item in its way.
+      line:
+        raise: "<green>Level <level> of <max>. A higher book or the blacksmith raises it."
+        stuck-conflict: "<red>Level <level> of <max>. It cannot rise while <other> is on the item."
+        stuck-item: "<red>Level <level>. It does not fit this item, so it cannot rise."
+        stuck-permission: "<red>Level <level> of <max>. You may not raise it."
+        no-raise: "<gray>Level <level> of <max>. Levels are not raised on this server."
+        highest: "<gray>Level <level>. It goes no higher."
+        disabled: "<gray>Level <level>, switched off. It does nothing and takes a place."
+        unknown: "<gray>Level <level>. No file has it, so it does nothing, and it takes a place."
+        ready: "<green>Can go on this item."
+        full: "<yellow>Fits, but the item has no free place."
+        denied: "<red>Fits, but you may not put it on."
+        conflict: "<red>Cannot share this item with <other>."
+        no-fit: "<gray>Does not go on this item."
+      # The lines under the lore of a part button that holds an enchantment or shows alone: only on a part that
+      # does not show alone, shown on the part that does, and full under fits while the item has no free place.
+      part:
+        only: "<yellow>Click to show only these."
+        shown: "<green>Shown alone. Click to show every part."
+        full: "<red>The item has no free place."
   # The blacksmith. The selected items and the result show their own name and lore. In the lines,
   # <enchantment> is the name of an enchantment, <level>, <from> and <to> levels, <cost> and <amount> prices,
   # <currency> the name of the currency, <success> and <destroy> the percents of a book, and <reason> why an
