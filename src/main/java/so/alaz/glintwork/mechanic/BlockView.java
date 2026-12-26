@@ -71,6 +71,19 @@ public interface BlockView {
     boolean instant(Pos pos);
 
     /**
+     * Whether the block at {@code pos} cannot be broken, its hardness below 0, such as bedrock. Reads that block
+     * alone. Call it only after {@link #cell} answered READ for it.
+     */
+    boolean unbreakable(Pos pos);
+
+    /**
+     * Whether the block at {@code pos} needs no particular tool for its drops, or the tool the view was made with is
+     * one that gets them, as {@link Block#isPreferredTool} decides. Reads that block alone. Call it only after
+     * {@link #cell} answered READ for it.
+     */
+    boolean harvests(Pos pos);
+
+    /**
      * Whether a block hangs on one of the four sides of the block at {@code pos}, as {@link Faces#attached} decides,
      * or a side lies in a chunk that cannot be read. Call it only after {@link #cell} answered READ for it.
      */

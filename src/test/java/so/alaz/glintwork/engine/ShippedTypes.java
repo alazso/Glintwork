@@ -51,7 +51,7 @@ public final class ShippedTypes {
 
     /** The block groups of the shipped {@code groups.yml}. */
     public static final Set<String> BLOCK_GROUPS = Set.of("ores", "tree_logs", "fungus_stems", "tree_leaves",
-        "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil");
+        "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil", "glass");
     /** The potion effects the shipped files may name. */
     public static final List<String> POTIONS = List.of("night_vision", "health_boost", "poison", "water_breathing",
         "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",

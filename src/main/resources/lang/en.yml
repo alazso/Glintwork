@@ -92,6 +92,7 @@ info:
     block_mined: "mining a block"
     interact: "a use"
     block_use: "a use on a block"
+    block_damage: "hitting a block"
     kill: "a kill"
     death: "death"
     equip_change: "putting the item on or off"
@@ -1230,6 +1231,9 @@ enchant:
   gears:
     name: "Gears"
     description: "Speed while worn."
+  glass_breaker:
+    name: "Glass Breaker"
+    description: "Glass, stained glass, their panes and tinted glass break at the first hit."
   glowing:
     name: "Glowing"
     description: "Night Vision while worn."

@@ -63,9 +63,14 @@ class EngineTypesTest {
         EngineTypes types = EngineTypes.empty();
         BuiltInTriggers.register(types.triggers());
 
-        assertThat(types.triggers().ids()).hasSize(17)
-            .contains("melee_hit", "damage_taken", "fish", "block_mined", "block_use");
+        assertThat(types.triggers().ids()).hasSize(18)
+            .contains("melee_hit", "damage_taken", "fish", "block_mined", "block_use", "block_damage");
         assertThat(BuiltInTriggers.BLOCK_USE).isEqualTo("block_use");
+        assertThat(BuiltInTriggers.BLOCK_DAMAGE).isEqualTo("block_damage");
+        assertThat(types.triggers().find("block_damage")).get().extracting(EngineType::description)
+            .isEqualTo("The holder starts to dig a block with the item in the main hand, and no plugin cancelled the"
+                + " hit. A player in creative mode, and a hit in adventure or spectator mode on a block the item may"
+                + " not break, start nothing.");
         assertThat(types.triggers().find("block_use")).get().extracting(EngineType::description)
             .isEqualTo("The holder right-clicks a block with the item, including a block that answers the click such"
                 + " as a chest or a door, and no plugin denied the use.");

@@ -23,13 +23,16 @@ import static org.mockito.Mockito.when;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +82,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDamageEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.block.BlockReceiveGameEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -106,7 +110,9 @@ import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.drop.DeathEffects;
@@ -137,6 +143,7 @@ import so.alaz.glintwork.engine.Pipeline;
 import so.alaz.glintwork.engine.ProjectileLines;
 import so.alaz.glintwork.engine.ProjectileStats;
 import so.alaz.glintwork.engine.ProjectileTurns;
+import so.alaz.glintwork.engine.Protection;
 import so.alaz.glintwork.engine.Relations;
 import so.alaz.glintwork.engine.Scaled;
 import so.alaz.glintwork.engine.Shot;
@@ -145,12 +152,19 @@ import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.StoredEnchant;
+import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeVolleys;
 import so.alaz.glintwork.mechanic.FakeWebs;
+import so.alaz.glintwork.mechanic.FakeWorld;
+import so.alaz.glintwork.mechanic.MiningEffects;
+import so.alaz.glintwork.mechanic.MiningLimit;
+import so.alaz.glintwork.mechanic.MiningStats;
 import so.alaz.glintwork.mechanic.MultiArrow;
+import so.alaz.glintwork.mechanic.Pos;
 import so.alaz.glintwork.mechanic.ProjectileEffects;
 import so.alaz.glintwork.mechanic.VolleyServer;
 import so.alaz.taffy.config.ConfigReader;
+import so.alaz.taffy.config.StrictYaml;
 import so.alaz.taffy.platform.Scheduler;
 
 class TriggerListenerTest {
@@ -953,6 +967,256 @@ class TriggerListenerTest {
         assertThat(engine.trace().of(steve.getUniqueId())).extracting(Attempt::outcome)
             .containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED);
         assertThat(uses.held()).isZero();
+    }
+
+    private final Block pane = mock(Block.class);
+    private final ItemStack pickaxe = mock(ItemStack.class);
+    private final Held pickaxeHeld = new Held(Slot.MAIN_HAND, List.of());
+
+    /** A first hit of {@link #player} on {@link #pane} with {@link #pickaxe}, which block_damage answers. */
+    private BlockDamageEvent aDig(boolean instant) {
+        when(pipeline.wants(BuiltInTriggers.BLOCK_DAMAGE)).thenReturn(true);
+        when(pipeline.pending("dig")).thenReturn(pending);
+        when(equipment.held(pickaxe, Slot.MAIN_HAND)).thenReturn(pickaxeHeld);
+        return new BlockDamageEvent(player, pane, BlockFace.UP, pickaxe, instant);
+    }
+
+    /**
+     * Runs the handlers of {@code target} for {@code event} in the order of their priorities, skipping those that
+     * ignore a cancelled event while it is cancelled, as the server runs them.
+     */
+    private static void dispatch(TriggerListener target, Event event) throws Exception {
+        List<Method> handlers = Arrays.stream(TriggerListener.class.getMethods())
+            .filter(method -> method.isAnnotationPresent(EventHandler.class) && method.getParameterCount() == 1
+                && method.getParameterTypes()[0].isInstance(event))
+            .sorted(Comparator.comparing(method -> method.getAnnotation(EventHandler.class).priority()))
+            .toList();
+        for (Method method : handlers) {
+            EventHandler handler = method.getAnnotation(EventHandler.class);
+            if (!(handler.ignoreCancelled() && event instanceof Cancellable cancellable
+                && cancellable.isCancelled())) {
+                method.invoke(target, event);
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aDigRollsAtHighAndRunsItsHeldEffectsAtMonitorWhenTheHitStands() {
+        BlockDamageEvent dig = aDig(false);
+
+        listener.onBlockDamage(dig);
+
+        ArgumentCaptor<Consumer<Activation>> seed = ArgumentCaptor.forClass(Consumer.class);
+        verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_DAMAGE), eq(player), eq(List.of(pickaxeHeld)), eq(pending),
+            seed.capture());
+        verify(pending, never()).settle(anyBoolean());
+        assertThat(listener.held()).isEqualTo(1);
+        Activation activation = new Activation(BuiltInTriggers.BLOCK_DAMAGE, player, "glass_breaker", 1,
+            Slot.MAIN_HAND);
+        seed.getValue().accept(activation);
+        assertThat(activation.get(Keys.EVENT)).contains(dig);
+        assertThat(activation.get(Keys.BLOCK)).contains(pane);
+        assertThat(activation.get(Keys.DIG)).get().satisfies(box -> {
+            assertThat(box.instant()).isFalse();
+            assertThat(box.asked()).isFalse();
+        });
+        assertThat(activation.get(Keys.FACE)).isEmpty();
+
+        listener.onBlockDamageOutcome(dig);
+
+        verify(pending).settle(false);
+        assertThat(listener.held()).isZero();
+        listener.onBlockDamageOutcome(dig);
+        verify(pending).settle(anyBoolean());
+    }
+
+    @Test
+    void aDigAPluginCancelsAfterHighSettlesCancelledSoNoHeldEffectRuns() {
+        BlockDamageEvent dig = aDig(false);
+
+        listener.onBlockDamage(dig);
+        dig.setCancelled(true);
+        listener.onBlockDamageOutcome(dig);
+
+        verify(pending).settle(true);
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aDigAClaimOrRegionCancelsBeforeHighFiresNothingAndDoesNotBreakAtOnce() throws Exception {
+        BlockDamageEvent dig = aDig(false);
+        dig.setCancelled(true);
+
+        dispatch(listener, dig);
+
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+        verifyNoInteractions(equipment);
+        assertThat(dig.getInstaBreak()).isFalse();
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void theDigIsSeenAtHighOnlyWhenNoPluginCancelledItAndSettledAtMonitorOnEveryState()
+        throws NoSuchMethodException {
+        EventHandler rolled = TriggerListener.class.getMethod("onBlockDamage", BlockDamageEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(rolled.priority()).isEqualTo(EventPriority.HIGH);
+        assertThat(rolled.ignoreCancelled()).isTrue();
+        EventHandler settled = TriggerListener.class.getMethod("onBlockDamageOutcome", BlockDamageEvent.class)
+            .getAnnotation(EventHandler.class);
+        assertThat(settled.priority()).isEqualTo(EventPriority.MONITOR);
+        assertThat(settled.ignoreCancelled()).isFalse();
+    }
+
+    @Test
+    void aDamageEventAPluginFiresAsASubclassStartsNothing() throws Exception {
+        aDig(false);
+        BlockDamageEvent probe = new BlockDamageEvent(player, pane, BlockFace.UP, pickaxe, false) { };
+
+        dispatch(listener, probe);
+
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+        verifyNoInteractions(equipment);
+        assertThat(probe.getInstaBreak()).isFalse();
+    }
+
+    @Test
+    void aDigNoEnchantmentAnswersReadsNoEquipment() {
+        BlockDamageEvent dig = aDig(false);
+        when(pipeline.wants(BuiltInTriggers.BLOCK_DAMAGE)).thenReturn(false);
+
+        listener.onBlockDamage(dig);
+
+        verifyNoInteractions(equipment);
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void theDigTakesTheItemOfTheEventInTheMainHandAndNotWhatTheHandHoldsNow() {
+        BlockDamageEvent dig = aDig(false);
+        ItemStack plain = mock(ItemStack.class);
+        BlockDamageEvent switched = new BlockDamageEvent(player, pane, BlockFace.UP, plain, false);
+        when(equipment.held(plain, Slot.MAIN_HAND)).thenReturn(null);
+
+        listener.onBlockDamage(dig);
+        listener.onBlockDamage(switched);
+        listener.onBlockDamageOutcome(switched);
+
+        verify(equipment).held(pickaxe, Slot.MAIN_HAND);
+        verify(equipment).held(plain, Slot.MAIN_HAND);
+        verify(equipment, never()).held(player);
+        verify(pipeline).pending("dig");
+        verify(pipeline).fire(eq(BuiltInTriggers.BLOCK_DAMAGE), eq(player), eq(List.of(pickaxeHeld)), eq(pending),
+            any());
+        assertThat(listener.held()).isEqualTo(1);
+    }
+
+    @Test
+    void theHitBreaksAtOnceOnlyWhenAnEffectAskedAndIsNeverSetBack() {
+        AtomicBoolean ask = new AtomicBoolean(true);
+        doAnswer(invocation -> {
+            Consumer<Activation> seed = invocation.getArgument(4);
+            Activation activation = new Activation(BuiltInTriggers.BLOCK_DAMAGE, player, "glass_breaker", 1,
+                Slot.MAIN_HAND);
+            seed.accept(activation);
+            if (ask.get()) {
+                activation.get(Keys.DIG).orElseThrow().breakNow();
+            }
+            return true;
+        }).when(pipeline).fire(eq(BuiltInTriggers.BLOCK_DAMAGE), eq(player), any(), eq(pending), any());
+        BlockDamageEvent asked = aDig(false);
+        listener.onBlockDamage(asked);
+
+        ask.set(false);
+        BlockDamageEvent slow = aDig(false);
+        listener.onBlockDamage(slow);
+        BlockDamageEvent instant = aDig(true);
+        listener.onBlockDamage(instant);
+
+        assertThat(asked.getInstaBreak()).isTrue();
+        assertThat(slow.getInstaBreak()).isFalse();
+        assertThat(instant.getInstaBreak()).isTrue();
+    }
+
+    @Test
+    void aDigKeepsWhatFiredUntilMonitorWhenTheTriggerThrows() {
+        BlockDamageEvent dig = aDig(false);
+        IllegalStateException failure = new IllegalStateException("effect");
+        doAnswer(invocation -> {
+            throw failure;
+        }).when(pipeline).fire(eq(BuiltInTriggers.BLOCK_DAMAGE), eq(player), any(), eq(pending), any());
+
+        assertThatThrownBy(() -> listener.onBlockDamage(dig)).isSameAs(failure);
+        assertThat(listener.held()).isEqualTo(1);
+        listener.onBlockDamageOutcome(dig);
+
+        verify(pending).settle(false);
+        assertThat(listener.held()).isZero();
+        assertThat(dig.getInstaBreak()).isFalse();
+    }
+
+    @Test
+    void aDigNoEnchantmentAnsweredKeepsNothing() {
+        BlockDamageEvent dig = aDig(false);
+        when(pending.isEmpty()).thenReturn(true);
+
+        listener.onBlockDamage(dig);
+        listener.onBlockDamageOutcome(dig);
+
+        assertThat(listener.held()).isZero();
+        verify(pending, never()).settle(anyBoolean());
+    }
+
+    @Test
+    void theFirstHitOfAGlassBreakerBreaksAPaneAtOnceAndLeavesStoneToDigAsUsual() throws Exception {
+        EngineTypes types = EngineTypes.empty();
+        BuiltInTriggers.register(types.triggers());
+        ItemGroups groups = ItemGroups.read(StrictYaml.parse("groups:\n  pickaxe: {materials: [diamond_pickaxe]}\n"
+            + "block-groups:\n  glass: {materials: [glass, glass_pane]}\n", "groups.yml"), "groups.yml",
+            new TestMaterials());
+        FakeWorld world = new FakeWorld();
+        world.set(new Pos(0, 64, 0), "glass_pane").set(new Pos(1, 64, 0), "stone");
+        Protection protection = mock(Protection.class);
+        Names names = new Names(List::of, List::of, List::of, List::of, List::of, groups::ids, groups::blockIds);
+        MiningEffects.register(types, names, new BlockEffect.Context(protection, world, () -> groups,
+            new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("blocks: glass");
+        Options blocks = types.effects().find("insta_break").orElseThrow().options()
+            .read(new ConfigReader(yaml, "glass_breaker.yml", line -> { }), "");
+        TriggerBinding binding = new TriggerBinding(BuiltInTriggers.BLOCK_DAMAGE, Scaled.constant(100),
+            Duration.ZERO, false, false, Options.NONE, List.of(), List.of(new TypeUse("insta_break", blocks)));
+        EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("glass_breaker",
+            true, 1, Set.of("pickaxe"), Set.of(), Set.of(), Set.of(), List.of(binding), List.of(), null)));
+        List<String> errors = new ArrayList<>();
+        Pipeline engine = new Pipeline(() -> registry, types, new Random(7), (actor, id) -> false,
+            () -> new Budget(8, 4), (source, error) -> errors.add(source + ": " + error), new ProjectileStats());
+        when(equipment.held(pickaxe, Slot.MAIN_HAND)).thenReturn(new Held(Slot.MAIN_HAND,
+            StoredEnchant.of(ItemState.EMPTY.with("glass_breaker", 1), registry)));
+        TriggerListener digs = new TriggerListener(engine, equipment, () -> registry, null, (digger, block) -> null,
+            drops, NO_EXTRAS, new ProjectileStats(), noFriends(engine), new BukkitDeaths(), new DeathStats(),
+            NO_ALLIES);
+        Player steve = Fakes.player("steve");
+        BlockDamageEvent glass = new BlockDamageEvent(steve, FakeWorld.block(0, 64, 0), BlockFace.UP, pickaxe,
+            false);
+        BlockDamageEvent stone = new BlockDamageEvent(steve, FakeWorld.block(1, 64, 0), BlockFace.UP, pickaxe,
+            false);
+
+        dispatch(digs, glass);
+        dispatch(digs, stone);
+
+        assertThat(glass.getInstaBreak()).isTrue();
+        assertThat(stone.getInstaBreak()).isFalse();
+        assertThat(errors).isEmpty();
+        assertThat(engine.trace().of(steve.getUniqueId())).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.UNCHANGED);
+        assertThat(world.type(new Pos(0, 64, 0))).isEqualTo("glass_pane");
+        verifyNoInteractions(protection);
+        assertThat(digs.held()).isZero();
     }
 
     private final List<Held> worn = List.of(new Held(Slot.CHEST, List.of()));

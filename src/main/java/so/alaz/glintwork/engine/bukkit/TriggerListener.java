@@ -31,6 +31,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDamageEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.block.BlockReceiveGameEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -57,6 +58,7 @@ import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DeathBox;
+import so.alaz.glintwork.engine.DigBox;
 import so.alaz.glintwork.engine.DropBox;
 import so.alaz.glintwork.engine.Execution;
 import so.alaz.glintwork.engine.Held;
@@ -71,15 +73,15 @@ import so.alaz.taffy.platform.Scheduler;
 
 /**
  * Turns server events into triggers. A cancelled event fires nothing, and neither does a subclass of
- * {@link BlockBreakEvent}, which plugins fire to test whether a player may break a block. On the damage triggers,
- * projectile_launch, projectile_hit on a block, block_break, block_drop, block_use, kill and death, the effects that
- * act on the world are held until Glintwork's MONITOR handler and run only when the hit, the shot, the landing, the
- * break, the drop, the use or the death stands. The held effects of a shot from a bow or crossbow wait for the
- * MONITOR handler of the launch event of its projectile. The hits of a MultiArrow extra arrow on a block, and on an
- * entity it does not strike, are cancelled before any other plugin sees them, and so are the vibrations of one stuck
- * in a block. Every handler runs on the thread of its event, which owns the entities it reads. The kill trigger of a
- * killer that thread does not own runs on the thread of the killer once the death stands, and changes neither the
- * drops nor the XP of the death.
+ * {@link BlockBreakEvent} or {@link BlockDamageEvent}, which plugins fire to test whether a player may break or dig a
+ * block. On the damage triggers, projectile_launch, projectile_hit on a block, block_break, block_drop, block_use,
+ * block_damage, kill and death, the effects that act on the world are held until Glintwork's MONITOR handler and run
+ * only when the hit, the shot, the landing, the break, the drop, the use, the dig or the death stands. The held
+ * effects of a shot from a bow or crossbow wait for the MONITOR handler of the launch event of its projectile. The
+ * hits of a MultiArrow extra arrow on a block, and on an entity it does not strike, are cancelled before any other
+ * plugin sees them, and so are the vibrations of one stuck in a block. Every handler runs on the thread of its event,
+ * which owns the entities it reads. The kill trigger of a killer that thread does not own runs on the thread of the
+ * killer once the death stands, and changes neither the drops nor the XP of the death.
  */
 public final class TriggerListener implements Listener {
 
@@ -91,6 +93,7 @@ public final class TriggerListener implements Listener {
     private static final String DROP = "drop";
     private static final String USE = "use";
     private static final String DEATH = "death";
+    private static final String DIG = "dig";
     private static final String CLICK = "click";
     private static final String SNEAK = "sneak";
     private static final String MOVE = "move";
@@ -661,6 +664,55 @@ public final class TriggerListener implements Listener {
     /** Whether the class of {@code event} is {@link BlockBreakEvent} itself and not a subclass. */
     private static boolean real(BlockBreakEvent event) {
         return event.getClass() == BlockBreakEvent.class;
+    }
+
+    /** Whether the class of {@code event} is {@link BlockDamageEvent} itself and not a subclass. */
+    private static boolean real(BlockDamageEvent event) {
+        return event.getClass() == BlockDamageEvent.class;
+    }
+
+    /**
+     * block_damage, for the first hit of a player on a block, with the item the event names in the main hand. The
+     * server reads whether the hit breaks the block at once after every handler ran: it does when an effect asked for
+     * it, and the server then breaks the block through its own break event, as any block that breaks at the first
+     * hit. A hit the server breaks at once already stays that way. Its effects that act on the world wait for
+     * {@link #onBlockDamageOutcome}.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockDamage(BlockDamageEvent event) {
+        if (!real(event) || !pipeline.wants(BuiltInTriggers.BLOCK_DAMAGE)) {
+            return;
+        }
+        Held held = equipment.held(event.getItemInHand(), Slot.MAIN_HAND);
+        if (held == null) {
+            return;
+        }
+        DigBox dig = new DigBox(event.getInstaBreak());
+        Pending pending = pipeline.pending(DIG);
+        try {
+            pipeline.fire(BuiltInTriggers.BLOCK_DAMAGE, event.getPlayer(), List.of(held), pending,
+                activation -> activation.set(Keys.EVENT, (Event) event).set(Keys.BLOCK, event.getBlock())
+                    .set(Keys.DIG, dig));
+            if (dig.asked()) {
+                event.setInstaBreak(true);
+            }
+        } finally {
+            if (!pending.isEmpty()) {
+                open.keep(event, new Open(pending, null, null));
+            }
+        }
+    }
+
+    /**
+     * Runs or drops what block_damage held for this hit. MONITOR runs after every plugin that may cancel the hit, and
+     * receives a cancelled hit too.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBlockDamageOutcome(BlockDamageEvent event) {
+        Open kept = open.take(event);
+        if (kept != null) {
+            kept.pending().settle(event.isCancelled());
+        }
     }
 
     /** block_break. The effects that act on the world wait for {@link #onBlockBreakOutcome}. */
