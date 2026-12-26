@@ -239,8 +239,8 @@ info:
   # does. The click changes nothing: the book is not used, and a block that answers a click still gets it.
   book-right-click: true
   # Whether /glintwork info and the info button of the shop open on the item in the main hand, when it holds
-  # enchantments or an enchantment fits it. Back then lists the item groups. With false they open on the item
-  # groups, and the held button of menus/info.yml opens the item.
+  # Glintwork enchantments or an enabled enchantment fits it. Back then lists the item groups. With false they open
+  # on the item groups, and the held button of menus/info.yml opens the item.
   open-on-held-item: true
 
 # Kits: the files of the kits folder, claimed from the kit menu of /glintwork kits.
