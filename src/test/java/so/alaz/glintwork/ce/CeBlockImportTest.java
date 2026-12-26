@@ -107,7 +107,7 @@ class CeBlockImportTest {
         ImportReport report = run(List.of("STONE", "GOLD_BLOCK", "DEEPSLATE"));
 
         assertThat(report.imported()).containsExactly(THREE);
-        assertThat(groups.text).endsWith("  soil:\n    materials: [farmland, soul_sand]\n  blast_blocks:\n"
+        assertThat(groups.text).endsWith("red_stained_glass_pane, black_stained_glass_pane]\n  blast_blocks:\n"
             + "    materials: [stone, gold_block, deepslate]\n");
         assertThat(blasted()).containsExactlyInAnyOrder("stone", "gold_block", "deepslate");
     }

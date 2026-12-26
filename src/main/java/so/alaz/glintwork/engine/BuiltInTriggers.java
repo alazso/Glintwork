@@ -27,6 +27,11 @@ public final class BuiltInTriggers {
      */
     public static final String BLOCK_USE = "block_use";
     /**
+     * The holder starts to dig a block with the item in the main hand, and no plugin cancelled the hit. A player in
+     * creative mode, and a hit in adventure or spectator mode on a block the item may not break, start nothing.
+     */
+    public static final String BLOCK_DAMAGE = "block_damage";
+    /**
      * A player holder kills a living entity other than an armor stand or a mannequin. Its effects that act on the world
      * wait until the death stands.
      */
@@ -80,6 +85,9 @@ public final class BuiltInTriggers {
         triggers.register(TypeSpec.of("interact", "The holder uses the item on a block or in the air."));
         triggers.register(TypeSpec.of(BLOCK_USE, "The holder right-clicks a block with the item, including a block that"
             + " answers the click such as a chest or a door, and no plugin denied the use."));
+        triggers.register(TypeSpec.of(BLOCK_DAMAGE, "The holder starts to dig a block with the item in the main hand,"
+            + " and no plugin cancelled the hit. A player in creative mode, and a hit in adventure or spectator mode"
+            + " on a block the item may not break, start nothing."));
         triggers.register(TypeSpec.of(KILL, "A player holder kills a living entity other than an armor stand or a"
             + " mannequin. Effects that act on the world wait until the death stands."));
         triggers.register(TypeSpec.of(DEATH, "The wearer dies. An armor stand or a mannequin starts nothing. Effects"

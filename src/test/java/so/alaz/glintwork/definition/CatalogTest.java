@@ -32,7 +32,7 @@ import so.alaz.taffy.config.StrictYaml;
 class CatalogTest {
 
     private static final String[] SHIPPED_BLOCK_GROUPS = {"ores", "tree_logs", "fungus_stems", "tree_leaves",
-        "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil"};
+        "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil", "glass"};
 
     /** A TreeFeller file that names the block groups logs and canopy, which the plugin jar does not hold. */
     private static final String LOGS_AND_CANOPY_TREEFELLER = """
@@ -53,8 +53,8 @@ class CatalogTest {
         """;
 
     /** The ids of the enchantments of the plugin jar in the category of the originals, sorted. */
-    private static final List<String> ORIGINALS = List.of("blackout", "blood_pact", "frenzy", "last_stand",
-        "lucky_catch", "spiked_hook", "tremor", "updraft");
+    private static final List<String> ORIGINALS = List.of("blackout", "blood_pact", "frenzy", "glass_breaker",
+        "last_stand", "lucky_catch", "spiked_hook", "tremor", "updraft");
 
     /** A category of the originals as an owner may write one. */
     private static final String OWN_ORIGINALS_CATEGORY = """
@@ -203,7 +203,7 @@ class CatalogTest {
             ? new java.io.ByteArrayInputStream("viper.yml\n\n  rekt.yml \nnotes.txt\n".getBytes()) : null))
             .containsExactly("rekt", "viper");
         assertThat(Catalog.shippedIds(name -> null)).isEmpty();
-        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(114)
+        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(115)
             .contains("example", "viper").containsAll(ORIGINALS);
         assertThat(Catalog.shippedIds(name -> new InputStream() {
             @Override
@@ -475,8 +475,8 @@ class CatalogTest {
         assertThat(catalog.groups().defaulted()).containsExactly(SHIPPED_BLOCK_GROUPS);
         assertThat(Files.readString(folder.resolve("groups.yml"))).isEqualTo(oldGroups());
         assertThat(log).containsOnlyOnce("INFO groups.yml does not define the block groups blast_blocks, farm_crops,"
-            + " fungus_caps, fungus_stems, ores, soil, tillable, tree_leaves, tree_logs; the plugin's defaults are"
-            + " used.");
+            + " fungus_caps, fungus_stems, glass, ores, soil, tillable, tree_leaves, tree_logs; the plugin's defaults"
+            + " are used.");
         assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
 
         log.clear();
@@ -554,6 +554,7 @@ class CatalogTest {
         "updraft | crossbow, trident | bow",
         "lucky_catch | fishing_rod | bow",
         "spiked_hook | fishing_rod | trident",
+        "glass_breaker | diamond_pickaxe, iron_axe | diamond_shovel",
     })
     void anOriginalOfTheJarLoadsEnabledInItsCategoryAndGoesOnItsItems(String id, String on, String off)
         throws Exception {
@@ -625,9 +626,9 @@ class CatalogTest {
         Catalog catalog = jar();
 
         assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
-        assertThat(log).containsOnlyOnce("INFO Wrote 8 default enchantment files.");
+        assertThat(log).containsOnlyOnce("INFO Wrote 9 default enchantment files.");
         assertThat(catalog.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
-        assertThat(catalog.enchantments().size()).isEqualTo(before + 8);
+        assertThat(catalog.enchantments().size()).isEqualTo(before + 9);
         assertThat(ORIGINALS).allSatisfy(id -> {
             EnchantmentDefinition definition = catalog.enchantments().find(id).orElseThrow();
             assertThat(definition.enabled()).as(id).isTrue();
@@ -705,8 +706,8 @@ class CatalogTest {
 
         Catalog second = jar();
 
-        assertThat(second.arrivedOriginals()).containsExactly("blood_pact", "frenzy", "last_stand", "lucky_catch",
-            "spiked_hook", "updraft");
+        assertThat(second.arrivedOriginals()).containsExactly("blood_pact", "frenzy", "glass_breaker", "last_stand",
+            "lucky_catch", "spiked_hook", "updraft");
         assertThat(folder.resolve("enchantments").resolve("tremor.yml")).doesNotExist();
     }
 
@@ -799,9 +800,77 @@ class CatalogTest {
         assertThat(catalog.enchantments().find("tremor").orElseThrow().categories())
             .doesNotContain(Originals.CATEGORY);
         assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED))).contains("tremor.yml");
-        assertThat(catalog.arrivedOriginals()).containsExactly("blackout", "blood_pact", "frenzy", "last_stand",
-            "lucky_catch", "spiked_hook", "updraft");
-        assertThat(log).contains("INFO Wrote 7 default enchantment files.");
+        assertThat(catalog.arrivedOriginals()).containsExactly("blackout", "blood_pact", "frenzy", "glass_breaker",
+            "last_stand", "lucky_catch", "spiked_hook", "updraft");
+        assertThat(log).contains("INFO Wrote 8 default enchantment files.");
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+    }
+
+    /** The groups.yml of the plugin jar without the block group glass, as a server kept it from before. */
+    private static String groupsWithoutGlass() throws Exception {
+        String text = ItemGroupsTest.shipped();
+        int glass = text.indexOf("  # The blocks Glass Breaker breaks");
+        assertThat(glass).isPositive();
+        return text.substring(0, glass);
+    }
+
+    /** The plugin jar as it was before Glass Breaker: no file of it in the index, and no block group glass. */
+    private static InputStream jarBeforeGlassBreaker(String name) {
+        try {
+            if (name.equals("groups.yml")) {
+                return new ByteArrayInputStream(groupsWithoutGlass().getBytes(StandardCharsets.UTF_8));
+            }
+            if (name.equals("enchantments/index.txt")) {
+                return new ByteArrayInputStream(jarText(name).lines()
+                    .filter(line -> !line.strip().equals("glass_breaker.yml"))
+                    .collect(java.util.stream.Collectors.joining("\n", "", "\n")).getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+        return CatalogTest.class.getResourceAsStream("/" + name);
+    }
+
+    @Test
+    void aServerFromBeforeGlassBreakerReceivesItOnceWithTheDefaultGlassGroupAndKeepsItsGroupsFile()
+        throws Exception {
+        Catalog before = Catalog.load(folder, CatalogTest::jarBeforeGlassBreaker,
+            ShippedTypes.of(ItemGroups.read(StrictYaml.parse(groupsWithoutGlass(), "groups.yml"), "groups.yml",
+                new TestMaterials()).ids()), new TestMaterials(), logger);
+        assertThat(before.enchantments().find("glass_breaker")).isEmpty();
+        assertThat(before.groups().blockIds()).doesNotContain("glass");
+        before.announced();
+        byte[] groups = Files.readAllBytes(folder.resolve("groups.yml"));
+        assertThat(new String(groups, StandardCharsets.UTF_8)).isEqualTo(groupsWithoutGlass());
+        int had = before.enchantments().size();
+        log.clear();
+
+        Catalog catalog = jar();
+
+        assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
+        assertThat(log).containsOnlyOnce("INFO Wrote 1 default enchantment file.");
+        assertThat(log).containsOnlyOnce("INFO groups.yml does not define the block groups glass; the plugin's"
+            + " defaults are used.");
+        assertThat(catalog.arrivedOriginals()).containsExactly("glass_breaker");
+        assertThat(catalog.enchantments().size()).isEqualTo(had + 1);
+        assertThat(catalog.enchantments().find("glass_breaker").orElseThrow().enabled()).isTrue();
+        assertThat(folder.resolve("enchantments").resolve("glass_breaker.yml"))
+            .hasContent(jarText("enchantments/glass_breaker.yml"));
+        assertThat(catalog.groups().defaulted()).containsExactly("glass");
+        assertThat(catalog.groups().blocks("glass")).hasSize(35).contains("glass", "tinted_glass", "glass_pane");
+        assertThat(Files.readAllBytes(folder.resolve("groups.yml"))).isEqualTo(groups);
+        assertThat(catalog.validate()).isEmpty();
+        assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED))).contains("glass_breaker.yml");
+
+        catalog.announced();
+        Files.delete(folder.resolve("enchantments").resolve("glass_breaker.yml"));
+        log.clear();
+        Catalog later = jar();
+
+        assertThat(folder.resolve("enchantments").resolve("glass_breaker.yml")).doesNotExist();
+        assertThat(later.enchantments().find("glass_breaker")).isEmpty();
+        assertThat(later.arrivedOriginals()).isEmpty();
+        assertThat(log).noneMatch(line -> line.contains("default enchantment file"));
         assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
     }
 

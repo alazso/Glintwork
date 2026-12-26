@@ -7,6 +7,22 @@ All notable changes to Glintwork are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Glass Breaker, an enchantment of the category `glintwork` for pickaxes and axes, with one
+  level. A hit on glass, stained glass, a pane of them or tinted glass breaks it at once. The
+  break goes through the server's own break event, so protection plugins decide as for any
+  break, and a refused break leaves the glass in place, drops nothing and costs no durability.
+  The glass drops as without the enchantment: with Silk Touch it drops, without it only tinted
+  glass drops, and the tool wears as for any break. Creative mode is left as it is, and in
+  adventure mode a hit breaks only what the tool may break there. The blocks are the new block
+  group `glass` of `groups.yml`, which can take more blocks; a block that cannot be broken,
+  such as bedrock, or that needs another tool for its drops, such as obsidian hit with a stone
+  pickaxe, never breaks at once. A server that updates receives
+  `enchantments/glass_breaker.yml` once, so a deleted file stays deleted, and the plugin's
+  `glass` group while its `groups.yml` does not define one. The shop sells it where
+  `menus/shop.yml` sells `glintwork`. Definition files gain the trigger `block_damage`, the
+  first hit of a player on a block with the item in the main hand that no plugin cancelled,
+  and the effect `insta_break`, which makes that hit break a block of a block group at once.
+  New texts in `lang/en.yml` are added to an existing file.
 - The CrazyEnchantments import carries the edited options of Wings, Rage, Blast, VeinMiner and
   TreeFeller in its `config.yml` over to their definition files. `Wings.Worlds.Whitelisted`
   and `Wings.Worlds.Limitless-Flight-Worlds` become `worlds` of `enchantments/wings.yml`, where

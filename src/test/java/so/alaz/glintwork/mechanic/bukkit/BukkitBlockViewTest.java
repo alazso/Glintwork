@@ -95,6 +95,21 @@ class BukkitBlockViewTest {
         }
     }
 
+    @Test
+    void aBlockIsHarvestedWhenTheToolOfTheViewIsItsPreferredTool() {
+        World world = mock(World.class);
+        Block glass = mock(Block.class);
+        Block obsidian = mock(Block.class);
+        ItemStack tool = mock(ItemStack.class);
+        when(world.getBlockAt(1, 64, 1)).thenReturn(glass);
+        when(world.getBlockAt(2, 64, 1)).thenReturn(obsidian);
+        when(glass.isPreferredTool(tool)).thenReturn(true);
+        BukkitBlockView view = new BukkitBlockView(world, tool);
+
+        assertThat(view.harvests(new Pos(1, 64, 1))).isTrue();
+        assertThat(view.harvests(new Pos(2, 64, 1))).isFalse();
+    }
+
     private static Block block(World world, int x, int z, Material type, BlockData data) {
         Block block = mock(Block.class);
         when(world.getBlockAt(x, 64, z)).thenReturn(block);
