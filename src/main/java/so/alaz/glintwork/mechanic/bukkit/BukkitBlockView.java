@@ -99,6 +99,16 @@ final class BukkitBlockView implements BlockView {
     }
 
     @Override
+    public boolean unbreakable(Pos pos) {
+        return at(pos).getType().getHardness() < 0;
+    }
+
+    @Override
+    public boolean harvests(Pos pos) {
+        return at(pos).isPreferredTool(tool);
+    }
+
+    @Override
     public boolean attached(Pos pos) {
         for (BlockFace side : Faces.SIDES) {
             Pos next = pos.offset(side.getModX(), 0, side.getModZ());

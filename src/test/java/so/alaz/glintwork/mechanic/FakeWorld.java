@@ -157,6 +157,16 @@ public final class FakeWorld implements BlockView, MiningServer {
     }
 
     @Override
+    public boolean unbreakable(Pos pos) {
+        return unbreakable.contains(pos);
+    }
+
+    @Override
+    public boolean harvests(Pos pos) {
+        return !wrongTool.contains(pos);
+    }
+
+    @Override
     public boolean attached(Pos pos) {
         for (BlockFace side : Faces.SIDES) {
             Pos next = pos.offset(side.getModX(), 0, side.getModZ());

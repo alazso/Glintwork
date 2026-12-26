@@ -48,6 +48,8 @@ public final class Keys {
     public static final ContextKey<String> BROKEN = ContextKey.of("broken");
     /** The drop transforms the effects of one block drop ask for. */
     public static final ContextKey<DropBox> DROP_BOX = ContextKey.of("drop-box");
+    /** Whether the hit of {@code block_damage} breaks the block at once, which its effects may ask for. */
+    public static final ContextKey<DigBox> DIG = ContextKey.of("dig");
     /**
      * The head and XP the effects of one kill ask of the death. Set only while the thread of the death runs the
      * kill, so a kill that runs on the thread of the killer after the death has none.

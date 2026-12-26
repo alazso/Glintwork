@@ -3,9 +3,12 @@ package so.alaz.glintwork.definition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -53,11 +56,11 @@ class BlockGroupsTest {
     }
 
     @Test
-    void theShippedFileHoldsTheNineBlockGroups() throws Exception {
+    void theShippedFileHoldsTheTenBlockGroups() throws Exception {
         ItemGroups groups = read(ItemGroupsTest.shipped(), new TestMaterials(), null);
 
         assertThat(groups.blockIds()).containsExactly("ores", "tree_logs", "fungus_stems", "tree_leaves",
-            "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil");
+            "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil", "glass");
         assertThat(groups.blocks("ores")).hasSize(18).contains("nether_gold_ore", "nether_quartz_ore",
             "deepslate_diamond_ore");
         assertThat(groups.blocks("tree_logs")).contains("oak_log", "mangrove_log")
@@ -73,6 +76,15 @@ class BlockGroupsTest {
             "beetroots", "nether_wart");
         assertThat(groups.blocks("tillable")).containsExactlyInAnyOrder("grass_block", "dirt");
         assertThat(groups.blocks("soil")).containsExactlyInAnyOrder("farmland", "soul_sand");
+        List<String> glass = Arrays.stream(Material.values()).map(Material::name)
+            .filter(name -> !name.startsWith("LEGACY_") && !name.equals("SPYGLASS")
+                && (name.endsWith("GLASS") || name.endsWith("GLASS_PANE")))
+            .map(name -> name.toLowerCase(Locale.ROOT)).toList();
+        assertThat(glass).hasSize(35).contains("glass", "tinted_glass", "glass_pane", "white_stained_glass",
+            "black_stained_glass_pane");
+        assertThat(groups.blocks("glass")).containsExactlyInAnyOrderElementsOf(glass);
+        assertThat(groups.blockIds()).filteredOn(id -> !id.equals("glass"))
+            .noneMatch(id -> glass.stream().anyMatch(block -> groups.holdsBlock(id, block)));
         assertThat(groups.holdsBlock("tree_logs", "oak_log")).isTrue();
         assertThat(groups.holdsBlock("tree_logs", "stone")).isFalse();
         assertThat(groups.holdsBlock("nowhere", "stone")).isFalse();

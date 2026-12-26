@@ -1,0 +1,16 @@
+# The first hit of the pickaxe or axe on glass, stained glass, a pane of them or tinted glass breaks it at once.
+# The break goes through the server's own break event, so where a protection plugin refuses it, the glass stays,
+# drops nothing and costs no durability. The glass drops as it would without the enchantment: with Silk Touch on
+# the tool it drops, without it only tinted glass drops, and the tool wears as for any break. In creative mode
+# nothing changes, and in adventure mode a hit breaks only what the tool may break there. To use another block
+# group, change both blocks and the groups of the block_group condition.
+config-version: 1
+max-level: 1
+groups: [pickaxe, axe]
+categories: [glintwork]
+triggers:
+  - trigger: block_damage
+    conditions:
+      - {type: block_group, groups: [glass]}
+    effects:
+      - {type: insta_break, blocks: glass}

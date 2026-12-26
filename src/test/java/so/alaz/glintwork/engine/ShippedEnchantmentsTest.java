@@ -135,8 +135,8 @@ class ShippedEnchantmentsTest {
     /** The ids of the categories of the shipped {@code categories.yml}. */
     private static final Set<String> CATEGORIES = Set.of("common", "rare", "legendary", "mythical", "glintwork");
     /** The ids of the shipped enchantments of the category {@code glintwork}. */
-    private static final List<String> ORIGINALS = List.of("blackout", "blood_pact", "frenzy", "last_stand",
-        "lucky_catch", "spiked_hook", "tremor", "updraft");
+    private static final List<String> ORIGINALS = List.of("blackout", "blood_pact", "frenzy", "glass_breaker",
+        "last_stand", "lucky_catch", "spiked_hook", "tremor", "updraft");
 
     private final RecordingHost host = new RecordingHost();
     private final RecordingProtection protection = new RecordingProtection(host);
@@ -204,6 +204,12 @@ class ShippedEnchantmentsTest {
     private final FakeRepair repair = new FakeRepair(host.calls);
     /** The flight of each player for the flight types; lifts and grounds are written to the calls of the host. */
     private final FakeFlight flight = new FakeFlight(host.calls);
+    /** The world the mining effects read. */
+    private final FakeWorld miningWorld = new FakeWorld();
+    /** The block groups the mining effects read: none until a test sets them. */
+    private ItemGroups miningGroups = ItemGroups.EMPTY;
+    /** The groups of the shipped {@code groups.yml}. */
+    private final ItemGroups jarGroups;
 
     ShippedEnchantmentsTest() throws Exception {
         host.beneficial.addAll(ShippedTypes.BENEFICIAL);
@@ -217,8 +223,8 @@ class ShippedEnchantmentsTest {
         BuiltInEffects.register(types, host, names, protection, relations, projectiles);
         BuiltInConditions.register(types, host, names, relations);
         BuiltInState.register(types, new Marks(() -> clock[0]), host);
-        MiningEffects.register(types, names, new BlockEffect.Context(protection, new FakeWorld(),
-            () -> ItemGroups.EMPTY, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
+        MiningEffects.register(types, names, new BlockEffect.Context(protection, miningWorld,
+            () -> miningGroups, new MiningLimit(() -> 64, () -> 0L), new MiningStats()));
         FakeWorld world = new FakeWorld();
         FarmStats farming = new FarmStats();
         FarmEffects.register(types, names, new FarmEffect.Context(protection, world, new FakeFarm(world),
@@ -245,7 +251,7 @@ class ShippedEnchantmentsTest {
         DeathEffects.register(types, scripted, () -> heads);
         YamlConfiguration groupsYaml = new YamlConfiguration();
         groupsYaml.loadFromString(text("/groups.yml"));
-        ItemGroups jarGroups = ItemGroups.read(groupsYaml, "groups.yml", new TestMaterials());
+        jarGroups = ItemGroups.read(groupsYaml, "groups.yml", new TestMaterials());
         PvpEffects.register(types, names, new PvpEffects.Context(new FakePvp(host.calls), () -> jarGroups, scripted,
             new PvpStats()));
         RageEffects.register(types, new RageEffects.Context(host, rages, rageView, event -> true));
@@ -378,7 +384,7 @@ class ShippedEnchantmentsTest {
         "last_stand, 3, chestplate, G, 100, 100", "blood_pact, 3, helmet, G, 100, 100",
         "frenzy, 2, sword|axe, G, 100, 100", "blackout, 3, axe, G, 5, 9", "tremor, 3, mace, G, 100, 100",
         "updraft, 3, crossbow|trident, G, 10, 20", "lucky_catch, 3, fishing_rod, G, 100, 100",
-        "spiked_hook, 3, fishing_rod, G, 100, 100",
+        "spiked_hook, 3, fishing_rod, G, 100, 100", "glass_breaker, 1, pickaxe|axe, G, 100, 100",
     })
     void eachFileCarriesTheDefaultLevelGroupCategoriesAndChance(String id, int max, String group, String categories,
                                                                 Double atOne, Double atMax) {
@@ -802,7 +808,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(113).containsExactlyElementsOf(
+        assertThat(listed).hasSize(114).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -857,6 +863,52 @@ class ShippedEnchantmentsTest {
         assertThat(fire(id, 1, trigger, activation -> activation.set(Keys.BLOCK, mock(Block.class))))
             .containsExactly("blockIn [" + condition + "]");
         assertThat(outcomes()).containsExactly(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void glassBreakerAsksTheFirstHitOnGlassToBreakItAtOnceAndItsConditionStopsOtherBlocks() {
+        EnchantmentDefinition definition = registry.find("glass_breaker").orElseThrow();
+
+        assertThat(definition.triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.BLOCK_DAMAGE);
+            assertThat(binding.onGenerated()).isFalse();
+            assertThat(binding.cooldown()).isZero();
+            assertThat(binding.conditions()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo("block_group");
+                assertThat(use.options().toString()).contains("[glass]");
+            });
+            assertThat(binding.effects()).singleElement().satisfies(use -> {
+                assertThat(use.type()).isEqualTo("insta_break");
+                assertThat(use.options().toString()).contains("blocks=glass");
+            });
+        });
+        Effect effect = types.effects().find("insta_break").orElseThrow();
+        assertThat(effect.triggers()).containsExactly(BuiltInTriggers.BLOCK_DAMAGE);
+        assertThat(effect.onGenerated()).isFalse();
+        assertThat(effect.stage()).isEqualTo(Effect.Stage.EVENT);
+
+        miningGroups = jarGroups;
+        miningWorld.set(new Pos(0, 64, 0), "light_blue_stained_glass_pane").set(new Pos(1, 64, 0), "stone");
+        host.blockGroups.add("glass");
+        DigBox pane = new DigBox(false);
+        host.calls.clear();
+        mine(ItemState.EMPTY.with("glass_breaker", 1), BuiltInTriggers.BLOCK_DAMAGE, activation -> activation
+            .set(Keys.BLOCK, FakeWorld.block(0, 64, 0)).set(Keys.DIG, pane));
+
+        assertThat(host.calls).containsExactly("blockIn [glass]");
+        assertThat(pane.asked()).isTrue();
+        assertThat(protection.asked).isEmpty();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED);
+
+        host.blockGroups.clear();
+        DigBox outside = new DigBox(false);
+        host.calls.clear();
+        mine(ItemState.EMPTY.with("glass_breaker", 1), BuiltInTriggers.BLOCK_DAMAGE, activation -> activation
+            .set(Keys.BLOCK, FakeWorld.block(1, 64, 0)).set(Keys.DIG, outside));
+
+        assertThat(host.calls).containsExactly("blockIn [glass]");
+        assertThat(outside.asked()).isFalse();
+        assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.CONDITION);
     }
 
     @Test
@@ -1432,7 +1484,7 @@ class ShippedEnchantmentsTest {
     @Test
     void theStageOfEveryShippedEffectIsEventOnlyForThoseThatChangeTheEvent() {
         Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_per_friend", "damage_reduce",
-            "damage_cancel", "block_xp", "smelt_drops", "pickup_drops", "drop_head", "kill_xp");
+            "damage_cancel", "block_xp", "smelt_drops", "pickup_drops", "drop_head", "kill_xp", "insta_break");
 
         assertThat(ShippedTypes.of(Set.of()).effects().all()).allSatisfy(effect -> assertThat(effect.stage())
             .as(effect.id())

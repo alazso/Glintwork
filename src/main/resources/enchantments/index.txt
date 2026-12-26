@@ -41,6 +41,7 @@ freeze.yml
 frenzy.yml
 furnace.yml
 gears.yml
+glass_breaker.yml
 glowing.yml
 greenthumb.yml
 guards.yml
