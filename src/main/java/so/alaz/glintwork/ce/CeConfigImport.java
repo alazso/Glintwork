@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -17,9 +19,10 @@ import so.alaz.taffy.platform.ImportReport;
 
 /**
  * Imports the {@code config.yml} of CrazyEnchantments. The values a server edited under {@code Categories} go to
- * {@code categories.yml}, the edited settings that mean the same in Glintwork go to its {@code config.yml}, and
- * the edited layout of the shop goes to {@code menus/shop.yml}. The edited texts that Glintwork shows in the same
- * place go to a language file, and so does the name of a category the server added. Every other key
+ * {@code categories.yml}, the edited settings that mean the same in Glintwork go to its {@code config.yml}, the
+ * edited layout of the shop goes to {@code menus/shop.yml}, and the edited options of Rage, Wings, Blast, VeinMiner
+ * and TreeFeller go to their definition files in a step of their own. The edited texts that Glintwork shows in the
+ * same place go to a language file, and so does the name of a category the server added. Every other key
  * CrazyEnchantments 2.9.0 reads has a rule: an edited one gets a skipped line that names what to set by hand. A key
  * CrazyEnchantments does not read is listed in one warning. Each file of Glintwork is written once, and its
  * imported lines are reported only when it was written or the run is a dry run.
@@ -41,6 +44,7 @@ public final class CeConfigImport {
     private final CeRatesImport ratesImport;
     private final CeLangImport langImport;
     private final CeLayoutImport layoutImport;
+    private final CeOptionImport optionImport;
 
     /**
      * @param defaults the default values of CrazyEnchantments
@@ -53,6 +57,27 @@ public final class CeConfigImport {
         this.ratesImport = new CeRatesImport(defaults);
         this.langImport = new CeLangImport(defaults);
         this.layoutImport = new CeLayoutImport(defaults, material);
+        this.optionImport = new CeOptionImport(defaults);
+    }
+
+    /**
+     * Imports the options under {@code Settings.EnchantmentOptions} of the parsed file {@code source} that go to the
+     * definition files of Glintwork, as {@link CeOptionImport} describes. A file without a {@code Settings} section
+     * changes nothing.
+     *
+     * @param maxLevel gives the max-level the import of {@code Enchantments.yml} sets in the definition of an id, or
+     *     empty when it sets none
+     * @param store the definition files
+     * @param dryRun whether nothing is written
+     * @param report receives one imported line for each key of a definition file set or to set, a skipped line for
+     *     each edited value that is not carried over, and a warning for what holds once a file is written
+     */
+    void definitions(YamlConfiguration source, Function<String, OptionalInt> maxLevel,
+                     CeEnchantmentImport.Store store, boolean dryRun, ImportReport.Builder report) {
+        ConfigurationSection settings = source.getConfigurationSection(SETTINGS);
+        if (settings != null) {
+            optionImport.run(settings, maxLevel, store, dryRun, report);
+        }
     }
 
     /**

@@ -69,6 +69,11 @@ class CeKeysTest {
         }
     }
 
+    /** The imported keys of the file that hold a list of names. */
+    private static final Set<String> NAMES = Set.of("Settings.EnchantmentOptions.Wings.Regions",
+        "Settings.EnchantmentOptions.Wings.Worlds.Limitless-Flight-Worlds",
+        "Settings.EnchantmentOptions.Wings.Worlds.Whitelisted");
+
     @Test
     void aNotedKeyHasANoteAndTheOthersHaveNone() {
         for (CeKeys.Rule rule : CeKeys.all(FILE)) {
@@ -77,15 +82,17 @@ class CeKeysTest {
                 CeKeys.Shape shape = CeLangImport.entries(FILE).stream()
                     .filter(entry -> entry.pattern().equals(rule.pattern())).findFirst()
                     .map(entry -> entry.form() == CeLangImport.Form.SUFFIX ? CeKeys.Shape.SPACED : CeKeys.Shape.TEXT)
-                    .orElse(CeKeys.Shape.VALUE);
+                    .orElse(NAMES.contains(rule.pattern()) ? CeKeys.Shape.IDS : CeKeys.Shape.VALUE);
                 assertThat(rule.shape()).as(rule.pattern()).isEqualTo(shape);
             }
             if (rule.shape() != CeKeys.Shape.VALUE) {
-                assertThat(rule.absent()).as(rule.pattern()).isNull();
+                assertThat(rule.absent()).as(rule.pattern())
+                    .isEqualTo(rule.pattern().contains("Wings.Worlds.") && rule.kind() == CeKeys.Kind.IMPORTED ? ""
+                        : null);
             }
         }
-        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(116)
-            .filteredOn(rule -> rule.shape() == CeKeys.Shape.VALUE).hasSize(79)
+        assertThat(CeKeys.all(FILE)).filteredOn(rule -> rule.kind() == CeKeys.Kind.IMPORTED).hasSize(128)
+            .filteredOn(rule -> rule.shape() == CeKeys.Shape.VALUE).hasSize(88)
             .allSatisfy(rule -> assertThat(rule.absent() == null).as(rule.pattern())
                 .isEqualTo(rule.pattern().endsWith("Dust.PercentRange.Min")
                     || rule.pattern().equals("Categories.*.Item")));
@@ -130,6 +137,29 @@ class CeKeysTest {
         assertThat(marker.kind()).isEqualTo(CeKeys.Kind.MARKER);
         assertThat(marker.note()).isNull();
         assertThat(marker.absent()).isNull();
+    }
+
+    @Test
+    void theOptionsOfRageWingsAndTheThreeBreaksAreImportedAndTheBlacklistIsNot() {
+        String options = "Settings.EnchantmentOptions.";
+        for (String key : List.of("MaxRageLevel", "Break-Rage-On-Damage", "Rage-Boss-Bar", "Rage-Increase",
+            "Blast-Full-Durability", "VeinMiner-Full-Durability", "TreeFeller-Full-Durability", "Wings.Enemy-Toggle",
+            "Wings.Distance")) {
+            CeKeys.Rule rule = CeKeys.rule(FILE, options + key).orElseThrow();
+            assertThat(rule.kind()).as(key).isEqualTo(CeKeys.Kind.IMPORTED);
+            assertThat(rule.shape()).as(key).isEqualTo(CeKeys.Shape.VALUE);
+            assertThat(rule.absent()).as(key).isEqualTo(CeConfigFixture.DEFAULTS.of(FILE, options + key).orElseThrow());
+        }
+        for (String key : List.of("Wings.Regions", "Wings.Worlds.Limitless-Flight-Worlds",
+            "Wings.Worlds.Whitelisted")) {
+            CeKeys.Rule rule = CeKeys.rule(FILE, options + key).orElseThrow();
+            assertThat(rule.kind()).as(key).isEqualTo(CeKeys.Kind.IMPORTED);
+            assertThat(rule.shape()).as(key).isEqualTo(CeKeys.Shape.IDS);
+            assertThat(rule.absent()).as(key).isEqualTo(key.startsWith("Wings.Worlds.") ? "" : null);
+        }
+        CeKeys.Rule blacklist = CeKeys.rule(FILE, options + "Wings.Worlds.Blacklisted").orElseThrow();
+        assertThat(blacklist.kind()).isEqualTo(CeKeys.Kind.NOTED);
+        assertThat(blacklist.note()).isEqualTo("Glintwork has no such setting.");
     }
 
     @Test

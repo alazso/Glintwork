@@ -23,6 +23,23 @@ All notable changes to Glintwork are documented here. The format follows
   first hit of a player on a block with the item in the main hand that no plugin cancelled,
   and the effect `insta_break`, which makes that hit break a block of a block group at once.
   New texts in `lang/en.yml` are added to an existing file.
+- The CrazyEnchantments import carries the edited options of Wings, Rage, Blast, VeinMiner and
+  TreeFeller in its `config.yml` over to their definition files. `Wings.Worlds.Whitelisted`
+  and `Wings.Worlds.Limitless-Flight-Worlds` become `worlds` of `enchantments/wings.yml`, where
+  a list left blank means no world, `Wings.Regions` its `regions`, and `Wings.Enemy-Toggle` and
+  `Wings.Distance` its `enemy-radius`. `Rage-Increase` becomes `step` of
+  `enchantments/rage.yml`, `MaxRageLevel` its `hits`, counted for each level up to the
+  `max-level` the file has once the import is done, and `Rage-Boss-Bar` its `display`. A
+  `Blast-Full-Durability`, `VeinMiner-Full-Durability` or `TreeFeller-Full-Durability` of
+  `false` becomes `durability: once` in `enchantments/blast.yml`, `enchantments/veinminer.yml`
+  or `enchantments/treefeller.yml`. A value goes to every effect of its kind in the file, over
+  what the file holds, and every other key and comment stays; a missing file is not created. A
+  value Glintwork cannot express, such as a `Break-Rage-On-Damage` of `false` or a world name
+  with `*`, is not imported, and the report says why. When regions are imported and both world
+  lists are left as CrazyEnchantments ships them, the report warns that `worlds` still lets the
+  wearer fly anywhere in the worlds it names. As for every key, a value equal to the
+  CrazyEnchantments default is left alone, and each file an apply changes is first copied to
+  `backups/import`. `Wings.Worlds.Blacklisted` is still not imported.
 
 ## [0.5.0] - 2026-12-25
 

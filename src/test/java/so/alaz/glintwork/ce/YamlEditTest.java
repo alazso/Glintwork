@@ -149,14 +149,21 @@ class YamlEditTest {
         assertThat(set("a: &anchor 1\n", "a", "2")).isEmpty();
         assertThat(set("a: *anchor\n", "a", "2")).isEmpty();
         assertThat(set("a: !!int 1\n", "a", "2")).isEmpty();
-        assertThat(set("a: {b: \"}\"}\n", "a", "2")).isEmpty();
-        assertThat(set("a: {b: 'c'}\n", "a", "2")).isEmpty();
         assertThat(set("a: [1, #2\n", "a", "2")).isEmpty();
         assertThat(set("a: {b: 1\n", "a", "2")).isEmpty();
         assertThat(set("a: {b: 1} c\n", "a", "2")).isEmpty();
         assertThat(set("a: \"open\n", "a", "2")).isEmpty();
         assertThat(set("a: 'open\n", "a", "2")).isEmpty();
         assertThat(set("a: \"b\"c\n", "a", "2")).isEmpty();
+    }
+
+    @Test
+    void aFlowValueWithQuotesIsSetAndAHashOutsideTheQuotesIsNot() {
+        assertThat(set("a: {b: \"}\"} # c\n", "a", "2")).contains("a: 2 # c\n");
+        assertThat(set("a: [hub, 'spawn world', 'it''s # x']\n", "a", "[hub]")).contains("a: [hub]\n");
+        assertThat(set("a: [\"b\\\"]\"]\n", "a", "[c]")).contains("a: [c]\n");
+        assertThat(set("a: ['b', c#d]\n", "a", "[e]")).isEmpty();
+        assertThat(set("a: ['b]\n", "a", "[e]")).isEmpty();
     }
 
     private static Optional<String> remove(String text, String path) {

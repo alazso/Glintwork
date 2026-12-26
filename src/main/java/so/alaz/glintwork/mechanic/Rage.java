@@ -49,13 +49,15 @@ public final class Rage implements Effect {
     /** The value of {@code reset} under which any damage ends rage. */
     public static final String ANY = "any";
     /** The most hits that may build rage. */
-    static final int MOST = 10;
+    public static final int MOST = 10;
+    /** The {@code step} of an effect that sets none. */
+    public static final Scaled STEP_DEFAULT = new Scaled(0.1, 0.05, 0, 1);
 
     /** What {@link #prepare} multiplied the hit of an activation by. */
     private static final ContextKey<Double> MADE = ContextKey.of("rage-multiplier");
 
-    private static final Option<Scaled> STEP = Option.optional("step", OptionTypes.scaled(0, 1),
-        new Scaled(0.1, 0.05, 0, 1), "What each hit that built rage adds to the multiplier of the later hits.");
+    private static final Option<Scaled> STEP = Option.optional("step", OptionTypes.scaled(0, 1), STEP_DEFAULT,
+        "What each hit that built rage adds to the multiplier of the later hits.");
     private static final Option<Scaled> HITS = Option.optional("hits", OptionTypes.scaled(1, MOST),
         Scaled.constant(5), "The most hits that build rage, rounded to a whole number.");
     private static final Option<Duration> IDLE = Option.optional("idle",

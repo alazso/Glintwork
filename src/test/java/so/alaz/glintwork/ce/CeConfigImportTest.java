@@ -124,6 +124,7 @@ class CeConfigImportTest {
         source.set("Categories.Common.Lore", List.of("&7Cheap books"));
         source.set("Settings.Slot_Crystal.Slot", 5);
         source.set("Settings.Prefix", "&8[&bShop&8] ");
+        source.set("Settings.EnchantmentOptions.Wings.Worlds.Blacklisted", List.of("Spawn"));
         source.set("Settings.EnchantmentOptions.Wings.Regions", List.of("Spawn"));
         source.set("Settings.Scrambler.Player", "Notch");
         source.set("Settings.BlackSmith.Transaction.Costs.Power-Up", 7);
@@ -138,8 +139,8 @@ class CeConfigImportTest {
             SOURCE + "Settings.Slot_Crystal.Slot 5 is not imported. Glintwork sells it on a page behind"
                 + " buttons.crystals in menus/shop.yml.",
             SOURCE + "Settings.Prefix is not imported. Glintwork has no prefix.",
-            SOURCE + "Settings.EnchantmentOptions.Wings.Regions is not imported. Set regions in"
-                + " enchantments/wings.yml by hand.",
+            SOURCE + "Settings.EnchantmentOptions.Wings.Worlds.Blacklisted is not imported. Glintwork has no such"
+                + " setting.",
             SOURCE + "Settings.Scrambler.Player Notch is not imported. Glintwork has no skull owner setting.",
             SOURCE + "Settings.BlackSmith.Transaction.Costs.Power-Up 7 is not imported. Set blacksmith.cost in"
                 + " config.yml by hand. Glintwork charges per level.",

@@ -26,12 +26,17 @@ public final class Flight implements Effect {
     public static final String ID = "flight";
     /** The permission that keeps a player out of the enemy rule, where it is set. */
     public static final String BYPASS = "glintwork.bypass.wings";
+    /** The most blocks {@code enemy-radius} takes. */
+    public static final int MOST_ENEMY_RADIUS = 64;
+    /** The {@code enemy-radius} of an effect that sets none. */
+    public static final int ENEMY_RADIUS_DEFAULT = 25;
 
     static final Option<List<String>> WORLDS = Option.optional("worlds", OptionTypes.texts(), List.of(),
         "The worlds where the wearer may fly, by name; * stands for any run of characters, so * is every world.");
     static final Option<List<String>> REGIONS = Option.optional("regions", OptionTypes.texts(), List.of(),
         "The regions where the wearer may fly, by id, or as <world>:<id> for the region of one world.");
-    static final Option<Integer> ENEMY_RADIUS = Option.optional("enemy-radius", OptionTypes.integer(0, 64), 25,
+    static final Option<Integer> ENEMY_RADIUS = Option.optional("enemy-radius",
+        OptionTypes.integer(0, MOST_ENEMY_RADIUS), ENEMY_RADIUS_DEFAULT,
         "How far from the wearer, in blocks, another player who is not a friend ends the flight; 0 turns the rule"
             + " off.");
     static final Option<Duration> WARNING = Option.optional("warning",
