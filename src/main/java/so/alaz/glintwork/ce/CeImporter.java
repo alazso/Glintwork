@@ -12,10 +12,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -174,6 +176,13 @@ public final class CeImporter implements Importer {
     }
 
     /**
+     * The {@code Enchantments} section of the parsed {@code Enchantments.yml}, and whether the file was read as
+     * Latin-1 because it is not UTF-8.
+     */
+    private record Nodes(ConfigurationSection section, boolean latin1) {
+    }
+
+    /**
      * What the import of {@code config.yml} leaves for the later steps.
      *
      * @param onDisk the ids of the categories {@code categories.yml} holds once the step is over, or none when the
@@ -252,9 +261,12 @@ public final class CeImporter implements Importer {
         } catch (IOException failure) {
             settings.skipped(LANG + " could not be read: " + failure.getMessage());
         }
-        Settings read = config(lang(language, others, settingsTexts), dryRun, backups, config, settings);
+        Nodes parsed = nodes(definitions);
+        Function<String, OptionalInt> maxLevel = id -> parsed == null ? OptionalInt.empty()
+            : enchantments.maxLevel(parsed.section(), id);
+        Settings read = config(lang(language, others, settingsTexts), dryRun, backups, config, maxLevel, settings);
         ConfigurationSection nodes = enchantments(lang(language, others, definitionTexts), dryRun, read.onDisk(),
-            backups, definitions);
+            parsed, backups, definitions);
         StagedFile staged = new StagedFile(file(dataFolder.resolve(GROUPS), GROUPS, backups));
         ImportReport.Builder types = ImportReport.builder();
         types(staged, types);
@@ -484,14 +496,18 @@ public final class CeImporter implements Importer {
     }
 
     /**
-     * Imports the {@code config.yml} of CrazyEnchantments.
+     * Imports the {@code config.yml} of CrazyEnchantments, then those of its options that go to the definition files.
+     * Both run before {@code Enchantments.yml} is imported.
      *
      * @param lang where the texts go, which the step changes without writing the file, or {@code null} when no
      *     text is imported
      * @param wrap gives the file the step reads and writes in place of the {@code config.yml} of Glintwork
+     * @param maxLevel gives the max-level the import of {@code Enchantments.yml} sets in the definition of an id, or
+     *     empty when it sets none
      */
     private Settings config(CeLangImport.@Nullable Lang lang, boolean dryRun, Path backups,
-                            UnaryOperator<ImportFile> wrap, ImportReport.Builder report) {
+                            UnaryOperator<ImportFile> wrap, Function<String, OptionalInt> maxLevel,
+                            ImportReport.Builder report) {
         Path file = source.resolve(CONFIG);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no setting or category is imported.");
@@ -511,30 +527,47 @@ public final class CeImporter implements Importer {
             report.skipped(CONFIG + " of CrazyEnchantments could not be read: " + failure.getMessage());
             return new Settings(Set.of(), null);
         }
+        Set<String> onDisk;
         try {
-            return new Settings(config.run(yaml, latin1, new CeConfigImport.Targets(
+            onDisk = config.run(yaml, latin1, new CeConfigImport.Targets(
                 file(dataFolder.resolve(CATEGORIES), CATEGORIES, backups),
                 wrap.apply(file(dataFolder.resolve(CONFIG), CONFIG, backups)),
-                file(dataFolder.resolve(SHOP), SHOP, backups)), lang, dryRun, report), yaml);
+                file(dataFolder.resolve(SHOP), SHOP, backups)), lang, dryRun, report);
         } catch (IOException failure) {
             report.skipped(CATEGORIES + ", " + CONFIG + (lang == null ? " or " + SHOP
                 : ", " + SHOP + " or " + lang.file().name()) + " could not be read or written: "
                 + failure.getMessage());
-            return new Settings(Set.of(), yaml);
+            onDisk = Set.of();
         }
+        config.definitions(yaml, maxLevel, definitions(backups), dryRun, report);
+        return new Settings(onDisk, yaml);
+    }
+
+    /** The definition files under {@code enchantments/}, each written with a copy under {@code backups}. */
+    private CeEnchantmentImport.Store definitions(Path backups) {
+        Path folder = dataFolder.resolve("enchantments");
+        return new CeEnchantmentImport.Store() {
+            @Override
+            public @Nullable String read(String id) throws IOException {
+                Path definition = folder.resolve(id + ".yml");
+                return Files.isRegularFile(definition) ? Files.readString(definition) : null;
+            }
+
+            @Override
+            public boolean write(String id, String before, String after) throws IOException {
+                return replace(folder.resolve(id + ".yml"), before, after, backups);
+            }
+        };
     }
 
     /**
-     * Imports {@code Enchantments.yml}.
+     * Reads {@code Enchantments.yml}.
      *
-     * @param lang where the names and descriptions go, which the step changes without writing the file, or
-     *     {@code null} when no text is imported
-     * @param onDisk the ids of the categories {@code categories.yml} holds
-     * @return the {@code Enchantments} section of the file, or {@code null} when it is missing or cannot be read
+     * @param report receives a warning or a skipped line when the file is missing, cannot be read or has no
+     *     {@code Enchantments} section
+     * @return the file, or {@code null} when it is missing, cannot be read or has no such section
      */
-    private @Nullable ConfigurationSection enchantments(CeLangImport.@Nullable Lang lang, boolean dryRun,
-                                                        Set<String> onDisk, Path backups,
-                                                        ImportReport.Builder report) {
+    private @Nullable Nodes nodes(ImportReport.Builder report) {
         Path file = source.resolve(FILE);
         if (!Files.isRegularFile(file)) {
             report.warning(file + " does not exist, so no enchantment is imported.");
@@ -560,24 +593,31 @@ public final class CeImporter implements Importer {
             report.warning(FILE + " of CrazyEnchantments has no Enchantments section.");
             return null;
         }
-        Path folder = dataFolder.resolve("enchantments");
-        enchantments.run(section, new CeEnchantmentImport.Store() {
-            @Override
-            public @Nullable String read(String id) throws IOException {
-                Path definition = folder.resolve(id + ".yml");
-                return Files.isRegularFile(definition) ? Files.readString(definition) : null;
-            }
+        return new Nodes(section, latin1);
+    }
 
-            @Override
-            public boolean write(String id, String before, String after) throws IOException {
-                return replace(folder.resolve(id + ".yml"), before, after, backups);
-            }
-        }, onDisk, dryRun, report);
+    /**
+     * Imports {@code Enchantments.yml}.
+     *
+     * @param lang where the names and descriptions go, which the step changes without writing the file, or
+     *     {@code null} when no text is imported
+     * @param onDisk the ids of the categories {@code categories.yml} holds
+     * @param nodes the file as {@link #nodes} read it, or {@code null} when it could not
+     * @return the {@code Enchantments} section of the file, or {@code null} when it is missing or cannot be read
+     */
+    private @Nullable ConfigurationSection enchantments(CeLangImport.@Nullable Lang lang, boolean dryRun,
+                                                        Set<String> onDisk, @Nullable Nodes nodes, Path backups,
+                                                        ImportReport.Builder report) {
+        if (nodes == null) {
+            return null;
+        }
+        ConfigurationSection section = nodes.section();
+        enchantments.run(section, definitions(backups), onDisk, dryRun, report);
         if (lang == null) {
             return section;
         }
         try {
-            text.run(section, latin1, lang.file(), lang.others(), dryRun, lang.report());
+            text.run(section, nodes.latin1(), lang.file(), lang.others(), dryRun, lang.report());
         } catch (IOException failure) {
             report.skipped(lang.file().name() + " could not be read or written: " + failure.getMessage());
         }

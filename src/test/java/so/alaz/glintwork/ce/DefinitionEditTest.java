@@ -81,6 +81,75 @@ class DefinitionEditTest {
             "groups", "[axe]")).isEmpty();
     }
 
+    private static final String FELLER = """
+        # Fells trees.
+        max-level: 5
+        triggers:
+          - trigger: block_mined
+            conditions:
+              - {type: block_group, groups: [tree_logs]}
+            effects:
+              - type: tree_break
+                blocks: tree_logs
+                durability: per_block # each log
+          - trigger: block_mined
+            effects:
+              - blocks: fungus_stems
+                type: tree_break
+                max-blocks: {base: 5, per-level: 5}
+                durability: per_block
+              - type: potion
+                durability: per_block
+        """;
+
+    @Test
+    void theKeyOfEachEffectOfTheTypeIsSetOnItsLineAndEveryOtherLineStays() {
+        assertThat(DefinitionEdit.effect(FELLER, "tree_break", "durability", "once")).contains(FELLER
+            .replace("durability: per_block # each log", "durability: once # each log")
+            .replace("max-blocks: {base: 5, per-level: 5}\n        durability: per_block",
+                "max-blocks: {base: 5, per-level: 5}\n        durability: once"));
+        assertThat(DefinitionEdit.effect(FELLER, "tree_break", "max-blocks", "{base: 2, per-level: 2}"))
+            .contains(FELLER.replace("    blocks: tree_logs\n", "    max-blocks: {base: 2, per-level: 2}\n"
+                + "        blocks: tree_logs\n").replace("{base: 5, per-level: 5}", "{base: 2, per-level: 2}"));
+    }
+
+    @Test
+    void aKeyTheEffectLacksIsAddedAfterItsTypeAndAKeyOnTheDashLineIsSet() {
+        String flight = "triggers:\n  - trigger: interval\n    effects:\n      - type: flight\n"
+            + "        worlds: [world]\n";
+
+        assertThat(DefinitionEdit.effect(flight, "flight", "regions", "[spawn]"))
+            .contains(flight.replace("type: flight\n", "type: flight\n        regions: [spawn]\n"));
+        assertThat(DefinitionEdit.effect(flight, "flight", "worlds", "[hub, 'my world']"))
+            .contains(flight.replace("[world]", "[hub, 'my world']"));
+        String dashed = "triggers:\n  - trigger: interval\n    effects:\n      - worlds: [world]\n"
+            + "        type: flight\n";
+        assertThat(DefinitionEdit.effect(dashed, "flight", "worlds", "[hub]"))
+            .contains(dashed.replace("[world]", "[hub]"));
+        assertThat(DefinitionEdit.effect(flight.replace("\n", "\r\n"), "flight", "enemy-radius", "0"))
+            .contains(flight.replace("type: flight\n", "type: flight\n        enemy-radius: 0\n")
+                .replace("\n", "\r\n"));
+    }
+
+    @Test
+    void anEffectInAnotherFormOrAKeyOverSeveralLinesIsNotChanged() {
+        String flow = "triggers:\n  - trigger: interval\n    effects: [{type: flight, worlds: [world]}]\n";
+        String block = "triggers:\n  - trigger: interval\n    effects:\n      - type: flight\n        worlds:\n"
+            + "          - world\n";
+        String twice = "triggers:\n  - trigger: interval\n    effects:\n      - type: flight\n"
+            + "        worlds: [world]\n        worlds: [sky]\n";
+        String quoted = "triggers:\n  - trigger: interval\n    effects:\n      - type: flight\n"
+            + "        'worlds': [world]\n";
+
+        assertThat(DefinitionEdit.effect(flow, "flight", "worlds", "[hub]")).isEmpty();
+        assertThat(DefinitionEdit.effect(block, "flight", "worlds", "[hub]")).isEmpty();
+        assertThat(DefinitionEdit.effect(twice, "flight", "worlds", "[hub]")).isEmpty();
+        assertThat(DefinitionEdit.effect(quoted, "flight", "worlds", "[hub]")).isEmpty();
+        assertThat(DefinitionEdit.effect(FELLER, "area_break", "durability", "once")).isEmpty();
+        assertThat(DefinitionEdit.effect("type: tree_break\ndurability: per_block\n", "tree_break", "durability",
+            "once")).isEmpty();
+    }
+
     @Test
     void noChanceSeveralChancesOrAChanceOverSeveralLinesIsNotChanged() {
         assertThat(DefinitionEdit.chance(FILE.replace("    chance: {base: 10, per-level: 5}\n", ""), "5")).isEmpty();

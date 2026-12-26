@@ -383,6 +383,80 @@ class CeImporterTest {
     }
 
     @Test
+    void theEnchantmentOptionsGoToTheDefinitionFilesUnderTheSettingsFile() throws Exception {
+        for (String id : List.of("rage", "wings")) {
+            Files.writeString(data.resolve("enchantments/" + id + ".yml"),
+                CeConfigFixture.shipped("/enchantments/" + id + ".yml"));
+        }
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Settings.EnchantmentOptions.Wings.Worlds.Whitelisted", List.of("hub"));
+        yaml.set("Settings.EnchantmentOptions.Wings.Enemy-Toggle", false);
+        yaml.set("Settings.EnchantmentOptions.Rage-Boss-Bar", true);
+        config(yaml);
+        write("Enchantments:\n  Rage:\n    MaxPower: 4\n");
+        TreeMap<String, String> before = tree();
+
+        CeReport preview = importer.sections(true);
+        assertThat(tree()).isEqualTo(before);
+        CeReport report = importer.sections(false);
+
+        assertThat(report).isEqualTo(preview);
+        assertThat(section(report, "config.yml").lines().imported()).containsExactly(
+            "enchantments/rage.yml: display action_bar to boss_bar", "enchantments/wings.yml: enemy-radius 25 to 0",
+            "enchantments/wings.yml: worlds [world] to [hub]");
+        assertThat(section(report, "config.yml").lines().skipped()).isEmpty();
+        assertThat(section(report, "Enchantments.yml").lines().imported()).containsExactly("rage: max-level 3 to 4");
+        TreeMap<String, String> after = tree();
+        String rage = before.get("Glintwork/enchantments/rage.yml");
+        assertThat(after.get("Glintwork/enchantments/rage.yml")).isEqualTo(rage
+            .replace("display: action_bar", "display: boss_bar").replace("max-level: 3", "max-level: 4"));
+        assertThat(copies()).filteredOn(copy -> copy.contains("rage.yml"))
+            .anySatisfy(copy -> assertThat(after.get(copy)).isEqualTo(rage));
+        assertThat(copies()).filteredOn(copy -> copy.contains("wings.yml")).singleElement()
+            .satisfies(copy -> assertThat(after.get(copy)).isEqualTo(before.get("Glintwork/enchantments/wings.yml")));
+        assertThat(after.get("CrazyEnchantments/config.yml")).isEqualTo(before.get("CrazyEnchantments/config.yml"));
+        assertThat(importer.work(false).imported()).isEmpty();
+        assertThat(tree()).isEqualTo(after);
+    }
+
+    @Test
+    void theRageOptionsAreCountedAtTheMaxLevelTheEnchantmentsFileSetsAndASecondImportChangesNothing()
+        throws Exception {
+        Files.writeString(data.resolve("enchantments/rage.yml"), CeConfigFixture.shipped("/enchantments/rage.yml"));
+        YamlConfiguration yaml = CeConfigFixture.source();
+        yaml.set("Settings.EnchantmentOptions.MaxRageLevel", 2);
+        yaml.set("Settings.EnchantmentOptions.Rage-Increase", 0.25);
+        config(yaml);
+        write("Enchantments:\n  Rage:\n    MaxPower: 2\n");
+
+        CeReport report = importer.sections(false);
+
+        assertThat(section(report, "config.yml").lines().imported()).containsExactly(
+            "enchantments/rage.yml: step {base: 0.1, per-level: 0.05} to {base: 0.25, per-level: 0.25}",
+            "enchantments/rage.yml: hits 5 to {base: 5, per-level: -2}");
+        assertThat(section(report, "config.yml").lines().skipped()).isEmpty();
+        assertThat(section(report, "Enchantments.yml").lines().imported()).containsExactly("rage: max-level 3 to 2");
+        TreeMap<String, String> after = tree();
+        assertThat(importer.work(false).imported()).isEmpty();
+        assertThat(tree()).isEqualTo(after);
+
+        write("Enchantments:\n  Rage:\n    MaxPower: 5\n");
+        yaml.set("Settings.EnchantmentOptions.MaxRageLevel", 4);
+        config(yaml);
+        Files.writeString(data.resolve("enchantments/rage.yml"), CeConfigFixture.shipped("/enchantments/rage.yml"));
+        report = importer.sections(false);
+        assertThat(section(report, "config.yml").lines().imported()).isEmpty();
+        assertThat(section(report, "config.yml").lines().skipped()).containsExactly("config.yml of"
+            + " CrazyEnchantments: Settings.EnchantmentOptions.Rage-Increase 0.25 is not imported. CrazyEnchantments"
+            + " added 0.25 times the level to the multiplier for each hit, which is 1.25 at level 5, and Glintwork"
+            + " adds at most 1. Set step in enchantments/rage.yml by hand.");
+        TreeMap<String, String> raised = tree();
+        assertThat(section(importer.sections(false), "config.yml").lines())
+            .isEqualTo(section(report, "config.yml").lines());
+        assertThat(tree()).isEqualTo(raised);
+    }
+
+    @Test
     void aBrokenSettingsFileIsAWarningAndTheOtherFilesAreImported() throws IOException {
         write(SOURCE);
         Files.writeString(source.resolve("config.yml"), "Settings: [");

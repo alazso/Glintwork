@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -24,6 +25,10 @@ import so.alaz.taffy.platform.ImportReport;
  * {@code Enchantment-Type}, {@code Categories}, {@code Conflicts} and {@code Chance-System}, the last as written.
  */
 public final class CeEnchantmentImport {
+
+    private static final String MAX_POWER = "MaxPower";
+    /** The most levels a definition has. */
+    private static final int MOST_LEVELS = 255;
 
     private final CeAliases aliases;
     private final CeDefaults defaults;
@@ -116,6 +121,30 @@ public final class CeEnchantmentImport {
         }
     }
 
+    /**
+     * The max-level {@link #run} sets in the definition of the Glintwork enchantment {@code id}: the
+     * {@code MaxPower} of the last key of {@code enchantments} for that id that holds a whole number from 1 to
+     * {@value #MOST_LEVELS} other than the default of CrazyEnchantments, or empty when no key does.
+     */
+    public OptionalInt maxLevel(ConfigurationSection enchantments, String id) {
+        OptionalInt level = OptionalInt.empty();
+        for (String key : enchantments.getKeys(false)) {
+            ConfigurationSection entry = enchantments.getConfigurationSection(key);
+            Integer power = entry == null || aliases.id(key).filter(id::equals).isEmpty() ? null : power(entry);
+            CeDefaults.Entry standard = defaults.of(key).orElse(null);
+            if (power != null && (standard == null || standard.maxPower() != power)) {
+                level = OptionalInt.of(power);
+            }
+        }
+        return level;
+    }
+
+    /** The {@code MaxPower} of {@code entry} when it is a whole number from 1 to {@value #MOST_LEVELS}, or null. */
+    private static @Nullable Integer power(ConfigurationSection entry) {
+        Integer power = whole(entry, MAX_POWER);
+        return power == null || power < 1 || power > MOST_LEVELS ? null : power;
+    }
+
     private void one(String key, String id, ConfigurationSection entry, Store store, Set<String> onDisk,
                      boolean dryRun, ImportReport.Builder report) throws IOException {
         String file = "enchantments/" + id + ".yml";
@@ -195,12 +224,13 @@ public final class CeEnchantmentImport {
 
     private static void maxPower(String key, ConfigurationSection entry, CeDefaults.@Nullable Entry standard,
                                  YamlConfiguration current, List<Edit> edits, ImportReport.Builder report) {
-        if (!entry.contains("MaxPower")) {
+        if (!entry.contains(MAX_POWER)) {
             return;
         }
-        Integer power = whole(entry, "MaxPower");
-        if (power == null || power < 1 || power > 255) {
-            report.skipped(key + ": MaxPower " + entry.get("MaxPower") + " is not a whole number from 1 to 255.");
+        Integer power = power(entry);
+        if (power == null) {
+            report.skipped(key + ": MaxPower " + entry.get(MAX_POWER) + " is not a whole number from 1 to "
+                + MOST_LEVELS + ".");
             return;
         }
         if (standard != null && standard.maxPower() == power) {

@@ -20,10 +20,10 @@ final class YamlEdit {
     /**
      * {@code text} with the key at {@code path} set to {@code value}. Each key of the path is looked for among the
      * lines of the block of the key before it. A key that has one plain or quoted scalar on its line, or one flow
-     * map or list that closes on that line and holds no quote and no {@code #}, gets {@code value} in its place,
-     * with one space after the colon and its comment kept. A key may have spaces or tabs before its colon. A key
-     * its block lacks is added after the last line of that block, indented as the keys of the block are, with the
-     * rest of the path beneath it, each key two spaces deeper than the one before.
+     * map or list that closes on that line and holds no {@code #} outside its quoted scalars, gets {@code value} in
+     * its place, with one space after the colon and its comment kept. A key may have spaces or tabs before its colon.
+     * A key its block lacks is added after the last line of that block, indented as the keys of the block are, with
+     * the rest of the path beneath it, each key two spaces deeper than the one before.
      *
      * @param value the new value as YAML writes it on one line
      * @return empty when a key of the path before the last holds a value on its line, when a key is there twice or
@@ -178,8 +178,15 @@ final class YamlEdit {
         }
     }
 
-    /** The line at {@code index}, which holds {@code key} at {@code indent}, with {@code value} as its value. */
-    private static Optional<String> replace(TextLines lines, int index, int indent, String key, String value) {
+    /**
+     * The line at {@code index}, which holds {@code key} at {@code indent}, with {@code value} as its value. The key
+     * must hold one plain or quoted scalar on its line, or one flow map or list that closes on that line and holds no
+     * {@code #} outside its quoted scalars, and no line beneath it may be indented deeper. A comment after the value
+     * is kept.
+     *
+     * @return empty when the key holds its value in another form
+     */
+    static Optional<String> replace(TextLines lines, int index, int indent, String key, String value) {
         String line = lines.get(index);
         int start = TextLines.colon(line, key, indent) + 1;
         int at = start;
@@ -226,11 +233,24 @@ final class YamlEdit {
         return end;
     }
 
+    /**
+     * The index after the flow map or list that starts at {@code at} in {@code line}, or -1 when it does not close on
+     * the line or holds a {@code #} outside a quoted scalar. A quote opens a quoted scalar where a scalar starts: after
+     * a bracket, a brace, a comma or a colon, with only whitespace between.
+     */
     private static int flow(String line, int at) {
         int depth = 0;
         for (int index = at; index < line.length(); index++) {
             char letter = line.charAt(index);
-            if (letter == '"' || letter == '\'' || letter == '#') {
+            if ((letter == '"' || letter == '\'') && opens(line, at, index)) {
+                int end = quoted(line, index, letter);
+                if (end < 0) {
+                    return -1;
+                }
+                index = end - 1;
+                continue;
+            }
+            if (letter == '#') {
                 return -1;
             }
             if (letter == '{' || letter == '[') {
@@ -240,6 +260,15 @@ final class YamlEdit {
             }
         }
         return -1;
+    }
+
+    /** Whether the quote at {@code index} of the flow value that starts at {@code at} starts a scalar. */
+    private static boolean opens(String line, int at, int index) {
+        int before = index - 1;
+        while (before > at && Character.isWhitespace(line.charAt(before))) {
+            before--;
+        }
+        return "[{,:".indexOf(line.charAt(before)) >= 0;
     }
 
     private static int quoted(String line, int at, char quote) {

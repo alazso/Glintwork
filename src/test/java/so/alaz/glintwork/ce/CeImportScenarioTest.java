@@ -32,6 +32,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import so.alaz.glintwork.config.DustSettings;
 import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.config.LoreSettings;
@@ -40,17 +42,20 @@ import so.alaz.glintwork.config.ShopItem;
 import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.Category;
+import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.IntRange;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Price;
 import so.alaz.glintwork.definition.TestMaterials;
+import so.alaz.glintwork.definition.Vocabulary;
 import so.alaz.glintwork.enchanter.MysteryDustOpen;
 import so.alaz.glintwork.enchanter.ShopFixtures;
 import so.alaz.glintwork.enchanter.ShopOffer;
 import so.alaz.glintwork.enchanter.ShopOffers;
 import so.alaz.glintwork.enchanter.TinkererPayout;
+import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.glintwork.gui.ShopFile;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.info.InfoDetail;
@@ -1114,6 +1119,80 @@ class CeImportScenarioTest {
         after.keySet().removeIf(name -> name.startsWith("backups/"));
         assertThat(after.remove("config.yml")).isNotEqualTo(before.remove("config.yml"));
         assertThat(after).isEqualTo(before);
+    }
+
+    private static final List<String> OPTION_FILES = List.of("rage", "wings", "blast", "veinminer", "treefeller");
+
+    /** Writes the shipped definition files the enchantment options of CrazyEnchantments go to. */
+    private void optionFiles() throws IOException {
+        for (String id : OPTION_FILES) {
+            Files.writeString(data.resolve("enchantments/" + id + ".yml"),
+                CeConfigFixture.shipped("/enchantments/" + id + ".yml"));
+        }
+    }
+
+    /** The definition {@code id} of the data folder as the plugin loads it, over the shipped groups and categories. */
+    private EnchantmentDefinition loaded(String id) throws Exception {
+        YamlConfiguration groups = StrictYaml.parse(CeConfigFixture.shipped("/groups.yml"), "groups.yml");
+        Set<String> ids = groups.getConfigurationSection("groups").getKeys(false);
+        DefinitionParser parser = new DefinitionParser(ShippedTypes.of(ids), () -> new Vocabulary(ids,
+            ShippedTypes.BLOCK_GROUPS, Set.of("common", "rare", "legendary")));
+        String file = id + ".yml";
+        return parser.parse(id, file, StrictYaml.parse(Files.readString(data.resolve("enchantments/" + file)), file))
+            .entry();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {CeSettingsDefaultsTest.SOURCE, CeSettingsDefaultsTest.SOURCE_281})
+    void theDefaultOptionsOfEitherReleaseLeaveTheDefinitionFilesAlone(String variable) throws Exception {
+        String folder = System.getenv(variable);
+        assumeTrue(folder != null && !folder.isBlank(), variable + " names no folder");
+        optionFiles();
+        Files.copy(Path.of(folder, "config.yml"), source.resolve("config.yml"));
+        TreeMap<String, String> before = dataFiles();
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported()).isEmpty();
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.warnings()).noneMatch(line -> line.contains("enchantments/")
+            || line.contains("EnchantmentOptions"));
+        assertThat(dataFiles()).isEqualTo(before);
+    }
+
+    @Test
+    void theEditedWingsWorldsAndRageOptionsOfTheDefaultFileLoadInTheDefinitions() throws Exception {
+        String folder = System.getenv(CeSettingsDefaultsTest.SOURCE);
+        assumeTrue(folder != null && !folder.isBlank(), CeSettingsDefaultsTest.SOURCE + " names no folder");
+        optionFiles();
+        YamlConfiguration edited = new YamlConfiguration();
+        edited.loadFromString(Files.readString(Path.of(folder, "config.yml")));
+        String options = "Settings.EnchantmentOptions.";
+        edited.set(options + "Wings.Worlds.Whitelisted", List.of("hub", "spawn world"));
+        edited.set(options + "Wings.Regions", List.of("Free_Fly"));
+        edited.set(options + "Wings.Distance", 12);
+        edited.set(options + "Rage-Boss-Bar", true);
+        edited.set(options + "Rage-Increase", 0.15);
+        edited.set(options + "MaxRageLevel", 1);
+        edited.set(options + "TreeFeller-Full-Durability", false);
+        Files.writeString(source.resolve("config.yml"), edited.saveToString());
+
+        ImportReport report = apply("en");
+
+        assertThat(report.imported()).containsExactly(
+            "enchantments/rage.yml: step {base: 0.1, per-level: 0.05} to {base: 0.15, per-level: 0.15}",
+            "enchantments/rage.yml: hits 5 to 1", "enchantments/rage.yml: display action_bar to boss_bar",
+            "enchantments/treefeller.yml: durability per_block to once",
+            "enchantments/wings.yml: enemy-radius 25 to 12", "enchantments/wings.yml: regions [] to [Free_Fly]",
+            "enchantments/wings.yml: worlds [world] to [hub, 'spawn world']");
+        assertThat(report.skipped()).isEmpty();
+        for (String id : OPTION_FILES) {
+            assertThat(loaded(id).id()).isEqualTo(id);
+        }
+        YamlConfiguration wings = StrictYaml.parse(Files.readString(data.resolve("enchantments/wings.yml")), "wings");
+        assertThat(wings.getMapList("triggers").getFirst().get("effects")).asString()
+            .contains("worlds=[hub, spawn world]", "regions=[Free_Fly]", "enemy-radius=12");
+        assertThat(apply("en").imported()).isEmpty();
     }
 
     private static final Set<String> SHIPPED_CATEGORIES = Set.of("common", "rare", "legendary", "mythical",

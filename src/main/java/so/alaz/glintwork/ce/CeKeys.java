@@ -85,8 +85,8 @@ final class CeKeys {
      * @param pattern the dotted path of the key, where {@code *} stands for one key
      * @param kind what the import does with the key
      * @param shape how its value is compared with its default
-     * @param absent the value CrazyEnchantments uses when the key is missing, as text, or {@code null} when a
-     *     missing key never counts as edited
+     * @param absent the value CrazyEnchantments uses when the key is missing, as text, with a list of names as its
+     *     items joined by commas, or {@code null} when a missing key never counts as edited
      * @param note the sentence a skipped line ends with, where {@link #ID} stands for the id of the category, or
      *     {@code null} for a key that gets no such line
      */
@@ -121,8 +121,8 @@ final class CeKeys {
             add(Kind.IMPORTED, Shape.VALUE, null, null, patterns);
         }
 
-        void importedIds(String... patterns) {
-            add(Kind.IMPORTED, Shape.IDS, null, null, patterns);
+        void importedIds(@Nullable String absent, String... patterns) {
+            add(Kind.IMPORTED, Shape.IDS, absent, null, patterns);
         }
 
         void importedText(String... patterns) {
@@ -224,7 +224,7 @@ final class CeKeys {
 
     private static Table blocks() {
         Table table = new Table();
-        table.importedIds("Block-List");
+        table.importedIds(null, "Block-List");
         return table;
     }
 
@@ -378,27 +378,24 @@ final class CeKeys {
         table.noted("Glintwork has no such switch.", OPTIONS + "Limit.Enable-SlotCrystal");
         table.noted("Glintwork always reads glintwork.limit.<n> and glintwork.base-limit.<n>.",
             OPTIONS + "Limit.Check-Perms");
-        String rage = "enchantments/rage.yml";
-        table.noted(hand("hits", rage), OPTIONS + "MaxRageLevel");
-        table.noted(hand("reset", rage), OPTIONS + "Break-Rage-On-Damage");
-        table.noted(hand("display", rage), OPTIONS + "Rage-Boss-Bar");
-        table.noted(hand("step", rage), OPTIONS + "Rage-Increase");
+        table.imported("4", OPTIONS + "MaxRageLevel");
+        table.imported("true", OPTIONS + "Break-Rage-On-Damage");
+        table.imported("false", OPTIONS + "Rage-Boss-Bar");
+        table.imported("0.1", OPTIONS + "Rage-Increase");
         table.noted("Glintwork has no switch for this. Books, the shop and the blacksmith stop at the highest level"
             + " of an enchantment, and an item that already holds a higher level keeps it. Kits imported from"
             + " GKitz.yml follow this value: with false their levels stop at MaxPower.",
             OPTIONS + "UnSafe-Enchantments");
-        table.noted(hand("durability", "enchantments/blast.yml"), OPTIONS + "Blast-Full-Durability");
-        table.noted(hand("durability", "enchantments/veinminer.yml"), OPTIONS + "VeinMiner-Full-Durability");
-        table.noted(hand("durability", "enchantments/treefeller.yml"), OPTIONS + "TreeFeller-Full-Durability");
+        table.imported("true", OPTIONS + "Blast-Full-Durability", OPTIONS + "VeinMiner-Full-Durability",
+            OPTIONS + "TreeFeller-Full-Durability");
         table.noted(NONE, OPTIONS + "Drop-Blocks-For-Blast", OPTIONS + "Drop-Blocks-For-VeinMiner",
             OPTIONS + "Lightning-Sound-Range", OPTIONS + "Wings.Clouds", OPTIONS + "Wings.Members-Can-Fly",
             OPTIONS + "Wings.Owners-Can-Fly");
         table.text(NONE, OPTIONS + "Ally-Mobs.*");
-        String wings = "enchantments/wings.yml";
-        table.noted(hand("enemy-radius", wings), OPTIONS + "Wings.Enemy-Toggle", OPTIONS + "Wings.Distance");
-        table.ids(hand("regions", wings), OPTIONS + "Wings.Regions");
-        table.ids(hand("worlds", wings), OPTIONS + "Wings.Worlds.Limitless-Flight-Worlds",
-            OPTIONS + "Wings.Worlds.Whitelisted");
+        table.imported("true", OPTIONS + "Wings.Enemy-Toggle");
+        table.imported("25", OPTIONS + "Wings.Distance");
+        table.importedIds(null, OPTIONS + "Wings.Regions");
+        table.importedIds("", OPTIONS + "Wings.Worlds.Limitless-Flight-Worlds", OPTIONS + "Wings.Worlds.Whitelisted");
         table.ids(NONE, OPTIONS + "Wings.Worlds.Blacklisted");
         table.unread(OPTIONS + "Enchant-Stacked-Items", OPTIONS + "EXP-Bug");
     }
