@@ -73,6 +73,7 @@ import so.alaz.glintwork.ce.CeItemSample;
 import so.alaz.glintwork.ce.CeReportFiles;
 import so.alaz.glintwork.ce.CeReportRun;
 import so.alaz.glintwork.ce.CeMirror;
+import so.alaz.glintwork.config.AcquisitionSettings;
 import so.alaz.glintwork.config.EconomySettings;
 import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.config.HeadsFile;
@@ -80,6 +81,7 @@ import so.alaz.glintwork.config.Settings;
 import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Catalog;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
+import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Originals;
 import so.alaz.glintwork.definition.ServerMaterials;
@@ -97,6 +99,8 @@ import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.drop.bukkit.FurnaceRecipes;
 import so.alaz.glintwork.drop.bukkit.PendingXpListener;
 import so.alaz.glintwork.drop.bukkit.RecipeListener;
+import so.alaz.glintwork.enchanter.AcquisitionDraw;
+import so.alaz.glintwork.enchanter.AcquisitionStats;
 import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.DustApply;
@@ -128,6 +132,8 @@ import so.alaz.glintwork.enchanter.SqlKitCooldowns;
 import so.alaz.glintwork.enchanter.TinkererNotice;
 import so.alaz.glintwork.enchanter.TinkererSale;
 import so.alaz.glintwork.enchanter.XpBottleRedeem;
+import so.alaz.glintwork.enchanter.bukkit.AcquisitionGifts;
+import so.alaz.glintwork.enchanter.bukkit.TableSource;
 import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.BuiltInConditions;
 import so.alaz.glintwork.engine.BuiltInEffects;
@@ -351,6 +357,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private @Nullable CeMirror mirror;
     private @Nullable CeSweeps ceSweeps;
     private final CeSweepStats ceSweepStats = new CeSweepStats();
+    private final AcquisitionStats acquisitionStats = new AcquisitionStats();
     private RecipeGuard recipeGuard;
 
     private final ErrorReports errors = new ErrorReports();
@@ -713,6 +720,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             .forEach(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
         tinkererRates.get().dustWarning()
             .ifPresent(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
+        acquisitionWarnings(settings.get().acquisition(), catalog.categories().ids(), catalog.enchantments())
+            .forEach(getLogger()::warning);
         infoFile.get().warnings().forEach(warning -> getLogger().warning(InfoFile.NAME + ": " + warning));
         headsFile.get().warnings().forEach(warning -> getLogger().warning(HeadsFile.NAME + ": " + warning));
         EntityThread entity = EntityThread.on(scheduler, getServer());
@@ -749,6 +758,10 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
             new ShopTableListener(() -> settings.get().shop(), standby::active, shop, shopGuard), this);
         LostBookItems lostBooks = new LostBookItems(new LostBookData(ceFormat), catalog::categories, messages);
+        AcquisitionGifts gifts = new AcquisitionGifts(books, lostBooks, messages);
+        Supplier<AcquisitionSettings> acquisition = () -> settings.get().acquisition();
+        getServer().getPluginManager().registerEvents(new TableSource(acquisition, catalog::categories,
+            catalog::enchantments, chances, standby::active, enchanter, gifts, acquisitionStats, random), this);
         LostBookEffects lostBookEffects = new LostBookEffects(() -> settings.get().lostBooks(), catalog::categories);
         LostBookOpen<ItemStack> lostBookOpen = new LostBookOpen<>(catalog::categories, catalog::enchantments,
             books::create, exchanges::run, shopGuard, random,
@@ -981,8 +994,11 @@ public final class GlintworkPlugin extends JavaPlugin {
                     configProblems.add(ConfigLoader.FILE_NAME + ": " + failure.getMessage());
                 }
                 boolean chancesOnDisk = onDisk.books().chances();
-                List<String> problems = fileProblems(catalog, kitStore, onDisk.enchant());
+                Catalog.Checked checked = catalog.check();
+                List<String> problems = fileProblems(checked, kitStore, onDisk.enchant());
                 problems.addAll(configProblems);
+                problems.addAll(acquisitionWarnings(onDisk.acquisition(), catalog.categoryIdsOnDisk(),
+                    checked.enchantments()));
                 try {
                     ShopFile.read(shopYaml.load(), ShopFile.NAME, shopCategories, catalog.categoryIdsOnDisk(),
                         ShopLayouts.ITEM).warnings().forEach(warning -> problems.add(ShopFile.NAME + ": " + warning));
@@ -1030,6 +1046,10 @@ public final class GlintworkPlugin extends JavaPlugin {
                     getLogger().warning(ALLOW_WARNING);
                 }
                 boolean catalogLoaded = catalog.reload();
+                if (settingsLoaded || catalogLoaded) {
+                    acquisitionWarnings(settings.get().acquisition(), catalog.categories().ids(),
+                        catalog.enchantments()).forEach(getLogger()::warning);
+                }
                 boolean kitsLoaded = kitStore.reload();
                 messages.reload();
                 boolean shopLoaded = shopFile.reload();
@@ -1194,16 +1214,27 @@ public final class GlintworkPlugin extends JavaPlugin {
      * The error and warning lines of the enchantment files and the kit files as they now read. The kits are checked
      * against the enchantments and the item groups a reload would leave in effect.
      *
+     * @param checked what {@link Catalog#check()} read of the enchantment, group and category files
      * @param limits the rules of {@code config.yml} the kits are checked against
      */
-    private static List<String> fileProblems(Catalog catalog, @Nullable KitStore kits, EnchantSettings limits) {
-        Catalog.Checked checked = catalog.check();
+    private static List<String> fileProblems(Catalog.Checked checked, @Nullable KitStore kits,
+                                             EnchantSettings limits) {
         List<String> problems = new ArrayList<>(checked.lines());
         if (kits != null) {
             problems.addAll(kits.validate(new Eligibility(checked::enchantments, checked::groups, () -> limits,
                 line -> { })));
         }
         return problems;
+    }
+
+    /**
+     * The warnings of the vanilla sources of {@code acquisition} that are on, as {@code config.yml} lines, judged
+     * against {@code categories} and {@code enchantments} of one view: the catalog in effect, or the files on disk.
+     */
+    private static List<String> acquisitionWarnings(AcquisitionSettings acquisition, Set<String> categories,
+                                                    EnchantmentRegistry enchantments) {
+        return acquisition.warnings(categories, AcquisitionDraw.offers(categories, enchantments)).stream()
+            .map(line -> ConfigLoader.FILE_NAME + ": " + line).toList();
     }
 
     private static boolean denied(Player player, String id) {
@@ -1252,7 +1283,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 new DiagnosticReport.Line("Item groups", Integer.toString(catalog.groups().ids().size())),
                 new DiagnosticReport.Line("Categories", Integer.toString(catalog.categories().ids().size()))))
             .section("File errors", () -> {
-                List<String> problems = fileProblems(catalog, kits, settings.get().enchant());
+                List<String> problems = fileProblems(catalog.check(), kits, settings.get().enchant());
                 return problems.isEmpty() ? List.of(DiagnosticReport.Line.of("None"))
                     : problems.stream().limit(DiagnosticReport.MAX_LINES).map(DiagnosticReport.Line::of).toList();
             })
@@ -1283,6 +1314,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 }
                 return lines;
             })
+            .section("Acquisition", acquisitionStats::lines)
             .section("Protection", protection::lines)
             .section("Relations", relationProvider::lines)
             .section("Mining", mining::lines)

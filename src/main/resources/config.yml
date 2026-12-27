@@ -232,6 +232,34 @@ shop:
     protection-crystal: {enabled: true, cost: 40, currency: xp_levels}
     scrambler: {enabled: true, cost: 25, currency: xp_levels}
 
+# Vanilla ways to find Glintwork books: the enchanting table. Every source is off until you set its enabled to
+# true, and a config.yml without this section has every source off. The enchanting table asks for the permission
+# glintwork.player.acquisition.enchanting-table, which every player has unless you take it away. No source gives
+# anything while CrazyEnchantments is on the server. The keys the sources share:
+#   chance:  the percent chance of one roll, 0 to 100 with at most two decimals; 0.5 is one roll in 200
+#   gives:   book, an enchantment book whose level, success and destroy are drawn as the shop draws them, or
+#            lost-book, a lost book of the category
+#   worlds:  the worlds where the source works, by name; * stands for any run of characters, so "*" is all
+#   weights: how often each category is given, as shares of the sum of the numbers. The numbers here give common
+#            60 times in 100, rare 25, legendary 9, glintwork 5 and mythical once. A category that is not listed,
+#            has 0, or has no enabled enchantment is never given, and the others keep their shares.
+# This is read again at /glintwork reload.
+acquisition:
+  # The enchanting table: one roll each time a survival or adventure player enchants with the third button, the
+  # one that costs three levels and three lapis, when it asks for min-cost levels or more. While
+  # shop.enchanting-table is on, a player reaches the table by sneaking. gives can also be enchantment: one
+  # Glintwork enchantment that fits the item and that it does not hold yet goes on it beside the vanilla ones,
+  # under the limit and the other rules of enchanting, and the levels it holds never change. An item that no
+  # enchantment of the drawn category fits, and a book, get a book of that category in the player's inventory
+  # instead.
+  enchanting-table:
+    enabled: false
+    chance: 5
+    min-cost: 30
+    gives: enchantment
+    worlds: ["*"]
+    weights: {common: 60, rare: 25, legendary: 9, mythical: 1, glintwork: 5}
+
 # The enchantment info that /glintwork info, /glintwork list and the info menu show. Its layout is in
 # menus/info.yml.
 info:

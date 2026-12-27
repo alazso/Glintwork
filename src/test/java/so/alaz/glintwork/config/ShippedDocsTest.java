@@ -809,6 +809,35 @@ class ShippedDocsTest {
                 + " a wait.");
     }
 
+    @Test
+    void thePluginPutsTheAcquisitionSectionOfTheDiagnosticsRightAfterTheKitsSection() throws IOException {
+        String plugin = read("src/main/java/so/alaz/glintwork/GlintworkPlugin.java");
+        int kits = plugin.indexOf(".section(\"Kits\"");
+        int acquisition = plugin.indexOf(".section(\"Acquisition\", acquisitionStats::lines)");
+        assertThat(kits).isNotNegative();
+        assertThat(acquisition).isGreaterThan(kits).isLessThan(plugin.indexOf(".section(\"Protection\""));
+        assertThat(plugin.substring(kits + 1, acquisition)).doesNotContain(".section(");
+    }
+
+    @Test
+    void theConfigSaysEverySourceIsOffAndNamesItsPermission() throws IOException {
+        String text = comments("src/main/resources/config.yml");
+        String section = text.substring(text.indexOf("Vanilla ways to find Glintwork books"),
+            text.indexOf("\ninfo:"));
+
+        assertThat(section).contains("is off until you set its enabled to true")
+            .contains("a config.yml without this section has every source off")
+            .contains("glintwork.player.acquisition.").contains("/glintwork reload")
+            .doesNotContain("\u2014").doesNotContain("\u2013");
+    }
+
+    @Test
+    void theConfigSaysTheTableRollsOnTheThirdButtonAndNeverWritesABook() throws IOException {
+        assertThat(comments("src/main/resources/config.yml")).contains("third button")
+            .contains("and a book, get a book")
+            .contains("While shop.enchanting-table is on, a player reaches the table by sneaking.");
+    }
+
     /** The description of the enchantment {@code id} in the shipped English language file. */
     private static String description(String id) {
         return YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml").toFile())

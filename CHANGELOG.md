@@ -110,6 +110,26 @@ All notable changes to Glintwork are documented here. The format follows
   wearer fly anywhere in the worlds it names. As for every key, a value equal to the
   CrazyEnchantments default is left alone, and each file an apply changes is first copied to
   `backups/import`. `Wings.Worlds.Blacklisted` is still not imported.
+- Glintwork enchantments and books can come from the enchanting table, off by default. With
+  `acquisition.enchanting-table.enabled: true` in `config.yml`, an enchant with the third
+  button of the table, at a cost of 30 levels or more, has a 5% chance to also put one
+  Glintwork enchantment on the item, chosen among those that fit it under the limit,
+  conflicts and permissions and that it does not hold yet, so the levels it holds never
+  change. When none of the drawn category fits, and when the item is a book, the player
+  gets an enchantment book of that category instead. `gives: book` or `gives: lost-book`
+  always gives a book or a lost book. A book goes in the inventory, or at the player's feet
+  when the inventory is full. `chance` and `min-cost` set the chance and the lowest cost,
+  `weights` how often each category comes, from common 60 to mythical 1 in 100, and
+  `worlds` where the source works. Only survival and adventure players roll, once for each
+  enchant with that button, which costs nothing more than its three levels and three lapis,
+  and the player needs `glintwork.player.acquisition.enchanting-table`, which every player
+  has. Nothing is given while CrazyEnchantments is on the server. A `config.yml` without
+  the `acquisition` section keeps every source off: copy the section from the shipped file
+  to turn one on. The server log and `/glintwork validate` warn about weights for a
+  category that does not exist or has no enabled enchantment, and about weights that leave
+  no category, and `/glintwork diagnostics` counts the rolls and what they gave. The
+  section is read again at `/glintwork reload`. New texts in `lang/en.yml` are added to an
+  existing file.
 
 ### Changed
 - `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"

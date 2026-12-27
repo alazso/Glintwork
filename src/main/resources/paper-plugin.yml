@@ -162,6 +162,7 @@ permissions:
       glintwork.player.limit: true
       glintwork.player.blacksmith: true
       glintwork.player.kits: true
+      glintwork.player.acquisition.enchanting-table: true
   glintwork.player.help:
     description: Lets /glintwork help list the subcommands the sender may use.
     default: true
@@ -200,6 +201,9 @@ permissions:
     default: true
   glintwork.player.blacksmith:
     description: Lets a player open the blacksmith with /glintwork blacksmith or the shop and combine items in it.
+    default: true
+  glintwork.player.acquisition.enchanting-table:
+    description: Lets an enchanting table give a player Glintwork enchantments and books while acquisition.enchanting-table is on.
     default: true
   glintwork.bypass.policy:
     description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.
