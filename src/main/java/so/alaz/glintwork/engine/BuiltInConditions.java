@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import org.bukkit.entity.LivingEntity;
+import org.jspecify.annotations.Nullable;
 
 /** The condition types that ship with the plugin. */
 public final class BuiltInConditions {
@@ -84,8 +85,7 @@ public final class BuiltInConditions {
             options.get(entityTypes).contains(host.type(target)));
         conditions.register(Types.condition("target_type", "Holds when the target is one of the listed entity types.",
             OptionSchema.of(victim, entityTypes), (activation, options) -> {
-                // A carried type stands for a target the thread may not own, so it is tested before resolving one.
-                String carried = targets.find(options.get(victim)).map(target -> target.type(activation)).orElse(null);
+                String carried = carried(targets, victim, activation, options);
                 return carried == null ? resolved.test(activation, options)
                     : options.get(entityTypes).contains(carried);
             }));
@@ -112,6 +112,41 @@ public final class BuiltInConditions {
                 .map(type -> host.typeIn(type, options.get(blockGroups)))
                 .orElseGet(() -> activation.get(Keys.BLOCK)
                     .filter(block -> host.blockIn(block, options.get(blockGroups))).isPresent())));
+
+        Option<List<String>> entityGroups = Option.required("groups",
+            OptionTypes.choices("an entity group", names.entityGroups()), "The entity groups, such as nether_mobs.");
+        Option<Boolean> outside = Option.optional("outside", OptionTypes.bool(), false,
+            "Whether it holds for a target in none of the groups instead.");
+        Option<Boolean> riders = Option.optional("riders", OptionTypes.bool(), false,
+            "Whether a target that an entity of the groups rides counts as in them too.");
+        conditions.register(Types.condition("entity_group",
+            "Holds when the target is of an entity type in one of the listed entity groups of groups.yml, or in none"
+                + " of them when outside is true. A mob counts by its type, wherever it is. With riders true, a target"
+                + " that an entity of the groups rides, such as a horse with a player on it, counts as in them too. It"
+                + " never holds when the trigger has no such target, or when the target is run by another thread and"
+                + " the trigger does not carry its type.",
+            OptionSchema.of(victim, entityGroups, outside, riders), (activation, options) -> {
+                List<String> listed = options.get(entityGroups);
+                String type = carried(targets, victim, activation, options);
+                LivingEntity target = null;
+                if (type == null) {
+                    target = BuiltInTargets.resolve(host, targets, victim, activation, options);
+                    if (target == null) {
+                        return false;
+                    }
+                    type = host.type(target);
+                }
+                boolean in = host.entityIn(type, listed);
+                if (!in && options.get(riders)) {
+                    if (target == null) {
+                        activation.note("The " + activation.trigger() + " trigger carries only the type of the "
+                            + options.get(victim) + ", so its riders were not read.");
+                    } else {
+                        in = host.riderTypes(target).stream().anyMatch(rider -> host.entityIn(rider, listed));
+                    }
+                }
+                return in != options.get(outside);
+            }));
 
         conditions.register(Types.condition("friendly",
             "Holds when the target is a friend of the wearer, such as a player on a scoreboard team with them.",
@@ -146,6 +181,15 @@ public final class BuiltInConditions {
                 }
                 return why == null;
             }));
+    }
+
+    /**
+     * The entity type the trigger carried for the target {@code option} names, or {@code null} when it carried none.
+     * A carried type stands for a target the thread may not own, so a condition tests it before resolving one.
+     */
+    private static @Nullable String carried(TypeRegistry<Target> targets, Option<String> option,
+                                            Activation activation, Options options) {
+        return targets.find(options.get(option)).map(target -> target.type(activation)).orElse(null);
     }
 
     private static BiPredicate<Activation, Options> on(Host host, TypeRegistry<Target> targets,

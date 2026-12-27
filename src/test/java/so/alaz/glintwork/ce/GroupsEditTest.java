@@ -31,6 +31,17 @@ class GroupsEditTest {
         }
     }
 
+    /**
+     * {@code text} with {@code lines} put in front of the comment that opens its section {@code entity-groups}, which
+     * it holds once. In the shipped file that is the end of the section {@code block-groups}.
+     */
+    static String beforeEntityGroups(String text, String lines) {
+        String entities = "\n# The mobs and other entities";
+        int at = text.indexOf(entities);
+        assertThat(at).as("the comment that opens entity-groups").isPositive().isEqualTo(text.lastIndexOf(entities));
+        return text.substring(0, at) + lines + text.substring(at);
+    }
+
     /** The groups of {@code text}, which must load. */
     static ItemGroups groups(String text) {
         try {
@@ -172,6 +183,22 @@ class GroupsEditTest {
         assertThat(GroupsEdit.add(twice, "ores", "materials", List.of("stick"))).isEmpty();
     }
 
+    @Test
+    void anItemEditAndABlockEditLeaveTheEntityGroupsAsTheyWere() {
+        String entities = SHIPPED.substring(SHIPPED.indexOf("\n# The mobs and other entities"));
+        String without = SHIPPED.replace("  # What Blast breaks: natural stone of the three dimensions, terracotta and"
+            + " the ores.\n" + BLAST, "");
+        String named = SHIPPED.replace("entity-groups:\n", "entity-groups:\n  bow:\n    types: [skeleton]\n");
+
+        assertThat(add(SHIPPED, "bow", "materials", "stick")).endsWith(entities);
+        assertThat(add(SHIPPED, "armor", "exclude", "stick")).endsWith(entities);
+        assertThat(replace(SHIPPED, "stone", "obsidian")).endsWith(entities);
+        assertThat(replace(without, "stone", "obsidian")).endsWith(entities);
+        assertThat(add(named, "bow", "materials", "stick")).isEqualTo(
+            named.replace("materials: [bow]", "materials: [bow, stick]"));
+        assertThat(groups(add(named, "bow", "materials", "stick")).entities("bow")).containsExactly("skeleton");
+    }
+
     /** The groups of {@code text}, which must load, with their block groups as a server with blocks has them. */
     private static ItemGroups blocks(String text) {
         try {
@@ -235,7 +262,7 @@ class GroupsEditTest {
         assertThat(without).isNotEqualTo(SHIPPED);
 
         assertThat(replace(without, "stone", "obsidian"))
-            .isEqualTo(without + "  blast_blocks:\n    materials: [stone, obsidian]\n");
+            .isEqualTo(beforeEntityGroups(without, "  blast_blocks:\n    materials: [stone, obsidian]\n"));
         assertThat(replace("groups:\n  a:\n    materials: [stick]\nblock-groups:\n# none yet\n", "stone"))
             .isEqualTo("groups:\n  a:\n    materials: [stick]\nblock-groups:\n  blast_blocks:\n"
                 + "    materials: [stone]\n# none yet\n");

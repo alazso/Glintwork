@@ -50,8 +50,10 @@ class KitExampleTest {
         YamlConfiguration groups = StrictYaml.parse(KitFixtures.shipped("groups.yml"), "groups.yml");
         Set<String> groupIds = groups.getConfigurationSection("groups").getKeys(false);
         YamlConfiguration categories = StrictYaml.parse(KitFixtures.shipped("categories.yml"), "categories.yml");
+        Set<String> entityGroupIds = groups.getConfigurationSection(ItemGroups.ENTITY_GROUPS).getKeys(false);
         DefinitionParser parser = new DefinitionParser(ShippedTypes.of(groupIds), () -> new Vocabulary(groupIds,
-            ShippedTypes.BLOCK_GROUPS, categories.getConfigurationSection("categories").getKeys(false)));
+            ShippedTypes.BLOCK_GROUPS, categories.getConfigurationSection("categories").getKeys(false),
+            entityGroupIds));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
         for (String file : KitFixtures.shipped("enchantments/index.txt").lines().filter(line -> !line.isBlank())
             .toList()) {

@@ -8,15 +8,24 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Camel;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Horse;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.potion.PotionEffect;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.engine.Host.Standing;
 import so.alaz.taffy.platform.Scheduler;
 
@@ -139,5 +148,59 @@ class BukkitHostTest {
         assertThat(host.character(npc)).isTrue();
         assertThat(host.character(guard)).isTrue();
         assertThat(host.character(mock(Player.class))).isFalse();
+    }
+
+    @Test
+    void anEntityTypeIsInAnEntityGroupInEffectThatHoldsIt() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("groups:\n  sword: {materials: [diamond_sword]}\nentity-groups:\n"
+            + "  nether_mobs: {types: [blaze, ghast]}\n  end_mobs: {types: [enderman]}\n");
+        ItemGroups groups = ItemGroups.read(yaml, "groups.yml", new TestMaterials());
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> groups, id -> null);
+
+        assertThat(host.entityIn("blaze", List.of("nether_mobs"))).isTrue();
+        assertThat(host.entityIn("enderman", List.of("nether_mobs", "end_mobs"))).isTrue();
+        assertThat(host.entityIn("zombie", List.of("nether_mobs", "end_mobs"))).isFalse();
+        assertThat(host.entityIn("blaze", List.of("end_mobs"))).isFalse();
+        assertThat(host.entityIn("blaze", List.of("overworld_mobs"))).isFalse();
+        assertThat(host.entityIn("blaze", List.of())).isFalse();
+    }
+
+    /** A mock of {@code type} whose entity type is {@code kind}, ridden by {@code riders}. */
+    private static <T extends Entity> T ridden(Class<T> type, EntityType kind, Entity... riders) {
+        T entity = mock(type);
+        when(entity.getType()).thenReturn(kind);
+        when(entity.getPassengers()).thenReturn(List.of(riders));
+        return entity;
+    }
+
+    @Test
+    void theRidersOfAnEntityAreItsPassengersAndTheirsEachBeforeItsOwnRiders() {
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null, id -> null);
+        Horse horse = ridden(Horse.class, EntityType.HORSE,
+            ridden(Player.class, EntityType.PLAYER, ridden(ArmorStand.class, EntityType.ARMOR_STAND)));
+        Camel camel = ridden(Camel.class, EntityType.CAMEL,
+            ridden(Player.class, EntityType.PLAYER, ridden(ArmorStand.class, EntityType.ARMOR_STAND)),
+            ridden(Zombie.class, EntityType.ZOMBIE));
+
+        assertThat(host.riderTypes(horse)).containsExactly("player", "armor_stand");
+        assertThat(host.riderTypes(camel)).containsExactly("player", "armor_stand", "zombie");
+        assertThat(host.riderTypes(ridden(Zombie.class, EntityType.ZOMBIE))).isEmpty();
+        assertThat(host.riderTypes(mock(Zombie.class))).isEmpty();
+    }
+
+    @Test
+    void theRidersAreReadAtMostEightDeep() {
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null, id -> null);
+        List<EntityType> chain = List.of(EntityType.CHICKEN, EntityType.PIG, EntityType.COW, EntityType.SHEEP,
+            EntityType.ZOMBIE, EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.SLIME,
+            EntityType.WITCH);
+        Entity top = ridden(Entity.class, chain.getLast());
+        for (EntityType kind : chain.reversed().subList(1, chain.size())) {
+            top = ridden(Entity.class, kind, top);
+        }
+
+        assertThat(host.riderTypes(ridden(Camel.class, EntityType.CAMEL, top)))
+            .containsExactly("chicken", "pig", "cow", "sheep", "zombie", "skeleton", "creeper", "spider");
     }
 }

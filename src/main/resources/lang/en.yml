@@ -1108,6 +1108,9 @@ enchant:
   adrenaline:
     name: "Adrenaline"
     description: "Being hit at 2 hearts or less may give a burst of Speed, longer with each level."
+  allure:
+    name: "Allure"
+    description: "A hit on a mob may pull it toward the attacker instead of pushing it away, more often with each level."
   angel:
     name: "Angel"
     description: "Friends within 5 blocks get Regeneration, one block farther with each level. The wearer gets none."
@@ -1189,12 +1192,18 @@ enchant:
   doctor:
     name: "Doctor"
     description: "An arrow or trident that flies through a friend heals them 1 heart, and half a heart more per level."
+  double_catch:
+    name: "Double Catch"
+    description: "A caught fish may come up as two, more often with each level."
   doubledamage:
     name: "DoubleDamage"
     description: "A hit may deal double damage."
   drunk:
     name: "Drunk"
     description: "Strength, Mining Fatigue and Slowness while worn."
+  ender_bane:
+    name: "Ender Bane"
+    description: "A hit on a mob of the End deals 20% more damage, 20% more with each level."
   enlightened:
     name: "Enlightened"
     description: "Being hit may heal the wearer."
@@ -1309,6 +1318,9 @@ enchant:
   necromancer:
     name: "Necromancer"
     description: "When you are hit, 2 zombies fight your attacker for 30 seconds, 2 more with each level."
+  nether_bane:
+    name: "Nether Bane"
+    description: "A hit on a mob of the Nether deals 20% more damage, 20% more with each level."
   ninja:
     name: "Ninja"
     description: "Health Boost and Speed while worn."

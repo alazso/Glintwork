@@ -12,8 +12,10 @@ import java.util.Set;
  * @param groups the ids of the item groups
  * @param blockGroups the ids of the block groups
  * @param categories the ids of the categories
+ * @param entityGroups the ids of the entity groups
  */
-public record Vocabulary(Set<String> groups, Set<String> blockGroups, Set<String> categories) {
+public record Vocabulary(Set<String> groups, Set<String> blockGroups, Set<String> categories,
+                         Set<String> entityGroups) {
 
     private static final ThreadLocal<Vocabulary> PARSING = new ThreadLocal<>();
 
@@ -22,11 +24,17 @@ public record Vocabulary(Set<String> groups, Set<String> blockGroups, Set<String
         groups = Set.copyOf(groups);
         blockGroups = Set.copyOf(blockGroups);
         categories = Set.copyOf(categories);
+        entityGroups = Set.copyOf(entityGroups);
     }
 
-    /** The ids of the item groups and block groups of {@code groups}, and of {@code categories}. */
+    /** A vocabulary with no entity groups. */
+    public Vocabulary(Set<String> groups, Set<String> blockGroups, Set<String> categories) {
+        this(groups, blockGroups, categories, Set.of());
+    }
+
+    /** The ids of the item, block and entity groups of {@code groups}, and of {@code categories}. */
     public static Vocabulary of(ItemGroups groups, Categories categories) {
-        return new Vocabulary(groups.ids(), groups.blockIds(), categories.ids());
+        return new Vocabulary(groups.ids(), groups.blockIds(), categories.ids(), groups.entityIds());
     }
 
     /**

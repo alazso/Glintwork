@@ -1,0 +1,15 @@
+# A hit on a mob of the End deals 20% more damage, 20% more with each level. The mobs are the entity group end_mobs
+# of groups.yml: endermen, endermites, shulkers and the Ender Dragon, each by its type wherever it is. The share is of
+# the whole hit, so it grows with Sharpness, a critical hit and a charged swing, and the enchantment can sit beside
+# Sharpness, which Smite cannot. A hit on the body of the dragon, which the dragon takes reduced, gains the same share
+# of what is left. Only the mob a swing hits counts, not those its sweep reaches, and a hit on a player is not changed.
+config-version: 1
+max-level: 3
+groups: [sword, axe]
+categories: [glintwork]
+triggers:
+  - trigger: melee_hit
+    conditions:
+      - {type: entity_group, groups: [end_mobs]}
+    effects:
+      - {type: damage_multiply, factor: {base: 1.2, per-level: 0.2}}

@@ -70,6 +70,16 @@ public final class BlacksmithFixtures {
                 public Optional<Set<String>> blockTag(String name) {
                     return Optional.empty();
                 }
+
+                @Override
+                public Set<String> entities() {
+                    return Set.of();
+                }
+
+                @Override
+                public Optional<Set<String>> entityTag(String name) {
+                    return Optional.empty();
+                }
             });
         } catch (Exception failure) {
             throw new IllegalStateException(failure);

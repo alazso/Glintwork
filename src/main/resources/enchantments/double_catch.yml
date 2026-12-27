@@ -1,0 +1,15 @@
+# A caught cod, salmon, pufferfish or tropical fish may come up as two: a chance of 10%, 10% more with each level.
+# Treasure and junk never come up twice, and neither does a fish with a name, enchantments or another plugin's data,
+# nor an item on the ground that the hook pulls in. The second fish is part of the caught item, so the experience of
+# the catch and the wear of the rod stay as they are, and a reel that a plugin cancels brings up neither. A rod in
+# either hand counts, whichever of the two is cast. To double other caught items, change items.
+config-version: 1
+max-level: 3
+groups: [fishing_rod]
+slots: [main_hand, off_hand]
+categories: [glintwork]
+triggers:
+  - trigger: fish
+    chance: {base: 10, per-level: 10}
+    effects:
+      - {type: double_catch, items: [cod, salmon, pufferfish, tropical_fish]}

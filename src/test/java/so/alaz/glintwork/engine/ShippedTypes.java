@@ -5,7 +5,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.CatchEffects;
 import so.alaz.glintwork.drop.DeathEffects;
 import so.alaz.glintwork.drop.DropEffects;
 import so.alaz.glintwork.drop.DropStats;
@@ -52,6 +54,8 @@ public final class ShippedTypes {
     /** The block groups of the shipped {@code groups.yml}. */
     public static final Set<String> BLOCK_GROUPS = Set.of("ores", "tree_logs", "fungus_stems", "tree_leaves",
         "fungus_caps", "blast_blocks", "farm_crops", "tillable", "soil", "glass");
+    /** The entity groups of the shipped {@code groups.yml}. */
+    public static final Set<String> ENTITY_GROUPS = Set.of("end_mobs", "nether_mobs", "allure_spared");
     /** The potion effects the shipped files may name. */
     public static final List<String> POTIONS = List.of("night_vision", "health_boost", "poison", "water_breathing",
         "fire_resistance", "speed", "strength", "resistance", "slowness", "mining_fatigue", "jump_boost", "haste",
@@ -67,7 +71,8 @@ public final class ShippedTypes {
 
     /**
      * The registries with every built-in type, as the plugin registers them, over a host that only records. A file
-     * may name the block groups of the parse in progress, as in the plugin, and {@link #BLOCK_GROUPS} outside one.
+     * may name the block and entity groups of the parse in progress, as in the plugin, and {@link #BLOCK_GROUPS}
+     * and {@link #ENTITY_GROUPS} outside one.
      *
      * @param groups the ids of the item groups a condition may name
      */
@@ -78,7 +83,9 @@ public final class ShippedTypes {
         Names names = new Names(() -> POTIONS, () -> List.of("zombie", "player"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
             () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups,
-            () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElse(BLOCK_GROUPS));
+            () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElse(BLOCK_GROUPS),
+            () -> Vocabulary.parsing().map(Vocabulary::entityGroups).orElse(ENTITY_GROUPS),
+            () -> new TestMaterials().items());
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
@@ -111,6 +118,7 @@ public final class ShippedTypes {
             }
         };
         DropEffects.register(types, scripted, dropStats, new PendingXp(dropStats), new FakeBreakXp());
+        CatchEffects.register(types, names);
         DeathEffects.register(types, scripted, () -> new HeadTable(Map.of()));
         PvpEffects.register(types, names, new PvpEffects.Context(new FakePvp(host.calls), () -> ItemGroups.EMPTY,
             scripted, new PvpStats()));

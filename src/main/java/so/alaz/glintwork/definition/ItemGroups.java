@@ -1,6 +1,7 @@
 package so.alaz.glintwork.definition;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -25,12 +26,15 @@ import so.alaz.taffy.config.ConfigReader;
 
 /**
  * The groups of {@code groups.yml}: the item groups under {@code groups}, each a named set of item types that
- * enchantment definitions refer to, and the block groups under {@code block-groups}, each a named set of block types
- * the mining effects break. Immutable.
+ * enchantment definitions refer to, the block groups under {@code block-groups}, each a named set of block types
+ * the mining effects break, and the entity groups under {@code entity-groups}, each a named set of entity types the
+ * conditions of mob enchantments count. Immutable.
  *
  * <p>An item group lists item types under {@code materials}, item tags under {@code tags} and other item groups
  * under {@code include}, and takes item types out again under {@code exclude}. A block group does the same with
- * block types, block tags and other block groups.
+ * block types, block tags and other block groups. An entity group lists entity types under {@code types}, entity
+ * type tags under {@code tags} and other entity groups under {@code include}, and takes entity types out again under
+ * {@code exclude}.
  */
 public final class ItemGroups {
 
@@ -38,30 +42,37 @@ public final class ItemGroups {
     public static final String VERSION_KEY = "config-version";
     /** The key that holds the block groups. */
     public static final String BLOCK_GROUPS = "block-groups";
+    /** The key that holds the entity groups. */
+    public static final String ENTITY_GROUPS = "entity-groups";
     /** No group at all. */
-    public static final ItemGroups EMPTY = new ItemGroups(Map.of(), Map.of(), Map.of(), Set.of());
+    public static final ItemGroups EMPTY = new ItemGroups(Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), Set.of());
 
     private static final String ITEM_GROUPS = "groups";
-    private static final List<String> KEYS = List.of("materials", "tags", "include", "exclude");
+    private static final List<String> SECTIONS = List.of(ITEM_GROUPS, BLOCK_GROUPS, ENTITY_GROUPS, VERSION_KEY);
 
     private final Map<String, Set<String>> groups;
     private final Map<String, Set<String>> included;
     private final Map<String, Set<String>> blockGroups;
     private final Set<String> defaulted;
+    private final Map<String, Set<String>> entityGroups;
+    private final Set<String> defaultedEntities;
 
     private ItemGroups(Map<String, Set<String>> groups, Map<String, Set<String>> included,
-                       Map<String, Set<String>> blockGroups, Set<String> defaulted) {
+                       Map<String, Set<String>> blockGroups, Set<String> defaulted,
+                       Map<String, Set<String>> entityGroups, Set<String> defaultedEntities) {
         this.groups = Collections.unmodifiableMap(groups);
         this.included = Collections.unmodifiableMap(included);
         this.blockGroups = Collections.unmodifiableMap(blockGroups);
         this.defaulted = Collections.unmodifiableSet(defaulted);
+        this.entityGroups = Collections.unmodifiableMap(entityGroups);
+        this.defaultedEntities = Collections.unmodifiableSet(defaultedEntities);
     }
 
     /**
      * Reads the groups of a parsed {@code groups.yml} without defaults.
      *
      * @param fileName the name of the file, for the problems
-     * @param source the item and block types and tags of the server
+     * @param source the item, block and entity types and tags of the server
      * @throws ConfigLoadException when the file has an error, with every error as a problem that names its path
      */
     public static ItemGroups read(YamlConfiguration yaml, String fileName, MaterialSource source)
@@ -70,18 +81,19 @@ public final class ItemGroups {
     }
 
     /**
-     * Reads the groups of a parsed {@code groups.yml}. Each block group of {@code defaults} that the file does not
-     * define is read as if the file held it, and listed by {@link #defaulted()}. The file on disk is not changed;
-     * {@code yaml} is.
+     * Reads the groups of a parsed {@code groups.yml}. Each block group and each entity group of {@code defaults}
+     * that the file does not define is read as if the file held it, and listed by {@link #defaulted()} or
+     * {@link #defaultedEntities()}. The file on disk is not changed; {@code yaml} is.
      *
      * @param fileName the name of the file, for the problems
-     * @param source the item and block types and tags of the server
+     * @param source the item, block and entity types and tags of the server
      * @param defaults the {@code groups.yml} of the plugin jar, or {@code null} for no defaults
      * @throws ConfigLoadException when the file has an error, with every error as a problem that names its path
      */
     public static ItemGroups read(YamlConfiguration yaml, String fileName, MaterialSource source,
                                   @Nullable YamlConfiguration defaults) throws ConfigLoadException {
-        Set<String> defaulted = defaults == null ? Set.of() : fill(yaml, defaults);
+        Set<String> defaulted = defaults == null ? Set.of() : fill(yaml, defaults, BLOCK_GROUPS);
+        Set<String> defaultedEntities = defaults == null ? Set.of() : fill(yaml, defaults, ENTITY_GROUPS);
         ConfigReader reader = new ConfigReader(yaml, fileName, line -> { });
         reader.value(VERSION_KEY);
         Set<String> names = reader.children(ITEM_GROUPS);
@@ -91,30 +103,15 @@ public final class ItemGroups {
         Map<String, Entry> entries = entries(reader, Kind.ITEM, names, source);
         Map<String, Set<String>> resolved = resolveAll(reader, Kind.ITEM, entries);
 
-        Map<String, Set<String>> blocks = new LinkedHashMap<>();
-        Object section = reader.value(BLOCK_GROUPS);
-        if (section != null && !(section instanceof ConfigurationSection)) {
-            reader.error(BLOCK_GROUPS, "is " + ConfigReader.describe(section) + ", which is not a group of keys",
-                "put block groups beneath it");
-        } else if (section != null) {
-            blocks = resolveAll(reader, Kind.BLOCK, entries(reader, Kind.BLOCK, reader.children(BLOCK_GROUPS),
-                source));
-        }
+        Map<String, Set<String>> blocks = section(reader, Kind.BLOCK, source);
+        Map<String, Set<String>> entities = section(reader, Kind.ENTITY, source);
 
-        List<String> known = new ArrayList<>(KEYS);
-        known.add(ITEM_GROUPS);
-        known.add(BLOCK_GROUPS);
-        known.add(VERSION_KEY);
-        Strict.rejectUnreadKeys(reader, known);
+        Strict.rejectUnreadKeys(reader, ItemGroups::keys);
         empty(reader, Kind.ITEM, resolved);
         empty(reader, Kind.BLOCK, blocks);
-        for (String id : defaulted) {
-            String path = BLOCK_GROUPS + "." + id;
-            if (failed(reader, path)) {
-                reader.error(path, "comes from the plugin's defaults because " + fileName + " does not define it",
-                    "add " + path + " to " + fileName + " and set it yourself");
-            }
-        }
+        empty(reader, Kind.ENTITY, entities);
+        fromDefaults(reader, Kind.BLOCK, defaulted, fileName);
+        fromDefaults(reader, Kind.ENTITY, defaultedEntities, fileName);
         Strict.requireClean(reader);
         Map<String, Set<String>> included = new LinkedHashMap<>();
         for (String name : resolved.keySet()) {
@@ -122,24 +119,25 @@ public final class ItemGroups {
             reach(name, entries, reached);
             included.put(name, Collections.unmodifiableSet(reached));
         }
-        return new ItemGroups(resolved, included, blocks, defaulted);
+        return new ItemGroups(resolved, included, blocks, defaulted, entities, defaultedEntities);
     }
 
     /**
-     * Copies each block group of {@code defaults} that {@code yaml} does not define into {@code yaml}.
+     * Copies each group of the section {@code section} of {@code defaults} that {@code yaml} does not define into
+     * {@code yaml}.
      *
      * @return the ids copied, in the order of {@code defaults}
      */
-    private static Set<String> fill(YamlConfiguration yaml, YamlConfiguration defaults) {
-        ConfigurationSection shipped = defaults.getConfigurationSection(BLOCK_GROUPS);
-        Object own = yaml.get(BLOCK_GROUPS);
+    private static Set<String> fill(YamlConfiguration yaml, YamlConfiguration defaults, String section) {
+        ConfigurationSection shipped = defaults.getConfigurationSection(section);
+        Object own = yaml.get(section);
         if (shipped == null || (own != null && !(own instanceof ConfigurationSection))) {
             return Set.of();
         }
         Set<String> copied = new LinkedHashSet<>();
         for (String id : shipped.getKeys(false)) {
             ConfigurationSection group = shipped.getConfigurationSection(id);
-            String path = BLOCK_GROUPS + "." + id;
+            String path = section + "." + id;
             if (group != null && !yaml.contains(path)) {
                 yaml.createSection(path, group.getValues(false));
                 copied.add(id);
@@ -203,17 +201,100 @@ public final class ItemGroups {
         return defaulted;
     }
 
-    /** Whether the section of item groups or of block groups is read. */
+    /** The ids of the entity groups: those of the file in file order, then those taken from the defaults. */
+    public Set<String> entityIds() {
+        return entityGroups.keySet();
+    }
+
+    /** The entity types of the entity group {@code group}, or an empty set for an id that is not an entity group. */
+    public Set<String> entities(String group) {
+        return entityGroups.getOrDefault(group, Set.of());
+    }
+
+    /**
+     * Whether the entity group {@code group} holds the entity type {@code type}, given as {@link MaterialSource}
+     * writes it.
+     */
+    public boolean holdsEntity(String group, String type) {
+        return entities(group).contains(type);
+    }
+
+    /** The ids of the entity groups the file does not define, which come from the defaults of the plugin jar. */
+    public Set<String> defaultedEntities() {
+        return defaultedEntities;
+    }
+
+    /** Which section of groups is read. */
     private enum Kind {
-        ITEM(ITEM_GROUPS, "item"),
-        BLOCK(BLOCK_GROUPS, "block");
+        ITEM(ITEM_GROUPS, "item", "an item group", "materials", "types", "an item tag"),
+        BLOCK(BLOCK_GROUPS, "block", "a block group", "materials", "types", "a block tag"),
+        ENTITY(ENTITY_GROUPS, "entity", "an entity group", "types", "materials", "an entity type tag");
 
         private final String section;
         private final String noun;
+        private final String group;
+        private final String list;
+        private final String misnamed;
+        private final String tag;
 
-        Kind(String section, String noun) {
+        /**
+         * @param group what a group of the section is called
+         * @param list the key of the list of types a group of the section holds
+         * @param misnamed the key of the list of types of the other sections, which a group of the section does not
+         *     have
+         * @param tag what a tag of the section is called
+         */
+        Kind(String section, String noun, String group, String list, String misnamed, String tag) {
             this.section = section;
             this.noun = noun;
+            this.group = group;
+            this.list = list;
+            this.misnamed = misnamed;
+            this.tag = tag;
+        }
+
+        /** The keys a group of the section has. */
+        List<String> keys() {
+            return List.of(list, "tags", "include", "exclude");
+        }
+    }
+
+    /** The key names the group of keys at {@code path} has, for the fix of a key the file does not have. */
+    private static Collection<String> keys(String path) {
+        if (path.isEmpty()) {
+            return SECTIONS;
+        }
+        int dot = path.indexOf('.');
+        String section = dot < 0 ? path : path.substring(0, dot);
+        return Arrays.stream(Kind.values()).filter(kind -> kind.section.equals(section)).findFirst()
+            .map(Kind::keys).orElse(List.of());
+    }
+
+    /**
+     * The groups of the section of {@code kind}, resolved; empty when the file has no such section or when the
+     * section is not a group of keys.
+     */
+    private static Map<String, Set<String>> section(ConfigReader reader, Kind kind, MaterialSource source) {
+        Object section = reader.value(kind.section);
+        if (section == null) {
+            return Map.of();
+        }
+        if (!(section instanceof ConfigurationSection)) {
+            reader.error(kind.section, "is " + ConfigReader.describe(section) + ", which is not a group of keys",
+                "put " + kind.noun + " groups beneath it");
+            return Map.of();
+        }
+        return resolveAll(reader, kind, entries(reader, kind, reader.children(kind.section), source));
+    }
+
+    /** Reports each group of {@code defaulted} that has an error as one that comes from the defaults. */
+    private static void fromDefaults(ConfigReader reader, Kind kind, Set<String> defaulted, String fileName) {
+        for (String id : defaulted) {
+            String path = kind.section + "." + id;
+            if (failed(reader, path)) {
+                reader.error(path, "comes from the plugin's defaults because " + fileName + " does not define it",
+                    "add " + path + " to " + fileName + " and set it yourself");
+            }
         }
     }
 
@@ -239,11 +320,15 @@ public final class ItemGroups {
             }
             if (!reader.isSection(path)) {
                 reader.error(path, "is " + ConfigReader.describe(reader.value(path)) + ", which is not a group of keys",
-                    "put materials, tags, include or exclude beneath it");
+                    "put " + kind.list + ", tags, include or exclude beneath it");
                 continue;
             }
+            String misnamed = path + "." + kind.misnamed;
+            if (reader.value(misnamed) != null) {
+                reader.error(misnamed, "is not a key of " + kind.group, "rename it to " + kind.list);
+            }
             entries.put(name, new Entry(
-                types(reader, kind, path + ".materials", source),
+                types(reader, kind, path + "." + kind.list, source),
                 tags(reader, kind, path + ".tags", source),
                 includes(reader, kind, path + ".include", name, names),
                 types(reader, kind, path + ".exclude", source)));
@@ -267,7 +352,8 @@ public final class ItemGroups {
         resolved.forEach((name, types) -> {
             String path = kind.section + "." + name;
             if (types.isEmpty() && !failed(reader, path)) {
-                reader.error(path, "holds no " + kind.noun, "add materials, tags or include, or remove the group");
+                reader.error(path, "holds no " + kind.noun,
+                    "add " + kind.list + ", tags or include, or remove the group");
             }
         });
     }
@@ -339,13 +425,18 @@ public final class ItemGroups {
     }
 
     private static @Nullable Set<String> types(ConfigReader reader, Kind kind, String path, MaterialSource source) {
-        if (kind == Kind.ITEM) {
-            return names(reader, path, "an item of this server", source.items(), name -> null,
+        return switch (kind) {
+            case ITEM -> names(reader, path, "an item of this server", source.items(), name -> null,
                 "use the id of an item, such as diamond_sword");
-        }
-        return names(reader, path, "a block of this server", source.blocks(),
-            name -> source.items().contains(name) ? name + " is an item; use the id of a block, such as stone" : null,
-            "use the id of a block, such as stone");
+            case BLOCK -> names(reader, path, "a block of this server", source.blocks(),
+                name -> source.items().contains(name) ? name + " is an item; use the id of a block, such as stone"
+                    : null,
+                "use the id of a block, such as stone");
+            case ENTITY -> names(reader, path, "an entity type of this server", source.entities(),
+                name -> source.items().contains(name)
+                    ? name + " is an item; use the id of an entity type, such as blaze" : null,
+                "use the id of an entity type, such as blaze");
+        };
     }
 
     private static @Nullable Set<String> tags(ConfigReader reader, Kind kind, String path, MaterialSource source) {
@@ -358,20 +449,35 @@ public final class ItemGroups {
         boolean failed = false;
         for (int index = 0; index < texts.size(); index++) {
             String name = normal(texts.get(index));
-            Optional<Set<String>> tagged = kind == Kind.ITEM ? source.tag(name) : source.blockTag(name);
+            Optional<Set<String>> tagged = switch (kind) {
+                case ITEM -> source.tag(name);
+                case BLOCK -> source.blockTag(name);
+                case ENTITY -> source.entityTag(name);
+            };
             if (tagged.isEmpty()) {
-                String fix = kind == Kind.ITEM ? "use the id of an item tag, such as swords"
-                    : source.tag(name).isPresent() ? name + " is an item tag; use a block tag, such as logs"
-                    : "use the id of a block tag, such as logs";
                 reader.error(isList ? path + "[" + index + "]" : path,
-                    "is \"" + texts.get(index) + "\", which is not " + (kind == Kind.ITEM ? "an item" : "a block")
-                        + " tag of this server", fix);
+                    "is \"" + texts.get(index) + "\", which is not " + kind.tag + " of this server",
+                    tagFix(kind, name, source));
                 failed = true;
             } else {
                 types.addAll(tagged.get());
             }
         }
         return failed ? null : types;
+    }
+
+    /** The fix for {@code name}, which is no tag of the section of {@code kind}. */
+    private static String tagFix(Kind kind, String name, MaterialSource source) {
+        return switch (kind) {
+            case ITEM -> "use the id of an item tag, such as swords";
+            case BLOCK -> source.tag(name).isPresent() ? name + " is an item tag; use a block tag, such as logs"
+                : "use the id of a block tag, such as logs";
+            case ENTITY -> source.tag(name).isPresent()
+                ? name + " is an item tag; use an entity type tag, such as skeletons"
+                : source.blockTag(name).isPresent()
+                ? name + " is a block tag; use an entity type tag, such as skeletons"
+                : "use the id of an entity type tag, such as skeletons";
+        };
     }
 
     private static @Nullable Set<String> includes(ConfigReader reader, Kind kind, String path, String self,

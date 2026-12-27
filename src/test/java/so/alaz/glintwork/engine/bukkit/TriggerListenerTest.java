@@ -15,6 +15,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -62,6 +63,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.FishHook;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
@@ -125,6 +127,7 @@ import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.BuiltInConditions;
 import so.alaz.glintwork.engine.BuiltInTargets;
 import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.CatchBox;
 import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DropBox;
 import so.alaz.glintwork.engine.EngineTypes;
@@ -635,6 +638,60 @@ class TriggerListenerTest {
 
         assertThat(listener.held()).isZero();
         verify(pending, never()).settle(anyBoolean());
+    }
+
+    /** A damage event of {@code cause} for 6 that {@code damager} deals to {@code entity}. */
+    private static EntityDamageByEntityEvent damageBy(Entity damager, Entity entity,
+                                                      EntityDamageEvent.DamageCause cause) {
+        EntityDamageByEntityEvent damage = mock(EntityDamageByEntityEvent.class);
+        when(damage.getEntity()).thenReturn(entity);
+        when(damage.getDamager()).thenReturn(damager);
+        when(damage.getCause()).thenReturn(cause);
+        when(damage.getDamage()).thenReturn(6.0);
+        when(damage.getFinalDamage()).thenReturn(6.0);
+        return damage;
+    }
+
+    @Test
+    void aSweepAThornsHitAndAnArrowStartNoMeleeHitAndAHitOnAnArmorStandDoes() {
+        aHit(10);
+        when(striker.isValid()).thenReturn(true);
+        Arrow arrow = mock(Arrow.class);
+        when(arrow.getShooter()).thenReturn(striker);
+        List<EntityDamageByEntityEvent> others = List.of(
+            damageBy(striker, struck, EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK),
+            damageBy(struck, striker, EntityDamageEvent.DamageCause.THORNS),
+            damageBy(arrow, struck, EntityDamageEvent.DamageCause.PROJECTILE));
+
+        owningEveryEntity(() -> others.forEach(listener::onDamage));
+
+        verify(pipeline, never()).fire(eq("melee_hit"), any(), any(), any(Pending.class), any());
+        verify(pipeline, times(3)).fire(eq("damage_taken"), any(), any(), eq(pending), any());
+
+        ArmorStand statue = mock(ArmorStand.class);
+        when(statue.getBoundingBox()).thenReturn(new BoundingBox(0, 64, 0, 1, 66, 1));
+        when(statue.getWorld()).thenReturn(world);
+        listener.onDamage(damageBy(striker, statue, EntityDamageEvent.DamageCause.ENTITY_ATTACK));
+
+        ArgumentCaptor<Consumer<Activation>> seed = seeds();
+        verify(pipeline).fire(eq("melee_hit"), eq(striker), any(), eq(pending), seed.capture());
+        Activation activation = new Activation("melee_hit", striker, "sample", 1, null);
+        seed.getValue().accept(activation);
+        assertThat(activation.get(Keys.VICTIM)).contains(statue);
+    }
+
+    @Test
+    void aHitAClaimOrRegionCancelsBeforeHighFiresNothing() throws Exception {
+        aHit(10);
+        when(hit.isCancelled()).thenReturn(true);
+
+        dispatch(listener, hit);
+
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any());
+        verifyNoInteractions(equipment);
+        assertThat(listener.held()).isZero();
     }
 
     @Test
@@ -1404,6 +1461,185 @@ class TriggerListenerTest {
 
         verify(pipeline, never()).pending(anyString());
         assertThat(listener.held()).isZero();
+    }
+
+    private final FishHook bobber = mock(FishHook.class);
+
+    /** A stack of {@code amount} of {@code type} that holds no data, of which 64 make a full stack. */
+    private static ItemStack stack(Material type, int amount) {
+        ItemStack stack = mock(ItemStack.class);
+        when(stack.getType()).thenReturn(type);
+        when(stack.getAmount()).thenReturn(amount);
+        when(stack.getMaxStackSize()).thenReturn(64);
+        return stack;
+    }
+
+    /** An item entity that holds {@code stack}, in a world when {@code valid}, as a hooked drop is. */
+    private static Item item(ItemStack stack, boolean valid) {
+        Item item = mock(Item.class);
+        when(item.isValid()).thenReturn(valid);
+        when(item.getItemStack()).thenReturn(stack);
+        return item;
+    }
+
+    /**
+     * Makes fish run its seed on {@code activations} activations of each reel of {@link #player}, each of which asks
+     * through the catch it carries that it come up as two when {@code ask} holds, and gives the activations seeded.
+     */
+    private List<Activation> reeling(int activations, boolean ask) {
+        answering(BuiltInTriggers.FISH, "reel");
+        List<Activation> seeded = new ArrayList<>();
+        doAnswer(invocation -> {
+            Consumer<Activation> seed = invocation.getArgument(4);
+            for (int index = 0; index < activations; index++) {
+                Activation activation = new Activation(BuiltInTriggers.FISH, player, "double_catch", 1,
+                    Slot.MAIN_HAND);
+                seed.accept(activation);
+                seeded.add(activation);
+                if (ask) {
+                    activation.get(Keys.CATCH).ifPresent(CatchBox::ask);
+                }
+            }
+            return true;
+        }).when(pipeline).fire(eq(BuiltInTriggers.FISH), eq(player), any(), eq(pending), any());
+        return seeded;
+    }
+
+    @Test
+    void aCatchFromTheWaterCarriesItsItemAndComesUpAsTwoOnceHoweverManyEffectsAsk() {
+        List<Activation> seeded = reeling(2, true);
+        ItemStack cod = stack(Material.COD, 1);
+        ItemStack two = stack(Material.COD, 2);
+        when(cod.asQuantity(2)).thenReturn(two);
+        Item caught = item(cod, false);
+        PlayerFishEvent reel = new PlayerFishEvent(player, caught, bobber, PlayerFishEvent.State.CAUGHT_FISH);
+
+        listener.onFish(reel);
+
+        assertThat(seeded).hasSize(2).allSatisfy(activation -> {
+            assertThat(activation.get(Keys.EVENT)).contains(reel);
+            assertThat(activation.get(Keys.VICTIM)).isEmpty();
+            assertThat(activation.get(Keys.CATCH)).get().satisfies(box -> {
+                assertThat(box.type()).isEqualTo("cod");
+                assertThat(box.amount()).isEqualTo(1);
+                assertThat(box.plain()).isTrue();
+                assertThat(box.full()).isFalse();
+                assertThat(box.doubled()).isEqualTo(2);
+            });
+        });
+        assertThat(seeded.getFirst().get(Keys.CATCH)).containsSame(seeded.getLast().get(Keys.CATCH).orElseThrow());
+        verify(caught).setItemStack(two);
+        verify(caught).setItemStack(any());
+        verify(cod, never()).setAmount(anyInt());
+
+        listener.onFishOutcome(reel);
+
+        verify(pending).settle(false);
+        verify(caught).setItemStack(any());
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void aCatchNoEffectAsksForComesUpAsItWasAndAStackWithDataIsNotPlain() {
+        List<Activation> seeded = reeling(1, false);
+        ItemStack named = stack(Material.SALMON, 40);
+        when(named.hasItemMeta()).thenReturn(true);
+        Item caught = item(named, false);
+
+        listener.onFish(new PlayerFishEvent(player, caught, bobber, PlayerFishEvent.State.CAUGHT_FISH));
+
+        assertThat(seeded.getFirst().get(Keys.CATCH)).get().satisfies(box -> {
+            assertThat(box.type()).isEqualTo("salmon");
+            assertThat(box.plain()).isFalse();
+            assertThat(box.doubled()).isEqualTo(64);
+        });
+        verify(caught, never()).setItemStack(any());
+        verify(named, never()).asQuantity(anyInt());
+    }
+
+    @Test
+    void aHookedItemOnTheGroundAnItemAlreadyInTheWorldAndAnEmptyCatchNeverComeUpAsTwo() {
+        List<Activation> seeded = reeling(1, true);
+        Item diamonds = item(stack(Material.DIAMOND, 5), true);
+        Item fake = item(stack(Material.COD, 1), true);
+        Item landed = item(stack(Material.COD, 1), false);
+        ItemStack air = stack(Material.AIR, 0);
+        when(air.isEmpty()).thenReturn(true);
+        Item empty = item(air, false);
+
+        listener.onFish(new PlayerFishEvent(player, diamonds, bobber, PlayerFishEvent.State.CAUGHT_ENTITY));
+        listener.onFish(new PlayerFishEvent(player, fake, bobber, PlayerFishEvent.State.CAUGHT_FISH));
+        listener.onFish(new PlayerFishEvent(player, landed, bobber, PlayerFishEvent.State.IN_GROUND));
+        listener.onFish(new PlayerFishEvent(player, empty, bobber, PlayerFishEvent.State.CAUGHT_FISH));
+
+        assertThat(seeded).hasSize(4).allSatisfy(activation -> {
+            assertThat(activation.get(Keys.CATCH)).isEmpty();
+            assertThat(activation.get(Keys.VICTIM)).isEmpty();
+        });
+        for (Item item : List.of(diamonds, fake, landed, empty)) {
+            verify(item, never()).setItemStack(any());
+        }
+    }
+
+    @Test
+    void aCatchAPluginCancelsAfterHighSettlesCancelledAndOneCancelledBeforeHighIsNeverRead() throws Exception {
+        reeling(1, true);
+        ItemStack cod = stack(Material.COD, 1);
+        ItemStack two = stack(Material.COD, 2);
+        when(cod.asQuantity(2)).thenReturn(two);
+        Item caught = item(cod, false);
+        PlayerFishEvent reel = new PlayerFishEvent(player, caught, bobber, PlayerFishEvent.State.CAUGHT_FISH);
+
+        listener.onFish(reel);
+        reel.setCancelled(true);
+        listener.onFishOutcome(reel);
+
+        verify(pending).settle(true);
+        verify(caught).setItemStack(two);
+
+        Item blocked = item(stack(Material.COD, 1), false);
+        PlayerFishEvent region = new PlayerFishEvent(player, blocked, bobber, PlayerFishEvent.State.CAUGHT_FISH);
+        region.setCancelled(true);
+        dispatch(listener, region);
+
+        verifyNoInteractions(blocked);
+        verify(pipeline).fire(eq(BuiltInTriggers.FISH), any(), any(), any(), any());
+        assertThat(listener.held()).isZero();
+    }
+
+    @Test
+    void theCatchIsGrownAtHighOnlySoAnItemAPluginSetsAfterwardsStays() {
+        reeling(1, true);
+        ItemStack cod = stack(Material.COD, 1);
+        ItemStack two = stack(Material.COD, 2);
+        when(cod.asQuantity(2)).thenReturn(two);
+        Item caught = item(cod, false);
+        PlayerFishEvent reel = new PlayerFishEvent(player, caught, bobber, PlayerFishEvent.State.CAUGHT_FISH);
+        ItemStack replaced = stack(Material.TROPICAL_FISH, 1);
+
+        listener.onFish(reel);
+        caught.setItemStack(replaced);
+        listener.onFishOutcome(reel);
+
+        InOrder order = inOrder(caught);
+        order.verify(caught).setItemStack(two);
+        order.verify(caught).setItemStack(replaced);
+        verify(caught, times(2)).setItemStack(any());
+    }
+
+    @Test
+    void aReelNoEnchantmentAnswersReadsNotWhatItCaught() {
+        answering(BuiltInTriggers.FISH, "reel");
+        when(pipeline.wants(BuiltInTriggers.FISH)).thenReturn(false);
+        PlayerFishEvent reel = spy(new PlayerFishEvent(player, item(stack(Material.COD, 1), false), bobber,
+            PlayerFishEvent.State.CAUGHT_FISH));
+
+        listener.onFish(reel);
+        listener.onFishOutcome(reel);
+
+        verify(reel, never()).getCaught();
+        verify(pipeline, never()).pending(anyString());
+        verify(pipeline, never()).fire(anyString(), any(), any(), any(), any());
     }
 
     /** A click of {@link #player} with {@link #hoe} in the main hand that interact answers. */

@@ -291,7 +291,7 @@ public final class CeGroupImport {
 
     /**
      * Whether the text of {@code draft} loads, gives every typed group its items, leaves every group that neither is
-     * typed nor is in {@code following} as it was, and holds the block groups of {@code before}.
+     * typed nor is in {@code following} as it was, and holds the block groups and entity groups of {@code before}.
      */
     private boolean sound(String before, ItemGroups loaded, Draft draft, Map<String, Typed> typed,
                           List<String> following) {
@@ -306,31 +306,40 @@ public final class CeGroupImport {
                 return false;
             }
         }
-        return blocks(before).equals(blocks(draft.text));
+        return others(before).equals(others(draft.text));
     }
 
-    /** Every value under {@code block-groups} of {@code text} that is not a section, by its path. */
-    private static Map<String, Object> blocks(String text) {
-        Map<String, Object> blocks = new HashMap<>();
+    /**
+     * Every value under {@code block-groups} and {@code entity-groups} of {@code text} that is not a section, by its
+     * path.
+     */
+    private static Map<String, Object> others(String text) {
+        Map<String, Object> others = new HashMap<>();
         YamlConfiguration yaml = parse(text);
-        ConfigurationSection section = yaml == null ? null : yaml.getConfigurationSection(ItemGroups.BLOCK_GROUPS);
-        if (section != null) {
-            section.getValues(true).forEach((path, value) -> {
-                if (!(value instanceof ConfigurationSection)) {
-                    blocks.put(path, value);
-                }
-            });
+        for (String key : List.of(ItemGroups.BLOCK_GROUPS, ItemGroups.ENTITY_GROUPS)) {
+            ConfigurationSection section = yaml == null ? null : yaml.getConfigurationSection(key);
+            if (section != null) {
+                section.getValues(true).forEach((path, value) -> {
+                    if (!(value instanceof ConfigurationSection)) {
+                        others.put(key + "." + path, value);
+                    }
+                });
+            }
         }
-        return blocks;
+        return others;
     }
 
-    /** The item groups of {@code text}, read without its block groups, or {@code null} when it has an error. */
+    /**
+     * The item groups of {@code text}, read without its block groups and entity groups, or {@code null} when it has
+     * an error.
+     */
     private @Nullable ItemGroups load(String text) {
         YamlConfiguration yaml = parse(text);
         if (yaml == null) {
             return null;
         }
         yaml.set(ItemGroups.BLOCK_GROUPS, null);
+        yaml.set(ItemGroups.ENTITY_GROUPS, null);
         try {
             return ItemGroups.read(yaml, FILE, source);
         } catch (ConfigLoadException failure) {

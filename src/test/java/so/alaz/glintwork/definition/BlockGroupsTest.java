@@ -41,6 +41,16 @@ class BlockGroupsTest {
         public Optional<Set<String>> blockTag(String name) {
             return name.equals("logs") ? Optional.of(Set.of("oak_log")) : Optional.empty();
         }
+
+        @Override
+        public Set<String> entities() {
+            return Set.of();
+        }
+
+        @Override
+        public Optional<Set<String>> entityTag(String name) {
+            return Optional.empty();
+        }
     };
 
     private static ItemGroups read(String text, MaterialSource source, String defaults) throws Exception {

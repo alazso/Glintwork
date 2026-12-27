@@ -32,6 +32,10 @@ final class RecordingHost implements Host {
     final Set<String> blockGroups = new HashSet<>();
     /** The block groups each block type id is in, for {@link #typeIn}. */
     final Map<String, Set<String>> typeGroups = new HashMap<>();
+    /** The entity groups each entity type id is in, for {@link #entityIn}. */
+    final Map<String, Set<String>> entityGroups = new HashMap<>();
+    /** The type ids of the riders of each entity by name, for {@link #riderTypes}; one not listed carries none. */
+    final Map<String, List<String>> riders = new HashMap<>();
     final List<LivingEntity> nearby = new ArrayList<>();
     final Set<String> heldGroups = new HashSet<>();
     /** The item groups each item type key is in, for {@link #itemIn}. */
@@ -350,5 +354,17 @@ final class RecordingHost implements Host {
     public boolean typeIn(String type, Collection<String> groups) {
         calls.add("typeIn " + type + " " + groups);
         return groups.stream().anyMatch(typeGroups.getOrDefault(type, Set.of())::contains);
+    }
+
+    @Override
+    public boolean entityIn(String type, Collection<String> groups) {
+        calls.add("entityIn " + type + " " + groups);
+        return groups.stream().anyMatch(entityGroups.getOrDefault(type, Set.of())::contains);
+    }
+
+    @Override
+    public List<String> riderTypes(LivingEntity entity) {
+        calls.add("riders " + entity.getName());
+        return riders.getOrDefault(entity.getName(), List.of());
     }
 }

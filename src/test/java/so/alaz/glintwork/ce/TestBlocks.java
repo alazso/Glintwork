@@ -39,4 +39,14 @@ final class TestBlocks implements MaterialSource {
     public Optional<Set<String>> blockTag(String name) {
         return all.blockTag(name);
     }
+
+    @Override
+    public Set<String> entities() {
+        return all.entities();
+    }
+
+    @Override
+    public Optional<Set<String>> entityTag(String name) {
+        return all.entityTag(name);
+    }
 }

@@ -679,7 +679,7 @@ class ShippedDocsTest {
 
     @Test
     void theFishingRodOriginalsListBothHandsAndTheirTextsSayARodInEitherHandCounts() throws IOException {
-        for (String id : List.of("lucky_catch", "spiked_hook")) {
+        for (String id : List.of("double_catch", "lucky_catch", "spiked_hook")) {
             assertThat(Files.readAllLines(ENCHANTMENTS.resolve(id + ".yml"))).as(id)
                 .contains("slots: [main_hand, off_hand]");
             assertThat(comments("src/main/resources/enchantments/" + id + ".yml")).as(id)

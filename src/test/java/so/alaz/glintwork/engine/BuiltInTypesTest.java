@@ -60,7 +60,7 @@ class BuiltInTypesTest {
             () -> List.of("zombie", "player", "husk"), () -> List.of("entity.generic.explode", "block.anvil.land"),
             () -> List.of("flame", "heart"),
             () -> List.of("fall", "entity_attack", "fire"), () -> List.of("armor", "sword", "axe", "bow", "crossbow"),
-            () -> List.of("ores", "logs"));
+            () -> List.of("ores", "logs"), () -> List.of("nether_mobs", "end_mobs", "allure_spared"), List::of);
         BuiltInTriggers.register(types.triggers());
         BuiltInTargets.register(types.targets());
         BuiltInEffects.register(types, host, names, protection, relations, new ProjectileStats());
@@ -648,6 +648,163 @@ class BuiltInTypesTest {
         assertThat(host.calls).contains("typeIn iron_ore [ores, logs]").noneMatch(call -> call.startsWith("blockIn"));
     }
 
+    @Test
+    void entityGroupHoldsForATargetOfAListedGroup() throws Exception {
+        String nether = "{type: entity_group, groups: [nether_mobs]}";
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker);
+        host.entityGroups.put("blaze", Set.of("nether_mobs"));
+        host.types.put("victim", "blaze");
+
+        assertThat(condition(nether, hit)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).contains("entityIn blaze [nether_mobs]");
+        assertThat(condition("{type: entity_group, groups: [end_mobs, allure_spared]}", hit))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("entity_group");
+        assertThat(host.calls).contains("entityIn blaze [end_mobs, allure_spared]");
+
+        host.types.put("victim", "zombie");
+        assertThat(condition(nether, hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        host.types.put("attacker", "blaze");
+        assertThat(condition("{type: entity_group, target: attacker, groups: [nether_mobs]}", hit))
+            .isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void entityGroupWithOutsideHoldsForATargetInNoneOfTheGroups() throws Exception {
+        String spared = "{type: entity_group, groups: [allure_spared], outside: true}";
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim);
+        host.entityGroups.put("player", Set.of("allure_spared"));
+
+        host.types.put("victim", "zombie");
+        assertThat(condition(spared, hit)).isEqualTo(Attempt.Outcome.FIRED);
+        host.types.put("victim", "player");
+        assertThat(condition(spared, hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(host.calls).containsExactly("entityIn player [allure_spared]");
+        assertThat(condition("{type: entity_group, groups: [allure_spared], outside: false}", hit))
+            .isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void entityGroupReadsTheCarriedTypeOfAForeignVictim() throws Exception {
+        host.foreign.add("victim");
+        host.types.put("victim", "zombie");
+        host.entityGroups.put("blaze", Set.of("nether_mobs"));
+        Consumer<Activation> carried = activation -> activation.set(Keys.VICTIM, victim)
+            .set(Keys.VICTIM_TYPE, "blaze");
+
+        assertThat(condition("{type: entity_group, groups: [nether_mobs]}", carried))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(last.notes()).isEmpty();
+        assertThat(host.calls).contains("entityIn blaze [nether_mobs]");
+        assertThat(condition("{type: entity_group, groups: [nether_mobs], outside: true}", carried))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition("{type: entity_group, groups: [end_mobs]}", carried))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void entityGroupReadsTheCarriedTypeOfAnAttackerThatIsNotSet() throws Exception {
+        host.entityGroups.put("blaze", Set.of("nether_mobs"));
+        Consumer<Activation> carried = activation -> activation.set(Keys.ATTACKER_TYPE, "blaze");
+
+        assertThat(condition("{type: entity_group, target: attacker, groups: [nether_mobs]}", carried))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: entity_group, target: attacker, groups: [end_mobs]}", carried))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(condition("{type: entity_group, target: attacker, groups: [end_mobs], outside: true}", carried))
+            .isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @ParameterizedTest(name = "outside: {0}")
+    @CsvSource({"false", "true"})
+    void entityGroupNeverHoldsWithoutATargetOrForAVictimAnotherThreadRuns(boolean outside) throws Exception {
+        String nether = "{type: entity_group, groups: [nether_mobs], outside: " + outside + "}";
+
+        assertThat(condition(nether, activation -> activation.set(Keys.ATTACKER_TYPE, "blaze")))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The trigger melee_hit has no victim, so nothing happened to it.");
+        assertThat(host.calls).noneMatch(call -> call.startsWith("entityIn"));
+
+        host.foreign.add("victim");
+        assertThat(condition(nether, activation -> activation.set(Keys.VICTIM, victim)))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).singleElement().asString().contains("victim", "another thread");
+        assertThat(host.calls).noneMatch(call -> call.startsWith("entityIn"));
+    }
+
+    @Test
+    void entityGroupWithRidersCountsATargetThatAnEntityOfTheGroupsRides() throws Exception {
+        String spared = "{type: entity_group, groups: [allure_spared], outside: true, riders: true}";
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim);
+        host.entityGroups.put("player", Set.of("allure_spared"));
+        host.types.put("victim", "horse");
+        host.riders.put("victim", List.of("player"));
+
+        assertThat(condition(spared, hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(host.calls).containsExactly("entityIn horse [allure_spared]", "riders victim",
+            "entityIn player [allure_spared]");
+        assertThat(condition("{type: entity_group, groups: [allure_spared], riders: true}", hit))
+            .isEqualTo(Attempt.Outcome.FIRED);
+
+        assertThat(condition("{type: entity_group, groups: [allure_spared], outside: true}", hit))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).noneMatch(call -> call.startsWith("riders"));
+
+        host.riders.put("victim", List.of("zombie", "armor_stand"));
+        assertThat(condition(spared, hit)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).contains("entityIn zombie [allure_spared]", "entityIn armor_stand [allure_spared]");
+
+        host.types.put("victim", "player");
+        host.riders.put("victim", List.of("zombie"));
+        assertThat(condition(spared, hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(host.calls).noneMatch(call -> call.startsWith("riders"));
+    }
+
+    @Test
+    void entityGroupWithRidersAndACarriedTypeReadsNoRidersAndSaysSo() throws Exception {
+        String spared = "{type: entity_group, groups: [allure_spared], outside: true, riders: true}";
+        host.entityGroups.put("player", Set.of("allure_spared"));
+        host.types.put("victim", "horse");
+        host.riders.put("victim", List.of("player"));
+
+        assertThat(run("kill", 1, spared, "{type: extinguish}",
+            activation -> activation.set(Keys.VICTIM, victim).set(Keys.VICTIM_TYPE, "horse")))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(host.calls).contains("entityIn horse [allure_spared]")
+            .noneMatch(call -> call.startsWith("riders"));
+        assertThat(last.notes())
+            .containsExactly("The kill trigger carries only the type of the victim, so its riders were not read.");
+
+        assertThat(run("kill", 1, spared, "{type: extinguish}",
+            activation -> activation.set(Keys.VICTIM, victim).set(Keys.VICTIM_TYPE, "player")))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).isEmpty();
+    }
+
+    @Test
+    void entityGroupDescribesWhenItNeverHolds() throws Exception {
+        assertThat(types.conditions().find("entity_group")).get().extracting(EngineType::description)
+            .isEqualTo("Holds when the target is of an entity type in one of the listed entity groups of groups.yml,"
+                + " or in none of them when outside is true. A mob counts by its type, wherever it is. With riders"
+                + " true, a target that an entity of the groups rides, such as a horse with a player on it, counts as"
+                + " in them too. It never holds when the trigger has no such target, or when the target is run by"
+                + " another thread and the trigger does not carry its type.");
+
+        host.foreign.add("victim");
+        host.entityGroups.put("ghast", Set.of("nether_mobs"));
+        assertThat(condition("{type: entity_group, groups: [nether_mobs]}",
+            activation -> activation.set(Keys.VICTIM, victim).set(Keys.VICTIM_TYPE, "ghast")))
+            .isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void anEntityGroupThatIsNotOneIsALoadErrorWithAFix() throws Exception {
+        assertThat(problems("{type: entity_group, groups: [nether_mob]}", "{type: extinguish}")).singleElement()
+            .satisfies(problem -> assertThat(problem.path()).isEqualTo("triggers[0].conditions[0].groups[0]"))
+            .extracting(ConfigProblem::message).asString()
+            .contains("is \"nether_mob\", which is not an entity group; use nether_mobs.");
+    }
+
     /** A check of the interval trigger after the wearer walked {@code distance} blocks, steering. */
     private static MotionCheck walked(double distance, Duration sinceTurn) {
         return new MotionCheck(false, false, distance, null, true, sinceTurn);
@@ -723,6 +880,13 @@ class BuiltInTypesTest {
         "{type: item_group, groups: [wand]} | triggers[0].conditions[0].groups[0]",
         "{type: block_group, groups: [ore]} | triggers[0].conditions[0].groups[0]",
         "{type: block_group} | triggers[0].conditions[0].groups",
+        "{type: entity_group, groups: [nether_mob]} | triggers[0].conditions[0].groups[0]",
+        "{type: entity_group, groups: [zombie]} | triggers[0].conditions[0].groups[0]",
+        "{type: entity_group} | triggers[0].conditions[0].groups",
+        "{type: entity_group, groups: []} | triggers[0].conditions[0].groups",
+        "{type: entity_group, groups: [nether_mobs], target: bystander} | triggers[0].conditions[0].target",
+        "{type: entity_group, groups: [nether_mobs], outside: maybe} | triggers[0].conditions[0].outside",
+        "{type: entity_group, groups: [nether_mobs], riders: 1} | triggers[0].conditions[0].riders",
         "{type: sneaking, target: bystander} | triggers[0].conditions[0].target",
         "{type: world} | triggers[0].conditions[0].worlds",
         "{type: health_at_most, health: 2000} | triggers[0].conditions[0].health",
@@ -747,9 +911,9 @@ class BuiltInTypesTest {
             "damage_add", "damage_cancel", "damage_multiply", "damage_per_friend", "damage_reduce", "extinguish",
             "feed", "friends_potion", "heal", "ignite", "launch", "lightning", "message", "particle", "potion", "pull",
             "push", "sound");
-        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "fallen", "food_below",
-            "friendly", "health_at_most", "health_below", "item_group", "lethal", "moving", "sneaking", "target_type",
-            "world");
+        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "entity_group", "fallen",
+            "food_below", "friendly", "health_at_most", "health_below", "item_group", "lethal", "moving", "sneaking",
+            "target_type", "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.conditions().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.targets().find("victim").orElseThrow().resolve(

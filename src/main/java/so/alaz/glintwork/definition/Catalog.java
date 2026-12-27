@@ -26,9 +26,9 @@ import so.alaz.taffy.config.StrictYaml;
  * The item groups, the categories and the enchantments in effect, read from {@code groups.yml},
  * {@code categories.yml} and the {@code enchantments} folder of the data folder.
  *
- * <p>A block group the server's {@code groups.yml} does not define keeps the default of the plugin jar, and the
- * logger is told which ones. The category {@link Originals#CATEGORY} is that of the plugin jar while the server's
- * {@code categories.yml} holds categories and not that one.
+ * <p>A block group or entity group the server's {@code groups.yml} does not define keeps the default of the plugin
+ * jar, and the logger is told which ones. The category {@link Originals#CATEGORY} is that of the plugin jar while
+ * the server's {@code categories.yml} holds categories and not that one.
  *
  * <p>The getters may be called from any thread. {@link #load} and {@link #reload()} block the calling thread on
  * file reads, and need the thread the {@link MaterialSource} asks for.
@@ -126,9 +126,15 @@ public final class Catalog {
         ShippedYaml categoriesFile = new ShippedYaml(dataFolder, "categories.yml",
             () -> shipped.apply("categories.yml"), Categories.VERSION_KEY, VERSION, logger);
         AtomicReference<Set<String>> announced = new AtomicReference<>(Set.of());
+        AtomicReference<Set<String>> announcedEntities = new AtomicReference<>(Set.of());
         ConfigHolder<ItemGroups> groups = ConfigHolder.load(
-            () -> logged(groupsFile, logger, () -> announce(ItemGroups.read(groupsFile.load(), groupsFile.name(),
-                materials, defaults(shipped, groupsFile.name())), groupsFile.name(), announced, logger)),
+            () -> logged(groupsFile, logger, () -> {
+                ItemGroups read = ItemGroups.read(groupsFile.load(), groupsFile.name(), materials,
+                    defaults(shipped, groupsFile.name()));
+                announce(read.defaulted(), "block groups", groupsFile.name(), announced, logger);
+                announce(read.defaultedEntities(), "entity groups", groupsFile.name(), announcedEntities, logger);
+                return read;
+            }),
             logger::warning);
         groupsLoaded.accept(groups::get);
         Read<Categories> readCategories = () -> Categories.read(categoriesFile.load(), categoriesFile.name(),
@@ -243,18 +249,21 @@ public final class Catalog {
     }
 
     /**
-     * Logs which block groups come from the defaults of the plugin jar, when there are any and they differ from
-     * those of the load before.
+     * Logs which groups of one section come from the defaults of the plugin jar, when there are any and they differ
+     * from those of the load before.
+     *
+     * @param ids the groups of the section that come from the defaults
+     * @param noun what the groups of the section are called, such as {@code block groups}
+     * @param announced the groups of the section that came from the defaults at the load before, set to {@code ids}
      */
-    private static ItemGroups announce(ItemGroups groups, String fileName, AtomicReference<Set<String>> announced,
-                                       Logger logger) {
-        Set<String> defaulted = new TreeSet<>(groups.defaulted());
+    private static void announce(Set<String> ids, String noun, String fileName,
+                                 AtomicReference<Set<String>> announced, Logger logger) {
+        Set<String> defaulted = new TreeSet<>(ids);
         if (!defaulted.isEmpty() && !defaulted.equals(announced.get())) {
-            logger.info(fileName + " does not define the block groups " + String.join(", ", defaulted)
+            logger.info(fileName + " does not define the " + noun + " " + String.join(", ", defaulted)
                 + "; the plugin's defaults are used.");
         }
         announced.set(defaulted);
-        return groups;
     }
 
     /** The item groups in effect. */

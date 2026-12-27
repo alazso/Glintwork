@@ -4,8 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
@@ -29,11 +34,14 @@ import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.FishHook;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -51,6 +59,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import so.alaz.glintwork.config.HeadsFile;
 import so.alaz.glintwork.config.ProtectionSettings;
@@ -63,6 +72,7 @@ import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.definition.TypeUse;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.CatchEffects;
 import so.alaz.glintwork.drop.DeathEffects;
 import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.drop.DropEffects;
@@ -135,8 +145,9 @@ class ShippedEnchantmentsTest {
     /** The ids of the categories of the shipped {@code categories.yml}. */
     private static final Set<String> CATEGORIES = Set.of("common", "rare", "legendary", "mythical", "glintwork");
     /** The ids of the shipped enchantments of the category {@code glintwork}. */
-    private static final List<String> ORIGINALS = List.of("blackout", "blood_pact", "frenzy", "glass_breaker",
-        "last_stand", "lucky_catch", "spiked_hook", "tremor", "updraft");
+    private static final List<String> ORIGINALS = List.of("allure", "blackout", "blood_pact", "double_catch",
+        "ender_bane", "frenzy", "glass_breaker", "last_stand", "lucky_catch", "nether_bane", "spiked_hook", "tremor",
+        "updraft");
 
     private final RecordingHost host = new RecordingHost();
     private final RecordingProtection protection = new RecordingProtection(host);
@@ -215,8 +226,8 @@ class ShippedEnchantmentsTest {
         host.beneficial.addAll(ShippedTypes.BENEFICIAL);
         Names names = new Names(() -> ShippedTypes.POTIONS, () -> List.of("zombie", "player"),
             () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
-            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups(),
-            () -> ShippedTypes.BLOCK_GROUPS);
+            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups("groups"),
+            () -> ShippedTypes.BLOCK_GROUPS, () -> groups(ItemGroups.ENTITY_GROUPS), () -> new TestMaterials().items());
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
@@ -244,6 +255,7 @@ class ShippedEnchantmentsTest {
             }
         };
         DropEffects.register(types, scripted, dropStats, heldXp, xp);
+        CatchEffects.register(types, names);
         YamlConfiguration headsYaml = new YamlConfiguration();
         headsYaml.loadFromString(text("/" + HeadsFile.NAME));
         HeadTable heads = HeadsFile.read(headsYaml, HeadsFile.NAME,
@@ -252,6 +264,7 @@ class ShippedEnchantmentsTest {
         YamlConfiguration groupsYaml = new YamlConfiguration();
         groupsYaml.loadFromString(text("/groups.yml"));
         jarGroups = ItemGroups.read(groupsYaml, "groups.yml", new TestMaterials());
+        entityGroupsOf(jarGroups);
         PvpEffects.register(types, names, new PvpEffects.Context(new FakePvp(host.calls), () -> jarGroups, scripted,
             new PvpStats()));
         RageEffects.register(types, new RageEffects.Context(host, rages, rageView, event -> true));
@@ -263,7 +276,7 @@ class ShippedEnchantmentsTest {
             new AllyGuard(host, allies, relations, protection, id -> null), allies, allyServer,
             () -> new SummonEffects.Caps(16, 24), allyStats));
         DefinitionParser parser = new DefinitionParser(types,
-            () -> new Vocabulary(groups(), Set.of(), CATEGORIES));
+            () -> new Vocabulary(groups("groups"), Set.of(), CATEGORIES, groups(ItemGroups.ENTITY_GROUPS)));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
         for (String file : index()) {
             YamlConfiguration yaml = new YamlConfiguration();
@@ -277,14 +290,25 @@ class ShippedEnchantmentsTest {
         pipeline.onForget(rages::forget);
     }
 
-    private static Set<String> groups() {
+    /** The ids of the groups under {@code section} of the shipped {@code groups.yml}. */
+    private static Set<String> groups(String section) {
         YamlConfiguration yaml = new YamlConfiguration();
         try {
             yaml.loadFromString(text("/groups.yml"));
         } catch (Exception failure) {
             throw new IllegalStateException(failure);
         }
-        return yaml.getConfigurationSection("groups").getKeys(false);
+        return yaml.getConfigurationSection(section).getKeys(false);
+    }
+
+    /** Makes the entity groups of {@code groups} those the host answers {@code entityIn} from. */
+    private void entityGroupsOf(ItemGroups groups) {
+        host.entityGroups.clear();
+        for (String group : groups.entityIds()) {
+            for (String type : groups.entities(group)) {
+                host.entityGroups.computeIfAbsent(type, key -> new HashSet<>()).add(group);
+            }
+        }
     }
 
     private static String text(String resource) throws Exception {
@@ -385,6 +409,8 @@ class ShippedEnchantmentsTest {
         "frenzy, 2, sword|axe, G, 100, 100", "blackout, 3, axe, G, 5, 9", "tremor, 3, mace, G, 100, 100",
         "updraft, 3, crossbow|trident, G, 10, 20", "lucky_catch, 3, fishing_rod, G, 100, 100",
         "spiked_hook, 3, fishing_rod, G, 100, 100", "glass_breaker, 1, pickaxe|axe, G, 100, 100",
+        "ender_bane, 3, sword|axe, G, 100, 100", "nether_bane, 3, sword|axe, G, 100, 100",
+        "allure, 3, sword|axe, G, 25, 45", "double_catch, 3, fishing_rod, G, 10, 30",
     })
     void eachFileCarriesTheDefaultLevelGroupCategoriesAndChance(String id, int max, String group, String categories,
                                                                 Double atOne, Double atMax) {
@@ -559,7 +585,7 @@ class ShippedEnchantmentsTest {
 
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.loadFromString(text("/enchantments/example.yml").replace("enabled: false", "enabled: true"));
-        EnchantmentDefinition on = new DefinitionParser(types, () -> new Vocabulary(groups(), Set.of(),
+        EnchantmentDefinition on = new DefinitionParser(types, () -> new Vocabulary(groups("groups"), Set.of(),
             CATEGORIES)).parse("example", "example.yml", yaml).entry();
         EnchantmentRegistry enabled = EnchantmentRegistry.of(List.of(on));
         Pipeline live = new Pipeline(() -> enabled, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
@@ -808,7 +834,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(114).containsExactlyElementsOf(
+        assertThat(listed).hasSize(118).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1484,7 +1510,8 @@ class ShippedEnchantmentsTest {
     @Test
     void theStageOfEveryShippedEffectIsEventOnlyForThoseThatChangeTheEvent() {
         Set<String> changeTheEvent = Set.of("damage_multiply", "damage_add", "damage_per_friend", "damage_reduce",
-            "damage_cancel", "block_xp", "smelt_drops", "pickup_drops", "drop_head", "kill_xp", "insta_break");
+            "damage_cancel", "block_xp", "smelt_drops", "pickup_drops", "drop_head", "kill_xp", "insta_break",
+            "double_catch");
 
         assertThat(ShippedTypes.of(Set.of()).effects().all()).allSatisfy(effect -> assertThat(effect.stage())
             .as(effect.id())
@@ -2410,7 +2437,7 @@ class ShippedEnchantmentsTest {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.loadFromString("config-version: 1\nmax-level: 1\ngroups: [sword]\ntriggers:\n  - trigger: melee_hit\n"
             + "    effects:\n      - {type: damage_cancel}\n      - {type: disarm}\n");
-        EnchantmentDefinition parry = new DefinitionParser(types, () -> new Vocabulary(groups(), Set.of(),
+        EnchantmentDefinition parry = new DefinitionParser(types, () -> new Vocabulary(groups("groups"), Set.of(),
             CATEGORIES)).parse("parry", "parry.yml", yaml).entry();
         EnchantmentRegistry own = EnchantmentRegistry.of(List.of(parry));
         Pipeline live = new Pipeline(() -> own, types, () -> 0L, (actor, id) -> false, () -> new Budget(8, 8),
@@ -3180,6 +3207,152 @@ class ShippedEnchantmentsTest {
         assertThat(minerOutcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
     }
 
+    /**
+     * Fires melee_hit for the wearer holding or wearing {@code items} into a hit of 10 on the victim, an entity of
+     * the type {@code type}, settled cancelled or not, and gives the calls of the host and the mark of the damage.
+     */
+    private String strike(String type, List<Held> items, boolean cancelled) {
+        host.types.put("victim", type);
+        DamageBox damage = new DamageBox(10);
+        host.calls.clear();
+        protection.asked.clear();
+        pipeline.forget(self.getUniqueId());
+        Pending pending = pipeline.pending("hit");
+        pipeline.fire(BuiltInTriggers.MELEE_HIT, self, items, pending, activation -> activation
+            .set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker).set(Keys.DAMAGE, damage)
+            .set(Keys.CAUSE, "entity_attack"));
+        damage.settle(damage.result());
+        pending.settle(cancelled);
+        assertThat(errors).isEmpty();
+        return String.join("; ", host.calls) + marks(damage);
+    }
+
+    /** Strikes an entity of the type {@code type} with a sword of {@code id} at {@code level}, in a hit that stands. */
+    private String strike(String type, String id, int level) {
+        return strike(type, List.of(tool(ItemState.EMPTY.with(id, level))), false);
+    }
+
+    @ParameterizedTest(name = "{0} on {1}")
+    @CsvSource({
+        "ender_bane, enderman, end_mobs", "ender_bane, endermite, end_mobs", "ender_bane, shulker, end_mobs",
+        "ender_bane, ender_dragon, end_mobs", "nether_bane, blaze, nether_mobs", "nether_bane, ghast, nether_mobs",
+        "nether_bane, magma_cube, nether_mobs", "nether_bane, piglin, nether_mobs",
+        "nether_bane, piglin_brute, nether_mobs", "nether_bane, zombified_piglin, nether_mobs",
+        "nether_bane, hoglin, nether_mobs", "nether_bane, zoglin, nether_mobs",
+        "nether_bane, wither_skeleton, nether_mobs",
+    })
+    void aBaneDealsTwentyPercentMoreAndTwentyMoreALevelToAMobOfItsGroup(String id, String type, String group) {
+        for (int level = 1; level <= 3; level++) {
+            assertThat(strike(type, id, level)).as("level %s", level)
+                .isEqualTo("entityIn " + type + " [" + group + "] #" + (10 + 2 * level) + ".000");
+            assertThat(outcomes()).as("level %s", level).containsExactly(Attempt.Outcome.FIRED);
+            assertThat(protection.asked).as("level %s", level).isEmpty();
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"ender_bane, end_mobs, nether_mobs", "nether_bane, nether_mobs, end_mobs"})
+    void aBaneLeavesAHitOnAPlayerARiddenMobABuiltBossAndTheMobsOfTheOtherBaneAsItWas(String id, String group,
+                                                                                     String other) {
+        List<String> types = new ArrayList<>(List.of("zombie", "player", "strider", "happy_ghast", "wither",
+            "skeleton"));
+        assertThat(jarGroups.entities(other)).isNotEmpty().doesNotContainAnyElementsOf(jarGroups.entities(group));
+        types.addAll(jarGroups.entities(other));
+
+        for (String type : types) {
+            assertThat(strike(type, id, 3)).as(type).isEqualTo("entityIn " + type + " [" + group + "]");
+            assertThat(outcomes()).as(type).containsExactly(Attempt.Outcome.CONDITION);
+        }
+    }
+
+    @Test
+    void aBaneMultipliesTheHitWithDoubleDamageOnItsSwordAndWithBloodPactOnTheHelmet() {
+        assertThat(strike("enderman", List.of(tool(ItemState.EMPTY.with("ender_bane", 3).with("doubledamage", 3))),
+            false)).isEqualTo("entityIn enderman [end_mobs] #32.000");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
+
+        assertThat(strike("blaze", List.of(held("blood_pact", 3, Slot.HEAD),
+            tool(ItemState.EMPTY.with("nether_bane", 3))), false)).isEqualTo("entityIn blaze [nether_mobs] #18.400");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void aBaneHitAPluginCancelsAfterTheTriggerIsTracedCancelled() {
+        assertThat(strike("wither_skeleton", List.of(tool(ItemState.EMPTY.with("nether_bane", 2))), true))
+            .isEqualTo("entityIn wither_skeleton [nether_mobs] #14.000");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(lastAttempt().detail()).isEqualTo("the hit was cancelled");
+    }
+
+    @Test
+    void allurePullsAMobTowardTheAttackerWithoutLiftOnAHitThatStands() {
+        for (int level = 1; level <= 3; level++) {
+            assertThat(strike("zombie", "allure", level)).as("level %s", level)
+                .isEqualTo("entityIn zombie [allure_spared]; riders victim; knock victim from self -0.3 0.0");
+            assertThat(outcomes()).as("level %s", level).containsExactly(Attempt.Outcome.FIRED);
+            assertThat(protection.asked).as("level %s", level).isEmpty();
+        }
+    }
+
+    @Test
+    void allureNeverPullsAnEntityOfItsGroup() {
+        assertThat(jarGroups.entities("allure_spared")).containsExactlyInAnyOrder("player", "armor_stand",
+            "mannequin", "villager", "ender_dragon", "wither", "warden", "iron_golem", "shulker");
+
+        for (String type : jarGroups.entities("allure_spared")) {
+            assertThat(strike(type, "allure", 3)).as(type).isEqualTo("entityIn " + type + " [allure_spared]");
+            assertThat(outcomes()).as(type).containsExactly(Attempt.Outcome.CONDITION);
+        }
+    }
+
+    @Test
+    void allurePullsNothingOnAHitAPluginCancelsAfterTheTrigger() {
+        assertThat(strike("zombie", List.of(tool(ItemState.EMPTY.with("allure", 3))), true))
+            .isEqualTo("entityIn zombie [allure_spared]; riders victim");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(protection.asked).isEmpty();
+    }
+
+    @Test
+    void allureAndObliterateOnOneSwordBothKnockAndObliterateKnocksLastSoItsDirectionStands() {
+        assertThat(strike("zombie", List.of(tool(ItemState.EMPTY.with("allure", 3).with("obliterate", 3))), false))
+            .isEqualTo("entityIn zombie [allure_spared]; riders victim; knock victim from self -0.3 0.0;"
+                + " knock victim from self 2.0 1.25");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void allureSparesAMountAPlayerRidesAndPullsAMountOnlyAMobRides() {
+        host.riders.put("victim", List.of("player"));
+        for (String mount : List.of("horse", "happy_ghast")) {
+            assertThat(strike(mount, "allure", 3)).as(mount).isEqualTo("entityIn " + mount + " [allure_spared];"
+                + " riders victim; entityIn player [allure_spared]");
+            assertThat(outcomes()).as(mount).containsExactly(Attempt.Outcome.CONDITION);
+        }
+
+        host.riders.put("victim", List.of("skeleton"));
+        assertThat(strike("skeleton_horse", "allure", 3)).isEqualTo("entityIn skeleton_horse [allure_spared];"
+            + " riders victim; entityIn skeleton [allure_spared]; knock victim from self -0.3 0.0");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void allurePullsPlayersAndTheMountsTheyRideOnceTheGroupsFileTakesPlayerOutOfItsGroup() throws Exception {
+        String shipped = text("/groups.yml");
+        String spared = "    types: [player, armor_stand,";
+        assertThat(shipped).containsOnlyOnce(spared);
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(shipped.replace(spared, "    types: [armor_stand,"));
+        entityGroupsOf(ItemGroups.read(yaml, "groups.yml", new TestMaterials()));
+
+        assertThat(strike("player", "allure", 3)).isEqualTo("entityIn player [allure_spared]; riders victim;"
+            + " knock victim from self -0.3 0.0");
+        host.riders.put("victim", List.of("player"));
+        assertThat(strike("horse", "allure", 3)).isEqualTo("entityIn horse [allure_spared]; riders victim;"
+            + " entityIn player [allure_spared]; knock victim from self -0.3 0.0");
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
     @Test
     void theDescriptionOfAnOriginalWithAWaitNamesIt() throws Exception {
         YamlConfiguration lang = new YamlConfiguration();
@@ -3339,30 +3512,87 @@ class ShippedEnchantmentsTest {
     }
 
     /**
-     * The calls of one fishing event in {@code state} of {@code angler}, through the listener and an equipment reader
-     * that reads a fishing rod with {@code enchants} in {@code hand} and nothing in any other slot. The slot the item
-     * type of the rod has by itself is the main hand, as the server gives it for an item that is not worn.
+     * The calls of one fishing event in {@code state} of {@code angler} that pulls in {@code caught}, or nothing when
+     * it is {@code null}, with a fishing rod with {@code enchants} in {@code hand}, as
+     * {@link #fishes(PlayerFishEvent, Map, boolean)} reads it.
      */
     private List<String> fishes(Player angler, ItemState enchants, EquipmentSlot hand, PlayerFishEvent.State state,
-                                @Nullable LivingEntity caught) {
-        ItemStack rod = mock(ItemStack.class);
+                                @Nullable Entity caught) {
+        return fishes(new PlayerFishEvent(angler, caught, mock(FishHook.class), state), Map.of(hand, enchants),
+            false);
+    }
+
+    /**
+     * The calls of {@code event} through the listener and an equipment reader that reads, in each hand of
+     * {@code rods}, a fishing rod with the enchantments it gives, and nothing in any other slot; a plugin cancels the
+     * event after Glintwork's HIGH handler when {@code cancelled}. The slot the item type of a rod has by itself is
+     * the main hand, as the server gives it for an item that is not worn.
+     */
+    private List<String> fishes(PlayerFishEvent event, Map<EquipmentSlot, ItemState> rods, boolean cancelled) {
         ItemAccess items = mock(ItemAccess.class);
-        when(items.view(rod)).thenReturn(new ItemView(enchants, ItemView.Source.GLINTWORK, List.of()));
         EntityEquipment equipment = mock(EntityEquipment.class);
-        when(equipment.getItem(hand)).thenReturn(rod);
+        for (Map.Entry<EquipmentSlot, ItemState> held : rods.entrySet()) {
+            ItemStack rod = mock(ItemStack.class);
+            when(items.view(rod)).thenReturn(new ItemView(held.getValue(), ItemView.Source.GLINTWORK, List.of()));
+            when(equipment.getItem(held.getKey())).thenReturn(rod);
+        }
+        Player angler = event.getPlayer();
         when(angler.getEquipment()).thenReturn(equipment);
         host.calls.clear();
         protection.asked.clear();
         try (MockedStatic<EquipmentReader> reader = mockStatic(EquipmentReader.class)) {
             reader.when(() -> EquipmentReader.bukkit(any())).thenCallRealMethod();
-            reader.when(() -> EquipmentReader.natural(rod)).thenReturn(Slot.MAIN_HAND);
+            reader.when(() -> EquipmentReader.natural(any())).thenReturn(Slot.MAIN_HAND);
             TriggerListener listener = listening(new EquipmentReader(items, () -> registry, () -> false));
-            PlayerFishEvent event = new PlayerFishEvent(angler, caught, mock(FishHook.class), state);
             listener.onFish(event);
+            if (cancelled) {
+                event.setCancelled(true);
+            }
             listener.onFishOutcome(event);
         }
         assertThat(errors).isEmpty();
         return List.copyOf(host.calls);
+    }
+
+    /**
+     * A reel of {@code angler} that caught {@code caught} from the water, watched so a test can tell what it was asked
+     * to do.
+     */
+    private static PlayerFishEvent reelIn(Player angler, Item caught) {
+        return spy(new PlayerFishEvent(angler, caught, mock(FishHook.class), PlayerFishEvent.State.CAUGHT_FISH));
+    }
+
+    /**
+     * An item a reel caught from the water, in no world yet, holding {@code amount} of {@code type}, with data such as
+     * a name when {@code marked}.
+     */
+    private static Item caught(Material type, int amount, boolean marked) {
+        Item item = mock(Item.class);
+        when(item.isValid()).thenReturn(false);
+        ItemStack stack = caughtStack(type, amount, marked);
+        when(item.getItemStack()).thenReturn(stack);
+        return item;
+    }
+
+    /**
+     * A stack of {@code amount} of {@code type}, with data when {@code marked}, that gives a stack of the amount
+     * {@link ItemStack#asQuantity} asks for.
+     */
+    private static ItemStack caughtStack(Material type, int amount, boolean marked) {
+        ItemStack stack = mock(ItemStack.class);
+        when(stack.getType()).thenReturn(type);
+        when(stack.getAmount()).thenReturn(amount);
+        when(stack.getMaxStackSize()).thenReturn(type == Material.ENCHANTED_BOOK ? 1 : 64);
+        when(stack.hasItemMeta()).thenReturn(marked);
+        when(stack.asQuantity(anyInt())).thenAnswer(call -> caughtStack(type, call.getArgument(0), marked));
+        return stack;
+    }
+
+    /** The amounts the stack of {@code item} was set to, in order. */
+    private static List<Integer> grown(Item item) {
+        ArgumentCaptor<ItemStack> set = ArgumentCaptor.forClass(ItemStack.class);
+        verify(item, atLeast(0)).setItemStack(set.capture());
+        return set.getAllValues().stream().map(ItemStack::getAmount).toList();
     }
 
     private List<Attempt.Outcome> outcomesOf(Player player) {
@@ -3370,13 +3600,14 @@ class ShippedEnchantmentsTest {
     }
 
     @Test
-    void aRodOfLuckyCatchOrSpikedHookCountsInEitherHand() {
-        for (String id : List.of("lucky_catch", "spiked_hook")) {
+    void aRodOfAFishingOriginalCountsInEitherHand() {
+        for (String id : List.of("double_catch", "lucky_catch", "spiked_hook")) {
             assertThat(registry.find(id).orElseThrow().slots()).as(id)
                 .containsExactlyInAnyOrder(Slot.MAIN_HAND, Slot.OFF_HAND);
         }
         ItemState hook = ItemState.EMPTY.with("spiked_hook", 3);
         ItemState luck = ItemState.EMPTY.with("lucky_catch", 2);
+        ItemState twice = ItemState.EMPTY.with("double_catch", 1);
         Player right = angler("right");
         Player left = angler("left");
 
@@ -3389,7 +3620,104 @@ class ShippedEnchantmentsTest {
             .containsExactly("potion right luck 1 600");
         assertThat(fishes(left, luck, EquipmentSlot.OFF_HAND, PlayerFishEvent.State.CAUGHT_FISH, null))
             .containsExactly("potion left luck 1 600");
-        assertThat(outcomesOf(left)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
+        Item mainHandCod = caught(Material.COD, 1, false);
+        Item offHandCod = caught(Material.COD, 1, false);
+        assertThat(fishes(reelIn(right, mainHandCod), Map.of(EquipmentSlot.HAND, twice), false)).isEmpty();
+        assertThat(fishes(reelIn(left, offHandCod), Map.of(EquipmentSlot.OFF_HAND, twice), false)).isEmpty();
+        assertThat(grown(mainHandCod)).containsExactly(2);
+        assertThat(grown(offHandCod)).containsExactly(2);
+        assertThat(outcomesOf(left)).containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED,
+            Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void doubleCatchMakesACaughtCodComeUpAsTwoAtEachLevelAndAsksNoProtection() {
+        assertThat(registry.find("double_catch").orElseThrow().triggers()).singleElement().satisfies(binding -> {
+            assertThat(binding.cooldown()).isZero();
+            assertThat(binding.conditions()).isEmpty();
+        });
+
+        for (int level = 1; level <= 3; level++) {
+            Player angler = angler("angler" + level);
+            Item cod = caught(Material.COD, 1, false);
+            PlayerFishEvent reel = reelIn(angler, cod);
+
+            assertThat(fishes(reel, Map.of(EquipmentSlot.HAND, ItemState.EMPTY.with("double_catch", level)), false))
+                .as("level %s", level).isEmpty();
+
+            assertThat(grown(cod)).as("level %s", level).containsExactly(2);
+            assertThat(protection.asked).as("level %s", level).isEmpty();
+            assertThat(outcomesOf(angler)).as("level %s", level).containsExactly(Attempt.Outcome.FIRED);
+            assertThat(last(angler).notes()).as("level %s", level)
+                .containsExactly("The caught cod comes up as 2, unless a plugin cancels the reel.");
+            verify(reel, never()).setExpToDrop(anyInt());
+        }
+    }
+
+    @Test
+    void twoRodsOfDoubleCatchMakeTheCatchComeUpAsTwoOnce() {
+        Player angler = angler("angler");
+        Item cod = caught(Material.COD, 1, false);
+
+        assertThat(fishes(reelIn(angler, cod), Map.of(EquipmentSlot.HAND, ItemState.EMPTY.with("double_catch", 2),
+            EquipmentSlot.OFF_HAND, ItemState.EMPTY.with("double_catch", 3)), false)).isEmpty();
+
+        assertThat(grown(cod)).containsExactly(2);
+        assertThat(outcomesOf(angler)).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(last(angler).notes()).containsExactly("On 2 items; it counts once, at its highest level, 3.",
+            "The caught cod comes up as 2, unless a plugin cancels the reel.");
+    }
+
+    @Test
+    void doubleCatchLeavesTreasureJunkAFishWithDataAndAnEmptyReelAsTheyWere() {
+        Player angler = angler("angler");
+        ItemState rod = ItemState.EMPTY.with("double_catch", 3);
+        List<Item> single = List.of(caught(Material.ENCHANTED_BOOK, 1, true), caught(Material.NAME_TAG, 1, false),
+            caught(Material.COD, 1, true));
+
+        for (Item item : single) {
+            PlayerFishEvent reel = reelIn(angler, item);
+            assertThat(fishes(reel, Map.of(EquipmentSlot.HAND, rod), false)).isEmpty();
+            assertThat(grown(item)).isEmpty();
+            verify(reel, never()).setExpToDrop(anyInt());
+        }
+        assertThat(fishes(angler, rod, EquipmentSlot.HAND, PlayerFishEvent.State.REEL_IN, null)).isEmpty();
+
+        assertThat(outcomesOf(angler)).containsExactly(Attempt.Outcome.UNCHANGED, Attempt.Outcome.UNCHANGED,
+            Attempt.Outcome.UNCHANGED, Attempt.Outcome.UNCHANGED);
+        assertThat(pipeline.trace().of(angler.getUniqueId())).extracting(attempt -> attempt.notes().getLast())
+            .containsExactly("The caught enchanted_book is not one of the items of double_catch.",
+                "The caught name_tag is not one of the items of double_catch.",
+                "The caught cod carries a name, enchantments or other data, so it does not come up as two.",
+                "Only a catch from the water comes up as two, and this reel brought up none.");
+    }
+
+    @Test
+    void luckyCatchAndDoubleCatchOnOneRodBothAnswerOneReel() {
+        Player angler = angler("angler");
+        Item cod = caught(Material.COD, 1, false);
+
+        assertThat(fishes(reelIn(angler, cod), Map.of(EquipmentSlot.HAND,
+            ItemState.EMPTY.with("lucky_catch", 3).with("double_catch", 3)), false))
+            .containsExactly("potion angler luck 2 600");
+
+        assertThat(grown(cod)).containsExactly(2);
+        assertThat(pipeline.trace().of(angler.getUniqueId())).extracting(Attempt::enchantment, Attempt::outcome)
+            .containsExactlyInAnyOrder(tuple("double_catch", Attempt.Outcome.FIRED),
+                tuple("lucky_catch", Attempt.Outcome.FIRED));
+    }
+
+    @Test
+    void aReelAPluginCancelsAfterDoubleCatchAskedIsTracedCancelled() {
+        Player angler = angler("angler");
+        Item cod = caught(Material.COD, 1, false);
+
+        assertThat(fishes(reelIn(angler, cod), Map.of(EquipmentSlot.HAND, ItemState.EMPTY.with("double_catch", 3)),
+            true)).isEmpty();
+
+        assertThat(outcomesOf(angler)).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(last(angler).detail()).isEqualTo("the reel was cancelled");
+        assertThat(grown(cod)).containsExactly(2);
     }
 
     @Test
