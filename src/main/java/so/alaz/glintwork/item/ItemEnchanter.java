@@ -7,7 +7,8 @@ import so.alaz.glintwork.definition.ServerMaterials;
 
 /**
  * Puts an enchantment on an item after asking {@link Eligibility}. Every route that adds or raises an
- * enchantment goes through {@link #add}.
+ * enchantment goes through {@link #add}, except a route that only adds one the item does not hold, beside the
+ * vanilla enchantments of the same step, which goes through {@link #addAlongside}.
  */
 public final class ItemEnchanter {
 
@@ -71,10 +72,46 @@ public final class ItemEnchanter {
         return new Outcome(verdict, edit != ItemAccess.Edit.REFUSED);
     }
 
+    /**
+     * Whether {@code enchantment} at {@code level} may go on {@code item} as a new enchantment: the item does not
+     * hold it at any level, and the rules allow it, counting {@code vanilla} vanilla enchantments in place of those
+     * the item holds. For an item that gets vanilla enchantments in the same step. Never bypasses.
+     *
+     * @param vanilla the number of vanilla enchantments the item has once the step is done
+     */
+    public boolean fitsNew(@Nullable ItemStack item, String enchantment, int level, Applicant applicant,
+                           int vanilla) {
+        Eligibility.Request request = request(item, enchantment, level, applicant, vanilla);
+        return request.state().level(enchantment) == 0 && eligibility.check(request).allowed();
+    }
+
+    /**
+     * Adds {@code enchantment} at {@code level} to {@code item} when {@link #fitsNew} allows it. Never bypasses, so
+     * it logs nothing.
+     *
+     * @param vanilla the number of vanilla enchantments the item has once the step is done
+     * @return whether the item was changed: {@code false} when {@link #fitsNew} refuses, for an item that holds
+     *     {@code enchantment} at any level, and for an item whose data is of a newer layout
+     */
+    public boolean addAlongside(@Nullable ItemStack item, String enchantment, int level, Applicant applicant,
+                                int vanilla) {
+        if (item == null || item.isEmpty() || !fitsNew(item, enchantment, level, applicant, vanilla)) {
+            return false;
+        }
+        return items.edit(item, state -> state.level(enchantment) > 0 ? state : state.with(enchantment, level))
+            == ItemAccess.Edit.CHANGED;
+    }
+
     private Eligibility.Request request(@Nullable ItemStack item, String enchantment, int level,
                                         Applicant applicant) {
         boolean empty = item == null || item.isEmpty();
+        return request(item, enchantment, level, applicant, empty ? 0 : item.getEnchantments().size());
+    }
+
+    private Eligibility.Request request(@Nullable ItemStack item, String enchantment, int level,
+                                        Applicant applicant, int vanilla) {
+        boolean empty = item == null || item.isEmpty();
         return new Eligibility.Request(enchantment, level, items.view(item).state(),
-            empty ? "air" : ServerMaterials.id(item.getType()), empty ? 0 : item.getEnchantments().size(), applicant);
+            empty ? "air" : ServerMaterials.id(item.getType()), vanilla, applicant);
     }
 }

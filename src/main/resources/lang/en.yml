@@ -132,6 +132,8 @@ policy:
 # filled in then, in the name of the book either. Keep both out of name if you ever change books.chances: the name
 # of a book is written once, when the book is made. A book made while books.chances is off would show the tag as
 # text for good, and a book made before would keep its percent in its name.
+# found.enchantment, found.book and found.lost-book tell a player what the enchanting table gave; <category> is the
+# name of the category of a lost book.
 book:
   name: "<!italic><yellow><name> <level>"
   lore:
@@ -154,6 +156,10 @@ book:
   stacked-item: "<red>A book goes on a single item, not a stack."
   creative: "<red>Books cannot be applied in creative mode."
   not-upgrade: "<red>The item holds <enchantment> at level <held> already."
+  found:
+    enchantment: "<green>The enchanting table also put <enchantment> <level> on the item."
+    book: "<green>You found an enchantment book: <enchantment> <level>."
+    lost-book: "<green>You found a lost <category> book."
 
 # A lost book. On the item, <category> is the name of its category. In the messages, <enchantment> is the name of
 # the enchantment of the book it held, <level> its level, <success> and <destroy> its percents, and <category> the

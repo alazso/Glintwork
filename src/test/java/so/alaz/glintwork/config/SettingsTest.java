@@ -41,6 +41,7 @@ class SettingsTest {
             assertThat(shipped.info()).isEqualTo(InfoSettings.DEFAULTS);
             assertThat(shipped.protection()).isEqualTo(ProtectionSettings.DEFAULTS);
             assertThat(shipped.relations()).isEqualTo(RelationSettings.DEFAULTS);
+            assertThat(shipped.acquisition()).isEqualTo(AcquisitionSettings.DEFAULTS);
         }
     }
 

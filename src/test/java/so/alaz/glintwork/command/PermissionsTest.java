@@ -8,6 +8,7 @@ import java.util.List;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.ce.CeFinalize;
+import so.alaz.glintwork.config.AcquisitionSource;
 import so.alaz.glintwork.enchanter.KitGate;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.mechanic.Aura;
@@ -207,6 +208,26 @@ class PermissionsTest {
                 .isFalse();
             assertThat(yaml.contains("permissions/" + permission + "/children/" + KitGate.ALL)).as(permission)
                 .isFalse();
+        });
+    }
+
+    @Test
+    void everyAcquisitionSourceHasAPlayerPermissionThatEveryoneHas() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(AcquisitionSource.values()).isNotEmpty().allSatisfy(source -> {
+            String permission = source.permission();
+            assertThat(permission).isEqualTo("glintwork.player.acquisition." + source.id());
+            assertThat(yaml.contains("permissions/" + permission)).as(permission).isTrue();
+            assertThat(yaml.getBoolean("permissions/" + permission + "/default")).as(permission).isTrue();
+            assertThat(yaml.getBoolean("permissions/glintwork.player.*/children/" + permission)).as(permission)
+                .isTrue();
+            assertThat(yaml.getString("permissions/" + permission + "/description")).as(permission)
+                .contains("acquisition." + source.id());
         });
     }
 }

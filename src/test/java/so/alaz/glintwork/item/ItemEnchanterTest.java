@@ -13,6 +13,7 @@ import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,6 +35,7 @@ class ItemEnchanterTest {
     Path folder;
 
     private final List<String> log = new ArrayList<>();
+    private EnchantSettings rules = EnchantSettings.DEFAULTS;
     private ItemAccess access;
     private ItemEnchanter enchanter;
 
@@ -82,9 +84,9 @@ class ItemEnchanterTest {
             }
         });
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("viper", true, 3,
-            Set.of("sword"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null)));
-        Eligibility eligibility = new Eligibility(() -> registry, () -> groups, () -> EnchantSettings.DEFAULTS,
-            log::add);
+            Set.of("sword"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null), new EnchantmentDefinition(
+            "lifesteal", true, 5, Set.of("sword"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null)));
+        Eligibility eligibility = new Eligibility(() -> registry, () -> groups, () -> rules, log::add);
         CeAliases aliases = CeAliases.load();
         Path crazy = Files.createDirectory(folder.resolve("crazyenchantments"));
         access = new ItemAccess(new ItemData(new CeItemFormat(aliases, () -> false,
@@ -124,5 +126,88 @@ class ItemEnchanterTest {
         assertThat(access.view(sword).state().enchants()).isEmpty();
         assertThat(enchanter.add(sword, "viper", 3, PLAYER, false, false).written()).isTrue();
         assertThat(log).isEmpty();
+    }
+
+    @Test
+    void fitsNewCountsTheGivenVanillaEnchantmentsUnderTheLimitWhileCountVanillaIsOn() {
+        rules = new EnchantSettings(2, 2, true, false, false);
+
+        assertThat(enchanter.fitsNew(new Sword(), "viper", 1, PLAYER, 2)).isFalse();
+        assertThat(enchanter.fitsNew(new Sword(), "viper", 1, PLAYER, 1)).isTrue();
+        assertThat(enchanter.check(new Sword(), "viper", 1, PLAYER).allowed()).isTrue();
+
+        rules = new EnchantSettings(2, 2, false, false, false);
+
+        assertThat(enchanter.fitsNew(new Sword(), "viper", 1, PLAYER, 2)).isTrue();
+        assertThat(enchanter.fitsNew(new Sword(), "viper", 1, PLAYER, 1)).isTrue();
+    }
+
+    @Test
+    void addAlongsideNeverBypassesEvenForAnAdmin() {
+        rules = new EnchantSettings(2, 2, true, false, false);
+        Sword sword = new Sword();
+
+        assertThat(enchanter.check(sword, "viper", 1, ADMIN).allowed()).isTrue();
+        assertThat(enchanter.fitsNew(sword, "viper", 1, ADMIN, 2)).isFalse();
+        assertThat(enchanter.addAlongside(sword, "viper", 1, ADMIN, 2)).isFalse();
+        assertThat(enchanter.addAlongside(sword, "viper", 5, ADMIN, 0)).isFalse();
+
+        assertThat(access.view(sword).state()).isEqualTo(ItemState.EMPTY);
+        assertThat(sword.data().snapshot()).isEmpty();
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void addAlongsideWritesTheEnchantmentAndLogsNothing() {
+        Sword sword = new Sword();
+
+        assertThat(enchanter.addAlongside(sword, "viper", 2, ADMIN, 3)).isTrue();
+
+        assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 2));
+        assertThat(log).isEmpty();
+        assertThat(enchanter.addAlongside(null, "viper", 2, ADMIN, 0)).isFalse();
+        assertThat(enchanter.fitsNew(null, "viper", 2, ADMIN, 0)).isFalse();
+    }
+
+    @Test
+    void anEnchantmentTheItemHoldsIsNeverLoweredRaisedOrRewritten() {
+        for (boolean countVanilla : new boolean[] {false, true}) {
+            rules = new EnchantSettings(8, 10, countVanilla, false, false);
+            Sword sword = new Sword();
+            assertThat(enchanter.add(sword, "lifesteal", 3, PLAYER, false).written()).isTrue();
+            Map<?, ?> written = sword.data().snapshot();
+
+            assertThat(enchanter.fitsNew(sword, "lifesteal", 1, PLAYER, 0)).isFalse();
+            for (int level : new int[] {1, 3, 5}) {
+                assertThat(enchanter.check(sword, "lifesteal", level, PLAYER).allowed()).isTrue();
+                assertThat(enchanter.addAlongside(sword, "lifesteal", level, PLAYER, 0)).as("level %d", level)
+                    .isFalse();
+            }
+
+            assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("lifesteal", 3));
+            assertThat(sword.data().snapshot()).isEqualTo(written);
+            assertThat(enchanter.fitsNew(sword, "viper", 1, PLAYER, 0)).isTrue();
+        }
+
+        Sword newer = new Sword();
+        newer.data().set(ItemData.SCHEMA_KEY, PersistentDataType.INTEGER, ItemData.SCHEMA + 1);
+
+        assertThat(enchanter.addAlongside(newer, "lifesteal", 1, PLAYER, 0)).isFalse();
+        assertThat(newer.data().snapshot()).containsOnlyKeys(ItemData.SCHEMA_KEY);
+    }
+
+    @Test
+    void addAlongsideAnswersTrueOnlyForAWriteThatChangedTheItem() {
+        Sword sword = new Sword();
+        access.standDown(() -> true);
+
+        assertThat(enchanter.fitsNew(sword, "viper", 1, PLAYER, 0)).isTrue();
+        assertThat(enchanter.addAlongside(sword, "viper", 1, PLAYER, 0)).isFalse();
+        assertThat(sword.data().snapshot()).isEmpty();
+
+        access.standDown(() -> false);
+
+        assertThat(enchanter.addAlongside(sword, "viper", 1, PLAYER, 0)).isTrue();
+        assertThat(enchanter.addAlongside(sword, "viper", 1, PLAYER, 0)).isFalse();
     }
 }

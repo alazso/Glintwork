@@ -39,6 +39,7 @@ import so.alaz.taffy.config.ConfigReader;
  * @param protection how effects on another entity respect other plugins
  * @param relations who counts as a friend
  * @param imports the switches the import from another plugin sets
+ * @param acquisition the vanilla sources of Glintwork books
  * @param kits whether players can open the kit menu and claim kits
  * @param metrics whether pseudonymous usage statistics and error reports are sent
  */
@@ -47,7 +48,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
                        DustSettings dust, ScrollSettings scrolls, ScramblerSettings scrambler,
                        ProtectionCrystalSettings protectionCrystals, InfoSettings info,
                        BlacksmithSettings blacksmith, ProtectionSettings protection, RelationSettings relations,
-                       ImportSettings imports, boolean kits, boolean metrics) {
+                       ImportSettings imports, AcquisitionSettings acquisition, boolean kits, boolean metrics) {
 
     private static final OptionType<String> LANGUAGE = new OptionType<>() {
         @Override
@@ -251,6 +252,7 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         }
         Boolean ceAliases = or(reader, "import.ce-aliases", OptionTypes.bool(), ImportSettings.DEFAULTS.ceAliases());
         Map<ShopItem, ShopItemSettings> shopItems = shopItems(reader, provider);
+        AcquisitionSettings acquisition = AcquisitionSettings.read(reader);
         List<ConfigProblem> problems = reader.problems().stream()
             .filter(problem -> problem.severity() == ConfigProblem.Severity.ERROR).toList();
         if (!problems.isEmpty()) {
@@ -272,7 +274,8 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
             new InfoSettings(bookRightClick, openOnHeldItem),
             new BlacksmithSettings(smithCurrency, smithLevel, smithEnchantment),
             new ProtectionSettings(ProtectionSettings.Fallback.valueOf(fallback.toUpperCase(Locale.ROOT))),
-            new RelationSettings(RelationSettings.Teams.of(teams)), new ImportSettings(ceAliases), kits, metrics);
+            new RelationSettings(RelationSettings.Teams.of(teams)), new ImportSettings(ceAliases), acquisition, kits,
+            metrics);
     }
 
     /**
@@ -358,7 +361,12 @@ public record Settings(LoreSettings lore, EngineSettings engine, EnchantSettings
         return new IntRange(min, max);
     }
 
-    private static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {
+    /**
+     * The value at {@code path} read as {@code type}, or {@code fallback} when the file lacks the key.
+     *
+     * @return the value, or {@code null} after an error
+     */
+    static <T> @Nullable T or(ConfigReader reader, String path, OptionType<T> type, T fallback) {
         return reader.value(path) == null ? fallback : type.read(reader, path);
     }
 }
