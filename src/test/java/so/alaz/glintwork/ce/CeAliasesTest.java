@@ -60,7 +60,9 @@ class CeAliasesTest {
             names.add(lang.getString("enchant." + id + ".name"));
         }
 
-        assertThat(names).doesNotContainNull().contains("Allure", "Ender Bane", "Nether Bane", "Lucky Catch")
+        assertThat(names).doesNotContainNull()
+            .contains("Allure", "Ender Bane", "Nether Bane", "Lucky Catch", "Iron Stance", "Cure", "Extinguish",
+                "Nightfall")
             .allSatisfy(name -> assertThat(aliases.id(name.replace(" ", ""))).as(name).isEmpty());
     }
 

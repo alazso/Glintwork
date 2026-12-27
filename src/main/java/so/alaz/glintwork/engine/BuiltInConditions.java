@@ -72,6 +72,19 @@ public final class BuiltInConditions {
         conditions.register(Types.condition("sneaking", "Holds while sneaking.", OptionSchema.of(self),
             on(host, targets, self, (target, options) -> host.sneaking(target))));
 
+        Option<List<String>> potions = Option.required("potions",
+            OptionTypes.choices("a potion effect", names.potions()),
+            "The potion effects, such as poison; one of them is enough.");
+        conditions.register(Types.condition("has_potion",
+            "Holds when the target has one of the listed potion effects, at any level and for any time left.",
+            OptionSchema.of(self, potions), on(host, targets, self, (target, options) ->
+                options.get(potions).stream().anyMatch(type -> host.potionLeft(target, type, 0) > 0))));
+
+        conditions.register(Types.condition("out_of_fire",
+            "Holds when no fire, soul fire, lava or lava cauldron touches the target, so a fire put out on it is not"
+                + " lit again at once.",
+            OptionSchema.of(self), on(host, targets, self, (target, options) -> !host.inFire(target))));
+
         conditions.register(Types.condition("food_below",
             "Holds when the wearer is a player whose food level is under a number. It never holds for a mob.",
             OptionSchema.of(FOOD), (activation, options) -> {
@@ -169,10 +182,8 @@ public final class BuiltInConditions {
                 + " and with a turn of the view within turned-within. A move of more than 64 blocks counts as a"
                 + " teleport, and the first check in a world does not count.",
             OptionSchema.of(BLOCKS, TURNED_WITHIN), Set.of(BuiltInTriggers.INTERVAL), (activation, options) -> {
-                MotionCheck motion = activation.get(Keys.MOTION).orElse(null);
+                MotionCheck motion = motion(activation);
                 if (motion == null) {
-                    activation.note("The trigger " + activation.trigger()
-                        + " carries no check of how the wearer moved.");
                     return false;
                 }
                 String why = motion.why(options.get(BLOCKS), options.get(TURNED_WITHIN));
@@ -181,6 +192,35 @@ public final class BuiltInConditions {
                 }
                 return why == null;
             }));
+
+        conditions.register(Types.condition("crouching",
+            "Holds while the wearer crouches on their own feet: holding the sneak key in the crouching pose and"
+                + " riding nothing, with a turn of the view within turned-within. Holding the key in water counts;"
+                + " gliding, sprint-swimming, sleeping, creative flight and a crouch a low ceiling forces do not.",
+            OptionSchema.of(TURNED_WITHIN), Set.of(BuiltInTriggers.INTERVAL), (activation, options) -> {
+                MotionCheck motion = motion(activation);
+                if (motion == null) {
+                    return false;
+                }
+                if (!host.crouching(activation.actor())) {
+                    activation.note("The wearer does not crouch on their own feet.");
+                    return false;
+                }
+                String unturned = motion.unturned(options.get(TURNED_WITHIN));
+                if (unturned != null) {
+                    activation.note(unturned);
+                }
+                return unturned == null;
+            }));
+    }
+
+    /** The check of how the wearer moved that {@code activation} carries, or {@code null} with a note. */
+    private static @Nullable MotionCheck motion(Activation activation) {
+        MotionCheck motion = activation.get(Keys.MOTION).orElse(null);
+        if (motion == null) {
+            activation.note("The trigger " + activation.trigger() + " carries no check of how the wearer moved.");
+        }
+        return motion;
     }
 
     /**

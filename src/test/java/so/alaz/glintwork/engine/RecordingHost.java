@@ -24,6 +24,7 @@ final class RecordingHost implements Host {
     final Map<String, Double> health = new HashMap<>();
     final Map<String, Double> points = new HashMap<>();
     final Set<String> sneaking = new HashSet<>();
+    final Set<String> crouching = new HashSet<>();
     /** How far each entity has fallen by name, in blocks; one not listed has not fallen. */
     final Map<String, Double> falls = new HashMap<>();
     /** The food level of each entity by name; one not listed has 20 as a player and none, -1, otherwise. */
@@ -68,6 +69,7 @@ final class RecordingHost implements Host {
     /** The names of the entities with Fire Resistance. */
     final Set<String> resisting = new HashSet<>();
     final Set<String> wet = new HashSet<>();
+    final Set<String> inFire = new HashSet<>();
     /** The names of the entities that stand for non-player characters. */
     final Set<String> characters = new HashSet<>();
     /** The permissions set to true, by {@code name node}. */
@@ -196,6 +198,11 @@ final class RecordingHost implements Host {
     }
 
     @Override
+    public boolean inFire(LivingEntity target) {
+        return inFire.contains(target.getName());
+    }
+
+    @Override
     public void extinguish(LivingEntity target) {
         calls.add("extinguish " + target.getName());
     }
@@ -311,6 +318,11 @@ final class RecordingHost implements Host {
     @Override
     public boolean sneaking(LivingEntity entity) {
         return sneaking.contains(entity.getName());
+    }
+
+    @Override
+    public boolean crouching(LivingEntity entity) {
+        return crouching.contains(entity.getName());
     }
 
     @Override

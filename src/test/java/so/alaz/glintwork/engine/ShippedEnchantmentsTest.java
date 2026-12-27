@@ -103,6 +103,7 @@ import so.alaz.glintwork.mechanic.Allies;
 import so.alaz.glintwork.mechanic.AllyGuard;
 import so.alaz.glintwork.mechanic.AllyStats;
 import so.alaz.glintwork.mechanic.AuraEffects;
+import so.alaz.glintwork.mechanic.AuraPotion;
 import so.alaz.glintwork.mechanic.AuraStats;
 import so.alaz.glintwork.mechanic.BlockEffect;
 import so.alaz.glintwork.mechanic.FakeAllyServer;
@@ -145,9 +146,9 @@ class ShippedEnchantmentsTest {
     /** The ids of the categories of the shipped {@code categories.yml}. */
     private static final Set<String> CATEGORIES = Set.of("common", "rare", "legendary", "mythical", "glintwork");
     /** The ids of the shipped enchantments of the category {@code glintwork}. */
-    private static final List<String> ORIGINALS = List.of("allure", "blackout", "blood_pact", "double_catch",
-        "ender_bane", "frenzy", "glass_breaker", "last_stand", "lucky_catch", "nether_bane", "spiked_hook", "tremor",
-        "updraft");
+    private static final List<String> ORIGINALS = List.of("allure", "blackout", "blood_pact", "cure", "double_catch",
+        "ender_bane", "extinguish", "frenzy", "glass_breaker", "iron_stance", "last_stand", "lucky_catch",
+        "nether_bane", "nightfall", "spiked_hook", "tremor", "updraft");
 
     private final RecordingHost host = new RecordingHost();
     private final RecordingProtection protection = new RecordingProtection(host);
@@ -225,9 +226,11 @@ class ShippedEnchantmentsTest {
     ShippedEnchantmentsTest() throws Exception {
         host.beneficial.addAll(ShippedTypes.BENEFICIAL);
         Names names = new Names(() -> ShippedTypes.POTIONS, () -> List.of("zombie", "player"),
-            () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
-            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups("groups"),
-            () -> ShippedTypes.BLOCK_GROUPS, () -> groups(ItemGroups.ENTITY_GROUPS), () -> new TestMaterials().items());
+            () -> List.of("entity.generic.explode", "entity.generic.extinguish_fire", "item.firecharge.use"),
+            () -> List.of("explosion"),
+            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "fire_tick", "projectile"),
+            () -> groups("groups"), () -> ShippedTypes.BLOCK_GROUPS, () -> groups(ItemGroups.ENTITY_GROUPS),
+            () -> new TestMaterials().items());
         BuiltInTriggers.register(types.triggers());
         BuiltInPassives.register(types.passives(), names.potions(), () -> List.of("max_health"));
         BuiltInTargets.register(types.targets());
@@ -411,6 +414,8 @@ class ShippedEnchantmentsTest {
         "spiked_hook, 3, fishing_rod, G, 100, 100", "glass_breaker, 1, pickaxe|axe, G, 100, 100",
         "ender_bane, 3, sword|axe, G, 100, 100", "nether_bane, 3, sword|axe, G, 100, 100",
         "allure, 3, sword|axe, G, 25, 45", "double_catch, 3, fishing_rod, G, 10, 30",
+        "iron_stance, 2, leggings, G, 100, 100", "cure, 3, armor, G, 20, 40",
+        "extinguish, 3, armor, G, 20, 50", "nightfall, 3, bow|crossbow|trident, G, 10, 20",
     })
     void eachFileCarriesTheDefaultLevelGroupCategoriesAndChance(String id, int max, String group, String categories,
                                                                 Double atOne, Double atMax) {
@@ -474,14 +479,23 @@ class ShippedEnchantmentsTest {
      * {@code landed} gives it from the result of the box, settled cancelled or not.
      */
     private String heldFight(String id, int level, DoubleUnaryOperator landed, boolean cancelled) {
+        return heldFight(id, level, "entity_attack", "hit", landed, cancelled);
+    }
+
+    /**
+     * Fires the first trigger of {@code id} as {@link #heldFight(String, int, DoubleUnaryOperator, boolean)} does,
+     * with the damage cause {@code cause}, into a held {@code event}, such as damage for a burn.
+     */
+    private String heldFight(String id, int level, String cause, String event, DoubleUnaryOperator landed,
+                             boolean cancelled) {
         DamageBox damage = new DamageBox(10);
         host.calls.clear();
         protection.asked.clear();
         pipeline.forget(self.getUniqueId());
-        Pending pending = pipeline.pending("hit");
+        Pending pending = pipeline.pending(event);
         pipeline.fire(registry.find(id).orElseThrow().triggers().getFirst().trigger(), self, List.of(worn(id, level)),
             pending, activation -> activation.set(Keys.VICTIM, victim).set(Keys.ATTACKER, attacker)
-                .set(Keys.CAUSE, "entity_attack").set(Keys.DAMAGE, damage));
+                .set(Keys.CAUSE, cause).set(Keys.DAMAGE, damage));
         damage.settle(landed.applyAsDouble(damage.result()));
         pending.settle(cancelled);
         assertThat(errors).isEmpty();
@@ -565,6 +579,8 @@ class ShippedEnchantmentsTest {
         "blackout | 3 | potion victim darkness 0 100",
         "tremor | 3 | near victim 3.0",
         "updraft | 3 | potion victim levitation 1 30",
+        "nightfall | 3 | potion victim darkness 0 100; message self action_bar <green>Nightfall <gray>darkens your"
+            + " target {enchantment=nightfall, level=3, player=self, target=self}",
         "lucky_catch | 3 | potion self luck 2 600",
         "spiked_hook | 3 | potion victim poison 0 100",
     })
@@ -824,6 +840,12 @@ class ShippedEnchantmentsTest {
         assertThat(fight("disorder", 1, "entity_attack")).isEmpty();
         assertThat(fight("demonforged", 5, "entity_attack")).isEmpty();
         assertThat(fight("skillswipe", 5, "entity_attack")).isEmpty();
+        assertThat(fight("nightfall", 3, "projectile")).isEmpty();
+        host.sneaking.add("self");
+        host.health.put("self", 50.0);
+        host.active.put("self wither", new RecordingHost.Active(0, 100));
+        assertThat(check(List.of(worn("iron_stance", 2)), STILL)).isEmpty();
+        assertThat(check(List.of(worn("cure", 3)), STILL)).isEmpty();
     }
 
     @Test
@@ -834,7 +856,7 @@ class ShippedEnchantmentsTest {
         List<String> listed = Arrays.stream(metadata.getAnnotation(CsvSource.class).value())
             .map(row -> row.substring(0, row.indexOf(','))).sorted().toList();
 
-        assertThat(listed).hasSize(118).containsExactlyElementsOf(
+        assertThat(listed).hasSize(122).containsExactlyElementsOf(
             registry.ids().stream().filter(id -> !id.equals("example")).sorted().toList());
     }
 
@@ -1166,8 +1188,10 @@ class ShippedEnchantmentsTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"venom, 5", "icefreeze, 1", "sniper, 2", "piercing, 3", "pull, 3", "updraft, 3"})
+    @CsvSource({"venom, 5", "icefreeze, 1", "sniper, 2", "piercing, 3", "pull, 3", "updraft, 3", "nightfall, 3"})
     void theBowEnchantmentsActOnEveryHitOfATridentAndOfEveryArrowOfACrossbowsShot(String id, int level) {
+        // Nightfall acts only on a player.
+        host.types.put("victim", "player");
         assertThat(registry.find(id).orElseThrow().triggers()).singleElement().satisfies(binding -> {
             assertThat(binding.trigger()).isEqualTo(BuiltInTriggers.PROJECTILE_HIT);
             assertThat(binding.options().get(BuiltInTriggers.PER_HIT)).isEqualTo("hit");
@@ -3360,14 +3384,18 @@ class ShippedEnchantmentsTest {
         Map<String, Duration> waits = new LinkedHashMap<>();
         for (String id : ORIGINALS) {
             for (TriggerBinding binding : registry.find(id).orElseThrow().triggers()) {
-                if (!binding.cooldown().isZero()) {
+                // The wait of a binding that only shows a line paces the line, not what the enchantment does.
+                if (!binding.cooldown().isZero()
+                    && !binding.effects().stream().allMatch(use -> use.type().equals("message"))) {
                     waits.put(id, binding.cooldown());
                 }
             }
         }
 
-        assertThat(waits).containsExactly(Map.entry("last_stand", Duration.ofSeconds(60)),
-            Map.entry("lucky_catch", Duration.ofSeconds(120)), Map.entry("tremor", Duration.ofSeconds(5)));
+        assertThat(waits).containsExactly(Map.entry("cure", Duration.ofSeconds(10)),
+            Map.entry("last_stand", Duration.ofSeconds(60)), Map.entry("lucky_catch", Duration.ofSeconds(120)),
+            Map.entry("tremor", Duration.ofSeconds(5)));
+        assertThat(lang.getString("enchant.cure.description")).endsWith(", at most every 10 seconds.");
         assertThat(lang.getString("enchant.last_stand.description")).endsWith(", at most once a minute.");
         assertThat(lang.getString("enchant.lucky_catch.description")).contains(", at most every 2 minutes,");
         assertThat(lang.getString("enchant.tremor.description")).endsWith(", at most every 5 seconds.");
@@ -3777,5 +3805,315 @@ class ShippedEnchantmentsTest {
         assertThat(host.calls).containsExactly("potion player luck 0 600", "potion player resistance 1 80",
             "potion player regeneration 1 80");
         assertThat(errors).isEmpty();
+    }
+
+    /** The line above the hotbar that Iron Stance at {@code level} shows {@code wearer}, as the host writes it. */
+    private static String ironStanceLine(String wearer, int level) {
+        return "message " + wearer + " action_bar <green>Iron Stance <gray>heals you {enchantment=iron_stance, level="
+            + level + ", player=" + wearer + ", target=" + wearer + "}";
+    }
+
+    @ParameterizedTest(name = "level {0}")
+    @CsvSource({"1, 0.4", "2, 0.8"})
+    void ironStanceHealsAndSlowsAWearerWhoCrouchesHurt(int level, String heal) {
+        host.crouching.add("self");
+        host.health.put("self", 50.0);
+
+        assertThat(check(List.of(held("iron_stance", level, Slot.LEGS)), STILL)).containsExactly("heal self " + heal,
+            "potion self slowness 1 30", ironStanceLine("self", level));
+        assertThat(checks()).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
+        assertThat(protection.asked).isEmpty();
+    }
+
+    @Test
+    void ironStanceShowsItsLineAtMostEveryTenSeconds() {
+        List<TriggerBinding> bindings = registry.find("iron_stance").orElseThrow().triggers();
+        assertThat(bindings).extracting(TriggerBinding::cooldown)
+            .containsExactly(Duration.ZERO, Duration.ofSeconds(10));
+        assertThat(bindings.getFirst().effects()).extracting(TypeUse::type).containsExactly("heal", "potion");
+        assertThat(bindings.getLast().effects()).extracting(TypeUse::type).containsExactly("message");
+        List<Held> legs = List.of(held("iron_stance", 1, Slot.LEGS));
+        host.crouching.add("wearer");
+        host.health.put("wearer", 50.0);
+
+        assertThat(check(wearer, legs, STILL)).containsExactly("heal wearer 0.4", "potion wearer slowness 1 30",
+            ironStanceLine("wearer", 1));
+        assertThat(checkAgain(wearer, legs, STILL)).containsExactly("heal wearer 0.4", "potion wearer slowness 1 30");
+        assertThat(checks(wearer)).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+
+        listening(mock(EquipmentReader.class))
+            .onQuit(new PlayerQuitEvent(wearer, (Component) null, PlayerQuitEvent.QuitReason.DISCONNECTED));
+
+        assertThat(checkAgain(wearer, legs, STILL)).containsExactly("heal wearer 0.4", "potion wearer slowness 1 30",
+            ironStanceLine("wearer", 1));
+        assertThat(checks(wearer)).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.FIRED, Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void ironStanceDoesNothingAtFullHealthOrWhileOnlyTheKeyIsDown() {
+        List<Held> legs = List.of(held("iron_stance", 2, Slot.LEGS));
+        host.crouching.add("self");
+
+        assertThat(check(legs, STILL)).isEmpty();
+        assertThat(checks()).extracting(Attempt::outcome, Attempt::detail).containsExactly(
+            tuple(Attempt.Outcome.CONDITION, "health_below"), tuple(Attempt.Outcome.CONDITION, "health_below"));
+
+        host.crouching.clear();
+        host.sneaking.add("self");
+        host.health.put("self", 50.0);
+
+        assertThat(check(legs, STILL)).isEmpty();
+        assertThat(checks()).hasSize(2).allSatisfy(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.CONDITION);
+            assertThat(attempt.detail()).isEqualTo("crouching");
+            assertThat(attempt.notes()).containsExactly("The wearer does not crouch on their own feet.");
+        });
+    }
+
+    @Test
+    void ironStanceStopsForAWearerWhoHasNotTurnedTheView() {
+        host.crouching.add("self");
+        host.health.put("self", 50.0);
+        MotionCheck unturned = new MotionCheck(false, false, 0, null, false, Duration.ofSeconds(61));
+
+        assertThat(check(List.of(held("iron_stance", 2, Slot.LEGS)), unturned)).isEmpty();
+        assertThat(checks()).hasSize(2).allSatisfy(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.CONDITION);
+            assertThat(attempt.detail()).isEqualTo("crouching");
+            assertThat(attempt.notes()).containsExactly("The wearer has not turned the view for more than 1m.");
+        });
+    }
+
+    @Test
+    void ironStanceHealsAsFastAsRegenerationOfItsLevel() {
+        host.crouching.add("self");
+        host.health.put("self", 50.0);
+        long checkTicks = IntervalTickets.PERIOD.toMillis() / 50;
+        EnchantmentDefinition ironStance = registry.find("iron_stance").orElseThrow();
+
+        assertThat(ironStance.maxLevel()).isEqualTo(2);
+        for (int level = 1; level <= ironStance.maxLevel(); level++) {
+            // Regeneration heals 1 health each 50 >> amplifier ticks.
+            double regeneration = (double) checkTicks / (50 >> (level - 1));
+            List<String> calls = check(List.of(held("iron_stance", level, Slot.LEGS)), STILL);
+            assertThat(calls).as("level %s", level).filteredOn(call -> call.startsWith("heal self ")).singleElement()
+                .satisfies(call -> assertThat(Double.parseDouble(call.substring("heal self ".length())))
+                    .isCloseTo(regeneration, within(1e-9)));
+            assertThat(calls).as("level %s", level).filteredOn(call -> call.startsWith("potion self slowness "))
+                .singleElement().satisfies(call -> assertThat(Long.parseLong(call.substring(call.lastIndexOf(' ') + 1)))
+                    .isGreaterThan(checkTicks));
+        }
+    }
+
+    /** The calls of a check in which Cure at {@code level} clears the effects of {@code wearer}. */
+    private static List<String> cureClears(String wearer, int level) {
+        return List.of("cleanse " + wearer + " [poison, blindness]", "message " + wearer
+            + " action_bar <green>Cure <gray>cleanses you {enchantment=cure, level=" + level + ", player=" + wearer
+            + ", target=" + wearer + "}");
+    }
+
+    @Test
+    void cureClearsPoisonAndBlindnessThenWaitsTenSeconds() {
+        List<Held> chest = List.of(held("cure", 3, Slot.CHEST));
+        host.active.put("self poison", new RecordingHost.Active(0, 100));
+
+        assertThat(check(chest, STILL)).containsExactlyElementsOf(cureClears("self", 3));
+        assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(protection.asked).isEmpty();
+        assertThat(checkAgain(self, chest, STILL)).isEmpty();
+        assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.COOLDOWN);
+        assertThat(registry.find("cure").orElseThrow().triggers()).singleElement()
+            .satisfies(binding -> assertThat(binding.cooldown()).isEqualTo(Duration.ofSeconds(10)));
+    }
+
+    @Test
+    void cureDoesNothingWithoutPoisonOrBlindnessAndStartsNoWait() {
+        List<Held> chest = List.of(held("cure", 1, Slot.CHEST));
+        host.active.put("self wither", new RecordingHost.Active(1, 200));
+
+        assertThat(check(chest, STILL)).isEmpty();
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.CONDITION);
+            assertThat(attempt.detail()).isEqualTo("has_potion");
+            assertThat(attempt.notes()).isEmpty();
+        });
+
+        host.active.put("self blindness", new RecordingHost.Active(0, 60));
+
+        assertThat(checkAgain(self, chest, STILL)).containsExactlyElementsOf(cureClears("self", 1));
+        assertThat(checks()).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void cureOnFourPiecesTriesOnce() {
+        host.active.put("self poison", new RecordingHost.Active(0, 100));
+        List<Held> pieces = List.of(held("cure", 1, Slot.HEAD), held("cure", 3, Slot.CHEST),
+            held("cure", 2, Slot.LEGS), held("cure", 1, Slot.FEET));
+
+        assertThat(check(pieces, STILL)).containsExactlyElementsOf(cureClears("self", 3));
+        assertThat(checks()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(attempt.level()).isEqualTo(3);
+            assertThat(attempt.notes()).contains("On 4 items; it counts once, at its highest level, 3.");
+        });
+    }
+
+    /** How long the potion effect of {@code use}, an effect of {@code definition}, lasts at the highest level. */
+    private static Duration lastsAtMax(EnchantmentDefinition definition, TypeUse use) {
+        Option<Duration> duration = Option.absent("duration", OptionTypes.duration(), "How long it lasts.");
+        Option<Duration> step = Option.optional("duration-per-level", OptionTypes.duration(), Duration.ZERO,
+            "What each level above the first adds.");
+        return use.options().get(duration).plus(use.options().get(step).multipliedBy(definition.maxLevel() - 1));
+    }
+
+    @Test
+    void cureWaitsLongerThanAnyShippedPoisonOrBlindnessLasts() {
+        Option<String> potion = Option.absent("potion", OptionTypes.text(), "The potion effect.");
+        Option<List<String>> potions = Option.absent("potions", OptionTypes.texts(), "The potion effects.");
+        Set<String> cleared = Set.of("poison", "blindness");
+        Map<String, Duration> longest = new LinkedHashMap<>();
+        for (EnchantmentDefinition definition : registry.all()) {
+            if (!definition.enabled()) {
+                continue;
+            }
+            for (TriggerBinding binding : definition.triggers()) {
+                for (TypeUse use : binding.effects()) {
+                    boolean gives = switch (use.type()) {
+                        case "potion" -> use.options().find(potion).filter(cleared::contains).isPresent();
+                        case AuraPotion.ID -> use.options().find(potions).orElse(List.of()).stream()
+                            .anyMatch(cleared::contains);
+                        default -> false;
+                    };
+                    if (gives) {
+                        longest.merge(definition.id(), lastsAtMax(definition, use),
+                            (one, other) -> one.compareTo(other) >= 0 ? one : other);
+                    }
+                }
+            }
+        }
+        Duration wait = registry.find("cure").orElseThrow().triggers().getFirst().cooldown();
+
+        assertThat(longest).isNotEmpty().allSatisfy((id, lasts) -> assertThat(lasts).as(id).isLessThan(wait));
+        assertThat(longest.values().stream().max(Comparator.naturalOrder())).contains(Duration.ofSeconds(5));
+        assertThat(longest).containsEntry("viper", Duration.ofSeconds(5)).containsEntry("sniper", Duration.ofSeconds(5))
+            .containsEntry("spiked_hook", Duration.ofSeconds(5)).containsEntry("acidrain", Duration.ofSeconds(4))
+            .containsEntry("sandstorm", Duration.ofSeconds(3));
+    }
+
+    @Test
+    void theWaitOfCureEndsWhenTheWearerLeavesTheServer() {
+        List<Held> chest = List.of(held("cure", 1, Slot.CHEST));
+        host.active.put("wearer poison", new RecordingHost.Active(0, 100));
+
+        assertThat(checkAgain(wearer, chest, STILL)).containsExactlyElementsOf(cureClears("wearer", 1));
+        assertThat(checks(wearer)).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(checkAgain(wearer, chest, STILL)).isEmpty();
+        assertThat(checks(wearer)).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.COOLDOWN);
+
+        listening(mock(EquipmentReader.class))
+            .onQuit(new PlayerQuitEvent(wearer, (Component) null, PlayerQuitEvent.QuitReason.DISCONNECTED));
+
+        assertThat(checkAgain(wearer, chest, STILL)).containsExactlyElementsOf(cureClears("wearer", 1));
+        assertThat(checks(wearer)).extracting(Attempt::outcome).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    /** The calls of a fight in which Extinguish at {@code level} puts out the fire of {@link #self}, joined. */
+    private static String extinguishPutsOut(int level) {
+        return "extinguish self; sound self entity.generic.extinguish_fire 0.7 1.6; message self action_bar"
+            + " <green>Extinguish <gray>puts out the fire {enchantment=extinguish, level=" + level
+            + ", player=self, target=self}";
+    }
+
+    @Test
+    void extinguishPutsOutOnlyABurnOfBeingOnFireAwayFromFire() {
+        host.types.put("self", "player");
+
+        assertThat(fight("extinguish", 3, "fire_tick")).isEqualTo(extinguishPutsOut(3));
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+        assertThat(protection.asked).isEmpty();
+        for (String cause : List.of("fire", "lava", "hot_floor", "entity_attack", "projectile")) {
+            assertThat(fight("extinguish", 3, cause)).as(cause).isEmpty();
+            assertThat(lastAttempt()).as(cause).extracting(Attempt::outcome, Attempt::detail)
+                .containsExactly(Attempt.Outcome.CONDITION, "damage_cause");
+        }
+
+        host.inFire.add("self");
+        assertThat(fight("extinguish", 3, "fire_tick")).isEmpty();
+        assertThat(lastAttempt()).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(Attempt.Outcome.CONDITION, "out_of_fire");
+
+        host.types.put("self", "zombie");
+        assertThat(fight("extinguish", 3, "fire_tick")).isEmpty();
+        assertThat(lastAttempt()).extracting(Attempt::outcome, Attempt::detail)
+            .containsExactly(Attempt.Outcome.CONDITION, "target_type");
+    }
+
+    @Test
+    void aBurnCancelledAfterTheTriggerPutsNothingOut() {
+        host.types.put("self", "player");
+
+        assertThat(heldFight("extinguish", 3, "fire_tick", "damage", result -> result, true)).isEmpty();
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.CANCELLED);
+        assertThat(lastAttempt().detail()).isEqualTo("the damage was cancelled");
+        assertThat(protection.asked).isEmpty();
+        assertThat(heldFight("extinguish", 3, "fire_tick", "damage", result -> result, false))
+            .isEqualTo(extinguishPutsOut(3));
+        assertThat(outcomes()).containsExactly(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void extinguishOnFourPiecesTriesOnce() {
+        host.types.put("self", "player");
+        host.calls.clear();
+        List<Held> pieces = List.of(held("extinguish", 2, Slot.HEAD), held("extinguish", 1, Slot.CHEST),
+            held("extinguish", 3, Slot.LEGS), held("extinguish", 1, Slot.FEET));
+
+        pipeline.fire("damage_taken", self, pieces, activation -> activation.set(Keys.CAUSE, "fire_tick")
+            .set(Keys.DAMAGE, new DamageBox(1)));
+
+        assertThat(errors).isEmpty();
+        assertThat(String.join("; ", host.calls)).isEqualTo(extinguishPutsOut(3));
+        assertThat(pipeline.trace().of(self.getUniqueId())).singleElement().satisfies(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.FIRED);
+            assertThat(attempt.level()).isEqualTo(3);
+            assertThat(attempt.notes()).contains("On 4 items; it counts once, at its highest level, 3.");
+        });
+    }
+
+    @Test
+    void extinguishLeavesTheFirstBurnAndNeverMatchesFireResistance() {
+        EnchantmentDefinition extinguish = registry.find("extinguish").orElseThrow();
+        TriggerBinding binding = extinguish.triggers().getFirst();
+        double chance = binding.chance().at(extinguish.maxLevel()) / 100;
+        // A fire of 15 seconds burns 1 health each second, and a burn comes only while no roll before it put the fire
+        // out.
+        double burnt = (1 - Math.pow(1 - chance, 15)) / chance;
+
+        assertThat(extinguish.triggers()).hasSize(1);
+        assertThat(chance).isLessThan(1);
+        assertThat(binding.defends()).isFalse();
+        assertThat(binding.effects()).allSatisfy(use -> assertThat(types.effects().find(use.type()).orElseThrow()
+            .stage()).as(use.type()).isEqualTo(Effect.Stage.OUTCOME));
+        assertThat(burnt).isBetween(1.0, 7.5);
+    }
+
+    @Test
+    void nightfallIsNoStrongerThanIceFreezeAndNoLongerThanBlackout() {
+        Map<String, Double> chance = new LinkedHashMap<>();
+        Map<String, Duration> lasts = new LinkedHashMap<>();
+        for (String id : List.of("nightfall", "icefreeze", "blackout")) {
+            EnchantmentDefinition definition = registry.find(id).orElseThrow();
+            TriggerBinding binding = definition.triggers().getFirst();
+            chance.put(id, binding.chance().at(definition.maxLevel()) / 100);
+            lasts.put(id, lastsAtMax(definition, binding.effects().getFirst()));
+        }
+
+        assertThat(lasts).containsEntry("nightfall", Duration.ofSeconds(5));
+        assertThat(chance.get("nightfall") * lasts.get("nightfall").toMillis())
+            .isLessThanOrEqualTo(chance.get("icefreeze") * lasts.get("icefreeze").toMillis());
+        assertThat(lasts.get("nightfall")).isLessThanOrEqualTo(lasts.get("blackout"));
     }
 }

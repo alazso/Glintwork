@@ -81,8 +81,9 @@ public final class ShippedTypes {
         RecordingHost host = new RecordingHost();
         host.beneficial.addAll(BENEFICIAL);
         Names names = new Names(() -> POTIONS, () -> List.of("zombie", "player"),
-            () -> List.of("entity.generic.explode", "item.firecharge.use"), () -> List.of("explosion"),
-            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "projectile"), () -> groups,
+            () -> List.of("entity.generic.explode", "entity.generic.extinguish_fire", "item.firecharge.use"),
+            () -> List.of("explosion"),
+            () -> List.of("entity_attack", "entity_sweep_attack", "fall", "fire_tick", "projectile"), () -> groups,
             () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElse(BLOCK_GROUPS),
             () -> Vocabulary.parsing().map(Vocabulary::entityGroups).orElse(ENTITY_GROUPS),
             () -> new TestMaterials().items());

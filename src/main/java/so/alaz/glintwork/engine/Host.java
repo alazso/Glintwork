@@ -131,6 +131,14 @@ public interface Host {
     /** Whether {@code target} is in water, rain, a bubble column or powder snow, which put out a fire at once. */
     boolean wet(LivingEntity target);
 
+    /**
+     * Whether {@code target} is in lava, or its bounding box reaches into a block space that a fire, soul fire, lava
+     * or lava cauldron block takes up: those light a fire on it again at once. A space the box only touches on a face
+     * does not count, and neither does one in a chunk that is not loaded or that the calling thread does not own.
+     * Runs on the thread that owns {@code target}.
+     */
+    boolean inFire(LivingEntity target);
+
     /** Puts out {@code target}. */
     void extinguish(LivingEntity target);
 
@@ -237,6 +245,13 @@ public interface Host {
 
     /** Whether {@code entity} sneaks. */
     boolean sneaking(LivingEntity entity);
+
+    /**
+     * Whether {@code entity} crouches on its own feet: it holds the sneak key, is in the crouching pose and rides
+     * nothing. Holding the key in water without sprinting is the crouching pose. Gliding, sprint-swimming, sleeping, a
+     * riptide spin and creative flight are other poses, and a crouch that a low ceiling forces does not hold the key.
+     */
+    boolean crouching(LivingEntity entity);
 
     /** How far {@code entity} has fallen since it last stood on the ground, in blocks. */
     double fallDistance(LivingEntity entity);

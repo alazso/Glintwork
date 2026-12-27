@@ -59,13 +59,13 @@ class CatalogTest {
         """;
 
     /** The ids of the enchantments of the plugin jar in the category of the originals, sorted. */
-    private static final List<String> ORIGINALS = List.of("allure", "blackout", "blood_pact", "double_catch",
-        "ender_bane", "frenzy", "glass_breaker", "last_stand", "lucky_catch", "nether_bane", "spiked_hook", "tremor",
-        "updraft");
+    private static final List<String> ORIGINALS = List.of("allure", "blackout", "blood_pact", "cure", "double_catch",
+        "ender_bane", "extinguish", "frenzy", "glass_breaker", "iron_stance", "last_stand", "lucky_catch",
+        "nether_bane", "nightfall", "spiked_hook", "tremor", "updraft");
 
     /** The ids of the enchantments of the plugin jar that the jar of 0.5.0 did not hold, sorted. */
-    private static final List<String> AFTER_050 = List.of("allure", "double_catch", "ender_bane", "glass_breaker",
-        "nether_bane");
+    private static final List<String> AFTER_050 = List.of("allure", "cure", "double_catch", "ender_bane",
+        "extinguish", "glass_breaker", "iron_stance", "nether_bane", "nightfall");
 
     /** A category of the originals as an owner may write one. */
     private static final String OWN_ORIGINALS_CATEGORY = """
@@ -214,7 +214,7 @@ class CatalogTest {
             ? new java.io.ByteArrayInputStream("viper.yml\n\n  rekt.yml \nnotes.txt\n".getBytes()) : null))
             .containsExactly("rekt", "viper");
         assertThat(Catalog.shippedIds(name -> null)).isEmpty();
-        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(119)
+        assertThat(Catalog.shippedIds(name -> CatalogTest.class.getResourceAsStream("/" + name))).hasSize(123)
             .contains("example", "viper").containsAll(ORIGINALS);
         assertThat(Catalog.shippedIds(name -> new InputStream() {
             @Override
@@ -573,6 +573,10 @@ class CatalogTest {
         "double_catch | fishing_rod | bow",
         "ender_bane | netherite_sword, golden_axe | trident",
         "nether_bane | iron_sword, diamond_axe | mace",
+        "iron_stance | diamond_leggings, chainmail_leggings | diamond_chestplate",
+        "cure | iron_helmet, golden_boots | diamond_sword",
+        "extinguish | netherite_chestplate, leather_leggings | iron_axe",
+        "nightfall | bow, crossbow, trident | mace",
     })
     void anOriginalOfTheJarLoadsEnabledInItsCategoryAndGoesOnItsItems(String id, String on, String off)
         throws Exception {
@@ -644,9 +648,9 @@ class CatalogTest {
         Catalog catalog = jar();
 
         assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
-        assertThat(log).containsOnlyOnce("INFO Wrote 13 default enchantment files.");
+        assertThat(log).containsOnlyOnce("INFO Wrote 17 default enchantment files.");
         assertThat(catalog.arrivedOriginals()).containsExactlyElementsOf(ORIGINALS);
-        assertThat(catalog.enchantments().size()).isEqualTo(before + 13);
+        assertThat(catalog.enchantments().size()).isEqualTo(before + 17);
         assertThat(ORIGINALS).allSatisfy(id -> {
             EnchantmentDefinition definition = catalog.enchantments().find(id).orElseThrow();
             assertThat(definition.enabled()).as(id).isTrue();
@@ -724,8 +728,9 @@ class CatalogTest {
 
         Catalog second = jar();
 
-        assertThat(second.arrivedOriginals()).containsExactly("allure", "blood_pact", "double_catch", "ender_bane",
-            "frenzy", "glass_breaker", "last_stand", "lucky_catch", "nether_bane", "spiked_hook", "updraft");
+        assertThat(second.arrivedOriginals()).containsExactly("allure", "blood_pact", "cure", "double_catch",
+            "ender_bane", "extinguish", "frenzy", "glass_breaker", "iron_stance", "last_stand", "lucky_catch",
+            "nether_bane", "nightfall", "spiked_hook", "updraft");
         assertThat(folder.resolve("enchantments").resolve("tremor.yml")).doesNotExist();
     }
 
@@ -818,10 +823,10 @@ class CatalogTest {
         assertThat(catalog.enchantments().find("tremor").orElseThrow().categories())
             .doesNotContain(Originals.CATEGORY);
         assertThat(Files.readAllLines(folder.resolve(Catalog.RECEIVED))).contains("tremor.yml");
-        assertThat(catalog.arrivedOriginals()).containsExactly("allure", "blackout", "blood_pact", "double_catch",
-            "ender_bane", "frenzy", "glass_breaker", "last_stand", "lucky_catch", "nether_bane", "spiked_hook",
-            "updraft");
-        assertThat(log).contains("INFO Wrote 12 default enchantment files.");
+        assertThat(catalog.arrivedOriginals()).containsExactly("allure", "blackout", "blood_pact", "cure",
+            "double_catch", "ender_bane", "extinguish", "frenzy", "glass_breaker", "iron_stance", "last_stand",
+            "lucky_catch", "nether_bane", "nightfall", "spiked_hook", "updraft");
+        assertThat(log).contains("INFO Wrote 16 default enchantment files.");
         assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
     }
 
@@ -877,12 +882,12 @@ class CatalogTest {
         Catalog catalog = jar();
 
         assertThat(log).noneMatch(line -> line.startsWith("SEVERE") || line.startsWith("WARNING"));
-        assertThat(log).containsOnlyOnce("INFO Wrote 5 default enchantment files.");
+        assertThat(log).containsOnlyOnce("INFO Wrote 9 default enchantment files.");
         assertThat(log).containsOnlyOnce("INFO groups.yml does not define the block groups glass; the plugin's"
             + " defaults are used.");
         assertThat(log).containsOnlyOnce(ENTITY_GROUPS_DEFAULTED);
         assertThat(catalog.arrivedOriginals()).containsExactlyElementsOf(AFTER_050);
-        assertThat(catalog.enchantments().size()).isEqualTo(had + 5);
+        assertThat(catalog.enchantments().size()).isEqualTo(had + 9);
         for (String id : AFTER_050) {
             assertThat(catalog.enchantments().find(id).orElseThrow().enabled()).as(id).isTrue();
             String file = "enchantments/" + id + ".yml";

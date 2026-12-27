@@ -1,0 +1,28 @@
+# While the wearer crouches and is hurt, each second it heals as fast as Regeneration I does, as fast as Regeneration
+# II at level II, and gives Slowness II for a second and a half. It adds to any Regeneration the wearer has, such as
+# from a beacon or a golden apple. Crouching means holding the sneak key on the wearer's own feet, having looked
+# around in the last minute: holding the key in water counts, while gliding, sprint-swimming, sleeping, riding and
+# creative flight do not, and neither does a crouch that a low ceiling forces. It does nothing at full health. The
+# wearer sees a line above the hotbar when it starts to heal, and at most every 10 seconds while it goes on; to show
+# none, delete the second trigger.
+config-version: 1
+max-level: 2
+groups: [leggings]
+categories: [glintwork]
+triggers:
+  # Each second while crouching and hurt: the heal and the Slowness.
+  - trigger: interval
+    conditions:
+      - {type: crouching}
+      - {type: health_below, percent: 100}
+    effects:
+      - {type: heal, amount: {base: 0.4, per-level: 0.4}}
+      - {type: potion, target: self, potion: slowness, level: 2, duration: 1500ms}
+  # The line above the hotbar, at most every 10 seconds.
+  - trigger: interval
+    cooldown: 10s
+    conditions:
+      - {type: crouching}
+      - {type: health_below, percent: 100}
+    effects:
+      - {type: message, where: action_bar, text: "<green>Iron Stance <gray>heals you"}

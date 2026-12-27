@@ -469,6 +469,23 @@ class ShippedDocsTest {
     }
 
     @Test
+    void crouchingLoadsUnderIntervalOnlyAndIronStanceUsesIt() throws IOException {
+        EngineTypes types = ShippedTypes.of(Set.of());
+        assertThat(types.conditions().find("crouching").orElseThrow().triggers())
+            .containsExactly(BuiltInTriggers.INTERVAL);
+        assertThat(types.conditions().find("has_potion").orElseThrow().triggers()).isEmpty();
+        assertThat(types.conditions().find("out_of_fire").orElseThrow().triggers()).isEmpty();
+        assertThat(triggers("iron_stance")).hasSize(2).allSatisfy(trigger ->
+            assertThat(under(trigger, "conditions")).contains(Map.of("type", "crouching")));
+        assertThat(entries("cure", "conditions")).containsExactly(Map.of("type", "has_potion", "potions",
+            List.of("poison", "blindness")));
+        assertThat(entries("extinguish", "conditions")).containsExactly(
+            Map.of("type", "damage_cause", "causes", List.of("fire_tick")),
+            Map.of("type", "target_type", "target", "self", "types", List.of("player")),
+            Map.of("type", "out_of_fire"));
+    }
+
+    @Test
     void theHellForgedFileShipsFourLevelsOnDamagedItemsWithAChancePerLevel() throws IOException {
         YamlConfiguration file;
         try (Reader reader = Files.newBufferedReader(ENCHANTMENTS.resolve("hellforged.yml"))) {
@@ -522,6 +539,7 @@ class ShippedDocsTest {
     void theMovementTypesHaveOptionsAndRepairableHasNone() {
         EngineTypes types = ShippedTypes.of(Set.of());
         for (EngineType type : List.<EngineType>of(types.conditions().find("moving").orElseThrow(),
+            types.conditions().find("crouching").orElseThrow(), types.conditions().find("has_potion").orElseThrow(),
             types.conditions().find("food_below").orElseThrow(), types.effects().find(Repair.ID).orElseThrow(),
             types.effects().find(AuraPotion.ID).orElseThrow(), types.effects().find(AuraFire.ID).orElseThrow())) {
             assertThat(type.options().options()).as(type.id()).isNotEmpty();
@@ -568,7 +586,7 @@ class ShippedDocsTest {
             }
             assertThat(foes).as(id).containsExactly(AreaDamage.HOSTILE);
         }
-        for (String id : List.of("disarmer", "disorder", "demonforged", "skillswipe")) {
+        for (String id : List.of("disarmer", "disorder", "demonforged", "skillswipe", "nightfall")) {
             assertThat(entries(id, "conditions")).as(id)
                 .containsExactly(Map.of("type", "target_type", "types", List.of("player")));
         }
@@ -640,7 +658,7 @@ class ShippedDocsTest {
     void theBowEnchantmentsShipOnCrossbowsAndTridentsAndTheirLinesSayAnArrowOrTrident() throws IOException {
         YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
             .toFile());
-        for (String id : List.of("venom", "icefreeze", "sniper", "piercing", "pull")) {
+        for (String id : List.of("venom", "icefreeze", "sniper", "piercing", "pull", "nightfall")) {
             assertThat(Files.readAllLines(ENCHANTMENTS.resolve(id + ".yml"))).as(id)
                 .contains("groups: [bow, crossbow, trident]")
                 .anyMatch(line -> line.startsWith("# An arrow or trident "));
@@ -685,6 +703,61 @@ class ShippedDocsTest {
             assertThat(comments("src/main/resources/enchantments/" + id + ".yml")).as(id)
                 .contains("A rod in either hand counts, whichever of the two is cast.");
         }
+    }
+
+    @Test
+    void theIronStanceTextsSayWhatCountsAsCrouchingAndThatItAddsToRegeneration() throws IOException {
+        assertThat(Files.readAllLines(ENCHANTMENTS.resolve("iron_stance.yml"))).contains("groups: [leggings]");
+        assertThat(comments("src/main/resources/enchantments/iron_stance.yml"))
+            .contains("holding the key in water counts, while gliding, sprint-swimming, sleeping, riding and creative"
+                + " flight do not")
+            .contains("It adds to any Regeneration the wearer has")
+            .contains("at most every 10 seconds while it goes on");
+        assertThat(description("iron_stance")).startsWith("While crouching and hurt,");
+    }
+
+    @Test
+    void theCureTextsNameWhatItClearsAndWhenTheWaitEnds() throws IOException {
+        assertThat(comments("src/main/resources/enchantments/cure.yml"))
+            .contains("The 10 seconds start only when it clears them, and end when the wearer leaves the server.")
+            .contains("Darkness, Wither, Nausea, Mining Fatigue and the other effects stay.");
+    }
+
+    @Test
+    void theExtinguishTextsSayTheFirstBurnHurtsAndWhereItCannotHelp() throws IOException {
+        assertThat(comments("src/main/resources/enchantments/extinguish.yml"))
+            .contains("The burn that starts it still hurts")
+            .contains("While the wearer stands in lava, fire, soul fire or a lava cauldron, which light them again at"
+                + " once, it waits")
+            .contains("Mobs do not use it");
+        assertThat(description("extinguish")).contains("away from fire and lava");
+    }
+
+    @Test
+    void theLineAboveTheHotbarOfAnOriginalStartsWithItsNameAndItsFileSaysHowToHideIt() throws IOException {
+        YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
+            .toFile());
+        List<String> showing = new ArrayList<>();
+        for (String id : shipped()) {
+            List<Map<?, ?>> lines = entries(id, "effects").stream()
+                .filter(effect -> "message".equals(effect.get("type"))).toList();
+            if (lines.isEmpty()) {
+                continue;
+            }
+            showing.add(id);
+            String name = lang.getString("enchant." + id + ".name");
+            for (Map<?, ?> line : lines) {
+                assertThat(line.get("where")).as(id).isEqualTo("action_bar");
+                assertThat(String.valueOf(line.get("text")).replaceAll("<[^>]*>", "")).as(id).startsWith(name + " ");
+            }
+            String hide = id.equals("iron_stance") ? "to show none, delete the second trigger."
+                : "to show none, delete the message line.";
+            assertThat(comments(ENCHANTMENTS.resolve(id + ".yml").toString())).as(id).contains(hide);
+        }
+
+        assertThat(showing).containsExactly("cure", "extinguish", "iron_stance", "nightfall");
+        assertThat(under(triggers("iron_stance").get(1), "effects")).singleElement()
+            .satisfies(effect -> assertThat(effect.get("type")).isEqualTo("message"));
     }
 
     @Test
@@ -760,11 +833,14 @@ class ShippedDocsTest {
 
     /** The first trigger of the shipped enchantment {@code id}. */
     private static Map<?, ?> firstTrigger(String id) throws IOException {
-        YamlConfiguration file;
+        return triggers(id).getFirst();
+    }
+
+    /** The triggers of the shipped enchantment {@code id}, in file order. */
+    private static List<Map<?, ?>> triggers(String id) throws IOException {
         try (Reader reader = Files.newBufferedReader(ENCHANTMENTS.resolve(id + ".yml"))) {
-            file = YamlConfiguration.loadConfiguration(reader);
+            return YamlConfiguration.loadConfiguration(reader).getMapList("triggers");
         }
-        return file.getMapList("triggers").getFirst();
     }
 
     /** The maps under {@code key}, such as the effects, in every trigger of the shipped enchantment {@code id}. */
@@ -775,10 +851,17 @@ class ShippedDocsTest {
         }
         List<Map<?, ?>> entries = new ArrayList<>();
         for (Map<?, ?> trigger : file.getMapList("triggers")) {
-            if (trigger.get(key) instanceof List<?> list) {
-                for (Object entry : list) {
-                    entries.add((Map<?, ?>) entry);
-                }
+            entries.addAll(under(trigger, key));
+        }
+        return entries;
+    }
+
+    /** The maps under {@code key}, such as the conditions, in {@code trigger} of a shipped enchantment file. */
+    private static List<Map<?, ?>> under(Map<?, ?> trigger, String key) {
+        List<Map<?, ?>> entries = new ArrayList<>();
+        if (trigger.get(key) instanceof List<?> list) {
+            for (Object entry : list) {
+                entries.add((Map<?, ?>) entry);
             }
         }
         return entries;

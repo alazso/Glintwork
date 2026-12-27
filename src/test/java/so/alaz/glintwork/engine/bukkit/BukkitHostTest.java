@@ -2,6 +2,7 @@ package so.alaz.glintwork.engine.bukkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -12,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Camel;
@@ -20,10 +23,14 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Horse;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Pose;
 import org.bukkit.entity.Zombie;
 import org.bukkit.potion.PotionEffect;
+import org.bukkit.util.BoundingBox;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.engine.Host.Standing;
@@ -83,6 +90,96 @@ class BukkitHostTest {
         assertThat(BukkitHost.burned(80, 0.85)).isEqualTo(68);
         assertThat(BukkitHost.burned(81, 0.5)).isEqualTo(41);
         assertThat(BukkitHost.burned(80, 0)).isZero();
+    }
+
+    @Test
+    void fullHealthIsExactlyAHundredPercentAlsoForAMaximumAFloatCannotHold() {
+        assertThat(BukkitHost.percent((float) 20.3, 20.3)).isEqualTo(100);
+        assertThat(BukkitHost.percent((float) 0.1, 0.1)).isEqualTo(100);
+        assertThat(BukkitHost.percent(20, 20)).isEqualTo(100);
+        assertThat(BukkitHost.percent(10, 20)).isEqualTo(50);
+        assertThat(BukkitHost.percent(Math.nextDown((float) 20.3), 20.3)).isLessThan(100);
+        assertThat(BukkitHost.percent(5, 0)).isZero();
+        assertThat(BukkitHost.percent(5, -1)).isZero();
+    }
+
+    @ParameterizedTest(name = "sneaking {0}, {1}, riding {2}")
+    @CsvSource({
+        "true, SNEAKING, false, true",
+        "true, FALL_FLYING, false, false",
+        "true, SWIMMING, false, false",
+        "true, STANDING, false, false",
+        "false, SNEAKING, false, false",
+        "true, SNEAKING, true, false",
+        "true, SLEEPING, false, false",
+        "true, SPIN_ATTACK, false, false",
+    })
+    void crouchingNeedsTheSneakKeyTheCrouchPoseAndNoVehicle(boolean sneaking, Pose pose, boolean riding,
+                                                             boolean crouching) {
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null, id -> null);
+        Player player = mock(Player.class);
+        when(player.isSneaking()).thenReturn(sneaking);
+        when(player.getPose()).thenReturn(pose);
+        when(player.isInsideVehicle()).thenReturn(riding);
+
+        assertThat(host.crouching(player)).isEqualTo(crouching);
+    }
+
+    /** A world of air, with {@code block} at {@code x}, {@code y} and {@code z}. */
+    private static World world(Material block, int x, int y, int z) {
+        World world = mock(World.class);
+        when(world.getType(anyInt(), anyInt(), anyInt())).thenReturn(Material.AIR);
+        when(world.getType(x, y, z)).thenReturn(block);
+        return world;
+    }
+
+    @Test
+    void fireIsAFireSoulFireLavaOrLavaCauldronSpaceTheBoxReaches() {
+        BoundingBox player = new BoundingBox(0.2, 64.0, 0.2, 0.8, 65.8, 0.8);
+
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, 0, 64, 0), player, (cx, cz) -> true)).isTrue();
+        assertThat(BukkitHost.fireIn(world(Material.SOUL_FIRE, 0, 65, 0), player, (cx, cz) -> true)).isTrue();
+        assertThat(BukkitHost.fireIn(world(Material.LAVA, 0, 64, 0), player, (cx, cz) -> true)).isTrue();
+        assertThat(BukkitHost.fireIn(world(Material.LAVA_CAULDRON, 0, 64, 0), player, (cx, cz) -> true)).isTrue();
+        for (Material block : List.of(Material.CAMPFIRE, Material.SOUL_CAMPFIRE, Material.MAGMA_BLOCK, Material.AIR,
+            Material.CAULDRON, Material.WATER_CAULDRON)) {
+            assertThat(BukkitHost.fireIn(world(block, 0, 64, 0), player, (cx, cz) -> true)).as(block.name())
+                .isFalse();
+        }
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, 0, 63, 0), player, (cx, cz) -> true)).isFalse();
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, 0, 66, 0), player, (cx, cz) -> true)).isFalse();
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, 1, 64, 0), player, (cx, cz) -> true)).isFalse();
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, 0, 64, 0), player, (cx, cz) -> cx != 0)).isFalse();
+    }
+
+    @Test
+    void aSpaceTheBoxOnlyTouchesOnAFaceDoesNotCount() {
+        BoundingBox againstTheWall = new BoundingBox(-0.6, 64.0, 0.2, 0.0, 66.0, 0.8);
+
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, -1, 65, 0), againstTheWall, (cx, cz) -> true)).isTrue();
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, 0, 65, 0), againstTheWall, (cx, cz) -> true)).isFalse();
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, -1, 66, 0), againstTheWall, (cx, cz) -> true)).isFalse();
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, -1, 63, 0), againstTheWall, (cx, cz) -> true)).isFalse();
+    }
+
+    @Test
+    void aBoxAcrossChunksSkipsOnlyTheChunksItMayNotRead() {
+        BoundingBox across = new BoundingBox(15.7, 64.0, 0.2, 16.3, 65.8, 0.8);
+
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, 16, 64, 0), across, (cx, cz) -> cx == 1)).isTrue();
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, 16, 64, 0), across, (cx, cz) -> cx == 0)).isFalse();
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, 15, 64, 0), across, (cx, cz) -> cx == 0)).isTrue();
+        assertThat(BukkitHost.fireIn(world(Material.FIRE, -1, 64, -1), new BoundingBox(-0.3, 64.0, -0.3, 0.3, 65.8,
+            0.3), (cx, cz) -> cx == -1 && cz == -1)).isTrue();
+    }
+
+    @Test
+    void anEntityInLavaIsInFire() {
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null, id -> null);
+        LivingEntity bathing = mock(LivingEntity.class);
+        when(bathing.isInLava()).thenReturn(true);
+
+        assertThat(host.inFire(bathing)).isTrue();
     }
 
     @Test

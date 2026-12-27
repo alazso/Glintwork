@@ -1,0 +1,18 @@
+# While the wearer has Poison or Blindness, each second a chance of 20%, 10% more with each level, to clear them, at
+# most every 10 seconds. The 10 seconds start only when it clears them, and end when the wearer leaves the server. It
+# clears them whatever gave them: a potion, a mob, an enchantment or another plugin. Darkness, Wither, Nausea, Mining
+# Fatigue and the other effects stay. Worn on several pieces, it tries once, at its highest level. The wearer sees a
+# line above the hotbar when it clears them; to show none, delete the message line.
+config-version: 1
+max-level: 3
+groups: [armor]
+categories: [glintwork]
+triggers:
+  - trigger: interval
+    chance: {base: 20, per-level: 10}
+    cooldown: 10s
+    conditions:
+      - {type: has_potion, potions: [poison, blindness]}
+    effects:
+      - {type: cleanse, potions: [poison, blindness]}
+      - {type: message, where: action_bar, text: "<green>Cure <gray>cleanses you"}
