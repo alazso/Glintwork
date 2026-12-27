@@ -70,6 +70,16 @@ class ItemEnchanterTest {
             public Optional<Set<String>> blockTag(String name) {
                 return Optional.empty();
             }
+
+            @Override
+            public Set<String> entities() {
+                return Set.of();
+            }
+
+            @Override
+            public Optional<Set<String>> entityTag(String name) {
+                return Optional.empty();
+            }
         });
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("viper", true, 3,
             Set.of("sword"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null)));

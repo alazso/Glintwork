@@ -24,8 +24,11 @@ class CeAliasesTest {
         assertThat(new HashSet<>(aliases.all().values())).hasSize(105);
     }
 
-    @Test
-    void everyKeyNamesAShippedEnchantmentAndEveryShippedEnchantmentHasAKey() throws IOException {
+    /**
+     * The ids of the enchantment files the plugin jar lists that are not switched off: those in the category
+     * glintwork when {@code originals} is true, and the others when it is false.
+     */
+    private static List<String> shipped(boolean originals) throws IOException {
         Path folder = Path.of("src/main/resources/enchantments");
         List<String> shipped = new ArrayList<>();
         for (String file : Files.readAllLines(folder.resolve("index.txt"))) {
@@ -34,13 +37,31 @@ class CeAliasesTest {
             }
             try (Reader reader = Files.newBufferedReader(folder.resolve(file.strip()))) {
                 YamlConfiguration yaml = YamlConfiguration.loadConfiguration(reader);
-                if (yaml.getBoolean("enabled", true) && !yaml.getStringList("categories").contains("glintwork")) {
+                if (yaml.getBoolean("enabled", true)
+                    && yaml.getStringList("categories").contains("glintwork") == originals) {
                     shipped.add(file.strip().replaceFirst("\\.yml$", ""));
                 }
             }
         }
+        return shipped;
+    }
 
-        assertThat(aliases.all().values()).containsExactlyInAnyOrderElementsOf(shipped);
+    @Test
+    void everyKeyNamesAShippedEnchantmentAndEveryShippedEnchantmentHasAKey() throws IOException {
+        assertThat(aliases.all().values()).containsExactlyInAnyOrderElementsOf(shipped(false));
+    }
+
+    @Test
+    void noOriginalHasTheNameOfACrazyEnchantmentsKey() throws IOException {
+        YamlConfiguration lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml")
+            .toFile());
+        List<String> names = new ArrayList<>();
+        for (String id : shipped(true)) {
+            names.add(lang.getString("enchant." + id + ".name"));
+        }
+
+        assertThat(names).doesNotContainNull().contains("Allure", "Ender Bane", "Nether Bane", "Lucky Catch")
+            .allSatisfy(name -> assertThat(aliases.id(name.replace(" ", ""))).as(name).isEmpty());
     }
 
     @Test

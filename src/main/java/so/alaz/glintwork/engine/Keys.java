@@ -51,6 +51,11 @@ public final class Keys {
     /** Whether the hit of {@code block_damage} breaks the block at once, which its effects may ask for. */
     public static final ContextKey<DigBox> DIG = ContextKey.of("dig");
     /**
+     * The item a reel caught from the water, set only on a fish activation of such a catch, while the item is not in
+     * the world yet; double_catch asks through it that the item come up as two.
+     */
+    public static final ContextKey<CatchBox> CATCH = ContextKey.of("catch");
+    /**
      * The head and XP the effects of one kill ask of the death. Set only while the thread of the death runs the
      * kill, so a kill that runs on the thread of the killer after the death has none.
      */

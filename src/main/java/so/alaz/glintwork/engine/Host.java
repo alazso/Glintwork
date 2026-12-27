@@ -1,6 +1,7 @@
 package so.alaz.glintwork.engine;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -269,4 +270,17 @@ public interface Host {
      * {@code groups} in effect. Callable from any thread.
      */
     boolean typeIn(String type, Collection<String> groups);
+
+    /**
+     * Whether the entity type {@code type}, an id such as {@code blaze}, is in one of the entity groups
+     * {@code groups} in effect. Callable from any thread.
+     */
+    boolean entityIn(String type, Collection<String> groups);
+
+    /**
+     * The ids of the types of the entities that ride {@code entity}, and of those that ride them, at most 8 riders
+     * deep and each before its own riders, such as {@code player} for a horse a player rides; empty when nothing
+     * rides it. Runs on the thread that owns the entity.
+     */
+    List<String> riderTypes(LivingEntity entity);
 }

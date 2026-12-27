@@ -85,6 +85,7 @@ import so.alaz.glintwork.definition.Originals;
 import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.ShippedYaml;
 import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.drop.CatchEffects;
 import so.alaz.glintwork.drop.DeathEffects;
 import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.drop.DropEffects;
@@ -508,10 +509,13 @@ public final class GlintworkPlugin extends JavaPlugin {
         Host host = new BukkitHost(scheduler, () -> groups.get(), allies::owner);
         BukkitAllies summons = allyServer = new BukkitAllies(host, allies, allyStats, scheduler, getServer(),
             getServer().getMobGoals());
+        ServerMaterials materials = new ServerMaterials();
         Names names = new Names(ServerNames::potions, ServerNames::entityTypes, ServerNames::sounds,
             ServerNames::particles, ServerNames::causes,
             () -> Vocabulary.parsing().map(Vocabulary::groups).orElseGet(() -> groups.get().ids()),
-            () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElseGet(() -> groups.get().blockIds()));
+            () -> Vocabulary.parsing().map(Vocabulary::blockGroups).orElseGet(() -> groups.get().blockIds()),
+            () -> Vocabulary.parsing().map(Vocabulary::entityGroups).orElseGet(() -> groups.get().entityIds()),
+            materials::items);
         BuiltInTargets.register(types.targets());
         TaffyRegions regions = TaffyRegions.worldGuard(this, errors::report);
         getLogger().info(HookStatus.summary("Regions", List.of(regions.status())));
@@ -547,6 +551,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         PendingXp pendingXp = new PendingXp(dropStats);
         DropEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), dropStats, pendingXp,
             new BukkitBreakXp(silkTouch));
+        CatchEffects.register(types, names);
         deathStats = new DeathStats();
         DeathEffects.register(types, () -> ThreadLocalRandom.current().nextLong(), () -> headsFile.get().table());
         pvp = new PvpStats();
@@ -593,7 +598,6 @@ public final class GlintworkPlugin extends JavaPlugin {
             () -> getResource(KitsFile.NAME), KitsFile.VERSION_KEY, KitsFile.VERSION, getLogger());
         // The menu has one action for each category of the first load. A category of a later reload has none.
         Set<String> shopCategories = new LinkedHashSet<>();
-        ServerMaterials materials = new ServerMaterials();
         try {
             catalog = Catalog.load(getDataFolder().toPath(), this::getResource, types, materials, getLogger(),
                 loaded -> groups = loaded);

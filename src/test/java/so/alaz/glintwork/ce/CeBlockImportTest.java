@@ -107,8 +107,9 @@ class CeBlockImportTest {
         ImportReport report = run(List.of("STONE", "GOLD_BLOCK", "DEEPSLATE"));
 
         assertThat(report.imported()).containsExactly(THREE);
-        assertThat(groups.text).endsWith("red_stained_glass_pane, black_stained_glass_pane]\n  blast_blocks:\n"
-            + "    materials: [stone, gold_block, deepslate]\n");
+        String entities = SHIPPED.substring(SHIPPED.indexOf("\n# The mobs and other entities"));
+        assertThat(groups.text).contains("red_stained_glass_pane, black_stained_glass_pane]\n  blast_blocks:\n"
+            + "    materials: [stone, gold_block, deepslate]\n" + entities).endsWith(entities);
         assertThat(blasted()).containsExactlyInAnyOrder("stone", "gold_block", "deepslate");
     }
 
@@ -317,7 +318,8 @@ class CeBlockImportTest {
 
     @Test
     void aBlockGroupThatIncludesBlastBlocksIsNamed() throws Exception {
-        groups.text = SHIPPED + "  quarry:\n    include: [blast_blocks]\n    materials: [dirt]\n";
+        groups.text = GroupsEditTest.beforeEntityGroups(SHIPPED,
+            "  quarry:\n    include: [blast_blocks]\n    materials: [dirt]\n");
 
         ImportReport report = run(List.of("STONE", "GOLD_BLOCK", "DEEPSLATE"));
 

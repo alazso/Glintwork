@@ -20,6 +20,7 @@ import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Firework;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
@@ -51,11 +52,13 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.ServerMaterials;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.drop.DeathStats;
 import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.engine.Activation;
 import so.alaz.glintwork.engine.BuiltInTriggers;
+import so.alaz.glintwork.engine.CatchBox;
 import so.alaz.glintwork.engine.DamageBox;
 import so.alaz.glintwork.engine.DeathBox;
 import so.alaz.glintwork.engine.DigBox;
@@ -81,7 +84,8 @@ import so.alaz.taffy.platform.Scheduler;
  * hits of a MultiArrow extra arrow on a block, and on an entity it does not strike, are cancelled before any other
  * plugin sees them, and so are the vibrations of one stuck in a block. Every handler runs on the thread of its event,
  * which owns the entities it reads. The kill trigger of a killer that thread does not own runs on the thread of the
- * killer once the death stands, and changes neither the drops nor the XP of the death.
+ * killer once the death stands, and changes neither the drops nor the XP of the death. The item of a catch from the
+ * water may be grown at HIGH, before the server adds it.
  */
 public final class TriggerListener implements Listener {
 
@@ -1065,25 +1069,52 @@ public final class TriggerListener implements Listener {
         }
     }
 
-    /** fish, when the line is reeled in. The effects that act on the world wait for {@link #onFishOutcome}. */
+    /**
+     * fish, when the line is reeled in. A catch from the water carries its item, which effects may ask to come up as
+     * two; the item is grown here, before the server adds it to the world, so a later cancel drops it with the catch.
+     * The effects that act on the world wait for {@link #onFishOutcome}.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onFish(PlayerFishEvent event) {
-        if (!REELS.contains(event.getState()) || !pipeline.wants("fish")) {
+        if (!REELS.contains(event.getState()) || !pipeline.wants(BuiltInTriggers.FISH)) {
             return;
         }
+        Item caught = fromWater(event);
+        CatchBox box = caught == null ? null : box(caught.getItemStack());
         Pending pending = pipeline.pending(REEL);
         try {
-            fire("fish", event.getPlayer(), pending, activation -> {
+            fire(BuiltInTriggers.FISH, event.getPlayer(), pending, activation -> {
                 activation.set(Keys.EVENT, (Event) event);
-                if (event.getCaught() instanceof LivingEntity caught) {
-                    activation.set(Keys.VICTIM, caught);
+                if (event.getCaught() instanceof LivingEntity living) {
+                    activation.set(Keys.VICTIM, living);
+                }
+                if (box != null) {
+                    activation.set(Keys.CATCH, box);
                 }
             });
+            if (caught != null && box != null && box.asked()) {
+                caught.setItemStack(caught.getItemStack().asQuantity(box.doubled()));
+            }
         } finally {
             if (!pending.isEmpty()) {
                 open.keep(event, new Open(pending, null, null));
             }
         }
+    }
+
+    /**
+     * The item {@code event} caught from the water, which the server adds to the world only after the event, or
+     * {@code null} for any other reel. A hooked item is in the world already, so it is never one.
+     */
+    private static @Nullable Item fromWater(PlayerFishEvent event) {
+        return event.getState() == PlayerFishEvent.State.CAUGHT_FISH && event.getCaught() instanceof Item item
+            && !item.isValid() ? item : null;
+    }
+
+    /** The catch {@code stack} is, or {@code null} for an empty stack. */
+    private static @Nullable CatchBox box(ItemStack stack) {
+        return stack.isEmpty() ? null : new CatchBox(ServerMaterials.id(stack.getType()), stack.getAmount(),
+            stack.getMaxStackSize(), !stack.hasItemMeta());
     }
 
     /**

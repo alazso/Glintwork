@@ -371,7 +371,37 @@ class CeGroupImportTest {
         assertThat(report.imported()).isNotEmpty();
         assertThat(file.text).isNotEqualTo(SHIPPED);
         String blocks = SHIPPED.substring(SHIPPED.indexOf("# The blocks the mining"));
+        assertThat(blocks).contains("\nentity-groups:\n");
         assertThat(file.text).endsWith(blocks);
+    }
+
+    @Test
+    void anEditedEntityGroupStaysAsItWas() throws IOException {
+        String edited = SHIPPED.replace("types: [enderman, endermite, shulker, ender_dragon]",
+            "types: [enderman, endermite, shulker, ender_dragon, phantom]");
+        assertThat(edited).isNotEqualTo(SHIPPED);
+        file.text = edited;
+
+        ImportReport report = run(false, lists -> lists.get("Helmet").add("CARVED_PUMPKIN"));
+
+        assertThat(report.imported()).isNotEmpty();
+        assertThat(report.skipped()).isEmpty();
+        assertThat(file.text).endsWith(edited.substring(edited.indexOf("# The mobs and other entities")));
+        assertThat(groups().entities("end_mobs")).contains("phantom");
+    }
+
+    @Test
+    void anEntityGroupWithAnErrorDoesNotStopTheItemTypes() throws IOException {
+        String broken = SHIPPED.replace("types: [enderman, endermite,", "types: [endermn, endermite,");
+        assertThat(broken).isNotEqualTo(SHIPPED);
+        file.text = broken;
+
+        ImportReport report = run(false, lists -> lists.get("Helmet").add("CARVED_PUMPKIN"));
+
+        assertThat(report.skipped()).isEmpty();
+        assertThat(report.imported()).contains("groups.yml: helmet materials + carved_pumpkin");
+        assertThat(String.valueOf(file.text)).contains("types: [endermn, endermite,")
+            .endsWith(broken.substring(broken.indexOf("# The blocks the mining")));
     }
 
     @Test

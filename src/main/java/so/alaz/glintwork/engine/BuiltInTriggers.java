@@ -41,6 +41,8 @@ public final class BuiltInTriggers {
      * death stands.
      */
     public static final String DEATH = "death";
+    /** The holder reels in a fishing rod. */
+    public static final String FISH = "fish";
     /**
      * Once a second while a player wears or holds the item in a slot where it is active; mobs, armor stands and
      * mannequins start nothing.
@@ -95,7 +97,7 @@ public final class BuiltInTriggers {
         triggers.register(TypeSpec.of("equip_change", "The item enters or leaves a slot it is active in."));
         triggers.register(TypeSpec.of("sneak", "The wearer starts or stops sneaking."));
         triggers.register(TypeSpec.of("move_block", "The wearer moves from one block to another."));
-        triggers.register(TypeSpec.of("fish", "The holder reels in a fishing rod."));
+        triggers.register(TypeSpec.of(FISH, "The holder reels in a fishing rod."));
         triggers.register(TypeSpec.of(INTERVAL, "Once a second while a player wears or holds the item in a slot where"
             + " it is active. Mobs, armor stands and mannequins start nothing."));
     }

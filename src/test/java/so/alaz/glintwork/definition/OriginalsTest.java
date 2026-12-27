@@ -10,8 +10,9 @@ import org.junit.jupiter.api.Test;
 
 class OriginalsTest {
 
-    private static final List<String> ARRIVED = List.of("updraft", "tremor", "spiked_hook", "lucky_catch",
-        "last_stand", "glass_breaker", "frenzy", "blood_pact", "blackout");
+    private static final List<String> ARRIVED = List.of("updraft", "tremor", "spiked_hook", "nether_bane",
+        "lucky_catch", "last_stand", "glass_breaker", "frenzy", "ender_bane", "double_catch", "blood_pact", "blackout",
+        "allure");
 
     @Test
     void thereIsNoHintWhenNothingArrived() {
@@ -27,7 +28,8 @@ class OriginalsTest {
     @Test
     void theHintIsOneLineThatNamesTheArrivedIdsSortedAndTheStepsToSellThem() {
         assertThat(Originals.hint(ARRIVED, false)).contains("New enchantments arrived in the category glintwork:"
-            + " blackout, blood_pact, frenzy, glass_breaker, last_stand, lucky_catch, spiked_hook, tremor, updraft."
+            + " allure, blackout, blood_pact, double_catch, ender_bane, frenzy, glass_breaker, last_stand, lucky_catch,"
+            + " nether_bane, spiked_hook, tremor, updraft."
             + " They are enabled and work on items that hold them, and the shop does not sell them. To sell them, add"
             + " glintwork with a slot and a material under categories in menus/shop.yml, such as slot: 31 and"
             + " material: WRITTEN_BOOK, and run /glintwork reload. Until categories.yml has a category glintwork, its"

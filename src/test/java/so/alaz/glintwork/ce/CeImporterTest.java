@@ -101,6 +101,16 @@ class CeImporterTest {
         public Optional<Set<String>> blockTag(String name) {
             return types.blockTag(name);
         }
+
+        @Override
+        public Set<String> entities() {
+            return types.entities();
+        }
+
+        @Override
+        public Optional<Set<String>> entityTag(String name) {
+            return types.entityTag(name);
+        }
     }
 
     @BeforeEach
@@ -576,9 +586,9 @@ class CeImporterTest {
 
     /** Edits the types and the block list so that a group that includes a changed group follows each change. */
     private void followed() throws IOException {
-        Files.writeString(data.resolve("groups.yml"), GroupsEditTest.shipped()
-            .replace("  bow:\n", "  ranged:\n    include: [bow, crossbow]\n  bow:\n")
-            + "  quarry:\n    include: [blast_blocks]\n    materials: [dirt]\n");
+        Files.writeString(data.resolve("groups.yml"), GroupsEditTest.beforeEntityGroups(GroupsEditTest.shipped()
+            .replace("  bow:\n", "  ranged:\n    include: [bow, crossbow]\n  bow:\n"),
+            "  quarry:\n    include: [blast_blocks]\n    materials: [dirt]\n"));
         Files.createDirectories(source);
         Files.writeString(source.resolve("Enchantment-Types.yml"), CeGroupImportTest.types(CeDefaults.load(),
             lists -> lists.get("Bow").add("ARROW")).saveToString());

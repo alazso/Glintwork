@@ -76,8 +76,11 @@ class MiningCatalogTest {
         assertThat(catalog.get().validate()).singleElement().asString()
             .startsWith("digger.yml: triggers[0].effects[0].blocks is \"my_ores\", which is not a block group");
 
-        Files.writeString(folder.resolve("groups.yml"), Files.readString(folder.resolve("groups.yml"))
-            + "  my_ores:\n    materials: [stone]\n");
+        String groups = Files.readString(folder.resolve("groups.yml"));
+        String entities = "\n# The mobs and other entities";
+        assertThat(groups.indexOf(entities)).isPositive().isEqualTo(groups.lastIndexOf(entities));
+        Files.writeString(folder.resolve("groups.yml"),
+            groups.replace(entities, "  my_ores:\n    materials: [stone]\n" + entities));
         assertThat(catalog.get().validate()).isEmpty();
         assertThat(catalog.get().reload()).isTrue();
         assertThat(catalog.get().enchantments().ids()).containsExactly("digger");

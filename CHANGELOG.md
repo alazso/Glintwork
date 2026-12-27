@@ -23,6 +23,40 @@ All notable changes to Glintwork are documented here. The format follows
   first hit of a player on a block with the item in the main hand that no plugin cancelled,
   and the effect `insta_break`, which makes that hit break a block of a block group at once.
   New texts in `lang/en.yml` are added to an existing file.
+- Double Catch, an enchantment of the category `glintwork` for fishing rods, with three
+  levels. A caught cod, salmon, pufferfish or tropical fish may come up as two: a chance of
+  10%, and 10% more with each level. Treasure and junk never come up twice, and neither does a
+  fish with a name, enchantments or another plugin's data, nor an item on the ground that the
+  hook pulls in. The second fish is part of the caught item, so the experience of the catch
+  and the wear of the rod stay as they are, and a reel that a plugin cancels brings up
+  neither. A rod in either hand counts, whichever of the two is cast.
+- Ender Bane and Nether Bane, enchantments of the category `glintwork` for swords and axes,
+  with three levels each. A hit deals 20% more damage, and 20% more with each level: with
+  Ender Bane on an enderman, endermite, shulker or the Ender Dragon, and with Nether Bane on a
+  blaze, ghast, magma cube, piglin, piglin brute, zombified piglin, hoglin, zoglin or wither
+  skeleton. The share is of the whole hit, so it grows with Sharpness, a critical hit and a
+  charged swing. Only the mob a swing hits counts, not those its sweep reaches, and a mob
+  counts by its type wherever it is. The mobs are the new entity groups `end_mobs` and
+  `nether_mobs` of `groups.yml`, which can take more entity types, such as the Wither.
+- Allure, an enchantment of the category `glintwork` for swords and axes, with three levels.
+  A hit on a mob may pull it toward the attacker instead of pushing it away: a chance of 25%,
+  and 10% more with each level. The pull comes once the hit stands, so a hit that a plugin
+  cancels pulls nothing. Players, armor stands, mannequins, villagers, the Ender Dragon, the
+  Wither, wardens, iron golems and shulkers are never pulled: they are the new entity group
+  `allure_spared` of `groups.yml`. Nor is a mount that one of them rides, such as a horse,
+  camel or happy ghast with a player on it. A pulled mob passes a gap it fits through, so a
+  baby zombie can be pulled out through the slot of a kill chamber.
+- A server that updates receives `enchantments/allure.yml`, `enchantments/double_catch.yml`,
+  `enchantments/ender_bane.yml` and `enchantments/nether_bane.yml` once, so a deleted file
+  stays deleted, and the plugin's entity groups while its `groups.yml` does not define them.
+  The shop sells the four where `menus/shop.yml` sells `glintwork`. New texts in
+  `lang/en.yml` are added to an existing file.
+- For definition files: the section `entity-groups` of `groups.yml`, whose groups hold entity
+  types under `types`, entity type tags under `tags`, other entity groups under `include` and
+  types taken out under `exclude`; the condition `entity_group`, which holds when the target
+  is of a type in one of the listed entity groups, or in none of them with `outside: true`,
+  and with `riders: true` also counts a target that an entity of the groups rides; and the
+  effect `double_catch`, which makes a caught item of the listed types come up as two.
 - The CrazyEnchantments import carries the edited options of Wings, Rage, Blast, VeinMiner and
   TreeFeller in its `config.yml` over to their definition files. `Wings.Worlds.Whitelisted`
   and `Wings.Worlds.Limitless-Flight-Worlds` become `worlds` of `enchantments/wings.yml`, where

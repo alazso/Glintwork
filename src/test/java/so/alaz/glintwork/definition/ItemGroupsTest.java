@@ -140,6 +140,8 @@ class ItemGroupsTest {
             Arguments.of("groups:\n  sword: {materials: [bow], exclude: [bow]}\n", "groups.sword holds no item;"),
             Arguments.of("groups:\n  sword: {material: [bow]}\n",
                 "groups.sword.material is not a key this file has; rename it to materials, or remove it."),
+            Arguments.of("groups:\n  sword: {types: [bow]}\n",
+                "groups.sword.types is not a key of an item group; rename it to materials."),
             Arguments.of("groups:\n  sword: {materials: [bow]}\nextra: 1\n",
                 "extra is not a key this file has; remove it."));
     }

@@ -29,6 +29,7 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.LivingEntity;
@@ -59,6 +60,8 @@ public final class BukkitHost implements Host {
     private static final float EXPLOSION_VOLUME = 4;
     /** The metadata key plugins such as Citizens set on an entity that stands for a non-player character. */
     private static final String NPC = "NPC";
+    /** How many riders deep the riders of a mount are read. */
+    private static final int DEEPEST_RIDE = 8;
 
     private final Scheduler scheduler;
     private final Supplier<ItemGroups> groups;
@@ -493,6 +496,34 @@ public final class BukkitHost implements Host {
     public boolean typeIn(String type, Collection<String> names) {
         ItemGroups current = groups.get();
         return names.stream().anyMatch(group -> current.holdsBlock(group, type));
+    }
+
+    @Override
+    public boolean entityIn(String type, Collection<String> names) {
+        ItemGroups current = groups.get();
+        return names.stream().anyMatch(group -> current.holdsEntity(group, type));
+    }
+
+    @Override
+    public List<String> riderTypes(LivingEntity entity) {
+        List<String> types = new ArrayList<>();
+        addRiders(entity, 1, types);
+        return types;
+    }
+
+    /**
+     * Adds to {@code types} the type id of each rider of {@code mount}, each followed by those of its own riders, down
+     * to {@link #DEEPEST_RIDE} riders deep.
+     *
+     * @param depth how many riders deep the riders of {@code mount} are, 1 for the riders of the entity asked about
+     */
+    private static void addRiders(Entity mount, int depth, List<String> types) {
+        for (Entity rider : mount.getPassengers()) {
+            types.add(rider.getType().getKey().getKey());
+            if (depth < DEEPEST_RIDE) {
+                addRiders(rider, depth + 1, types);
+            }
+        }
     }
 
     /** An entity found nearby and its squared distance from the center. */

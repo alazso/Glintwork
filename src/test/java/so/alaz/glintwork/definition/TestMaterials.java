@@ -7,10 +7,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.bukkit.Material;
+import org.bukkit.entity.EntityType;
 
 /**
  * The names of the Paper API on the test classpath as items and as blocks, with two item tags, the block tags the
- * shipped block groups name, and the block tag logs, which also holds wood, stripped logs and stems.
+ * shipped block groups name, and the block tag logs, which also holds wood, stripped logs and stems; and its entity
+ * types, with two entity type tags.
  */
 public final class TestMaterials implements MaterialSource {
 
@@ -45,6 +47,17 @@ public final class TestMaterials implements MaterialSource {
         Map.entry("base_stone_nether", Set.of("netherrack", "basalt", "blackstone")),
         Map.entry("terracotta", Set.of("terracotta", "white_terracotta")));
 
+    /** The id of every entity type of the Paper API on the test classpath. */
+    public static final Set<String> ENTITIES = Arrays.stream(EntityType.values())
+        .filter(type -> type != EntityType.UNKNOWN)
+        .map(type -> type.name().toLowerCase(Locale.ROOT))
+        .collect(Collectors.toUnmodifiableSet());
+
+    /** The entity type tags, with the entity types they hold. */
+    public static final Map<String, Set<String>> ENTITY_TAGS = Map.of(
+        "skeletons", Set.of("skeleton", "stray", "wither_skeleton", "bogged"),
+        "empty", Set.of());
+
     @Override
     public Set<String> items() {
         return ITEMS;
@@ -63,5 +76,15 @@ public final class TestMaterials implements MaterialSource {
     @Override
     public Optional<Set<String>> blockTag(String name) {
         return Optional.ofNullable(BLOCK_TAGS.get(name));
+    }
+
+    @Override
+    public Set<String> entities() {
+        return ENTITIES;
+    }
+
+    @Override
+    public Optional<Set<String>> entityTag(String name) {
+        return Optional.ofNullable(ENTITY_TAGS.get(name));
     }
 }

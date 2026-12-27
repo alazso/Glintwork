@@ -1,4 +1,5 @@
-# The item groups enchantments refer to and the block groups the mining and farming enchantments act on.
+# The item groups enchantments refer to, the block groups the mining and farming enchantments act on, and the
+# entity groups the mob enchantments count.
 #
 # An item group, under groups, holds item types:
 #   materials: item ids, such as diamond_sword
@@ -116,3 +117,25 @@ block-groups:
                 pink_stained_glass_pane, gray_stained_glass_pane, light_gray_stained_glass_pane,
                 cyan_stained_glass_pane, purple_stained_glass_pane, blue_stained_glass_pane,
                 brown_stained_glass_pane, green_stained_glass_pane, red_stained_glass_pane, black_stained_glass_pane]
+
+# The mobs and other entities the mob enchantments count. An entity group holds entity types:
+#   types:   entity type ids, such as blaze
+#   tags:    vanilla entity type tags, such as skeletons
+#   include: other entity groups of this section
+#   exclude: entity type ids taken out again
+# A mob counts by its type wherever it is, so an enderman in the Overworld is in end_mobs. An entity group listed
+# here that this file leaves out keeps the plugin's default.
+entity-groups:
+  # The mobs of the End, which Ender Bane hits harder.
+  end_mobs:
+    types: [enderman, endermite, shulker, ender_dragon]
+  # The hostile and neutral mobs that come from the Nether, which Nether Bane hits harder. Striders and happy
+  # ghasts, which players ride, and the Wither, which players build, can be added.
+  nether_mobs:
+    types: [blaze, ghast, magma_cube, piglin, piglin_brute, zombified_piglin, hoglin, zoglin, wither_skeleton]
+  # The entities Allure never pulls: players, armor stands and mannequins on display, villagers in their trading
+  # cells, the two bosses, wardens and iron golems, which a hit does not knock back, and shulkers, which stay on
+  # their block. Allure also spares a mount that one of these rides, such as a horse with a player on it. Take
+  # player out to let Allure pull players, and the mounts they ride, in a fight.
+  allure_spared:
+    types: [player, armor_stand, mannequin, villager, ender_dragon, wither, warden, iron_golem, shulker]

@@ -1,0 +1,20 @@
+# A hit on a mob may pull it toward the attacker instead of pushing it away: a chance of 25%, 10% more with each
+# level. The pull is set on the tick after the hit, over any push the hit gave, Knockback included, and keeps the
+# upward speed the mob has, so the mob moves toward where the attacker stood; a mob hit from close by can land beside
+# or behind the attacker. It comes once the hit stands, so a hit that a plugin cancels pulls nothing, and only the mob
+# a swing hits is pulled, not those its sweep reaches. The entity group allure_spared of groups.yml is never pulled:
+# players, armor stands, mannequins, villagers, the Ender Dragon, the Wither, wardens, iron golems and shulkers. Nor
+# is a mount that one of them rides, such as a horse, camel or happy ghast with a player on it. A mob riding a boat or
+# a minecart stays in it. A pulled mob passes a gap it fits through, so a baby zombie can be pulled out through the
+# slot of a kill chamber.
+config-version: 1
+max-level: 3
+groups: [sword, axe]
+categories: [glintwork]
+triggers:
+  - trigger: melee_hit
+    chance: {base: 25, per-level: 10}
+    conditions:
+      - {type: entity_group, groups: [allure_spared], outside: true, riders: true}
+    effects:
+      - {type: pull, power: 0.3}

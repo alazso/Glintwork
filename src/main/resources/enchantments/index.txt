@@ -1,5 +1,6 @@
 acidrain.yml
 adrenaline.yml
+allure.yml
 angel.yml
 antigravity.yml
 autosmelt.yml
@@ -27,8 +28,10 @@ disarmer.yml
 disorder.yml
 dizzy.yml
 doctor.yml
+double_catch.yml
 doubledamage.yml
 drunk.yml
+ender_bane.yml
 enlightened.yml
 example.yml
 execute.yml
@@ -67,6 +70,7 @@ mermaid.yml
 molten.yml
 multiarrow.yml
 necromancer.yml
+nether_bane.yml
 ninja.yml
 nursery.yml
 nutrition.yml

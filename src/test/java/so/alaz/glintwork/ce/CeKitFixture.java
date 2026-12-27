@@ -146,8 +146,10 @@ final class CeKitFixture {
         Set<String> groupIds = groups.getConfigurationSection("groups").getKeys(false);
         YamlConfiguration categories = StrictYaml.parse(CeConfigFixture.shipped("/categories.yml"),
             "categories.yml");
+        Set<String> entityGroupIds = groups.getConfigurationSection(ItemGroups.ENTITY_GROUPS).getKeys(false);
         DefinitionParser parser = new DefinitionParser(ShippedTypes.of(groupIds), () -> new Vocabulary(groupIds,
-            ShippedTypes.BLOCK_GROUPS, categories.getConfigurationSection("categories").getKeys(false)));
+            ShippedTypes.BLOCK_GROUPS, categories.getConfigurationSection("categories").getKeys(false),
+            entityGroupIds));
         List<EnchantmentDefinition> definitions = new ArrayList<>();
         for (String file : CeConfigFixture.shipped("/enchantments/index.txt").lines()
             .filter(line -> !line.isBlank()).toList()) {
