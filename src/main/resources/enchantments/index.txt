@@ -20,6 +20,7 @@ charge.yml
 commander.yml
 confusion.yml
 crouch.yml
+cure.yml
 cursed.yml
 cyborg.yml
 decapitation.yml
@@ -36,6 +37,7 @@ enlightened.yml
 example.yml
 execute.yml
 experience.yml
+extinguish.yml
 famished.yml
 fastturn.yml
 feedme.yml
@@ -59,6 +61,7 @@ infestation.yml
 inquisitive.yml
 insomnia.yml
 intimidate.yml
+iron_stance.yml
 last_stand.yml
 leadership.yml
 lifesteal.yml
@@ -71,6 +74,7 @@ molten.yml
 multiarrow.yml
 necromancer.yml
 nether_bane.yml
+nightfall.yml
 ninja.yml
 nursery.yml
 nutrition.yml

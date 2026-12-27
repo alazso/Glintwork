@@ -191,7 +191,7 @@ class InfoTextTest {
             List.of(new InfoDetail.Chance("damage_taken", List.of(10.0))), true);
 
         assertThat(plain(text().lines(Locale.ENGLISH, detail, 0))).endsWith(
-            "Chance: always, while the item is worn or held", "Chance on being hit: 10%");
+            "Chance: always, while the item is worn or held", "Chance on taking damage: 10%");
         assertThat(plain(text().lines(Locale.ENGLISH, new InfoDetail("viper", 1, List.of("sword"), List.of(),
             List.of(), List.of(new InfoDetail.Chance("damage_taken", List.of(10.0))), false), 0)))
             .doesNotContain("Chance: always, while the item is worn or held");

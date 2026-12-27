@@ -83,7 +83,7 @@ info:
   always: "<gray>Chance: <white>always, while the item is worn or held"
   trigger:
     melee_hit: "a hit"
-    damage_taken: "being hit"
+    damage_taken: "taking damage"
     projectile_launch: "a shot"
     projectile_hit: "a shot that lands"
     projectile_friend: "a shot that reaches a friend"
@@ -1168,6 +1168,9 @@ enchant:
   crouch:
     name: "Crouch"
     description: "While sneaking, a hit may be reduced."
+  cure:
+    name: "Cure"
+    description: "A chance each second to clear Poison and Blindness, higher with each level, at most every 10 seconds."
   cursed:
     name: "Cursed"
     description: "A hit may give the victim Mining Fatigue II, longer with each level."
@@ -1216,6 +1219,9 @@ enchant:
   experience:
     name: "Experience"
     description: "Mining an ore may drop 3 more XP at level 1, and 1 more with each further level."
+  extinguish:
+    name: "Extinguish"
+    description: "When fire burns the wearer away from fire and lava, a chance to put it out, higher with each level."
   famished:
     name: "Famished"
     description: "A hit may give the victim Hunger II for 10 seconds."
@@ -1285,6 +1291,9 @@ enchant:
   intimidate:
     name: "Intimidate"
     description: "Players within 3 blocks who are not friends get Weakness for 3 seconds, longer at level II."
+  iron_stance:
+    name: "Iron Stance"
+    description: "While crouching and hurt, heals as fast as Regeneration, twice as fast at level II, with Slowness II."
   last_stand:
     name: "Last Stand"
     description: "Being hit at 3 hearts or less gives Resistance II and Regeneration II, at most once a minute."
@@ -1321,6 +1330,9 @@ enchant:
   nether_bane:
     name: "Nether Bane"
     description: "A hit on a mob of the Nether deals 20% more damage, 20% more with each level."
+  nightfall:
+    name: "Nightfall"
+    description: "An arrow or trident may give the player it hits Darkness for 3 seconds, a second longer with each level."
   ninja:
     name: "Ninja"
     description: "Health Boost and Speed while worn."

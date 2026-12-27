@@ -1,0 +1,16 @@
+# An arrow or trident that hits a player may give them Darkness for 3 seconds, a second longer with each level.
+# Darkness changes nothing for a mob, so a hit on a mob does nothing. A hit that a plugin cancels, such as in a
+# region without PvP, gives nothing, and a friend of the shooter is never darkened. The shooter sees a line above
+# the hotbar when it works; to show none, delete the message line.
+config-version: 1
+max-level: 3
+groups: [bow, crossbow, trident]
+categories: [glintwork]
+triggers:
+  - trigger: projectile_hit
+    chance: {base: 10, per-level: 5}
+    conditions:
+      - {type: target_type, types: [player]}
+    effects:
+      - {type: potion, potion: darkness, level: 1, duration: 3s, duration-per-level: 1s}
+      - {type: message, where: action_bar, text: "<green>Nightfall <gray>darkens your target"}

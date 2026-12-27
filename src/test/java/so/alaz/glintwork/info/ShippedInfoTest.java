@@ -218,7 +218,7 @@ class ShippedInfoTest {
 
         assertThat(insomnia.passive()).isTrue();
         assertThat(text.chat(Locale.ENGLISH, insomnia).stream().map(PLAIN::serialize).toList()).endsWith(
-            "Chance: always, while the item is worn or held", "Chance on being hit: 10%");
+            "Chance: always, while the item is worn or held", "Chance on taking damage: 10%");
         assertThat(InfoDetail.of(catalog.enchantments().find("lifesteal").orElseThrow(), catalog.enchantments(),
             catalog.groups(), catalog.categories()).passive()).isFalse();
     }
@@ -241,6 +241,25 @@ class ShippedInfoTest {
             "Chance: always, while the item is worn or held");
         assertThat(rolled).endsWith("Cannot share an item with: none",
             "Chance on a check each second: 5%, 10%, 15%");
+    }
+
+    @Test
+    void theInfoOfTheNewOriginalsNamesWhatStartsThem() throws Exception {
+        Catalog catalog = catalog();
+        InfoText text = new InfoText(messages());
+        Map<String, List<String>> lines = new TreeMap<>();
+        for (String id : List.of("cure", "extinguish", "iron_stance", "nightfall")) {
+            lines.put(id, text.chat(Locale.ENGLISH, InfoDetail.of(catalog.enchantments().find(id).orElseThrow(),
+                catalog.enchantments(), catalog.groups(), catalog.categories())).stream().map(PLAIN::serialize)
+                .toList());
+        }
+
+        assertThat(lines.get("cure")).endsWith("Cannot share an item with: none",
+            "Chance on a check each second: 20%, 30%, 40%");
+        assertThat(lines.get("extinguish")).contains("Chance on taking damage: 20%, 35%, 50%");
+        assertThat(lines.get("iron_stance")).endsWith("Cannot share an item with: none",
+            "Chance: always, while the item is worn or held").noneMatch(line -> line.startsWith("Chance on"));
+        assertThat(lines.get("nightfall")).contains("Chance on a shot that lands: 10%, 15%, 20%");
     }
 
     @Test

@@ -57,10 +57,16 @@ public record MotionCheck(boolean first, boolean teleport, double distance, @Nul
             return "The wearer was carried without steering: no movement key, jump, sprint, glide, swim or turn of"
                 + " the view.";
         }
-        if (sinceTurn.compareTo(turnedWithin) > 0) {
-            return "The wearer has not turned the view for more than " + Durations.format(turnedWithin) + ".";
-        }
-        return null;
+        return unturned(turnedWithin);
+    }
+
+    /**
+     * The note that the wearer has not turned the view within {@code turnedWithin}, as {@code /glintwork explain}
+     * shows it, or {@code null} when they turned it within that time.
+     */
+    public @Nullable String unturned(Duration turnedWithin) {
+        return sinceTurn.compareTo(turnedWithin) > 0
+            ? "The wearer has not turned the view for more than " + Durations.format(turnedWithin) + "." : null;
     }
 
     /** The entity type {@code id}, such as {@code oak_boat}, as words with their article: an oak boat. */

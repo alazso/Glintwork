@@ -86,7 +86,11 @@ class BuiltInTypesTest {
     }
 
     private List<ConfigProblem> problems(String conditions, String effects) throws Exception {
-        YamlConfiguration yaml = yaml(file(conditions, effects));
+        return problems("melee_hit", conditions, effects);
+    }
+
+    private List<ConfigProblem> problems(String trigger, String conditions, String effects) throws Exception {
+        YamlConfiguration yaml = yaml(file(trigger, conditions, effects));
         ConfigLoadException failure =
             catchThrowableOfType(ConfigLoadException.class, () -> parser.parse("sample", "sample.yml", yaml));
         assertThat(failure).as("the file should fail").isNotNull();
@@ -546,6 +550,58 @@ class BuiltInTypesTest {
     }
 
     @Test
+    void hasPotionReadsTheEffectsOfItsTarget() throws Exception {
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim);
+        host.active.put("self poison", new RecordingHost.Active(0, 100));
+
+        assertThat(condition("{type: has_potion, potions: [poison]}", hit)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: has_potion, potions: [wither]}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("has_potion");
+        assertThat(last.notes()).isEmpty();
+        assertThat(condition("{type: has_potion, potions: [wither, poison]}", hit)).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(condition("{type: has_potion, target: victim, potions: [poison]}", hit))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+
+        host.active.put("victim wither", new RecordingHost.Active(1, Integer.MAX_VALUE));
+        assertThat(condition("{type: has_potion, target: victim, potions: [wither]}", hit))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        host.active.put("self poison", new RecordingHost.Active(0, 0));
+        assertThat(condition("{type: has_potion, potions: [poison]}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void hasPotionOnATargetAnotherThreadOwnsIsFalseWithTheNote() throws Exception {
+        host.foreign.add("victim");
+        host.active.put("victim poison", new RecordingHost.Active(0, 100));
+
+        assertThat(condition("{type: has_potion, target: victim, potions: [poison]}",
+            activation -> activation.set(Keys.VICTIM, victim))).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("has_potion");
+        assertThat(last.notes()).containsExactly(
+            "The victim is in a part of the world another thread runs, so nothing happened to it.");
+    }
+
+    @Test
+    void outOfFireHoldsWhenTheTargetTouchesNoFire() throws Exception {
+        Consumer<Activation> hit = activation -> activation.set(Keys.VICTIM, victim);
+
+        assertThat(condition("{type: out_of_fire}", hit)).isEqualTo(Attempt.Outcome.FIRED);
+        host.inFire.add("self");
+        assertThat(condition("{type: out_of_fire}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("out_of_fire");
+        assertThat(last.notes()).isEmpty();
+        assertThat(condition("{type: out_of_fire, target: victim}", hit)).isEqualTo(Attempt.Outcome.FIRED);
+        host.inFire.add("victim");
+        assertThat(condition("{type: out_of_fire, target: victim}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+
+        host.inFire.remove("victim");
+        host.foreign.add("victim");
+        assertThat(condition("{type: out_of_fire, target: victim}", hit)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly(
+            "The victim is in a part of the world another thread runs, so nothing happened to it.");
+    }
+
+    @Test
     void targetTypeReadsTheCarriedTypeOfAForeignVictim() throws Exception {
         host.foreign.add("victim");
         host.types.put("victim", "husk");
@@ -864,11 +920,60 @@ class BuiltInTypesTest {
         "{type: moving, turned-within: 11m} | triggers[0].conditions[0].turned-within",
     })
     void aMovingOptionOutsideItsRangeIsALoadError(String condition, String path) throws Exception {
-        YamlConfiguration yaml = yaml(file(BuiltInTriggers.INTERVAL, condition, "{type: extinguish}"));
-        ConfigLoadException failure =
-            catchThrowableOfType(ConfigLoadException.class, () -> parser.parse("sample", "sample.yml", yaml));
+        assertThat(problems(BuiltInTriggers.INTERVAL, condition, "{type: extinguish}")).extracting(ConfigProblem::path)
+            .containsExactly(path);
+    }
 
-        assertThat(failure.problems()).extracting(ConfigProblem::path).containsExactly(path);
+    @Test
+    void crouchingHoldsForAWearerOnTheirOwnFeetWhoTurnedTheView() throws Exception {
+        assertThat(moving("{type: crouching}", walked(0, Duration.ZERO))).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("crouching");
+        assertThat(last.notes()).containsExactly("The wearer does not crouch on their own feet.");
+        host.sneaking.add("self");
+        assertThat(moving("{type: crouching}", walked(0, Duration.ZERO))).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The wearer does not crouch on their own feet.");
+
+        host.crouching.add("self");
+        assertThat(moving("{type: crouching}", walked(0, Duration.ofSeconds(60)))).isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(moving("{type: crouching}", new MotionCheck(true, true, 70, null, false, Duration.ZERO)))
+            .isEqualTo(Attempt.Outcome.FIRED);
+        assertThat(moving("{type: crouching}", walked(0, Duration.ofSeconds(61))))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("crouching");
+        assertThat(last.notes()).containsExactly("The wearer has not turned the view for more than 1m.");
+        assertThat(moving("{type: crouching, turned-within: 10s}", walked(0, Duration.ofSeconds(11))))
+            .isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.notes()).containsExactly("The wearer has not turned the view for more than 10s.");
+        assertThat(moving("{type: crouching, turned-within: 10m}", walked(0, Duration.ofMinutes(9))))
+            .isEqualTo(Attempt.Outcome.FIRED);
+    }
+
+    @Test
+    void crouchingWithoutAMotionIsFalseWithANote() throws Exception {
+        host.crouching.add("self");
+
+        assertThat(moving("{type: crouching}", null)).isEqualTo(Attempt.Outcome.CONDITION);
+        assertThat(last.detail()).isEqualTo("crouching");
+        assertThat(last.notes()).containsExactly("The trigger interval carries no check of how the wearer moved.");
+    }
+
+    @Test
+    void crouchingUnderMeleeHitIsAnError() throws Exception {
+        assertThat(problems("{type: crouching}", "{type: extinguish}")).singleElement()
+            .extracting(ConfigProblem::message)
+            .isEqualTo("triggers[0].conditions[0].type is crouching, which holds only under the trigger interval;"
+                + " move it under trigger: interval.");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "{type: crouching, turned-within: 0s} | triggers[0].conditions[0].turned-within",
+        "{type: crouching, turned-within: 11m} | triggers[0].conditions[0].turned-within",
+        "{type: crouching, turned-within: soon} | triggers[0].conditions[0].turned-within",
+    })
+    void aCrouchingOptionOutsideItsRangeIsALoadError(String condition, String path) throws Exception {
+        assertThat(problems(BuiltInTriggers.INTERVAL, condition, "{type: extinguish}")).extracting(ConfigProblem::path)
+            .containsExactly(path);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -899,6 +1004,11 @@ class BuiltInTypesTest {
         "{type: fallen, blocks: 1025} | triggers[0].conditions[0].blocks",
         "{type: fallen, blocks: far} | triggers[0].conditions[0].blocks",
         "{type: fallen, blocks: 3, target: bystander} | triggers[0].conditions[0].target",
+        "{type: has_potion} | triggers[0].conditions[0].potions",
+        "{type: has_potion, potions: []} | triggers[0].conditions[0].potions",
+        "{type: has_potion, potions: [posion]} | triggers[0].conditions[0].potions[0]",
+        "{type: has_potion, potions: [poison], target: bystander} | triggers[0].conditions[0].target",
+        "{type: out_of_fire, target: bystander} | triggers[0].conditions[0].target",
     })
     void aMistakeInAConditionIsALoadError(String condition, String path) throws Exception {
         assertThat(problems(condition, "{type: extinguish}")).extracting(ConfigProblem::path).containsExactly(path);
@@ -911,9 +1021,9 @@ class BuiltInTypesTest {
             "damage_add", "damage_cancel", "damage_multiply", "damage_per_friend", "damage_reduce", "extinguish",
             "feed", "friends_potion", "heal", "ignite", "launch", "lightning", "message", "particle", "potion", "pull",
             "push", "sound");
-        assertThat(types.conditions().ids()).containsExactly("block_group", "damage_cause", "entity_group", "fallen",
-            "food_below", "friendly", "health_at_most", "health_below", "item_group", "lethal", "moving", "sneaking",
-            "target_type", "world");
+        assertThat(types.conditions().ids()).containsExactly("block_group", "crouching", "damage_cause",
+            "entity_group", "fallen", "food_below", "friendly", "has_potion", "health_at_most", "health_below",
+            "item_group", "lethal", "moving", "out_of_fire", "sneaking", "target_type", "world");
         assertThat(types.effects().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.conditions().all()).allSatisfy(type -> assertThat(type.description()).isNotBlank());
         assertThat(types.targets().find("victim").orElseThrow().resolve(

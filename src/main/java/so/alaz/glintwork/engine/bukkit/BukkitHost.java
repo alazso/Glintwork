@@ -3,11 +3,14 @@ package so.alaz.glintwork.engine.bukkit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -18,6 +21,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Registry;
@@ -34,6 +38,7 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Pose;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.MetadataValue;
@@ -62,6 +67,14 @@ public final class BukkitHost implements Host {
     private static final String NPC = "NPC";
     /** How many riders deep the riders of a mount are read. */
     private static final int DEEPEST_RIDE = 8;
+    /**
+     * The blocks that light a fire again on an entity inside them on every tick. The server ties that to these blocks
+     * themselves, not to the {@code fire} block tag a data pack may change.
+     */
+    private static final Set<Material> IGNITING =
+        EnumSet.of(Material.FIRE, Material.SOUL_FIRE, Material.LAVA, Material.LAVA_CAULDRON);
+    /** How far a bounding box must reach into a block space for the entity to be inside its block, in blocks. */
+    private static final double INSIDE = 1.0e-5;
 
     private final Scheduler scheduler;
     private final Supplier<ItemGroups> groups;
@@ -234,6 +247,45 @@ public final class BukkitHost implements Host {
     @Override
     public boolean wet(LivingEntity target) {
         return target.isInWaterOrRainOrBubbleColumn() || target.isInPowderedSnow();
+    }
+
+    @Override
+    public boolean inFire(LivingEntity target) {
+        if (target.isInLava()) {
+            return true;
+        }
+        World world = target.getWorld();
+        return fireIn(world, target.getBoundingBox(),
+            (cx, cz) -> Bukkit.isOwnedByCurrentRegion(world, cx, cz) && world.isChunkLoaded(cx, cz));
+    }
+
+    /**
+     * Whether a block of {@link #IGNITING} takes up a block space that {@code box} reaches more than {@link #INSIDE}
+     * into, so a space the box only touches on a face does not count.
+     *
+     * @param usable whether the chunk at the chunk coordinates x and z may be read; the spaces of a chunk it refuses
+     *     count as none
+     */
+    static boolean fireIn(World world, BoundingBox box, BiPredicate<Integer, Integer> usable) {
+        int fromX = Location.locToBlock(box.getMinX() + INSIDE);
+        int toX = Location.locToBlock(box.getMaxX() - INSIDE);
+        int fromY = Location.locToBlock(box.getMinY() + INSIDE);
+        int toY = Location.locToBlock(box.getMaxY() - INSIDE);
+        int fromZ = Location.locToBlock(box.getMinZ() + INSIDE);
+        int toZ = Location.locToBlock(box.getMaxZ() - INSIDE);
+        for (int x = fromX; x <= toX; x++) {
+            for (int z = fromZ; z <= toZ; z++) {
+                if (!usable.test(x >> 4, z >> 4)) {
+                    continue;
+                }
+                for (int y = fromY; y <= toY; y++) {
+                    if (IGNITING.contains(world.getType(x, y, z))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     @Override
@@ -437,13 +489,26 @@ public final class BukkitHost implements Host {
     @Override
     public double healthPercent(LivingEntity entity) {
         AttributeInstance health = entity.getAttribute(Attribute.MAX_HEALTH);
-        double most = health == null ? 0 : health.getValue();
-        return most <= 0 ? 0 : 100 * entity.getHealth() / most;
+        return percent(entity.getHealth(), health == null ? 0 : health.getValue());
+    }
+
+    /**
+     * {@code health} as a percentage of {@code maximum}, 0 for a maximum of 0 or less. The server keeps health as a
+     * float, at most the float of the maximum, so the maximum is taken as a float and full health is exactly 100.
+     */
+    static double percent(double health, double maximum) {
+        double most = (float) maximum;
+        return most <= 0 ? 0 : 100 * health / most;
     }
 
     @Override
     public boolean sneaking(LivingEntity entity) {
         return entity.isSneaking();
+    }
+
+    @Override
+    public boolean crouching(LivingEntity entity) {
+        return entity.isSneaking() && entity.getPose() == Pose.SNEAKING && !entity.isInsideVehicle();
     }
 
     @Override

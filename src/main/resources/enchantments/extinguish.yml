@@ -1,0 +1,22 @@
+# Each time fire burns a player who wears it, a chance of 20%, 15% more with each level, to put the fire out. The
+# burn that starts it still hurts, and a burn that a plugin cancels puts out nothing. While the wearer stands in
+# lava, fire, soul fire or a lava cauldron, which light them again at once, it waits, so it helps once the wearer is
+# out of them. With Fire Resistance fire does not burn, so it never starts. Mobs do not use it: the sun lights an
+# undead mob again at once; to let mobs use it, delete the target_type line. Worn on several pieces, it tries once,
+# at its highest level. The wearer sees a line above the hotbar when it puts a fire out; to show none, delete the
+# message line.
+config-version: 1
+max-level: 3
+groups: [armor]
+categories: [glintwork]
+triggers:
+  - trigger: damage_taken
+    chance: {base: 20, per-level: 15}
+    conditions:
+      - {type: damage_cause, causes: [fire_tick]}
+      - {type: target_type, target: self, types: [player]}
+      - {type: out_of_fire}
+    effects:
+      - {type: extinguish}
+      - {type: sound, sound: entity.generic.extinguish_fire, volume: 0.7, pitch: 1.6}
+      - {type: message, where: action_bar, text: "<green>Extinguish <gray>puts out the fire"}

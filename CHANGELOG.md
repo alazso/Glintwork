@@ -46,17 +46,53 @@ All notable changes to Glintwork are documented here. The format follows
   `allure_spared` of `groups.yml`. Nor is a mount that one of them rides, such as a horse,
   camel or happy ghast with a player on it. A pulled mob passes a gap it fits through, so a
   baby zombie can be pulled out through the slot of a kill chamber.
-- A server that updates receives `enchantments/allure.yml`, `enchantments/double_catch.yml`,
-  `enchantments/ender_bane.yml` and `enchantments/nether_bane.yml` once, so a deleted file
+- Iron Stance, an enchantment of the category `glintwork` for leggings, with two levels.
+  While the wearer crouches and is hurt, it heals each second as fast as Regeneration I does,
+  as fast as Regeneration II at level II, and gives Slowness II for a second and a half. It
+  adds to any Regeneration the wearer has, such as from a beacon. Only a crouch on the
+  wearer's own feet counts: holding the sneak key in water counts, while holding it gliding,
+  sprint-swimming, riding or in creative flight does not, and neither does a crouch that a
+  low ceiling forces. A wearer who has not turned the view for a minute, as at an AFK farm,
+  is not healed, and at full health it does nothing. Its line above the hotbar shows when it
+  starts to heal and at most every 10 seconds after.
+- Cure, an enchantment of the category `glintwork` for armor, with three levels. While the
+  wearer has Poison or Blindness, each second a chance of 20%, and 10% more with each level,
+  clears them, at most every 10 seconds. The 10 seconds start only when it clears them and
+  end when the wearer leaves the server. Darkness, Wither, Mining Fatigue and every other
+  effect stay. Worn on several pieces, it tries once, at its highest level.
+- Extinguish, an enchantment of the category `glintwork` for armor, with three levels. Each
+  time fire burns a player who wears it, a chance of 20%, and 15% more with each level, puts
+  the fire out. The burn that starts it still hurts, and a burn that a plugin cancels puts
+  out nothing. While the wearer stands in lava, fire, soul fire or a lava cauldron, which
+  light them again at once, it waits, so it helps once the wearer is out of them. With Fire
+  Resistance fire does not burn, so it never starts. Mobs do not use it, since the sun lights
+  an undead mob again at once. Worn on several pieces, it tries once, at its highest level.
+- Nightfall, an enchantment of the category `glintwork` for bows, crossbows and tridents,
+  with three levels. An arrow or trident that hits a player may give them Darkness for 3
+  seconds, and a second longer with each level: a chance of 10%, and 5% more with each level.
+  Darkness changes nothing for a mob, so a hit on a mob does nothing, and a hit that a plugin
+  cancels, such as in a region without PvP, gives nothing.
+- A server that updates receives `enchantments/allure.yml`, `enchantments/cure.yml`,
+  `enchantments/double_catch.yml`, `enchantments/ender_bane.yml`,
+  `enchantments/extinguish.yml`, `enchantments/iron_stance.yml`,
+  `enchantments/nether_bane.yml` and `enchantments/nightfall.yml` once, so a deleted file
   stays deleted, and the plugin's entity groups while its `groups.yml` does not define them.
-  The shop sells the four where `menus/shop.yml` sells `glintwork`. New texts in
-  `lang/en.yml` are added to an existing file.
+  The shop sells the eight where `menus/shop.yml` sells `glintwork`. Cure, Extinguish, Iron
+  Stance and Nightfall each show a line above the hotbar when they act, such as
+  `Cure cleanses you`; the text is in the file, and deleting its `message` line, for Iron
+  Stance its second trigger, shows none. New texts in `lang/en.yml` are added to an existing
+  file.
 - For definition files: the section `entity-groups` of `groups.yml`, whose groups hold entity
   types under `types`, entity type tags under `tags`, other entity groups under `include` and
   types taken out under `exclude`; the condition `entity_group`, which holds when the target
   is of a type in one of the listed entity groups, or in none of them with `outside: true`,
-  and with `riders: true` also counts a target that an entity of the groups rides; and the
-  effect `double_catch`, which makes a caught item of the listed types come up as two.
+  and with `riders: true` also counts a target that an entity of the groups rides; the effect
+  `double_catch`, which makes a caught item of the listed types come up as two; the condition
+  `crouching`, which holds under the trigger `interval` while the wearer crouches on their
+  own feet and has turned the view within `turned-within`, a minute unless set; the
+  condition `has_potion`, which holds when the target, the wearer unless set, has one of the
+  listed potion effects; and the condition `out_of_fire`, which holds when no fire, soul
+  fire, lava or lava cauldron touches the target, the wearer unless set.
 - The CrazyEnchantments import carries the edited options of Wings, Rage, Blast, VeinMiner and
   TreeFeller in its `config.yml` over to their definition files. `Wings.Worlds.Whitelisted`
   and `Wings.Worlds.Limitless-Flight-Worlds` become `worlds` of `enchantments/wings.yml`, where
@@ -74,6 +110,17 @@ All notable changes to Glintwork are documented here. The format follows
   wearer fly anywhere in the worlds it names. As for every key, a value equal to the
   CrazyEnchantments default is left alone, and each file an apply changes is first copied to
   `backups/import`. `Wings.Worlds.Blacklisted` is still not imported.
+
+### Changed
+- `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"
+  instead of "being hit", which also fits a burn or a fall. An existing `lang/en.yml` keeps
+  its text; deleting its line `damage_taken: "being hit"` brings the new one at the next
+  start.
+
+### Fixed
+- The condition `health_below` reads a target at full health as 100% also when its maximum
+  health is not a whole number, such as 20.3 from an attribute modifier, so `percent: 100`
+  no longer holds at full health and Nursery no longer tries to heal such a player.
 
 ## [0.5.0] - 2026-12-25
 
