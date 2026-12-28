@@ -46,6 +46,8 @@ public record BlacksmithNotice(boolean done, boolean reset, String key, Map<Stri
     public static final String BUSY = "blacksmith.busy";
     /** The key of the message for a confirm by a player without the permission of the blacksmith. */
     public static final String DENIED = "blacksmith.denied";
+    /** The key of the message for a combination a plugin on the server cancelled. */
+    public static final String CANCELLED = "blacksmith.cancelled";
     /** The start of the key of the display name of a currency, followed by its id. */
     public static final String CURRENCY = ShopNotices.CURRENCY;
 
@@ -163,6 +165,11 @@ public record BlacksmithNotice(boolean done, boolean reset, String key, Map<Stri
     /** The notice for a confirm by a player without the permission of the blacksmith. Nothing was taken. */
     public static BlacksmithNotice denied() {
         return new BlacksmithNotice(false, false, DENIED, Map.of(), Map.of());
+    }
+
+    /** The notice for a combination a plugin on the server cancelled. Nothing was taken. */
+    public static BlacksmithNotice cancelled() {
+        return new BlacksmithNotice(false, false, CANCELLED, Map.of(), Map.of());
     }
 
     /** The notice for a try that failed before anything was taken. */

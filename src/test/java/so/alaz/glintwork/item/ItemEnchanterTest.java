@@ -1,6 +1,7 @@
 package so.alaz.glintwork.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
 import java.nio.file.Files;
@@ -31,6 +32,7 @@ class ItemEnchanterTest {
 
     private static final Applicant ADMIN = Applicant.of("Sam", Eligibility.BYPASS::equals);
     private static final Applicant PLAYER = Applicant.of("Alex", permission -> false);
+    private static final EnchantGate.Origin ORIGIN = new EnchantGate.Origin(EnchantGate.Route.COMMAND, null, null);
 
     @TempDir
     Path folder;
@@ -227,21 +229,21 @@ class ItemEnchanterTest {
     void changePutsANewEnchantmentOnAndSetsTheLevelOfAHeldOne() {
         Sword sword = new Sword();
 
-        ItemEnchanter.Result added = enchanter.change(sword, "viper", 2, PLAYER, false);
+        ItemEnchanter.Result added = enchanter.change(ORIGIN, sword, "viper", 2, PLAYER, false);
 
         assertThat(added.status()).isEqualTo(ItemEnchanter.Status.CHANGED);
         assertThat(added.verdict()).isEqualTo(Verdict.ALLOWED);
         assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 2));
 
-        assertThat(enchanter.change(sword, "viper", 3, PLAYER, false).status())
+        assertThat(enchanter.change(ORIGIN, sword, "viper", 3, PLAYER, false).status())
             .isEqualTo(ItemEnchanter.Status.CHANGED);
         assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 3));
 
-        assertThat(enchanter.change(sword, "viper", 1, PLAYER, false).status())
+        assertThat(enchanter.change(ORIGIN, sword, "viper", 1, PLAYER, false).status())
             .isEqualTo(ItemEnchanter.Status.CHANGED);
         assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 1));
 
-        assertThat(enchanter.change(sword, "lifesteal", 4, PLAYER, false).status())
+        assertThat(enchanter.change(ORIGIN, sword, "lifesteal", 4, PLAYER, false).status())
             .isEqualTo(ItemEnchanter.Status.CHANGED);
         assertThat(access.view(sword).state().enchants()).containsOnly(Map.entry("viper", 1),
             Map.entry("lifesteal", 4));
@@ -251,10 +253,10 @@ class ItemEnchanterTest {
     @Test
     void changeOfTheLevelTheItemHoldsIsUnchanged() {
         Sword sword = new Sword();
-        enchanter.change(sword, "viper", 2, PLAYER, false);
+        enchanter.change(ORIGIN, sword, "viper", 2, PLAYER, false);
         Map<?, ?> written = sword.data().snapshot();
 
-        ItemEnchanter.Result again = enchanter.change(sword, "viper", 2, PLAYER, false);
+        ItemEnchanter.Result again = enchanter.change(ORIGIN, sword, "viper", 2, PLAYER, false);
 
         assertThat(again.status()).isEqualTo(ItemEnchanter.Status.UNCHANGED);
         assertThat(again.verdict()).isEqualTo(Verdict.ALLOWED);
@@ -265,19 +267,19 @@ class ItemEnchanterTest {
     void aRefusedChangeKeepsTheItemAndGivesTheVerdict() {
         Sword sword = new Sword();
 
-        ItemEnchanter.Result refused = enchanter.change(sword, "viper", 5, ADMIN, false);
+        ItemEnchanter.Result refused = enchanter.change(ORIGIN, sword, "viper", 5, ADMIN, false);
 
         assertThat(refused.status()).isEqualTo(ItemEnchanter.Status.REFUSED);
         assertThat(refused.verdict()).isNotNull();
         assertThat(refused.verdict().reason()).isEqualTo(Verdict.Reason.LEVEL);
         assertThat(refused.verdict().bypassed()).isFalse();
-        assertThat(enchanter.change(sword, "viper", 5, PLAYER, true).status())
+        assertThat(enchanter.change(ORIGIN, sword, "viper", 5, PLAYER, true).status())
             .isEqualTo(ItemEnchanter.Status.REFUSED);
-        assertThat(enchanter.change(sword, "viper", 0, ADMIN, true).status())
+        assertThat(enchanter.change(ORIGIN, sword, "viper", 0, ADMIN, true).status())
             .isEqualTo(ItemEnchanter.Status.REFUSED);
-        assertThat(enchanter.change(sword, "viper", Eligibility.HIGHEST_LEVEL + 1, ADMIN, true).status())
-            .isEqualTo(ItemEnchanter.Status.REFUSED);
-        assertThat(enchanter.change(sword, "ghost", 1, ADMIN, true).status())
+        assertThat(enchanter.change(ORIGIN, sword, "viper", Eligibility.HIGHEST_LEVEL + 1, ADMIN, true)
+            .status()).isEqualTo(ItemEnchanter.Status.REFUSED);
+        assertThat(enchanter.change(ORIGIN, sword, "ghost", 1, ADMIN, true).status())
             .isEqualTo(ItemEnchanter.Status.REFUSED);
         assertThat(sword.data().snapshot()).isEmpty();
         assertThat(log).isEmpty();
@@ -294,11 +296,11 @@ class ItemEnchanterTest {
         Sword newer = newer();
         Sword sword = new Sword();
 
-        ItemEnchanter.Result absent = enchanter.change(null, "viper", 5, ADMIN, true);
-        ItemEnchanter.Result empty = enchanter.change(air, "viper", 5, ADMIN, true);
-        ItemEnchanter.Result old = enchanter.change(newer, "viper", 5, ADMIN, true);
+        ItemEnchanter.Result absent = enchanter.change(ORIGIN, null, "viper", 5, ADMIN, true);
+        ItemEnchanter.Result empty = enchanter.change(ORIGIN, air, "viper", 5, ADMIN, true);
+        ItemEnchanter.Result old = enchanter.change(ORIGIN, newer, "viper", 5, ADMIN, true);
         access.standDown(() -> true);
-        ItemEnchanter.Result standing = enchanter.change(sword, "viper", 5, ADMIN, true);
+        ItemEnchanter.Result standing = enchanter.change(ORIGIN, sword, "viper", 5, ADMIN, true);
 
         assertThat(List.of(absent, empty, standing, old)).extracting(ItemEnchanter.Result::status).containsExactly(
             ItemEnchanter.Status.NO_ITEM, ItemEnchanter.Status.NO_ITEM, ItemEnchanter.Status.STANDBY,
@@ -318,7 +320,8 @@ class ItemEnchanterTest {
             Sword sword = new Sword();
             int level = applicant == ADMIN ? 5 : 2;
 
-            ItemEnchanter.Result result = enchanter.change(sword, "viper", level, applicant, applicant == ADMIN);
+            ItemEnchanter.Result result = enchanter.change(ORIGIN, sword, "viper", level, applicant,
+                applicant == ADMIN);
 
             assertThat(result.status()).as(applicant.name()).isEqualTo(ItemEnchanter.Status.STANDBY);
             assertThat(result.verdict()).as(applicant.name()).isNull();
@@ -332,8 +335,8 @@ class ItemEnchanterTest {
     void changeLogsABypassUnderTheApplicantNameOnlyWhenTheItemChanged() {
         Sword sword = new Sword();
 
-        ItemEnchanter.Result bypassed = enchanter.change(sword, "viper", 5, ADMIN, true);
-        ItemEnchanter.Result again = enchanter.change(sword, "viper", 5, ADMIN, true);
+        ItemEnchanter.Result bypassed = enchanter.change(ORIGIN, sword, "viper", 5, ADMIN, true);
+        ItemEnchanter.Result again = enchanter.change(ORIGIN, sword, "viper", 5, ADMIN, true);
 
         assertThat(bypassed.status()).isEqualTo(ItemEnchanter.Status.CHANGED);
         assertThat(bypassed.verdict()).isNotNull();
@@ -344,5 +347,78 @@ class ItemEnchanterTest {
         assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 5));
         assertThat(log).containsExactly(
             "Sam bypassed the enchantment policy: viper 5 on diamond_sword, which the rule level refuses.");
+    }
+
+    @Test
+    void changeAsksTheGateAfterTheRulesAndBeforeTheWrite() {
+        GateLog gate = new GateLog();
+        enchanter.gate(gate);
+        Sword sword = new Sword();
+
+        assertThat(enchanter.change(ORIGIN, sword, "viper", 5, PLAYER, false).status())
+            .isEqualTo(ItemEnchanter.Status.REFUSED);
+        assertThat(gate.calls()).isEmpty();
+
+        assertThat(enchanter.change(ORIGIN, sword, "viper", 2, PLAYER, false).status())
+            .isEqualTo(ItemEnchanter.Status.CHANGED);
+        assertThat(enchanter.change(ORIGIN, sword, "viper", 2, PLAYER, false).status())
+            .isEqualTo(ItemEnchanter.Status.UNCHANGED);
+        assertThat(enchanter.change(ORIGIN, sword, "viper", 3, PLAYER, false).status())
+            .isEqualTo(ItemEnchanter.Status.CHANGED);
+
+        assertThat(gate.calls()).extracting(GateLog.Call::kind, GateLog.Call::enchantment, GateLog.Call::from,
+            GateLog.Call::level, GateLog.Call::bypassed).containsExactly(
+                tuple("apply", "viper", 0, 2, false),
+                tuple("upgrade", "viper", 2, 3, false));
+        assertThat(gate.calls()).allSatisfy(call -> {
+            assertThat(call.origin()).isSameAs(ORIGIN);
+            assertThat(call.applicant()).isSameAs(PLAYER);
+            assertThat(call.item()).isSameAs(sword);
+        });
+
+        gate.answer(call -> false);
+        Map<?, ?> written = sword.data().snapshot();
+
+        ItemEnchanter.Result raise = enchanter.change(ORIGIN, sword, "viper", 1, PLAYER, false);
+        ItemEnchanter.Result bypass = enchanter.change(ORIGIN, sword, "lifesteal", 9, ADMIN, true);
+
+        assertThat(raise.status()).isEqualTo(ItemEnchanter.Status.CANCELLED);
+        assertThat(raise.verdict()).isEqualTo(Verdict.ALLOWED);
+        assertThat(bypass.status()).isEqualTo(ItemEnchanter.Status.CANCELLED);
+        assertThat(bypass.verdict().bypassed()).isTrue();
+        assertThat(gate.calls().getLast().bypassed()).isTrue();
+        assertThat(sword.data().snapshot()).isEqualTo(written);
+        assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 3));
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void cancelledAsksOnlyForAnItemGlintworkMayWrite() {
+        GateLog gate = new GateLog();
+        enchanter.gate(gate);
+        Sword held = new Sword();
+        enchanter.change(ORIGIN, held, "viper", 2, PLAYER, false);
+        gate.answer(call -> false);
+        Sword sword = new Sword();
+        Sword newer = newer();
+
+        assertThat(enchanter.cancelled(ORIGIN, null, "viper", 1, PLAYER)).isFalse();
+        assertThat(enchanter.cancelled(ORIGIN, newer, "viper", 1, PLAYER)).isFalse();
+        assertThat(enchanter.cancelled(ORIGIN, held, "viper", 1, PLAYER)).isFalse();
+        access.standDown(() -> true);
+        assertThat(enchanter.cancelled(ORIGIN, sword, "viper", 1, PLAYER)).isFalse();
+        assertThat(gate.calls()).hasSize(1);
+
+        access.standDown(() -> false);
+
+        assertThat(enchanter.cancelled(ORIGIN, sword, "viper", 1, ADMIN)).isTrue();
+        gate.answer(call -> true);
+        assertThat(enchanter.cancelled(ORIGIN, sword, "viper", 1, ADMIN)).isFalse();
+        assertThat(gate.calls()).hasSize(3).last().satisfies(call -> {
+            assertThat(call.kind()).isEqualTo("apply");
+            assertThat(call.bypassed()).isFalse();
+            assertThat(call.level()).isEqualTo(1);
+        });
+        assertThat(sword.data().snapshot()).isEmpty();
     }
 }

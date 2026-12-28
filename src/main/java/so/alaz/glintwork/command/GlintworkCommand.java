@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
@@ -68,6 +69,7 @@ import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.item.Dust;
 import so.alaz.glintwork.item.DustItems;
 import so.alaz.glintwork.item.Eligibility;
+import so.alaz.glintwork.item.EnchantGate;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemState;
@@ -740,14 +742,20 @@ public final class GlintworkCommand {
                 send(reply, "command.no-item", Map.of("player", target.getName()));
                 return;
             }
-            ItemEnchanter.Outcome outcome = enchanter.add(item, id, level, Applicant.of(sender, target), true);
-            if (!outcome.written()) {
-                refuse(reply, outcome.verdict());
-                return;
+            Applicant applicant = Applicant.of(sender, target);
+            ItemEnchanter.Result result = enchanter.change(new EnchantGate.Origin(EnchantGate.Route.COMMAND, target,
+                null), item, id, level, applicant, true);
+            switch (result.status()) {
+                case CHANGED, UNCHANGED -> {
+                    target.getInventory().setItemInMainHand(item);
+                    send(reply, "command.add.done", Map.of("enchantment", id, "level", Integer.toString(level),
+                        "player", target.getName()));
+                }
+                case REFUSED -> refuse(reply, Objects.requireNonNull(result.verdict(), "verdict"));
+                case CANCELLED -> send(reply, "command.cancelled", Map.of("player", target.getName()));
+                // Nothing was written: the reply names a rule that refuses, else the data of the item.
+                case NO_ITEM, STANDBY, NEWER -> refuse(reply, enchanter.check(item, id, level, applicant, true));
             }
-            target.getInventory().setItemInMainHand(item);
-            send(reply, "command.add.done", Map.of("enchantment", id, "level", Integer.toString(level),
-                "player", target.getName()));
         });
         return Command.SINGLE_SUCCESS;
     }

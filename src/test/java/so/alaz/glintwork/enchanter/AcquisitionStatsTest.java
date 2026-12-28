@@ -19,7 +19,8 @@ class AcquisitionStatsTest {
             new DiagnosticReport.Line("Librarian trades", "0 rolls, 0 given: 0 books, 0 lost books"),
             new DiagnosticReport.Line("Not rolled", "0 without the permission, 0 in a world left out, 0 idle anglers,"
                 + " 0 containers without a free slot, 0 containers that rolled before"),
-            new DiagnosticReport.Line("Nothing to give", "0 passed rolls"));
+            new DiagnosticReport.Line("Nothing to give", "0 passed rolls"),
+            new DiagnosticReport.Line("Stopped by a plugin", "0 enchantments"));
 
         AcquisitionSource table = AcquisitionSource.ENCHANTING_TABLE;
         for (int roll = 0; roll < 7; roll++) {
@@ -66,6 +67,23 @@ class AcquisitionStatsTest {
             new DiagnosticReport.Line("Librarian trades", "12 rolls, 2 given: 1 books, 1 lost books"),
             new DiagnosticReport.Line("Not rolled", "2 without the permission, 4 in a world left out, 2 idle anglers,"
                 + " 1 containers without a free slot, 3 containers that rolled before"),
-            new DiagnosticReport.Line("Nothing to give", "2 passed rolls"));
+            new DiagnosticReport.Line("Nothing to give", "2 passed rolls"),
+            new DiagnosticReport.Line("Stopped by a plugin", "0 enchantments"));
+    }
+
+    @Test
+    void stoppedEnchantmentsAreCountedOnTheirOwnLine() {
+        AcquisitionStats stats = new AcquisitionStats();
+        AcquisitionSource table = AcquisitionSource.ENCHANTING_TABLE;
+        stats.rolled(table);
+        stats.rolled(table);
+        stats.stopped(table);
+        stats.stopped(table);
+        stats.stopped(AcquisitionSource.LOOT);
+
+        assertThat(stats.lines()).last()
+            .isEqualTo(new DiagnosticReport.Line("Stopped by a plugin", "3 enchantments"));
+        assertThat(stats.lines()).first().isEqualTo(new DiagnosticReport.Line("Enchanting table",
+            "2 rolls, 0 given: 0 enchantments, 0 books, 0 lost books"));
     }
 }

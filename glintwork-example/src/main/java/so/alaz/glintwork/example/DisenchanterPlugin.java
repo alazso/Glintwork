@@ -5,7 +5,7 @@ import so.alaz.glintwork.api.Glintwork;
 
 /**
  * An example of the Glintwork API: /disenchant lists the Glintwork enchantments of the held item and takes one off for
- * experience levels.
+ * experience levels, and a listener keeps a failed book from costing the item of a player with disenchanter.keep.
  */
 public final class DisenchanterPlugin extends JavaPlugin {
 
@@ -17,5 +17,6 @@ public final class DisenchanterPlugin extends JavaPlugin {
             return;
         }
         registerCommand("disenchant", new DisenchantCommand(this, glintwork));
+        getServer().getPluginManager().registerEvents(new KeepOnFail(), this);
     }
 }

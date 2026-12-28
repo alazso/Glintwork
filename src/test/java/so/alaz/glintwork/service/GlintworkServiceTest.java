@@ -27,17 +27,24 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
+import org.bukkit.event.Cancellable;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.RegisteredListener;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +63,10 @@ import so.alaz.glintwork.api.SlotEnchantment;
 import so.alaz.glintwork.api.StoredEnchantment;
 import so.alaz.glintwork.api.StoredEnchantments;
 import so.alaz.glintwork.api.Verdict;
+import so.alaz.glintwork.api.event.ChangeCause;
+import so.alaz.glintwork.api.event.EnchantmentApplyEvent;
+import so.alaz.glintwork.api.event.EnchantmentItemEvent;
+import so.alaz.glintwork.api.event.EnchantmentUpgradeEvent;
 import so.alaz.glintwork.ce.CeAliases;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
@@ -79,6 +90,7 @@ import so.alaz.glintwork.item.MemoryData;
 import so.alaz.glintwork.item.MemoryItem;
 import so.alaz.glintwork.item.Presentation;
 import so.alaz.glintwork.item.StoredEnchant;
+import so.alaz.glintwork.service.bukkit.EventGate;
 
 class GlintworkServiceTest {
 
@@ -608,7 +620,7 @@ class GlintworkServiceTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(ChangeStatus.class)
+    @EnumSource(value = ChangeStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "CANCELLED")
     void applyEndsAsTheChangeEnds(ChangeStatus expected) {
         MemoryItem item = switch (expected) {
             case NO_ITEM -> new MemoryItem(Material.AIR, 0, new MemoryData()) {
@@ -767,5 +779,68 @@ class GlintworkServiceTest {
         assertThat(item.data().snapshot()).isEqualTo(before);
         assertThat(log).isEmpty();
         assertThat(off.check(item, "viper", 2, admin).allowed()).isTrue();
+    }
+
+    @Test
+    void applyFiresWithThePluginCauseAndACancelEndsCancelled() {
+        List<Event> fired = new ArrayList<>();
+        AtomicBoolean cancel = new AtomicBoolean(true);
+        CommandSender console = mock(CommandSender.class);
+        enchanter.gate(new EventGate(event -> {
+            fired.add(event);
+            ((Cancellable) event).setCancelled(cancel.get());
+        }, console));
+        List<HandlerList> lists = List.of(EnchantmentApplyEvent.getHandlerList(),
+            EnchantmentUpgradeEvent.getHandlerList());
+        RegisteredListener listener = new RegisteredListener(new Listener() { }, (owner, event) -> { },
+            EventPriority.NORMAL, mock(Plugin.class), false);
+        lists.forEach(list -> list.register(listener));
+        try {
+            Plugin plugin = plugin();
+            Player steve = sender("Steve", Eligibility.BYPASS);
+            MemoryItem item = sword("glow", 1);
+            Map<NamespacedKey, Object> before = item.data().snapshot();
+
+            ChangeResult added = service.apply(plugin, item, "viper", 9, steve, true);
+            ChangeResult raised = service.apply(plugin, item, "glow", 1, console, false);
+
+            assertThat(added.status()).isEqualTo(ChangeStatus.CANCELLED);
+            assertThat(added.changed()).isFalse();
+            assertThat(added.verdict()).isNotNull();
+            assertThat(added.verdict().allowed()).isTrue();
+            assertThat(added.verdict().bypassed()).isTrue();
+            assertThat(raised.status()).isEqualTo(ChangeStatus.UNCHANGED);
+            assertThat(item.data().snapshot()).isEqualTo(before);
+            assertThat(log).isEmpty();
+            EnchantmentApplyEvent apply = (EnchantmentApplyEvent) fired.getFirst();
+            assertThat(fired).hasSize(1);
+            assertThat(apply.getCause()).isEqualTo(ChangeCause.PLUGIN);
+            assertThat(apply.getPlugin()).isSameAs(plugin);
+            assertThat(apply.getPlayer()).isSameAs(steve);
+            assertThat(apply.getApplicant()).isSameAs(steve);
+            assertThat(apply.getEnchantment()).isEqualTo("viper");
+            assertThat(apply.getLevel()).isEqualTo(9);
+            assertThat(apply.isBypassed()).isTrue();
+
+            ChangeResult lowered = service.apply(plugin, sword("viper", 3), "viper", 2, console, false);
+
+            assertThat(lowered.status()).isEqualTo(ChangeStatus.CANCELLED);
+            EnchantmentItemEvent event = (EnchantmentItemEvent) fired.getLast();
+            assertThat(event).isInstanceOf(EnchantmentUpgradeEvent.class);
+            assertThat(((EnchantmentUpgradeEvent) event).getPreviousLevel()).isEqualTo(3);
+            assertThat(((EnchantmentUpgradeEvent) event).getLevel()).isEqualTo(2);
+            assertThat(event.getCause()).isEqualTo(ChangeCause.PLUGIN);
+            assertThat(event.getPlayer()).isNull();
+            assertThat(event.getApplicant()).isSameAs(console);
+
+            cancel.set(false);
+
+            assertThat(service.apply(plugin, item, "viper", 2, steve, false).status())
+                .isEqualTo(ChangeStatus.CHANGED);
+            assertThat(service.stored(item).level("viper")).isEqualTo(2);
+            assertThat(fired).hasSize(3);
+        } finally {
+            lists.forEach(list -> list.unregister(listener));
+        }
     }
 }

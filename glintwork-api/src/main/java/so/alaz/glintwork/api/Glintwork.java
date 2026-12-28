@@ -89,8 +89,11 @@ public interface Glintwork {
      * inventory sets it back, as {@code /glintwork add} does. In order: an empty item ends with
      * {@link ChangeStatus#NO_ITEM}, standby with {@link ChangeStatus#STANDBY}, data of a newer Glintwork with
      * {@link ChangeStatus#NEWER_DATA}; a rule may refuse with {@link ChangeStatus#REFUSED}, also for a level below 1
-     * or above 255; the level the item stores already ends with {@link ChangeStatus#UNCHANGED}; otherwise the item
-     * changes. To take an enchantment off, use {@link #remove}.
+     * or above 255; the level the item stores already ends with {@link ChangeStatus#UNCHANGED}; then the
+     * {@link so.alaz.glintwork.api.event.EnchantmentApplyEvent}, or the
+     * {@link so.alaz.glintwork.api.event.EnchantmentUpgradeEvent} for an item that stores {@code id}, fires with
+     * {@link so.alaz.glintwork.api.event.ChangeCause#PLUGIN}, and a listener that cancels it ends with
+     * {@link ChangeStatus#CANCELLED}; otherwise the item changes. To take an enchantment off, use {@link #remove}.
      *
      * <p>Runs on a server tick thread that may read the item and the permissions of {@code applicant}: on Folia, the
      * thread that owns the holder of the item and the applicant.

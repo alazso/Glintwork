@@ -23,6 +23,7 @@ import so.alaz.glintwork.enchanter.AcquisitionStats;
 import so.alaz.glintwork.enchanter.Gift;
 import so.alaz.glintwork.item.Applicant;
 import so.alaz.glintwork.item.Book;
+import so.alaz.glintwork.item.EnchantGate;
 import so.alaz.glintwork.item.ItemEnchanter;
 
 /** Rolls when a player enchants at an enchanting table. Runs on the thread of the player at the table. */
@@ -72,8 +73,9 @@ public final class TableSource implements Listener {
     /**
      * Rolls for an enchant that stands, with the third button at {@code min-cost} levels or more by a survival or
      * adventure player. A passed roll writes one enchantment on the item, or hands the player a book or a lost book,
-     * as {@code gives} says; a book at the table is never written. Runs at {@link EventPriority#MONITOR}, so no
-     * plugin cancels after the item is written.
+     * as {@code gives} says; a book at the table is never written. An enchantment a plugin on the server cancels
+     * gives nothing in its place and is counted. Runs at {@link EventPriority#MONITOR}, so no plugin cancels after
+     * the item is written.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEnchant(EnchantItemEvent event) {
@@ -126,6 +128,11 @@ public final class TableSource implements Listener {
         Gift gift = drawn.get();
         if (gift.kind() == Gift.Kind.ENCHANTMENT) {
             Book book = Objects.requireNonNull(gift.book(), "book");
+            if (enchanter.cancelled(EnchantGate.Origin.of(EnchantGate.Route.ENCHANTING_TABLE, applicant), item,
+                book.enchantment(), book.level(), applicant)) {
+                stats.stopped(SOURCE);
+                return;
+            }
             if (enchanter.addAlongside(item, book.enchantment(), book.level(), applicant, vanilla)) {
                 stats.given(SOURCE, Gift.Kind.ENCHANTMENT);
                 gifts.tell(player, gift);

@@ -8,6 +8,8 @@ public enum ChangeStatus {
     UNCHANGED,
     /** A rule refuses the change; {@link Verdict#refusal()} names it. */
     REFUSED,
+    /** A listener cancelled the event of the change. */
+    CANCELLED,
     /** The item is empty. */
     NO_ITEM,
     /** The item holds data of a newer Glintwork, which this one never changes. */

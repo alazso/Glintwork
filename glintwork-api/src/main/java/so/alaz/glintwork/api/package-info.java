@@ -1,7 +1,8 @@
 /**
  * The public API of Glintwork: the enchantments an item stores and those an entity's armor and hands run, and the
  * rules that put an enchantment on an item, through {@link so.alaz.glintwork.api.Glintwork}, which the services
- * manager gives while Glintwork is enabled.
+ * manager gives while Glintwork is enabled; and the events before an item changes, in
+ * {@link so.alaz.glintwork.api.event}.
  *
  * <p>From 1.0.0, the types of this package and its subpackages keep source and binary compatibility within a major
  * version. Before 1.0.0 a minor release may change them, and the changelog says how.

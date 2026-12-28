@@ -102,6 +102,7 @@ import so.alaz.glintwork.drop.bukkit.PendingXpListener;
 import so.alaz.glintwork.drop.bukkit.RecipeListener;
 import so.alaz.glintwork.enchanter.AcquisitionDraw;
 import so.alaz.glintwork.enchanter.AcquisitionStats;
+import so.alaz.glintwork.enchanter.BlacksmithApproval;
 import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.DustApply;
@@ -318,6 +319,7 @@ import so.alaz.glintwork.mechanic.bukkit.RageListener;
 import so.alaz.glintwork.mechanic.bukkit.WearGuard;
 import so.alaz.glintwork.service.GlintworkService;
 import so.alaz.glintwork.service.Threads;
+import so.alaz.glintwork.service.bukkit.EventGate;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigLoader;
@@ -539,6 +541,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         relationProvider = new RelationProvider(List.of(new TeamRelations(new BukkitTeams(),
             () -> settings.get().relations())), errors::report, Clock.systemDefaultZone());
         relations = new AllyRelations(relationProvider, allies, getServer()::getPlayer, host::owned);
+        EventGate events = new EventGate(getServer().getPluginManager()::callEvent, getServer().getConsoleSender());
         protection = new ProtectionCheck(new BukkitProtectionServer(damageWatch), regions, relations,
             new ProbeCache(System::nanoTime), () -> settings.get().protection(), errors::report);
         projectiles = new ProjectileStats();
@@ -697,6 +700,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         eligibility = new Eligibility(catalog::enchantments, catalog::groups, () -> settings.get().enchant(),
             getLogger()::info);
         enchanter = new ItemEnchanter(items, eligibility);
+        enchanter.gate(events);
         KitStore kitStore = kits = KitStore.load(new KitLoader(
             KitLoader.writeShipped(folder, this::getResource, getLogger()),
             new KitParser(kitServer, eligibility), getLogger()), getLogger());
@@ -718,6 +722,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         RandomGenerator random = () -> ThreadLocalRandom.current().nextLong();
         books = new BookItems(items, new BookData(ceFormat), eligibility, messages, () -> settings.get().books(),
             () -> ThreadLocalRandom.current().nextDouble(100));
+        books.gate(events);
         BooleanSupplier chances = () -> settings.get().books().chances();
         Supplier<TinkererFile> tinkererRates = () -> tinkererFile.get().withDust(chances.getAsBoolean());
         shopFile.get().warnings().forEach(warning -> getLogger().warning(ShopFile.NAME + ": " + warning));
@@ -907,11 +912,12 @@ public final class GlintworkPlugin extends JavaPlugin {
         BiFunction<UUID, BlacksmithNotice, CompletableFuture<?>> tellBlacksmith = (player, notice) ->
             messenger.tell(player, notice.key(), notice.tags(), notice.named(),
                 online -> BlacksmithMenu.after(shopMenus, online, notice));
-        BlacksmithMenu blacksmith = new BlacksmithMenu(shopMenus, standby::active, messages,
-            new BlacksmithForge<>(smithItems::piece, smithItems::result, eligibility, catalog::enchantments,
-                () -> settings.get().blacksmith(), () -> settings.get().books().upgrade(), exchanges::run, shopGuard,
-                tellBlacksmith, errors::report, chances),
-            tellBlacksmith, errors::report);
+        BlacksmithForge<ItemStack> forge = new BlacksmithForge<>(smithItems::piece, smithItems::result, eligibility,
+            catalog::enchantments, () -> settings.get().blacksmith(), () -> settings.get().books().upgrade(),
+            exchanges::run, shopGuard, tellBlacksmith, errors::report, chances);
+        forge.approval(new BlacksmithApproval(events));
+        BlacksmithMenu blacksmith = new BlacksmithMenu(shopMenus, standby::active, messages, forge, tellBlacksmith,
+            errors::report);
         shopMenus.register(blacksmith);
         getServer().getPluginManager().registerEvents(new BlacksmithListener(shopMenus, blacksmith), this);
         Function<Player, Slots<ItemStack>> buyerSlots = player -> new BukkitSlots(player, stackText);

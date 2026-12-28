@@ -44,6 +44,7 @@ import so.alaz.glintwork.enchanter.Gift;
 import so.alaz.glintwork.enchanter.ShopFixtures;
 import so.alaz.glintwork.item.Applicant;
 import so.alaz.glintwork.item.Book;
+import so.alaz.glintwork.item.EnchantGate;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.StationListener;
 import so.alaz.taffy.platform.WorldMatcher;
@@ -424,5 +425,29 @@ class TableSourceTest {
         assertThat(guard.priority()).isEqualTo(EventPriority.HIGHEST);
         assertThat(guard.ignoreCancelled()).isTrue();
         assertThat(source.priority().getSlot()).isGreaterThan(guard.priority().getSlot());
+    }
+
+    @Test
+    void aCancelledEnchantmentFromTheTableGivesNothingAndIsCounted() {
+        settings = table(true, Gives.ENCHANTMENT, AcquisitionSettings.DEFAULTS.table().chance(), "*");
+        Enchant enchant = new Enchant();
+        fits(enchant, "a_common", "b_common", "c_common");
+        when(enchanter.cancelled(any(), eq(enchant.item), eq("a_common"), eq(1), any(Applicant.class)))
+            .thenReturn(true);
+        when(enchanter.addAlongside(any(), any(), anyInt(), any(), anyInt())).thenReturn(true);
+        RandomGenerator random = scripted(499, 0, 0, 0);
+
+        source(random).onEnchant(enchant.event);
+
+        usedUp(random);
+        verify(enchanter).cancelled(argThat(origin -> origin.route() == EnchantGate.Route.ENCHANTING_TABLE
+            && origin.holder() == enchant.player && origin.plugin() == null), eq(enchant.item), eq("a_common"),
+            eq(1), argThat(applicant -> applicant.sender() == enchant.player));
+        verify(enchanter, never()).addAlongside(any(), any(), anyInt(), any(), anyInt());
+        verifyNoInteractions(gifts);
+        verify(stats).rolled(TABLE);
+        verify(stats).stopped(TABLE);
+        verify(stats, never()).given(any(), any());
+        verify(stats, never()).empty(any());
     }
 }

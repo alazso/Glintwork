@@ -3,6 +3,7 @@ package so.alaz.glintwork.item;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.DoubleSupplier;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.config.BookSettings;
@@ -34,7 +35,9 @@ public final class BookApply {
         /** The item kept everything but the enchantment the book was to raise. */
         ENCHANT_LOST,
         /** The item is gone. */
-        DESTROYED
+        DESTROYED,
+        /** A plugin cancelled the change: nothing changes, nothing is used up and nothing is told. */
+        CANCELLED
     }
 
     /**
@@ -43,14 +46,15 @@ public final class BookApply {
      * @param kind what happens
      * @param next the state of the item afterwards; {@code null} when the item is gone, and the state it had for
      *     {@link Kind#PASS} and {@link Kind#REFUSED}
-     * @param message the key of the message for the player, or {@code null} for {@link Kind#PASS}
+     * @param message the key of the message for the player, or {@code null} for {@link Kind#PASS} and
+     *     {@link Kind#CANCELLED}
      * @param details the values the message names
      */
     public record Plan(Kind kind, @Nullable ItemState next, @Nullable String message, Map<String, String> details) {
 
         /** Whether the book is used up. */
         public boolean consumesBook() {
-            return kind != Kind.PASS && kind != Kind.REFUSED;
+            return kind != Kind.PASS && kind != Kind.REFUSED && kind != Kind.CANCELLED;
         }
     }
 
@@ -121,6 +125,34 @@ public final class BookApply {
                 yield new Plan(Kind.DESTROYED, null, "book.destroyed", details);
             }
         };
+    }
+
+    /**
+     * {@code plan} once the plugins on the server had their say; {@code stands} answers whether they let it stand.
+     * A refused ADDED or UPGRADED becomes CANCELLED, which keeps the book and the item. A refused DESTROYED,
+     * ENCHANT_LOST or PROTECTED, or a refused FAILED plan that takes a place of the limit ({@code next} holds fewer
+     * places than {@code held}), becomes a FAILED plan that keeps {@code held}, with the message
+     * {@code book.failed} and without the detail {@code free}: the book is used up and the item loses nothing. Every
+     * other plan, a FAILED plan that keeps every place among them, is asked nothing.
+     *
+     * @param held the state of the item before the book
+     * @return {@code plan} itself when it is not asked or {@code stands} lets it stand
+     */
+    static Plan heard(Plan plan, ItemState held, Predicate<Plan> stands) {
+        boolean asked = switch (plan.kind()) {
+            case ADDED, UPGRADED, DESTROYED, ENCHANT_LOST, PROTECTED -> true;
+            case FAILED -> plan.next() != null && plan.next().slots() < held.slots();
+            case PASS, REFUSED, CANCELLED -> false;
+        };
+        if (!asked || stands.test(plan)) {
+            return plan;
+        }
+        Map<String, String> details = new LinkedHashMap<>(plan.details());
+        if (plan.kind() == Kind.ADDED || plan.kind() == Kind.UPGRADED) {
+            return new Plan(Kind.CANCELLED, held, null, details);
+        }
+        details.remove("free");
+        return new Plan(Kind.FAILED, held, "book.failed", details);
     }
 
     /** {@code slots} less one, and never below the lowest value both item formats store. */

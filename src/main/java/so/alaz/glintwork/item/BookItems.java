@@ -34,6 +34,7 @@ public final class BookItems {
     private final Supplier<BookSettings> settings;
     private final DoubleSupplier roll;
     private final java.util.concurrent.atomic.LongAdder applied = new java.util.concurrent.atomic.LongAdder();
+    private volatile EnchantGate gate = EnchantGate.OPEN;
 
     /** The number of books used up since the plugin started. */
     public long applied() {
@@ -64,6 +65,11 @@ public final class BookItems {
         this.messages = Objects.requireNonNull(messages, "messages");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.roll = Objects.requireNonNull(roll, "roll");
+    }
+
+    /** Sets what {@link #apply} asks before a book changes an item; until it is set, every change goes ahead. */
+    public void gate(EnchantGate gate) {
+        this.gate = Objects.requireNonNull(gate, "gate");
     }
 
     /**
@@ -183,7 +189,9 @@ public final class BookItems {
     /**
      * Applies {@code book} to {@code target}. Neither stack is changed: the result holds what belongs in the slot
      * of the item, and the caller removes the book when the plan uses it up. When the new state cannot be written
-     * to the item, the plan is {@link BookApply.Kind#PASS} and the book is not used up.
+     * to the item, the plan is {@link BookApply.Kind#PASS} and the book is not used up. Before a plan that changes
+     * the item stands, the gate is asked about it; a cancel keeps the book for an add or a raise, and turns a loss
+     * into a plain failure that uses the book up and keeps the item.
      *
      * @param bookAmount the size of the stack of the book
      * @param creative whether the applicant is in creative mode
@@ -196,8 +204,30 @@ public final class BookItems {
         int vanilla = target.getEnchantments().size();
         Verdict verdict = eligibility.check(new Eligibility.Request(book.enchantment(), book.level(), view.state(),
             ServerMaterials.id(target.getType()), vanilla, applicant));
+        BookSettings rules = settings.get();
         BookApply.Plan plan = BookApply.plan(book, bookAmount, view.state(), target.getAmount(), verdict, creative,
-            settings.get(), roll, after -> eligibility.free(after, vanilla, applicant));
+            rules, roll, after -> eligibility.free(after, vanilla, applicant));
+        if (!plan.consumesBook()) {
+            return new Applied(plan, target);
+        }
+        EnchantGate.Origin origin = EnchantGate.Origin.of(EnchantGate.Route.BOOK, applicant);
+        ItemState held = view.state();
+        int from = held.level(book.enchantment());
+        EnchantGate.Loss shielded = from > 0 && rules.upgradeBreaksEnchantment()
+            ? EnchantGate.Loss.ENCHANTMENT : EnchantGate.Loss.ITEM;
+        plan = BookApply.heard(plan, held, asked -> switch (asked.kind()) {
+            case ADDED -> gate.apply(origin, applicant, target, book.enchantment(), book.level(), false);
+            case UPGRADED -> gate.upgrade(origin, applicant, target, book.enchantment(), from, book.level(), false);
+            case DESTROYED -> gate.destroy(origin, applicant, target, book.enchantment(), book.level(),
+                EnchantGate.Loss.ITEM, null);
+            case ENCHANT_LOST -> gate.destroy(origin, applicant, target, book.enchantment(), book.level(),
+                EnchantGate.Loss.ENCHANTMENT, null);
+            case FAILED -> gate.destroy(origin, applicant, target, book.enchantment(), book.level(),
+                EnchantGate.Loss.SLOT, null);
+            case PROTECTED -> gate.destroy(origin, applicant, target, book.enchantment(), book.level(),
+                EnchantGate.Loss.WHITE_SCROLL, shielded);
+            case PASS, REFUSED, CANCELLED -> true;
+        });
         if (!plan.consumesBook()) {
             return new Applied(plan, target);
         }

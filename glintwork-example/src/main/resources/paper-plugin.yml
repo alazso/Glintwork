@@ -13,3 +13,6 @@ permissions:
   disenchanter.use:
     description: Lets a player use /disenchant.
     default: op
+  disenchanter.keep:
+    description: A failed book never destroys, strips or takes a place of the limit of the player's item.
+    default: false

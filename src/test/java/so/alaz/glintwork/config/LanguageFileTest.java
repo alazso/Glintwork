@@ -265,8 +265,8 @@ class LanguageFileTest {
         wanted.addAll(List.of(BlacksmithNotice.BOOK, BlacksmithNotice.ITEM,
             BlacksmithNotice.BOOK + BlacksmithNotice.FREE, BlacksmithNotice.ITEM + BlacksmithNotice.FREE,
             BlacksmithNotice.MOVED, BlacksmithNotice.CHANGED,
-            BlacksmithNotice.SELECT, BlacksmithNotice.BUSY, BlacksmithNotice.DENIED, BlacksmithPlan.NOT_UPGRADE,
-            BlacksmithPlan.STACKED, BlacksmithPlan.TOKEN,
+            BlacksmithNotice.SELECT, BlacksmithNotice.BUSY, BlacksmithNotice.DENIED, BlacksmithNotice.CANCELLED,
+            BlacksmithPlan.NOT_UPGRADE, BlacksmithPlan.STACKED, BlacksmithPlan.TOKEN,
             BlacksmithPlan.NOT_A_PAIR, BlacksmithPlan.DIFFERENT_BOOKS, BlacksmithPlan.UNKNOWN, BlacksmithPlan.HIGHEST,
             BlacksmithPlan.UNREADABLE, BlacksmithPlan.NOTHING, "gui.shop.blacksmith.name", "gui.shop.blacksmith.lore",
             "command.describe.blacksmith"));
