@@ -130,6 +130,21 @@ All notable changes to Glintwork are documented here. The format follows
   no category, and `/glintwork diagnostics` counts the rolls and what they gave. The
   section is read again at `/glintwork reload`. New texts in `lang/en.yml` are added to an
   existing file.
+- Glintwork books can come from loot chests and fishing, off by default. With
+  `acquisition.loot.enabled: true`, a chest, barrel or chest minecart that fills from a loot
+  table when a player opens it, and a trial chamber vault that rewards a player, may hold one
+  book more: 5% for the tables under `minecraft:chests/`, 0% for village chests and the
+  jungle temple dispenser, and each line of `tables` can set its own chance. A fill without a
+  player, such as by a hopper or by breaking the chest, a fill a plugin runs itself through
+  the loot table API, and a container without a free slot give nothing. Each container rolls
+  once: with `refills: true` it rolls again when it fills anew, by Paper's auto-replenish or
+  after a plugin puts its loot table back. With `acquisition.fishing.enabled: true`, a cod,
+  salmon, pufferfish or tropical fish reeled in from open water has a 0.5% chance to come up
+  as a book. A player who has not turned the view for 5 minutes, as at an AFK fish farm,
+  does not roll, `turned-within: 0s` turns that check off, and Double Catch never doubles
+  the book. The permissions are `glintwork.player.acquisition.loot` and
+  `glintwork.player.acquisition.fishing`, which every player has, and `/glintwork validate`
+  warns about an item of `replaces` the server does not know.
 
 ### Changed
 - `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"

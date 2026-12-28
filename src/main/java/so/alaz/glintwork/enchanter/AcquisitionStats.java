@@ -19,7 +19,13 @@ public final class AcquisitionStats {
         /** The player lacks the permission of the source. */
         PERMISSION,
         /** The world is not one of {@code worlds}. */
-        WORLD
+        WORLD,
+        /** The angler has not turned the view within {@code turned-within}. */
+        IDLE,
+        /** The container has no free slot for the book. */
+        NO_ROOM,
+        /** The container rolled at an earlier fill and {@code refills} is off. */
+        REFILLED
     }
 
     private final Map<AcquisitionSource, LongAdder> rolled = new EnumMap<>(AcquisitionSource.class);
@@ -78,7 +84,9 @@ public final class AcquisitionStats {
                 + kinds.get(Gift.Kind.LOST_BOOK).sum() + " lost books"));
         }
         lines.add(new DiagnosticReport.Line("Not rolled", count(Skip.PERMISSION) + " without the permission, "
-            + count(Skip.WORLD) + " in a world left out"));
+            + count(Skip.WORLD) + " in a world left out, " + count(Skip.IDLE) + " idle anglers, "
+            + count(Skip.NO_ROOM) + " containers without a free slot, " + count(Skip.REFILLED)
+            + " containers that rolled before"));
         lines.add(new DiagnosticReport.Line("Nothing to give",
             empty.values().stream().mapToLong(LongAdder::sum).sum() + " passed rolls"));
         return List.copyOf(lines);

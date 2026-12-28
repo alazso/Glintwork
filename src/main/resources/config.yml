@@ -232,10 +232,10 @@ shop:
     protection-crystal: {enabled: true, cost: 40, currency: xp_levels}
     scrambler: {enabled: true, cost: 25, currency: xp_levels}
 
-# Vanilla ways to find Glintwork books: the enchanting table. Every source is off until you set its enabled to
-# true, and a config.yml without this section has every source off. The enchanting table asks for the permission
-# glintwork.player.acquisition.enchanting-table, which every player has unless you take it away. No source gives
-# anything while CrazyEnchantments is on the server. The keys the sources share:
+# Vanilla ways to find Glintwork books: the enchanting table, chests and fishing. Every source is off until you set
+# its enabled to true, and a config.yml without this section has every source off. Each source asks for its own
+# permission, glintwork.player.acquisition.<source> with the name of the source below, which every player has unless
+# you take it away. No source gives anything while CrazyEnchantments is on the server. The keys the sources share:
 #   chance:  the percent chance of one roll, 0 to 100 with at most two decimals; 0.5 is one roll in 200
 #   gives:   book, an enchantment book whose level, success and destroy are drawn as the shop draws them, or
 #            lost-book, a lost book of the category
@@ -257,6 +257,38 @@ acquisition:
     chance: 5
     min-cost: 30
     gives: enchantment
+    worlds: ["*"]
+    weights: {common: 60, rare: 25, legendary: 9, mythical: 1, glintwork: 5}
+  # Chests: one roll when a player opens a chest, barrel or chest minecart that fills from a loot table, and when
+  # a trial chamber vault gives a player its reward. The first line of tables whose table matches the loot table
+  # sets the chance, where * stands for any run of characters; a table no line matches gives nothing. A fill
+  # without a player, such as by a hopper or by breaking the chest, gives nothing, and neither does a container
+  # without a free slot for the book. Each container rolls once. refills: whether it rolls again when it fills
+  # anew for a player, as Paper's lootables.auto-replenish and a plugin that puts its loot table back make it.
+  # plugin-fills: whether a fill that a plugin runs itself, through the loot table API, rolls too.
+  loot:
+    enabled: false
+    gives: book
+    refills: false
+    plugin-fills: false
+    worlds: ["*"]
+    tables:
+      - {table: "minecraft:chests/village/*", chance: 0}
+      - {table: "minecraft:chests/jungle_temple_dispenser", chance: 0}
+      - {table: "minecraft:chests/*", chance: 5}
+    weights: {common: 60, rare: 25, legendary: 9, mythical: 1, glintwork: 5}
+  # Fishing: one roll for a fish a player reels in, and a book comes up in its place. Only a plain catch of an
+  # item in replaces rolls, so treasure, junk and a fish with a name or other data stay as they are. Each cast
+  # rolls once. open-water-only: whether only a catch from open water rolls, as vanilla needs for treasure.
+  # turned-within: a player who has not turned the view for longer, such as at an AFK fish farm, does not roll;
+  # 0s turns that check off. Double Catch never doubles the book.
+  fishing:
+    enabled: false
+    chance: 0.5
+    gives: book
+    open-water-only: true
+    turned-within: 5m
+    replaces: [cod, salmon, pufferfish, tropical_fish]
     worlds: ["*"]
     weights: {common: 60, rare: 25, legendary: 9, mythical: 1, glintwork: 5}
 

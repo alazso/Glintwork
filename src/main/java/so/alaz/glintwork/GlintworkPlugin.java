@@ -14,6 +14,7 @@ import java.security.SecureRandom;
 import java.time.InstantSource;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -133,6 +134,8 @@ import so.alaz.glintwork.enchanter.TinkererNotice;
 import so.alaz.glintwork.enchanter.TinkererSale;
 import so.alaz.glintwork.enchanter.XpBottleRedeem;
 import so.alaz.glintwork.enchanter.bukkit.AcquisitionGifts;
+import so.alaz.glintwork.enchanter.bukkit.FishingSource;
+import so.alaz.glintwork.enchanter.bukkit.LootSource;
 import so.alaz.glintwork.enchanter.bukkit.TableSource;
 import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.BuiltInConditions;
@@ -153,6 +156,7 @@ import so.alaz.glintwork.engine.Relations;
 import so.alaz.glintwork.engine.WornDenials;
 import so.alaz.glintwork.engine.bukkit.BukkitDeaths;
 import so.alaz.glintwork.engine.bukkit.BukkitHost;
+import so.alaz.glintwork.engine.bukkit.BukkitMotion;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.engine.bukkit.Extras;
 import so.alaz.glintwork.engine.bukkit.FriendTrace;
@@ -720,8 +724,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             .forEach(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
         tinkererRates.get().dustWarning()
             .ifPresent(warning -> getLogger().warning(TinkererFile.NAME + ": " + warning));
-        acquisitionWarnings(settings.get().acquisition(), catalog.categories().ids(), catalog.enchantments())
-            .forEach(getLogger()::warning);
+        acquisitionWarnings(settings.get().acquisition(), catalog.categories().ids(), catalog.enchantments(),
+            materials.items()).forEach(getLogger()::warning);
         infoFile.get().warnings().forEach(warning -> getLogger().warning(InfoFile.NAME + ": " + warning));
         headsFile.get().warnings().forEach(warning -> getLogger().warning(HeadsFile.NAME + ": " + warning));
         EntityThread entity = EntityThread.on(scheduler, getServer());
@@ -762,6 +766,11 @@ public final class GlintworkPlugin extends JavaPlugin {
         Supplier<AcquisitionSettings> acquisition = () -> settings.get().acquisition();
         getServer().getPluginManager().registerEvents(new TableSource(acquisition, catalog::categories,
             catalog::enchantments, chances, standby::active, enchanter, gifts, acquisitionStats, random), this);
+        getServer().getPluginManager().registerEvents(new LootSource(acquisition, catalog::categories,
+            catalog::enchantments, chances, standby::active, gifts, acquisitionStats, random), this);
+        getServer().getPluginManager().registerEvents(new FishingSource(acquisition, catalog::categories,
+            catalog::enchantments, chances, standby::active, gifts, acquisitionStats, random, BukkitMotion::read),
+            this);
         LostBookEffects lostBookEffects = new LostBookEffects(() -> settings.get().lostBooks(), catalog::categories);
         LostBookOpen<ItemStack> lostBookOpen = new LostBookOpen<>(catalog::categories, catalog::enchantments,
             books::create, exchanges::run, shopGuard, random,
@@ -998,7 +1007,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 List<String> problems = fileProblems(checked, kitStore, onDisk.enchant());
                 problems.addAll(configProblems);
                 problems.addAll(acquisitionWarnings(onDisk.acquisition(), catalog.categoryIdsOnDisk(),
-                    checked.enchantments()));
+                    checked.enchantments(), materials.items()));
                 try {
                     ShopFile.read(shopYaml.load(), ShopFile.NAME, shopCategories, catalog.categoryIdsOnDisk(),
                         ShopLayouts.ITEM).warnings().forEach(warning -> problems.add(ShopFile.NAME + ": " + warning));
@@ -1048,7 +1057,7 @@ public final class GlintworkPlugin extends JavaPlugin {
                 boolean catalogLoaded = catalog.reload();
                 if (settingsLoaded || catalogLoaded) {
                     acquisitionWarnings(settings.get().acquisition(), catalog.categories().ids(),
-                        catalog.enchantments()).forEach(getLogger()::warning);
+                        catalog.enchantments(), materials.items()).forEach(getLogger()::warning);
                 }
                 boolean kitsLoaded = kitStore.reload();
                 messages.reload();
@@ -1229,11 +1238,12 @@ public final class GlintworkPlugin extends JavaPlugin {
 
     /**
      * The warnings of the vanilla sources of {@code acquisition} that are on, as {@code config.yml} lines, judged
-     * against {@code categories} and {@code enchantments} of one view: the catalog in effect, or the files on disk.
+     * against {@code categories} and {@code enchantments} of one view: the catalog in effect, or the files on disk,
+     * and against the item ids {@code items} of the server.
      */
     private static List<String> acquisitionWarnings(AcquisitionSettings acquisition, Set<String> categories,
-                                                    EnchantmentRegistry enchantments) {
-        return acquisition.warnings(categories, AcquisitionDraw.offers(categories, enchantments)).stream()
+                                                    EnchantmentRegistry enchantments, Collection<String> items) {
+        return acquisition.warnings(categories, AcquisitionDraw.offers(categories, enchantments), items).stream()
             .map(line -> ConfigLoader.FILE_NAME + ": " + line).toList();
     }
 

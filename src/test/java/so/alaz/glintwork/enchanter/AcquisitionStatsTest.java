@@ -14,7 +14,10 @@ class AcquisitionStatsTest {
 
         assertThat(stats.lines()).containsExactly(
             new DiagnosticReport.Line("Enchanting table", "0 rolls, 0 given: 0 enchantments, 0 books, 0 lost books"),
-            new DiagnosticReport.Line("Not rolled", "0 without the permission, 0 in a world left out"),
+            new DiagnosticReport.Line("Chests", "0 rolls, 0 given: 0 books, 0 lost books"),
+            new DiagnosticReport.Line("Fishing", "0 rolls, 0 given: 0 books, 0 lost books"),
+            new DiagnosticReport.Line("Not rolled", "0 without the permission, 0 in a world left out, 0 idle anglers,"
+                + " 0 containers without a free slot, 0 containers that rolled before"),
             new DiagnosticReport.Line("Nothing to give", "0 passed rolls"));
 
         AcquisitionSource table = AcquisitionSource.ENCHANTING_TABLE;
@@ -29,10 +32,31 @@ class AcquisitionStatsTest {
         stats.skipped(table, AcquisitionStats.Skip.WORLD);
         stats.skipped(table, AcquisitionStats.Skip.WORLD);
         stats.empty(table);
+        AcquisitionSource loot = AcquisitionSource.LOOT;
+        AcquisitionSource fishing = AcquisitionSource.FISHING;
+        stats.rolled(loot);
+        stats.rolled(loot);
+        stats.given(loot, Gift.Kind.LOST_BOOK);
+        stats.skipped(loot, AcquisitionStats.Skip.NO_ROOM);
+        stats.skipped(loot, AcquisitionStats.Skip.REFILLED);
+        stats.skipped(loot, AcquisitionStats.Skip.REFILLED);
+        stats.skipped(loot, AcquisitionStats.Skip.REFILLED);
+        stats.skipped(loot, AcquisitionStats.Skip.PERMISSION);
+        stats.empty(loot);
+        for (int roll = 0; roll < 5; roll++) {
+            stats.rolled(fishing);
+        }
+        stats.given(fishing, Gift.Kind.BOOK);
+        stats.skipped(fishing, AcquisitionStats.Skip.IDLE);
+        stats.skipped(fishing, AcquisitionStats.Skip.IDLE);
+        stats.skipped(fishing, AcquisitionStats.Skip.WORLD);
 
         assertThat(stats.lines()).containsExactly(
             new DiagnosticReport.Line("Enchanting table", "7 rolls, 4 given: 2 enchantments, 1 books, 1 lost books"),
-            new DiagnosticReport.Line("Not rolled", "1 without the permission, 2 in a world left out"),
-            new DiagnosticReport.Line("Nothing to give", "1 passed rolls"));
+            new DiagnosticReport.Line("Chests", "2 rolls, 1 given: 0 books, 1 lost books"),
+            new DiagnosticReport.Line("Fishing", "5 rolls, 1 given: 1 books, 0 lost books"),
+            new DiagnosticReport.Line("Not rolled", "2 without the permission, 3 in a world left out, 2 idle anglers,"
+                + " 1 containers without a free slot, 3 containers that rolled before"),
+            new DiagnosticReport.Line("Nothing to give", "2 passed rolls"));
     }
 }

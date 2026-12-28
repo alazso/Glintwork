@@ -838,6 +838,17 @@ class ShippedDocsTest {
             .contains("While shop.enchanting-table is on, a player reaches the table by sneaking.");
     }
 
+    @Test
+    void theConfigSaysAFillWithoutAPlayerGivesNothingAndIdleAnglersDoNotRoll() throws IOException {
+        String text = comments("src/main/resources/config.yml");
+
+        assertThat(text).contains("Vanilla ways to find Glintwork books: the enchanting table, chests and fishing.")
+            .contains("A fill without a player, such as by a hopper or by breaking the chest, gives nothing")
+            .contains("Each container rolls once. refills:").contains("plugin-fills:")
+            .contains("a player who has not turned the view for longer, such as at an AFK fish farm, does not roll")
+            .contains("0s turns that check off").contains("Double Catch never doubles the book.");
+    }
+
     /** The description of the enchantment {@code id} in the shipped English language file. */
     private static String description(String id) {
         return YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang/en.yml").toFile())
