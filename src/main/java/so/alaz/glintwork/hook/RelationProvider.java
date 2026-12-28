@@ -20,7 +20,8 @@ import so.alaz.taffy.platform.DiagnosticReport;
 /**
  * Combines relation sources: a source that says friendly wins; otherwise a failure makes the answer unknown, then
  * a source that says hostile wins, and otherwise the pair is neutral. A source whose status is FAILED, API_MISSING
- * or NOT_VISIBLE counts as a failure without being asked. Never throws. Thread-safe.
+ * or NOT_VISIBLE counts as a failure without being asked. Sources may be added and removed while it is asked; each
+ * call reads the sources once and asks those. Never throws. Thread-safe.
  */
 public final class RelationProvider implements Relations {
 
@@ -28,27 +29,75 @@ public final class RelationProvider implements Relations {
     private static final Set<HookState> BROKEN = Set.of(HookState.FAILED, HookState.API_MISSING,
         HookState.NOT_VISIBLE);
 
-    private final List<RelationSource> sources;
-    private final List<Failures> failures = new ArrayList<>();
-    private final BiConsumer<String, Throwable> errors;
+    /** The sources in the order they are asked; an immutable list, replaced as a whole under {@link #lock}. */
+    private volatile List<Entry> entries;
+    private final Object lock = new Object();
     private final Clock clock;
     private final LongAdder[] calls = new LongAdder[Relation.values().length];
 
     /**
      * @param sources the sources, asked in this order
-     * @param errors receives the first throw and the first unknown answer of each source, under
+     * @param errors receives the first throw and the first unknown answer of each of {@code sources}, under
      *     {@code relations.<name>}
      * @param clock dates the last failure of a source, in its zone
      */
     public RelationProvider(List<RelationSource> sources, BiConsumer<String, Throwable> errors, Clock clock) {
-        this.sources = List.copyOf(sources);
-        this.errors = errors;
         this.clock = clock;
-        for (RelationSource source : this.sources) {
-            failures.add(new Failures(source.name()));
+        List<Entry> built = new ArrayList<>();
+        for (RelationSource source : sources) {
+            built.add(new Entry(source, new Failures(source.name(), errors)));
         }
+        entries = List.copyOf(built);
         for (int index = 0; index < calls.length; index++) {
             calls[index] = new LongAdder();
+        }
+    }
+
+    /**
+     * Adds {@code source} after the others, unless a source of the same name, ignoring case under the root locale,
+     * is there. Callable from any thread; a call that asks at the same time sees the list before or after, never a
+     * part.
+     *
+     * @param errors receives the first throw and the first unknown answer of {@code source}, under
+     *     {@code relations.<name>}, in place of the reporter of the constructor
+     * @return whether it was added
+     */
+    public boolean add(RelationSource source, BiConsumer<String, Throwable> errors) {
+        String name = source.name();
+        String key = name.toLowerCase(Locale.ROOT);
+        synchronized (lock) {
+            List<Entry> now = entries;
+            for (Entry entry : now) {
+                if (entry.failures().name.toLowerCase(Locale.ROOT).equals(key)) {
+                    return false;
+                }
+            }
+            List<Entry> next = new ArrayList<>(now);
+            next.add(new Entry(source, new Failures(name, errors)));
+            entries = List.copyOf(next);
+            return true;
+        }
+    }
+
+    /**
+     * Removes {@code source}. Callable from any thread, as {@link #add}.
+     *
+     * @return whether it was there
+     */
+    public boolean remove(RelationSource source) {
+        synchronized (lock) {
+            List<Entry> now = entries;
+            List<Entry> next = new ArrayList<>(now.size());
+            for (Entry entry : now) {
+                if (entry.source() != source) {
+                    next.add(entry);
+                }
+            }
+            if (next.size() == now.size()) {
+                return false;
+            }
+            entries = List.copyOf(next);
+            return true;
         }
     }
 
@@ -57,10 +106,12 @@ public final class RelationProvider implements Relations {
         if (actor.equals(other)) {
             return Relation.NEUTRAL;
         }
+        List<Entry> now = entries;
         boolean failed = false;
         boolean hostile = false;
-        for (int index = 0; index < sources.size(); index++) {
-            HookStatus status = status(index);
+        for (int index = 0; index < now.size(); index++) {
+            Entry entry = now.get(index);
+            HookStatus status = status(entry);
             if (status == null || BROKEN.contains(status.state())) {
                 failed = true;
                 continue;
@@ -70,9 +121,9 @@ public final class RelationProvider implements Relations {
             }
             Relation answer;
             try {
-                answer = sources.get(index).between(actor, other);
+                answer = entry.source().between(actor, other);
             } catch (RuntimeException | LinkageError failure) {
-                failures.get(index).thrown(failure);
+                entry.failures().thrown(failure);
                 failed = true;
                 continue;
             }
@@ -80,7 +131,7 @@ public final class RelationProvider implements Relations {
                 return count(Relation.FRIENDLY);
             }
             if (answer == null || answer == Relation.UNKNOWN) {
-                failures.get(index).unknown(answer == null ? "null" : "unknown");
+                entry.failures().unknown(answer == null ? "null" : "unknown");
                 failed = true;
             } else if (answer == Relation.HOSTILE) {
                 hostile = true;
@@ -91,10 +142,12 @@ public final class RelationProvider implements Relations {
 
     @Override
     public @Nullable String friendless(LivingEntity actor) {
+        List<Entry> now = entries;
         List<String> clauses = new ArrayList<>();
         boolean any = false;
-        for (int index = 0; index < sources.size(); index++) {
-            HookStatus status = status(index);
+        for (int index = 0; index < now.size(); index++) {
+            Entry entry = now.get(index);
+            HookStatus status = status(entry);
             if (status == null || BROKEN.contains(status.state())) {
                 return null;
             }
@@ -104,9 +157,9 @@ public final class RelationProvider implements Relations {
             any = true;
             String clause;
             try {
-                clause = sources.get(index).friendless(actor);
+                clause = entry.source().friendless(actor);
             } catch (RuntimeException | LinkageError failure) {
-                failures.get(index).thrown(failure);
+                entry.failures().thrown(failure);
                 return null;
             }
             if (clause == null) {
@@ -119,21 +172,16 @@ public final class RelationProvider implements Relations {
 
     /** The status of each source, in order, for the startup log. */
     public List<HookStatus> statuses() {
-        List<HookStatus> statuses = new ArrayList<>();
-        for (int index = 0; index < sources.size(); index++) {
-            HookStatus status = status(index);
-            statuses.add(status != null ? status : new HookStatus(sources.get(index).name(), HookState.FAILED, null,
-                "Its status could not be read"));
-        }
-        return statuses;
+        return statuses(entries);
     }
 
     /** The lines of the diagnostics section on relations. Callable from any thread. */
     public List<DiagnosticReport.Line> lines() {
+        List<Entry> now = entries;
         List<DiagnosticReport.Line> lines = new ArrayList<>();
-        List<HookStatus> statuses = statuses();
-        for (int index = 0; index < sources.size(); index++) {
-            Failures failed = failures.get(index);
+        List<HookStatus> statuses = statuses(now);
+        for (int index = 0; index < now.size(); index++) {
+            Failures failed = now.get(index).failures();
             lines.add(DiagnosticReport.Line.redacted("Source", statuses.get(index).line()));
             String last = failed.last;
             lines.add(new DiagnosticReport.Line(failed.name + " failures",
@@ -145,6 +193,16 @@ public final class RelationProvider implements Relations {
         return lines;
     }
 
+    private List<HookStatus> statuses(List<Entry> now) {
+        List<HookStatus> statuses = new ArrayList<>();
+        for (Entry entry : now) {
+            HookStatus status = status(entry);
+            statuses.add(status != null ? status : new HookStatus(entry.failures().name, HookState.FAILED, null,
+                "Its status could not be read"));
+        }
+        return statuses;
+    }
+
     private long calls(Relation relation) {
         return calls[relation.ordinal()].sum();
     }
@@ -154,14 +212,18 @@ public final class RelationProvider implements Relations {
         return relation;
     }
 
-    /** The status of the source at {@code index}, or {@code null} after it threw, which is counted. */
-    private @Nullable HookStatus status(int index) {
+    /** The status of the source of {@code entry}, or {@code null} after it threw, which is counted. */
+    private static @Nullable HookStatus status(Entry entry) {
         try {
-            return sources.get(index).status();
+            return entry.source().status();
         } catch (RuntimeException | LinkageError failure) {
-            failures.get(index).thrown(failure);
+            entry.failures().thrown(failure);
             return null;
         }
+    }
+
+    /** A source and its failures. */
+    private record Entry(RelationSource source, Failures failures) {
     }
 
     /** The failures of one source. Thread-safe. */
@@ -169,14 +231,16 @@ public final class RelationProvider implements Relations {
 
         private final String name;
         private final String source;
+        private final BiConsumer<String, Throwable> errors;
         private final AtomicLong count = new AtomicLong();
         private final AtomicBoolean thrownReported = new AtomicBoolean();
         private final AtomicBoolean unknownReported = new AtomicBoolean();
         private volatile @Nullable String last;
 
-        Failures(String name) {
+        Failures(String name, BiConsumer<String, Throwable> errors) {
             this.name = name;
             this.source = "relations." + name.toLowerCase(Locale.ROOT).replace(' ', '-');
+            this.errors = errors;
         }
 
         void thrown(Throwable failure) {

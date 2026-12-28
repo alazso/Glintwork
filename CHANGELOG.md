@@ -184,6 +184,13 @@ All notable changes to Glintwork are documented here. The format follows
   and gives the cooldown back when no other effect of the enchantment changed anything.
   Enchantments that act while an item is worn, such as a potion effect or flight, fire no
   event.
+- Other plugins can tell Glintwork who is friendly, such as the members of a party or a
+  claim, through relation sources of the Glintwork API. A friend is spared and reached as a
+  teammate is. Each source is asked after scoreboard teams, is logged when it is added and
+  removed, shows in the Relations section of `/glintwork diagnostics`, and goes when its
+  plugin disables. A source that reports a failure makes the relation unknown, so harmful
+  effects stop and ally effects do not reach, as when scoreboard teams cannot be read. A
+  source that throws is counted in diagnostics and logged with the name of its plugin.
 
 ### Changed
 - `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"

@@ -320,6 +320,7 @@ import so.alaz.glintwork.mechanic.bukkit.WearGuard;
 import so.alaz.glintwork.service.GlintworkService;
 import so.alaz.glintwork.service.Threads;
 import so.alaz.glintwork.service.bukkit.EventGate;
+import so.alaz.glintwork.service.bukkit.ServiceListener;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigLoader;
@@ -1182,10 +1183,13 @@ public final class GlintworkPlugin extends JavaPlugin {
             started.reportUnhandled(source, error);
         });
         String version = getPluginMeta().getVersion();
-        service = new GlintworkService(version, items, enchanter, catalog::enchantments, books::name,
-            books::description, standby::active, deny, () -> settings.get().engine().mobs(), EquipmentReader::natural,
-            Threads.of(getServer()));
-        getServer().getServicesManager().register(Glintwork.class, service, this, ServicePriority.Normal);
+        GlintworkService api = service = new GlintworkService(version, items, enchanter, catalog::enchantments,
+            books::name, books::description, standby::active, deny, () -> settings.get().engine().mobs(),
+            EquipmentReader::natural, Threads.of(getServer()), relationProvider, getLogger()::info,
+            (message, failure) -> getLogger().log(Level.WARNING, message, failure));
+        getServer().getServicesManager().register(Glintwork.class, api, this, ServicePriority.Normal);
+        // A task asked while Glintwork itself disables never runs; close() removes every source then.
+        getServer().getPluginManager().registerEvents(new ServiceListener(api, scheduler::global), this);
     }
 
     /** The layout of each menu, from the menu files in effect. Taffy replaces every layout at a reload. */

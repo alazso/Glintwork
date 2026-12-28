@@ -9,9 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.papermc.paper.plugin.configuration.PluginMeta;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -21,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
@@ -38,6 +43,7 @@ import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -67,6 +73,8 @@ import so.alaz.glintwork.api.event.ChangeCause;
 import so.alaz.glintwork.api.event.EnchantmentApplyEvent;
 import so.alaz.glintwork.api.event.EnchantmentItemEvent;
 import so.alaz.glintwork.api.event.EnchantmentUpgradeEvent;
+import so.alaz.glintwork.api.relation.Relation;
+import so.alaz.glintwork.api.relation.RelationRegistration;
 import so.alaz.glintwork.ce.CeAliases;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
@@ -79,8 +87,11 @@ import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.definition.TriggerBinding;
+import so.alaz.glintwork.engine.Fakes;
 import so.alaz.glintwork.engine.Options;
+import so.alaz.glintwork.engine.Relations;
 import so.alaz.glintwork.engine.Scaled;
+import so.alaz.glintwork.hook.RelationProvider;
 import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemData;
@@ -91,6 +102,9 @@ import so.alaz.glintwork.item.MemoryItem;
 import so.alaz.glintwork.item.Presentation;
 import so.alaz.glintwork.item.StoredEnchant;
 import so.alaz.glintwork.service.bukkit.EventGate;
+import so.alaz.glintwork.service.bukkit.ServiceListener;
+import so.alaz.taffy.hooks.HookState;
+import so.alaz.taffy.hooks.HookStatus;
 
 class GlintworkServiceTest {
 
@@ -115,6 +129,18 @@ class GlintworkServiceTest {
     private final List<String> rendered = new ArrayList<>();
     private final AtomicReference<EnchantmentRegistry> registry = new AtomicReference<>(REGISTRY);
     private final List<String> log = new ArrayList<>();
+    /** The lines the service logged about relation sources. */
+    private final List<String> logged = new ArrayList<>();
+    /** The warnings the service logged about relation sources, with their failures in {@link #warned}. */
+    private final List<String> warnings = new ArrayList<>();
+    private final List<Throwable> warned = new ArrayList<>();
+    @SuppressWarnings("unchecked")
+    private final BiConsumer<String, Throwable> errors = mock(BiConsumer.class);
+    /** Scoreboard teams, which see every pair as neutral, and the sources other plugins register. */
+    private final RelationProvider relations = new RelationProvider(List.of(teams()), errors,
+        Clock.fixed(Instant.parse("2026-12-28T10:00:00Z"), ZoneOffset.UTC));
+    private final Player alex = Fakes.player("Alex");
+    private final Player sam = Fakes.player("Sam");
     private EnchantSettings rules = EnchantSettings.DEFAULTS;
     private ItemData data;
     private ItemAccess access;
@@ -143,7 +169,45 @@ class GlintworkServiceTest {
             rendered.add("description " + id);
             return Component.text("What " + id + " does");
         }, standby::get, (holder, id) -> holder instanceof Player && denied.contains(id), mobs::get,
-            GlintworkServiceTest::natural, threads);
+            GlintworkServiceTest::natural, threads, relations, logged::add, (message, failure) -> {
+                warnings.add(message);
+                warned.add(failure);
+            });
+    }
+
+    /** Scoreboard teams that are on and see every pair as neutral. */
+    private static so.alaz.glintwork.hook.RelationSource teams() {
+        return new so.alaz.glintwork.hook.RelationSource() {
+            @Override
+            public String name() {
+                return "Scoreboard teams";
+            }
+
+            @Override
+            public HookStatus status() {
+                return new HookStatus("Scoreboard teams", HookState.ON, null, "Every team makes friends");
+            }
+
+            @Override
+            public Relations.Relation between(LivingEntity actor, LivingEntity other) {
+                return Relations.Relation.NEUTRAL;
+            }
+        };
+    }
+
+    /** An enabled plugin called {@code name}, of version 1.0.0. */
+    private static Plugin owner(String name) {
+        Plugin owner = mock(Plugin.class);
+        PluginMeta meta = mock(PluginMeta.class);
+        when(owner.getName()).thenReturn(name);
+        when(owner.isEnabled()).thenReturn(true);
+        when(owner.getPluginMeta()).thenReturn(meta);
+        when(meta.getVersion()).thenReturn("1.0.0");
+        return owner;
+    }
+
+    private List<String> sources() {
+        return relations.statuses().stream().map(HookStatus::plugin).toList();
     }
 
     private static @Nullable Slot natural(ItemStack item) {
@@ -498,7 +562,8 @@ class GlintworkServiceTest {
         List<Runnable> calls = List.of(service::version, service::standby, () -> service.stored(item),
             () -> service.active(player), () -> service.enchantment("viper"), service::enchantments,
             () -> service.check(item, "viper", 2, player), () -> service.apply(plugin, item, "viper", 2, player,
-                false), () -> service.remove(plugin, item, "viper"));
+                false), () -> service.remove(plugin, item, "viper"),
+            () -> service.registerRelationSource(owner("PartyPlugin"), new ScriptedSource("Parties", null)));
         for (Runnable call : calls) {
             assertThatThrownBy(call::run).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Glintwork is disabled");
@@ -842,5 +907,188 @@ class GlintworkServiceTest {
         } finally {
             lists.forEach(list -> list.unregister(listener));
         }
+    }
+
+    @Test
+    void registerRefusesADisabledOwnerABlankNameAndATakenName() {
+        Plugin sleepy = mock(Plugin.class);
+        when(sleepy.getName()).thenReturn("SleepyPlugin");
+        Plugin partyPlugin = owner("PartyPlugin");
+        ScriptedSource parties = new ScriptedSource("Parties", Relation.FRIENDLY);
+
+        assertThatThrownBy(() -> service.registerRelationSource(sleepy, parties))
+            .isInstanceOf(IllegalStateException.class).hasMessage("SleepyPlugin is not enabled");
+        assertThat(parties.names).hasValue(0);
+        for (String blank : List.of("", "   ")) {
+            assertThatThrownBy(() -> service.registerRelationSource(partyPlugin, new ScriptedSource(blank, null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A relation source of PartyPlugin has no name");
+        }
+        assertThatThrownBy(() -> service.registerRelationSource(partyPlugin, new ScriptedSource("scoreboard TEAMS",
+            Relation.FRIENDLY))).isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("A relation source named scoreboard TEAMS is registered already");
+
+        RelationRegistration registered = service.registerRelationSource(partyPlugin, parties);
+        ScriptedSource copy = new ScriptedSource("PARTIES", Relation.FRIENDLY);
+
+        assertThatThrownBy(() -> service.registerRelationSource(owner("IslandPlugin"), copy))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("A relation source named PARTIES is registered already");
+        assertThatThrownBy(() -> service.registerRelationSource(partyPlugin, parties))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(registered.isRegistered()).isTrue();
+        assertThat(registered.source()).isSameAs(parties);
+        assertThat(parties.names).hasValue(2);
+        assertThat(copy.names).hasValue(1);
+        assertThat(sources()).containsExactly("Scoreboard teams", "Parties");
+        assertThat(logged).containsExactly("Relation source Parties of PartyPlugin is registered.");
+        assertThatThrownBy(() -> service.registerRelationSource(partyPlugin, null))
+            .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void unregisterIsIdempotentAndForgetRemovesTheSourcesOfOnePlugin() {
+        Plugin partyPlugin = owner("PartyPlugin");
+        Plugin islandPlugin = owner("IslandPlugin");
+        ScriptedSource parties = new ScriptedSource("Parties", Relation.FRIENDLY);
+        RelationRegistration first = service.registerRelationSource(partyPlugin, parties);
+        RelationRegistration second = service.registerRelationSource(partyPlugin,
+            new ScriptedSource("Guilds", Relation.NEUTRAL));
+        RelationRegistration third = service.registerRelationSource(islandPlugin,
+            new ScriptedSource("Islands", Relation.HOSTILE));
+
+        assertThat(relations.between(alex, sam)).isEqualTo(Relations.Relation.FRIENDLY);
+
+        first.unregister();
+        first.unregister();
+
+        assertThat(first.isRegistered()).isFalse();
+        assertThat(second.isRegistered()).isTrue();
+        assertThat(relations.between(alex, sam)).isEqualTo(Relations.Relation.HOSTILE);
+        assertThat(sources()).containsExactly("Scoreboard teams", "Guilds", "Islands");
+
+        PluginDisableEvent disabled = mock(PluginDisableEvent.class);
+        when(disabled.getPlugin()).thenReturn(partyPlugin);
+        new ServiceListener(service, task -> { }).onPluginDisable(disabled);
+
+        assertThat(second.isRegistered()).isFalse();
+        assertThat(third.isRegistered()).isTrue();
+        assertThat(sources()).containsExactly("Scoreboard teams", "Islands");
+
+        second.unregister();
+        service.forget(partyPlugin);
+
+        assertThat(logged).containsExactly("Relation source Parties of PartyPlugin is registered.",
+            "Relation source Guilds of PartyPlugin is registered.",
+            "Relation source Islands of IslandPlugin is registered.",
+            "Relation source Parties of PartyPlugin is removed.",
+            "Relation source Guilds of PartyPlugin is removed.");
+        assertThat(service.registerRelationSource(partyPlugin, parties).isRegistered()).isTrue();
+        assertThat(sources()).containsExactly("Scoreboard teams", "Islands", "Parties");
+    }
+
+    @Test
+    void aSourceRegisteredWhileItsPluginDisablesIsRemovedOnceTheDisableEnded() {
+        Plugin partyPlugin = owner("PartyPlugin");
+        Plugin islandPlugin = owner("IslandPlugin");
+        List<Runnable> later = new ArrayList<>();
+        ServiceListener listener = new ServiceListener(service, later::add);
+        PluginDisableEvent parties = mock(PluginDisableEvent.class);
+        when(parties.getPlugin()).thenReturn(partyPlugin);
+        PluginDisableEvent islands = mock(PluginDisableEvent.class);
+        when(islands.getPlugin()).thenReturn(islandPlugin);
+
+        listener.onPluginDisable(parties);
+        listener.onPluginDisable(islands);
+        RelationRegistration late = service.registerRelationSource(partyPlugin,
+            new ScriptedSource("Parties", Relation.FRIENDLY));
+        RelationRegistration again = service.registerRelationSource(islandPlugin,
+            new ScriptedSource("Islands", Relation.HOSTILE));
+        when(partyPlugin.isEnabled()).thenReturn(false);
+
+        assertThat(later).hasSize(2);
+        later.forEach(Runnable::run);
+
+        assertThat(late.isRegistered()).isFalse();
+        assertThat(again.isRegistered()).isTrue();
+        assertThat(sources()).containsExactly("Scoreboard teams", "Islands");
+        assertThat(logged).containsExactly("Relation source Parties of PartyPlugin is registered.",
+            "Relation source Islands of IslandPlugin is registered.",
+            "Relation source Parties of PartyPlugin is removed.");
+    }
+
+    @Test
+    void anOwnerThatStopsBeingEnabledBeforeTheSourceIsAddedIsRefused() {
+        Plugin partyPlugin = owner("PartyPlugin");
+        when(partyPlugin.isEnabled()).thenReturn(true, false);
+
+        assertThatThrownBy(() -> service.registerRelationSource(partyPlugin,
+            new ScriptedSource("Parties", Relation.FRIENDLY)))
+            .isInstanceOf(IllegalStateException.class).hasMessage("PartyPlugin is not enabled");
+        assertThat(sources()).containsExactly("Scoreboard teams");
+        assertThat(logged).isEmpty();
+    }
+
+    @Test
+    void closingRemovesEverySourceAndRefusesNewOnes() {
+        Plugin partyPlugin = owner("PartyPlugin");
+        RelationRegistration parties = service.registerRelationSource(partyPlugin,
+            new ScriptedSource("Parties", Relation.FRIENDLY));
+        RelationRegistration islands = service.registerRelationSource(owner("IslandPlugin"),
+            new ScriptedSource("Islands", Relation.HOSTILE));
+
+        service.close();
+
+        assertThat(parties.isRegistered()).isFalse();
+        assertThat(islands.isRegistered()).isFalse();
+        assertThat(sources()).containsExactly("Scoreboard teams");
+        assertThat(relations.between(alex, sam)).isEqualTo(Relations.Relation.NEUTRAL);
+        assertThatThrownBy(() -> service.registerRelationSource(partyPlugin,
+            new ScriptedSource("Guilds", Relation.FRIENDLY))).isInstanceOf(IllegalStateException.class)
+            .hasMessage("Glintwork is disabled");
+
+        parties.unregister();
+        service.forget(partyPlugin);
+
+        assertThat(logged).containsExactly("Relation source Parties of PartyPlugin is registered.",
+            "Relation source Islands of IslandPlugin is registered.",
+            "Relation source Parties of PartyPlugin is removed.",
+            "Relation source Islands of IslandPlugin is removed.");
+        assertThat(sources()).containsExactly("Scoreboard teams");
+    }
+
+    @Test
+    void registerAndRemoveAreLogged() {
+        RelationRegistration registration = service.registerRelationSource(owner("PartyPlugin"),
+            new ScriptedSource("Parties", Relation.NEUTRAL));
+
+        assertThat(logged).containsExactly("Relation source Parties of PartyPlugin is registered.");
+
+        registration.unregister();
+
+        assertThat(logged).containsExactly("Relation source Parties of PartyPlugin is registered.",
+            "Relation source Parties of PartyPlugin is removed.");
+        assertThat(warnings).isEmpty();
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void aFailingRegisteredSourceIsLoggedWithItsPluginAndNeverReported() {
+        IllegalStateException down = new IllegalStateException("down");
+        ScriptedSource parties = new ScriptedSource("Parties", null);
+        parties.answer = () -> {
+            throw down;
+        };
+        service.registerRelationSource(owner("PartyPlugin"), parties);
+
+        for (int round = 0; round < 3; round++) {
+            assertThat(relations.between(alex, sam)).isEqualTo(Relations.Relation.UNKNOWN);
+        }
+
+        verifyNoInteractions(errors);
+        assertThat(warnings).containsExactly("Relation source Parties of PartyPlugin failed (relations.parties); the"
+            + " pairs it was asked about are unknown.");
+        assertThat(warned).containsExactly(down);
+        assertThat(parties.asked).hasSize(3);
     }
 }
