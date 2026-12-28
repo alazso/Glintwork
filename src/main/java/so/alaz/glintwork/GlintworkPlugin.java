@@ -137,6 +137,7 @@ import so.alaz.glintwork.enchanter.bukkit.AcquisitionGifts;
 import so.alaz.glintwork.enchanter.bukkit.FishingSource;
 import so.alaz.glintwork.enchanter.bukkit.LootSource;
 import so.alaz.glintwork.enchanter.bukkit.TableSource;
+import so.alaz.glintwork.enchanter.bukkit.TradeSource;
 import so.alaz.glintwork.engine.Budget;
 import so.alaz.glintwork.engine.BuiltInConditions;
 import so.alaz.glintwork.engine.BuiltInEffects;
@@ -771,6 +772,8 @@ public final class GlintworkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new FishingSource(acquisition, catalog::categories,
             catalog::enchantments, chances, standby::active, gifts, acquisitionStats, random, BukkitMotion::read),
             this);
+        getServer().getPluginManager().registerEvents(new TradeSource(acquisition, catalog::categories,
+            catalog::enchantments, chances, standby::active, gifts, acquisitionStats, random), this);
         LostBookEffects lostBookEffects = new LostBookEffects(() -> settings.get().lostBooks(), catalog::categories);
         LostBookOpen<ItemStack> lostBookOpen = new LostBookOpen<>(catalog::categories, catalog::enchantments,
             books::create, exchanges::run, shopGuard, random,

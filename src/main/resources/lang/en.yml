@@ -132,8 +132,9 @@ policy:
 # filled in then, in the name of the book either. Keep both out of name if you ever change books.chances: the name
 # of a book is written once, when the book is made. A book made while books.chances is off would show the tag as
 # text for good, and a book made before would keep its percent in its name.
-# found.enchantment, found.book and found.lost-book tell a player what the enchanting table gave; <category> is the
-# name of the category of a lost book.
+# found.enchantment, found.book and found.lost-book tell a player what the enchanting table or a catch gave;
+# <category> is the name of the category of a lost book. trade-refused is told when a player without
+# glintwork.player.acquisition.trades takes a Glintwork book from a villager.
 book:
   name: "<!italic><yellow><name> <level>"
   lore:
@@ -160,6 +161,7 @@ book:
     enchantment: "<green>The enchanting table also put <enchantment> <level> on the item."
     book: "<green>You found an enchantment book: <enchantment> <level>."
     lost-book: "<green>You found a lost <category> book."
+  trade-refused: "<red>You may not buy Glintwork books from villagers."
 
 # A lost book. On the item, <category> is the name of its category. In the messages, <enchantment> is the name of
 # the enchantment of the book it held, <level> its level, <success> and <destroy> its percents, and <category> the

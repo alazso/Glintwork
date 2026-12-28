@@ -10,7 +10,9 @@ public enum AcquisitionSource {
     /** Loot chests, chest minecarts and trial chamber vaults. */
     LOOT("loot", "Chests"),
     /** Fishing. */
-    FISHING("fishing", "Fishing");
+    FISHING("fishing", "Fishing"),
+    /** Librarian trades. */
+    TRADES("trades", "Librarian trades");
 
     private final String id;
     private final String title;

@@ -140,7 +140,7 @@ class FishingSourceTest {
         AcquisitionSettings defaults = AcquisitionSettings.DEFAULTS;
         return new AcquisitionSettings(defaults.table(), defaults.loot(), new Fishing(new Common(true, gives,
             WorldMatcher.of(List.of(worlds)), AcquisitionSettings.WEIGHTS), chance, openWaterOnly, turnedWithin,
-            defaults.fishing().replaces()));
+            defaults.fishing().replaces()), defaults.trades());
     }
 
     /** The player in one place, looking at {@code yaw} degrees, at {@code nanos}. */
@@ -449,7 +449,7 @@ class FishingSourceTest {
         AcquisitionSettings defaults = AcquisitionSettings.DEFAULTS;
         settings = new AcquisitionSettings(defaults.table(), defaults.loot(), new Fishing(new Common(true,
             Gives.BOOK, WorldMatcher.of(List.of("*")), Map.of("epic", 1)), AcquisitionSettings.WHOLE,
-            true, Duration.ofMinutes(5), defaults.fishing().replaces()));
+            true, Duration.ofMinutes(5), defaults.fishing().replaces()), defaults.trades());
         Reel reel = new Reel();
 
         reel(reel);

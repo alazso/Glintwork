@@ -7,6 +7,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.enchanter.Gift;
 import so.alaz.glintwork.item.Book;
@@ -69,6 +70,16 @@ public final class AcquisitionGifts {
                 Placeholder.component("category", category(locale, gift.category())));
         };
         player.sendMessage(message);
+    }
+
+    /** Whether {@code item} is a Glintwork enchantment book or lost book. */
+    public boolean found(@Nullable ItemStack item) {
+        return books.read(item).isPresent() || lostBooks.read(item).isPresent();
+    }
+
+    /** Tells {@code player} that a villager trade of a Glintwork book is refused: {@code book.trade-refused}. */
+    public void refuseTrade(Player player) {
+        player.sendMessage(messages.render(player.locale(), "book.trade-refused"));
     }
 
     private TagResolver[] book(Gift gift) {

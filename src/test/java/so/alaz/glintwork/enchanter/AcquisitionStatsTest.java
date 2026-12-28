@@ -16,6 +16,7 @@ class AcquisitionStatsTest {
             new DiagnosticReport.Line("Enchanting table", "0 rolls, 0 given: 0 enchantments, 0 books, 0 lost books"),
             new DiagnosticReport.Line("Chests", "0 rolls, 0 given: 0 books, 0 lost books"),
             new DiagnosticReport.Line("Fishing", "0 rolls, 0 given: 0 books, 0 lost books"),
+            new DiagnosticReport.Line("Librarian trades", "0 rolls, 0 given: 0 books, 0 lost books"),
             new DiagnosticReport.Line("Not rolled", "0 without the permission, 0 in a world left out, 0 idle anglers,"
                 + " 0 containers without a free slot, 0 containers that rolled before"),
             new DiagnosticReport.Line("Nothing to give", "0 passed rolls"));
@@ -50,12 +51,20 @@ class AcquisitionStatsTest {
         stats.skipped(fishing, AcquisitionStats.Skip.IDLE);
         stats.skipped(fishing, AcquisitionStats.Skip.IDLE);
         stats.skipped(fishing, AcquisitionStats.Skip.WORLD);
+        AcquisitionSource trades = AcquisitionSource.TRADES;
+        for (int roll = 0; roll < 12; roll++) {
+            stats.rolled(trades);
+        }
+        stats.given(trades, Gift.Kind.LOST_BOOK);
+        stats.given(trades, Gift.Kind.BOOK);
+        stats.skipped(trades, AcquisitionStats.Skip.WORLD);
 
         assertThat(stats.lines()).containsExactly(
             new DiagnosticReport.Line("Enchanting table", "7 rolls, 4 given: 2 enchantments, 1 books, 1 lost books"),
             new DiagnosticReport.Line("Chests", "2 rolls, 1 given: 0 books, 1 lost books"),
             new DiagnosticReport.Line("Fishing", "5 rolls, 1 given: 1 books, 0 lost books"),
-            new DiagnosticReport.Line("Not rolled", "2 without the permission, 3 in a world left out, 2 idle anglers,"
+            new DiagnosticReport.Line("Librarian trades", "12 rolls, 2 given: 1 books, 1 lost books"),
+            new DiagnosticReport.Line("Not rolled", "2 without the permission, 4 in a world left out, 2 idle anglers,"
                 + " 1 containers without a free slot, 3 containers that rolled before"),
             new DiagnosticReport.Line("Nothing to give", "2 passed rolls"));
     }

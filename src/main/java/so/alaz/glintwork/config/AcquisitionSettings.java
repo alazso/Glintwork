@@ -29,8 +29,9 @@ import so.alaz.taffy.platform.WorldMatcher;
  * @param table the enchanting table
  * @param loot loot chests, chest minecarts and trial chamber vaults
  * @param fishing fishing
+ * @param trades librarian trades
  */
-public record AcquisitionSettings(Table table, Loot loot, Fishing fishing) {
+public record AcquisitionSettings(Table table, Loot loot, Fishing fishing, Trades trades) {
 
     /** The key of the section in {@code config.yml}. */
     public static final String SECTION = "acquisition";
@@ -48,11 +49,14 @@ public record AcquisitionSettings(Table table, Loot loot, Fishing fishing) {
             List.of(LootLine.of("minecraft:chests/village/*", 0),
                 LootLine.of("minecraft:chests/jungle_temple_dispenser", 0), LootLine.of("minecraft:chests/*", 500))),
         new Fishing(new Common(false, Gives.BOOK, WorldMatcher.of(List.of("*")), WEIGHTS), 50, true,
-            Duration.ofMinutes(5), List.of("cod", "salmon", "pufferfish", "tropical_fish")));
+            Duration.ofMinutes(5), List.of("cod", "salmon", "pufferfish", "tropical_fish")),
+        new Trades(new Common(false, Gives.LOST_BOOK, WorldMatcher.of(List.of("*")), WEIGHTS), 1000, 2, 4, false));
 
     private static final OptionType<Double> CHANCE = OptionTypes.decimal(0, 100);
     private static final OptionType<Integer> WEIGHT = OptionTypes.integer(0, 1_000_000);
     private static final OptionType<Integer> MIN_COST = OptionTypes.integer(1, 1000);
+    private static final OptionType<Integer> MIN_LEVEL = OptionTypes.integer(1, 5);
+    private static final OptionType<Integer> MAX_USES = OptionTypes.integer(1, 64);
     private static final OptionType<Duration> TURNED_WITHIN = OptionTypes.duration(Duration.ZERO,
         Duration.ofHours(1));
     private static final List<String> TABLE_KEYS =
@@ -61,6 +65,8 @@ public record AcquisitionSettings(Table table, Loot loot, Fishing fishing) {
         List.of("enabled", "gives", "refills", "plugin-fills", "worlds", "tables", "weights");
     private static final List<String> FISHING_KEYS = List.of("enabled", "chance", "gives", "open-water-only",
         "turned-within", "replaces", "worlds", "weights");
+    private static final List<String> TRADES_KEYS =
+        List.of("enabled", "chance", "min-level", "gives", "max-uses", "discounts", "worlds", "weights");
     private static final List<String> LINE_KEYS = List.of("table", "chance");
     private static final List<Gives> BOOKS = List.of(Gives.BOOK, Gives.LOST_BOOK);
 
@@ -69,6 +75,7 @@ public record AcquisitionSettings(Table table, Loot loot, Fishing fishing) {
         Objects.requireNonNull(table, "table");
         Objects.requireNonNull(loot, "loot");
         Objects.requireNonNull(fishing, "fishing");
+        Objects.requireNonNull(trades, "trades");
     }
 
     /** What a passed roll gives. */
@@ -232,12 +239,38 @@ public record AcquisitionSettings(Table table, Loot loot, Fishing fishing) {
         }
     }
 
+    /**
+     * Librarian trades.
+     *
+     * @param common what every source has
+     * @param chance the chance of a roll, in hundredths of a percent, 0 to {@link #WHOLE}
+     * @param minLevel the least villager level whose new trade rolls, 1 to 5
+     * @param maxUses how many times the new trade sells before a restock, 1 to 64
+     * @param discounts whether reputation and Hero of the Village lower the price of the new trade
+     */
+    public record Trades(Common common, int chance, int minLevel, int maxUses, boolean discounts) {
+
+        /**
+         * Checks the numbers.
+         *
+         * @throws IllegalArgumentException when the chance, the least level or the uses are outside their range
+         */
+        public Trades {
+            Objects.requireNonNull(common, "common");
+            if (chance < 0 || chance > WHOLE || minLevel < 1 || minLevel > 5 || maxUses < 1 || maxUses > 64) {
+                throw new IllegalArgumentException("The chance is 0 to " + WHOLE + ", the least level 1 to 5 and the"
+                    + " uses 1 to 64.");
+            }
+        }
+    }
+
     /** The settings of {@code source}. */
     public Common common(AcquisitionSource source) {
         return switch (source) {
             case ENCHANTING_TABLE -> table.common();
             case LOOT -> loot.common();
             case FISHING -> fishing.common();
+            case TRADES -> trades.common();
         };
     }
 
@@ -262,7 +295,7 @@ public record AcquisitionSettings(Table table, Loot loot, Fishing fishing) {
             }
         }
         return new AcquisitionSettings(table(reader, DEFAULTS.table()), loot(reader, DEFAULTS.loot()),
-            fishing(reader, DEFAULTS.fishing()));
+            fishing(reader, DEFAULTS.fishing()), trades(reader, DEFAULTS.trades()));
     }
 
     /**
@@ -423,6 +456,23 @@ public record AcquisitionSettings(Table table, Loot loot, Fishing fishing) {
         return new Fishing(common, chance, openWaterOnly == null ? fallback.openWaterOnly() : openWaterOnly,
             turnedWithin == null ? fallback.turnedWithin() : turnedWithin, replaces == null ? fallback.replaces()
                 : replaces.stream().map(AcquisitionSettings::itemId).toList());
+    }
+
+    private static Trades trades(ConfigReader reader, Trades fallback) {
+        AcquisitionSource source = AcquisitionSource.TRADES;
+        String path = source.path();
+        if (!section(reader, source, TRADES_KEYS)) {
+            return fallback;
+        }
+        Boolean enabled = Settings.or(reader, path + ".enabled", OptionTypes.bool(), fallback.common().enabled());
+        int chance = chance(reader, path + ".chance", fallback.chance());
+        Integer minLevel = Settings.or(reader, path + ".min-level", MIN_LEVEL, fallback.minLevel());
+        Integer maxUses = Settings.or(reader, path + ".max-uses", MAX_USES, fallback.maxUses());
+        Boolean discounts = Settings.or(reader, path + ".discounts", OptionTypes.bool(), fallback.discounts());
+        Common common = common(reader, source, enabled, BOOKS, fallback.common());
+        warnZero(reader, source, common, chance);
+        return new Trades(common, chance, minLevel == null ? fallback.minLevel() : minLevel,
+            maxUses == null ? fallback.maxUses() : maxUses, discounts == null ? fallback.discounts() : discounts);
     }
 
     /** The item id in lower case, without a {@code minecraft:} namespace. */
