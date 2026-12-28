@@ -218,7 +218,7 @@ permissions:
     description: Lets a player buy Glintwork books from villagers, also from trades made while acquisition.trades was on.
     default: true
   glintwork.bypass.policy:
-    description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.
+    description: Lets admin commands, and other plugins that act for this player or the console, put an enchantment on an item against the rules. Each use is logged, with the plugin's name when a plugin asks.
     default: op
   glintwork.bypass.aura:
     description: Keeps the player out of reach of every aura, the effects aura_potion and aura_fire. Operators do not have it unless it is given.

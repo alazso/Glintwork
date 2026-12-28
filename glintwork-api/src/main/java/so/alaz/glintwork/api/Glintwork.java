@@ -2,8 +2,10 @@ package so.alaz.glintwork.api;
 
 import java.util.List;
 import java.util.Optional;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,7 +23,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Threads. {@link #version()}, {@link #standby()}, {@link #enchantment(String)} and {@link #enchantments()} may be
  * called from any thread. A method that reads an item runs on a thread that may read it: for an item in a world or an
  * inventory, the thread that owns it, which is the main thread on Paper and the thread of its region on Folia; for a
- * stack in no world and no inventory, any thread. Each method names its rule.
+ * stack in no world and no inventory, any thread. A method that changes an item runs on a server tick thread. Each
+ * method names its rule.
  */
 public interface Glintwork {
 
@@ -63,4 +66,59 @@ public interface Glintwork {
 
     /** Every enchantment the files in effect define, in the order of their ids. Any thread. */
     List<EnchantmentInfo> enchantments();
+
+    /**
+     * What the enchantment rules of Glintwork say about {@code id} at {@code level} on {@code item} for
+     * {@code applicant}: the rules {@code /glintwork add} and {@link #apply} follow, without setting any aside. A book
+     * adds checks of its own on top: of a stacked book or item, of creative mode, and of a raise, which needs
+     * upgrades on and a book above the level the item holds; so an allowed verdict does not mean a book would apply.
+     * Does not change the item. Runs on a thread that may read the item and the permissions of {@code applicant};
+     * for a player, the thread that owns it. The calling thread is not checked.
+     *
+     * @param item the item; an absent or empty item is checked as air
+     * @param id the id of the enchantment, such as {@code lifesteal}
+     * @param level the level it would have on the item
+     * @param applicant whose permissions the rules read: {@code glintwork.enchant.<id>} when {@code config.yml} asks
+     *     for it, and the limit permissions
+     */
+    Verdict check(@Nullable ItemStack item, String id, int level, CommandSender applicant);
+
+    /**
+     * Puts {@code id} at {@code level} on {@code item}, or sets that level when the item stores {@code id}, when the
+     * rules allow it. Changes {@code item} itself, every item of the stack; a caller that took the stack from an
+     * inventory sets it back, as {@code /glintwork add} does. In order: an empty item ends with
+     * {@link ChangeStatus#NO_ITEM}, standby with {@link ChangeStatus#STANDBY}, data of a newer Glintwork with
+     * {@link ChangeStatus#NEWER_DATA}; a rule may refuse with {@link ChangeStatus#REFUSED}, also for a level below 1
+     * or above 255; the level the item stores already ends with {@link ChangeStatus#UNCHANGED}; otherwise the item
+     * changes. To take an enchantment off, use {@link #remove}.
+     *
+     * <p>Runs on a server tick thread that may read the item and the permissions of {@code applicant}: on Folia, the
+     * thread that owns the holder of the item and the applicant.
+     *
+     * @param caller the plugin that asks; a change that sets a rule aside is logged with its name and the applicant's
+     * @param item the item to change
+     * @param id the id of the enchantment, such as {@code lifesteal}
+     * @param level the level the item stores once it changed
+     * @param applicant whose permissions the rules read, as for {@link #check}
+     * @param bypass whether an applicant who holds {@code glintwork.bypass.policy} may pass every rule except an
+     *     unknown enchantment and a level outside 1 to 255; the verdict then names the rule set aside. The console
+     *     holds that permission always
+     * @throws IllegalStateException if the calling thread is not a server tick thread
+     */
+    ChangeResult apply(Plugin caller, ItemStack item, String id, int level, CommandSender applicant, boolean bypass);
+
+    /**
+     * Takes {@code id} off {@code item}, as {@code /glintwork remove} does: no rule is asked, no event fires and
+     * nothing is logged. Changes {@code item} itself; a caller that took it from an inventory sets it back. Ends as
+     * {@link #apply} does for an empty item, standby and newer data, with {@link ChangeStatus#UNCHANGED} when the item
+     * does not store {@code id}, and with {@link ChangeStatus#CHANGED} otherwise. The result has no verdict.
+     *
+     * <p>Runs on a server tick thread, which on Folia is the thread that owns the holder of the item.
+     *
+     * @param caller the plugin that asks
+     * @param item the item to change
+     * @param id the id of the enchantment, such as {@code lifesteal}
+     * @throws IllegalStateException if the calling thread is not a server tick thread
+     */
+    ChangeResult remove(Plugin caller, ItemStack item, String id);
 }

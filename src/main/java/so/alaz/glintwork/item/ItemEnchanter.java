@@ -7,8 +7,8 @@ import so.alaz.glintwork.definition.ServerMaterials;
 
 /**
  * Puts an enchantment on an item after asking {@link Eligibility}. Every route that adds or raises an
- * enchantment goes through {@link #add}, except a route that only adds one the item does not hold, beside the
- * vanilla enchantments of the same step, which goes through {@link #addAlongside}.
+ * enchantment goes through {@link #add} or {@link #change}, except a route that only adds one the item does not
+ * hold, beside the vanilla enchantments of the same step, which goes through {@link #addAlongside}.
  */
 public final class ItemEnchanter {
 
@@ -32,6 +32,32 @@ public final class ItemEnchanter {
      * @param written whether the item now holds the enchantment at the level
      */
     public record Outcome(Verdict verdict, boolean written) {
+    }
+
+    /** How a change through {@link #change} ended. */
+    public enum Status {
+        /** The item changed. */
+        CHANGED,
+        /** The item held the enchantment at the level already. */
+        UNCHANGED,
+        /** A rule refuses the change. */
+        REFUSED,
+        /** The item is absent or empty. */
+        NO_ITEM,
+        /** Every write is stopped, as during standby. */
+        STANDBY,
+        /** The item holds data of a newer layout. */
+        NEWER
+    }
+
+    /**
+     * The result of {@link #change}.
+     *
+     * @param status how the change ended
+     * @param verdict what the rules said, or {@code null} for {@link Status#NO_ITEM}, {@link Status#STANDBY} and
+     *     {@link Status#NEWER}, also when the write found standby or newer data after the rules were asked
+     */
+    public record Result(Status status, @Nullable Verdict verdict) {
     }
 
     /** What the policy says about {@code enchantment} at {@code level} on {@code item}, without changing the item. */
@@ -70,6 +96,44 @@ public final class ItemEnchanter {
             eligibility.record(request, verdict);
         }
         return new Outcome(verdict, edit != ItemAccess.Edit.REFUSED);
+    }
+
+    /**
+     * Puts {@code enchantment} at {@code level} on {@code item}, or sets that level when the item holds it: the checks
+     * of the item, then the rules, with the bypass when {@code bypass} is set, then the level the item holds, then
+     * the write. A bypass is logged once the item changed.
+     *
+     * @param bypass whether an applicant with the bypass permission is let past the rules
+     */
+    public Result change(@Nullable ItemStack item, String enchantment, int level, Applicant applicant,
+                         boolean bypass) {
+        if (item == null || item.isEmpty()) {
+            return new Result(Status.NO_ITEM, null);
+        }
+        if (items.stoodDown()) {
+            return new Result(Status.STANDBY, null);
+        }
+        ItemView view = items.view(item);
+        if (!view.writable()) {
+            return new Result(Status.NEWER, null);
+        }
+        Eligibility.Request request = request(item, enchantment, level, applicant);
+        Verdict verdict = eligibility.check(request, bypass);
+        if (!verdict.allowed()) {
+            return new Result(Status.REFUSED, verdict);
+        }
+        if (view.state().level(enchantment) == level) {
+            return new Result(Status.UNCHANGED, verdict);
+        }
+        return switch (items.edit(item, state -> state.with(enchantment, level))) {
+            case CHANGED -> {
+                eligibility.record(request, verdict);
+                yield new Result(Status.CHANGED, verdict);
+            }
+            case UNCHANGED -> new Result(Status.UNCHANGED, verdict);
+            // Standby turned on, or the data changed, between the checks above and the write.
+            case REFUSED -> new Result(items.stoodDown() ? Status.STANDBY : Status.NEWER, null);
+        };
     }
 
     /**

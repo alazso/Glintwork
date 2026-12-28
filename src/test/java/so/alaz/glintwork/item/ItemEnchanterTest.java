@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
@@ -35,6 +36,7 @@ class ItemEnchanterTest {
     Path folder;
 
     private final List<String> log = new ArrayList<>();
+    private int asked;
     private EnchantSettings rules = EnchantSettings.DEFAULTS;
     private ItemAccess access;
     private ItemEnchanter enchanter;
@@ -86,7 +88,10 @@ class ItemEnchanterTest {
         EnchantmentRegistry registry = EnchantmentRegistry.of(List.of(new EnchantmentDefinition("viper", true, 3,
             Set.of("sword"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null), new EnchantmentDefinition(
             "lifesteal", true, 5, Set.of("sword"), Set.of(), Set.of(), Set.of(), List.of(), List.of(), null)));
-        Eligibility eligibility = new Eligibility(() -> registry, () -> groups, () -> rules, log::add);
+        Eligibility eligibility = new Eligibility(() -> {
+            asked++;
+            return registry;
+        }, () -> groups, () -> rules, log::add);
         CeAliases aliases = CeAliases.load();
         Path crazy = Files.createDirectory(folder.resolve("crazyenchantments"));
         access = new ItemAccess(new ItemData(new CeItemFormat(aliases, () -> false,
@@ -209,5 +214,135 @@ class ItemEnchanterTest {
 
         assertThat(enchanter.addAlongside(sword, "viper", 1, PLAYER, 0)).isTrue();
         assertThat(enchanter.addAlongside(sword, "viper", 1, PLAYER, 0)).isFalse();
+    }
+
+    /** A sword whose data is of a newer layout than this version reads. */
+    private static Sword newer() {
+        Sword newer = new Sword();
+        newer.data().set(ItemData.SCHEMA_KEY, PersistentDataType.INTEGER, ItemData.SCHEMA + 1);
+        return newer;
+    }
+
+    @Test
+    void changePutsANewEnchantmentOnAndSetsTheLevelOfAHeldOne() {
+        Sword sword = new Sword();
+
+        ItemEnchanter.Result added = enchanter.change(sword, "viper", 2, PLAYER, false);
+
+        assertThat(added.status()).isEqualTo(ItemEnchanter.Status.CHANGED);
+        assertThat(added.verdict()).isEqualTo(Verdict.ALLOWED);
+        assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 2));
+
+        assertThat(enchanter.change(sword, "viper", 3, PLAYER, false).status())
+            .isEqualTo(ItemEnchanter.Status.CHANGED);
+        assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 3));
+
+        assertThat(enchanter.change(sword, "viper", 1, PLAYER, false).status())
+            .isEqualTo(ItemEnchanter.Status.CHANGED);
+        assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 1));
+
+        assertThat(enchanter.change(sword, "lifesteal", 4, PLAYER, false).status())
+            .isEqualTo(ItemEnchanter.Status.CHANGED);
+        assertThat(access.view(sword).state().enchants()).containsOnly(Map.entry("viper", 1),
+            Map.entry("lifesteal", 4));
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void changeOfTheLevelTheItemHoldsIsUnchanged() {
+        Sword sword = new Sword();
+        enchanter.change(sword, "viper", 2, PLAYER, false);
+        Map<?, ?> written = sword.data().snapshot();
+
+        ItemEnchanter.Result again = enchanter.change(sword, "viper", 2, PLAYER, false);
+
+        assertThat(again.status()).isEqualTo(ItemEnchanter.Status.UNCHANGED);
+        assertThat(again.verdict()).isEqualTo(Verdict.ALLOWED);
+        assertThat(sword.data().snapshot()).isEqualTo(written);
+    }
+
+    @Test
+    void aRefusedChangeKeepsTheItemAndGivesTheVerdict() {
+        Sword sword = new Sword();
+
+        ItemEnchanter.Result refused = enchanter.change(sword, "viper", 5, ADMIN, false);
+
+        assertThat(refused.status()).isEqualTo(ItemEnchanter.Status.REFUSED);
+        assertThat(refused.verdict()).isNotNull();
+        assertThat(refused.verdict().reason()).isEqualTo(Verdict.Reason.LEVEL);
+        assertThat(refused.verdict().bypassed()).isFalse();
+        assertThat(enchanter.change(sword, "viper", 5, PLAYER, true).status())
+            .isEqualTo(ItemEnchanter.Status.REFUSED);
+        assertThat(enchanter.change(sword, "viper", 0, ADMIN, true).status())
+            .isEqualTo(ItemEnchanter.Status.REFUSED);
+        assertThat(enchanter.change(sword, "viper", Eligibility.HIGHEST_LEVEL + 1, ADMIN, true).status())
+            .isEqualTo(ItemEnchanter.Status.REFUSED);
+        assertThat(enchanter.change(sword, "ghost", 1, ADMIN, true).status())
+            .isEqualTo(ItemEnchanter.Status.REFUSED);
+        assertThat(sword.data().snapshot()).isEmpty();
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void changeOfAnEmptyItemInStandbyOrOfANewerItemAsksNoRule() {
+        MemoryItem air = new MemoryItem(Material.AIR, 0, new MemoryData()) {
+            @Override
+            public boolean isEmpty() {
+                return true;
+            }
+        };
+        Sword newer = newer();
+        Sword sword = new Sword();
+
+        ItemEnchanter.Result absent = enchanter.change(null, "viper", 5, ADMIN, true);
+        ItemEnchanter.Result empty = enchanter.change(air, "viper", 5, ADMIN, true);
+        ItemEnchanter.Result old = enchanter.change(newer, "viper", 5, ADMIN, true);
+        access.standDown(() -> true);
+        ItemEnchanter.Result standing = enchanter.change(sword, "viper", 5, ADMIN, true);
+
+        assertThat(List.of(absent, empty, standing, old)).extracting(ItemEnchanter.Result::status).containsExactly(
+            ItemEnchanter.Status.NO_ITEM, ItemEnchanter.Status.NO_ITEM, ItemEnchanter.Status.STANDBY,
+            ItemEnchanter.Status.NEWER);
+        assertThat(List.of(absent, empty, standing, old)).allSatisfy(result -> assertThat(result.verdict()).isNull());
+        assertThat(asked).isZero();
+        assertThat(sword.data().snapshot()).isEmpty();
+        assertThat(newer.data().snapshot()).containsOnlyKeys(ItemData.SCHEMA_KEY);
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void aWriteRefusedAfterTheRulesEndsWithItsCauseAndNoVerdict() {
+        for (Applicant applicant : List.of(PLAYER, ADMIN)) {
+            AtomicInteger reads = new AtomicInteger();
+            access.standDown(() -> reads.getAndIncrement() > 0);
+            Sword sword = new Sword();
+            int level = applicant == ADMIN ? 5 : 2;
+
+            ItemEnchanter.Result result = enchanter.change(sword, "viper", level, applicant, applicant == ADMIN);
+
+            assertThat(result.status()).as(applicant.name()).isEqualTo(ItemEnchanter.Status.STANDBY);
+            assertThat(result.verdict()).as(applicant.name()).isNull();
+            assertThat(asked).as(applicant.name()).isPositive();
+            assertThat(sword.data().snapshot()).isEmpty();
+        }
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void changeLogsABypassUnderTheApplicantNameOnlyWhenTheItemChanged() {
+        Sword sword = new Sword();
+
+        ItemEnchanter.Result bypassed = enchanter.change(sword, "viper", 5, ADMIN, true);
+        ItemEnchanter.Result again = enchanter.change(sword, "viper", 5, ADMIN, true);
+
+        assertThat(bypassed.status()).isEqualTo(ItemEnchanter.Status.CHANGED);
+        assertThat(bypassed.verdict()).isNotNull();
+        assertThat(bypassed.verdict().bypassed()).isTrue();
+        assertThat(bypassed.verdict().reason()).isEqualTo(Verdict.Reason.LEVEL);
+        assertThat(again.status()).isEqualTo(ItemEnchanter.Status.UNCHANGED);
+        assertThat(again.verdict().bypassed()).isTrue();
+        assertThat(access.view(sword).state().enchants()).containsExactly(Map.entry("viper", 5));
+        assertThat(log).containsExactly(
+            "Sam bypassed the enchantment policy: viper 5 on diamond_sword, which the rule level refuses.");
     }
 }

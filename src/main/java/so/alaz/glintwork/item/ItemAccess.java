@@ -26,6 +26,11 @@ public final class ItemAccess {
         this.standby = java.util.Objects.requireNonNull(standby, "standby");
     }
 
+    /** Whether every write is stopped now, as during standby. */
+    public boolean stoodDown() {
+        return standby.getAsBoolean();
+    }
+
     /** What the item holds, with every note for the inspect command. The item is not changed. */
     public ItemView describe(@Nullable ItemStack item) {
         return item == null || item.isEmpty() ? ItemView.NONE : data.describe(item.getPersistentDataContainer());

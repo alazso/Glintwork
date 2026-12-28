@@ -162,6 +162,12 @@ All notable changes to Glintwork are documented here. The format follows
   the version of the plugin, with its sources and Javadoc. The plugin jar holds it, so a
   plugin built on it needs only Glintwork on the server. An example plugin is in the source
   repository under `glintwork-example`.
+- Other plugins can ask whether an enchantment may go on an item, put one on or set its level
+  under the rules books and `/glintwork add` follow, and take one off, through the Glintwork
+  API. A plugin can set the rules aside only for an applicant with `glintwork.bypass.policy`,
+  which the console always holds, and each item changed that way is logged with the names of
+  the plugin and the applicant. The description of that permission now says so. Taking an
+  enchantment off asks no rule, as `/glintwork remove` does.
 
 ### Changed
 - `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"

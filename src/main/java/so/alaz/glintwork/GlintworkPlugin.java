@@ -1174,8 +1174,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             started.reportUnhandled(source, error);
         });
         String version = getPluginMeta().getVersion();
-        service = new GlintworkService(version, items, catalog::enchantments, books::name, books::description,
-            standby::active, deny, () -> settings.get().engine().mobs(), EquipmentReader::natural,
+        service = new GlintworkService(version, items, enchanter, catalog::enchantments, books::name,
+            books::description, standby::active, deny, () -> settings.get().engine().mobs(), EquipmentReader::natural,
             Threads.of(getServer()));
         getServer().getServicesManager().register(Glintwork.class, service, this, ServicePriority.Normal);
     }
