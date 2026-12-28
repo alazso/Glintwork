@@ -5,7 +5,9 @@ import so.alaz.glintwork.api.Glintwork;
 
 /**
  * An example of the Glintwork API: /disenchant lists the Glintwork enchantments of the held item and takes one off for
- * experience levels, and a listener keeps a failed book from costing the item of a player with disenchanter.keep.
+ * experience levels, and /disenchant toggle switches one off for its player. Small listeners show the events: a failed
+ * book never costs the item of a player with disenchanter.keep, a sneaking player breaks one block at a time, and a
+ * switched off enchantment does not act.
  */
 public final class DisenchanterPlugin extends JavaPlugin {
 
@@ -16,7 +18,10 @@ public final class DisenchanterPlugin extends JavaPlugin {
             getLogger().warning("Glintwork is not enabled, so the example does nothing.");
             return;
         }
-        registerCommand("disenchant", new DisenchantCommand(this, glintwork));
+        Switches switches = new Switches();
+        registerCommand("disenchant", new DisenchantCommand(this, glintwork, switches));
         getServer().getPluginManager().registerEvents(new KeepOnFail(), this);
+        getServer().getPluginManager().registerEvents(new SneakOneBlock(), this);
+        getServer().getPluginManager().registerEvents(switches, this);
     }
 }

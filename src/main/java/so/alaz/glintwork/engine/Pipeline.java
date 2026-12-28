@@ -30,8 +30,10 @@ import so.alaz.taffy.platform.CooldownManager;
 
 /**
  * Runs the enchantments that answer a trigger: the deny permission, the conditions, the turn the {@code per} option
- * of a projectile trigger asks for, the cooldown, one chance roll, then the effects inside an {@link Execution} frame.
- * A turn stays taken when the cooldown or the roll then ends the attempt.
+ * of a projectile trigger asks for, the cooldown, one chance roll, the {@link ActivationGate} of {@link #gate}, then
+ * the effects inside an {@link Execution} frame. A turn stays taken when the cooldown or the roll then ends the
+ * attempt. An attempt the gate refuses runs no effect, starts no cooldown, gives back its turn while the calling
+ * thread owns the projectile, and ends {@link Attempt.Outcome#CANCELLED}.
  *
  * <p>An enchantment on several of the items that take part in one trigger makes one attempt, at the highest level
  * among them, with the first item of that level: its conditions are tested and its chance rolled once, on that item.
@@ -57,6 +59,9 @@ public final class Pipeline {
     /** The deepest frame an activation may open. */
     public static final int MAX_DEPTH = 1;
 
+    /** The detail of an attempt the gate of {@link #gate} refused. */
+    static final String CANCELLED_BY_PLUGIN = "a plugin cancelled the activation";
+
     private static final String BUDGET_NOTE = "The budget of targets or blocks ran out, so the effect stopped early.";
 
     private final Supplier<EnchantmentRegistry> registry;
@@ -66,6 +71,7 @@ public final class Pipeline {
     private final Supplier<Budget> budgets;
     private final BiConsumer<String, Throwable> errors;
     private volatile BooleanSupplier standby = () -> false;
+    private volatile ActivationGate gate = ActivationGate.OPEN;
     private final Map<UUID, CooldownManager> cooldowns = new ConcurrentHashMap<>();
     private final List<Consumer<UUID>> forgetters = new CopyOnWriteArrayList<>();
     private final Set<String> reported = ConcurrentHashMap.newKeySet();
@@ -127,6 +133,11 @@ public final class Pipeline {
     /** Sets the check that stops every enchantment while it answers {@code true}. */
     public void standDown(BooleanSupplier standby) {
         this.standby = java.util.Objects.requireNonNull(standby, "standby");
+    }
+
+    /** Sets the gate asked once the chance roll of an activation passed, before any of its effects runs. */
+    public void gate(ActivationGate gate) {
+        this.gate = Objects.requireNonNull(gate, "gate");
     }
 
     /** Whether every enchantment is stopped by the check of {@link #standDown}. */
@@ -248,6 +259,22 @@ public final class Pipeline {
         }
         if (ended == null) {
             ended = roll(activation, binding.chance().at(stored.level()));
+        }
+        if (ended == null && cooldowns != null) {
+            // An activation the gate's listeners set off finds this binding cooling down, as one its effects set off.
+            cooldowns.set(key, cooldown);
+        }
+        if (ended == null && !gate.allows(activation, outer != null)) {
+            if (cooldowns != null) {
+                cooldowns.set(key, Duration.ZERO);
+            }
+            if (taken != null && taken.store().owned()) {
+                taken.store().giveBack(taken.turn());
+                activation.note(taken.note());
+                countGivenBack();
+                taken = null;
+            }
+            ended = end(activation, Attempt.Outcome.CANCELLED, CANCELLED_BY_PLUGIN);
         }
         if (ended != null) {
             return new Pending.Entry(actor, activation.trigger(), key, outer, activation, ended, null, List.of(), null,

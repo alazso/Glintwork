@@ -553,10 +553,11 @@ public final class GlintworkPlugin extends JavaPlugin {
         farming = new FarmStats();
         BukkitMiningServer miningServer = new BukkitMiningServer(() -> equipmentReader);
         MiningEffects.register(types, names, new BlockEffect.Context(protection, miningServer, () -> groups.get(),
-            miningLimit, mining));
+            miningLimit, mining, events));
         FarmEffects.register(types, names, new FarmEffect.Context(protection, miningServer,
             new BukkitFarmServer(getServer().getMinecraftVersion()), () -> groups.get(), miningLimit, farming),
-            new BlockEffect.Context(protection, miningServer, () -> groups.get(), miningLimit, farming.harvests()));
+            new BlockEffect.Context(protection, miningServer, () -> groups.get(), miningLimit, farming.harvests(),
+                events));
         BukkitWebs webStore = new BukkitWebs(scheduler, getServer(), InstantSource.system(), projectiles);
         webs = webStore;
         ProjectileEffects.register(types, new ProjectileEffects.Context(new BukkitVolleyServer(), protection,
@@ -982,6 +983,7 @@ public final class GlintworkPlugin extends JavaPlugin {
         pipeline = new Pipeline(catalog::enchantments, types, random, deny,
             () -> new Budget(settings.get().engine().targets(), settings.get().engine().blocks()), errors::report,
             projectiles);
+        pipeline.gate(events);
         pipeline.onForget(marks::forget);
         pipeline.onForget(minedFaces::forget);
         pipeline.onForget(miningLimit::forget);

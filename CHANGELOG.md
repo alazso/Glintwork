@@ -177,6 +177,13 @@ All notable changes to Glintwork are documented here. The format follows
   included. A stopped blacksmith combination takes nothing and says so. A stopped enchantment
   from the enchanting table gives no book in its place, and `/glintwork diagnostics` counts
   it in the Acquisition section. New texts in `lang/en.yml` are added to an existing file.
+- Other plugins can stop an enchantment from acting, and Blast, VeinMiner, TreeFeller and
+  Harvester from breaking more blocks, through cancellable events of the Glintwork API. A
+  stopped enchantment starts no cooldown, and `/glintwork explain` shows the attempt as
+  cancelled by a plugin. A stopped break leaves the mined block broken, breaks nothing more
+  and gives the cooldown back when no other effect of the enchantment changed anything.
+  Enchantments that act while an item is worn, such as a potion effect or flight, fire no
+  event.
 
 ### Changed
 - `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"

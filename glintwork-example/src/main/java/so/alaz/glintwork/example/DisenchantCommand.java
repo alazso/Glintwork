@@ -16,17 +16,20 @@ import so.alaz.glintwork.api.InactiveReason;
 import so.alaz.glintwork.api.SlotEnchantment;
 
 /**
- * {@code /disenchant} lists the Glintwork enchantments of the held item, each with whether it acts and why not, and
- * {@code /disenchant remove <id>} takes one off and pays its level back in experience levels.
+ * {@code /disenchant} lists the Glintwork enchantments of the held item, each with whether it acts and why not,
+ * {@code /disenchant remove <id>} takes one off and pays its level back in experience levels, and
+ * {@code /disenchant toggle <id>} switches an enchantment off for the player, or on again.
  */
 final class DisenchantCommand implements BasicCommand {
 
     private final Plugin plugin;
     private final Glintwork glintwork;
+    private final Switches switches;
 
-    DisenchantCommand(Plugin plugin, Glintwork glintwork) {
+    DisenchantCommand(Plugin plugin, Glintwork glintwork, Switches switches) {
         this.plugin = plugin;
         this.glintwork = glintwork;
+        this.switches = switches;
     }
 
     @Override
@@ -49,8 +52,11 @@ final class DisenchantCommand implements BasicCommand {
             list(player);
         } else if (args.length == 2 && args[0].equals("remove")) {
             remove(player, args[1]);
+        } else if (args.length == 2 && args[0].equals("toggle")) {
+            boolean off = switches.toggle(player.getUniqueId(), args[1]);
+            player.sendMessage(Component.text(args[1] + (off ? " is off for you." : " is on for you.")));
         } else {
-            player.sendMessage(Component.text("/disenchant [remove <id>]"));
+            player.sendMessage(Component.text("/disenchant [remove <id> | toggle <id>]"));
         }
     }
 
