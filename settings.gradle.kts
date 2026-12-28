@@ -9,7 +9,7 @@ pluginManagement {
 }
 
 plugins {
-    id("so.alaz.taffy.settings") version "0.4.23"
+    id("so.alaz.taffy.settings") version "0.4.34"
 }
 
 rootProject.name = "glintwork"
