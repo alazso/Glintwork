@@ -32,12 +32,14 @@ public final class AcquisitionStats {
     private final Map<AcquisitionSource, Map<Gift.Kind, LongAdder>> given = new EnumMap<>(AcquisitionSource.class);
     private final Map<AcquisitionSource, Map<Skip, LongAdder>> skipped = new EnumMap<>(AcquisitionSource.class);
     private final Map<AcquisitionSource, LongAdder> empty = new EnumMap<>(AcquisitionSource.class);
+    private final Map<AcquisitionSource, LongAdder> stopped = new EnumMap<>(AcquisitionSource.class);
 
     /** Counters that start at 0. */
     public AcquisitionStats() {
         for (AcquisitionSource source : AcquisitionSource.values()) {
             rolled.put(source, new LongAdder());
             empty.put(source, new LongAdder());
+            stopped.put(source, new LongAdder());
             Map<Gift.Kind, LongAdder> kinds = new EnumMap<>(Gift.Kind.class);
             for (Gift.Kind kind : Gift.Kind.values()) {
                 kinds.put(kind, new LongAdder());
@@ -71,7 +73,12 @@ public final class AcquisitionStats {
         empty.get(source).increment();
     }
 
-    /** One line for each source, then the skips and the empty draws. */
+    /** Counts one enchantment of {@code source} that a plugin on the server stopped from going on an item. */
+    public void stopped(AcquisitionSource source) {
+        stopped.get(source).increment();
+    }
+
+    /** One line for each source, then the skips, the empty draws and the enchantments plugins stopped. */
     public List<DiagnosticReport.Line> lines() {
         List<DiagnosticReport.Line> lines = new ArrayList<>();
         for (AcquisitionSource source : AcquisitionSource.values()) {
@@ -89,6 +96,8 @@ public final class AcquisitionStats {
             + " containers that rolled before"));
         lines.add(new DiagnosticReport.Line("Nothing to give",
             empty.values().stream().mapToLong(LongAdder::sum).sum() + " passed rolls"));
+        lines.add(new DiagnosticReport.Line("Stopped by a plugin",
+            stopped.values().stream().mapToLong(LongAdder::sum).sum() + " enchantments"));
         return List.copyOf(lines);
     }
 

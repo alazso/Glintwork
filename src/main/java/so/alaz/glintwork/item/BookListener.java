@@ -58,9 +58,9 @@ public final class BookListener implements Listener {
     }
 
     /**
-     * Whether the click is cancelled for {@code plan}. A refusal in the creative inventory is not cancelled: the
-     * server answers a cancelled creative click by emptying the cursor of the client, which holds the only copy
-     * of the book.
+     * Whether the click is cancelled for {@code plan}. A refusal, or a change a plugin cancelled, in the creative
+     * inventory is not cancelled: the server answers a cancelled creative click by emptying the cursor of the
+     * client, which holds the only copy of the book.
      */
     static boolean cancels(ClickType click, BookApply.Plan plan) {
         return plan.kind() != BookApply.Kind.PASS && (plan.consumesBook() || click != ClickType.CREATIVE);
@@ -97,6 +97,9 @@ public final class BookListener implements Listener {
             boolean gained = plan.kind() == BookApply.Kind.ADDED || plan.kind() == BookApply.Kind.UPGRADED;
             player.playSound(player.getLocation(), gained ? Sound.ENTITY_PLAYER_LEVELUP : Sound.ENTITY_ITEM_BREAK,
                 1f, 1f);
+        }
+        if (plan.message() == null) {
+            return;
         }
         TagResolver[] tags = plan.details().entrySet().stream()
             .map(entry -> entry.getKey().equals("enchantment")

@@ -46,6 +46,7 @@ public final class BlacksmithForge<I> {
     private final PurchaseGuard guard;
     private final BiFunction<UUID, BlacksmithNotice, CompletableFuture<?>> tell;
     private final BiConsumer<String, Throwable> errors;
+    private volatile Approval<I> approval = (smith, first, plan) -> true;
 
     /**
      * Who combines.
@@ -57,6 +58,21 @@ public final class BlacksmithForge<I> {
      * @param <I> the type of an item stack
      */
     public record Smith<I>(UUID id, String name, Applicant applicant, Slots<I> slots) {
+    }
+
+    /**
+     * Asks whether the changes of a plan for two items may be made.
+     *
+     * @param <I> the type of an item stack
+     */
+    @FunctionalInterface
+    public interface Approval<I> {
+
+        /**
+         * Whether the changes of {@code plan} may be made to {@code first} for {@code smith}. Runs on the thread of
+         * the confirm, before anything is taken.
+         */
+        boolean allows(Smith<I> smith, I first, BlacksmithPlan plan);
     }
 
     /**
@@ -116,6 +132,11 @@ public final class BlacksmithForge<I> {
         this.errors = errors;
     }
 
+    /** Sets what is asked before two items combine; until it is set, every plan is allowed. */
+    public void approval(Approval<I> approval) {
+        this.approval = Objects.requireNonNull(approval, "approval");
+    }
+
     /** What {@code applicant} would get from {@code first} and {@code second} with the rules in effect. */
     public BlacksmithPlan plan(I first, I second, Applicant applicant) {
         return BlacksmithPlan.of(pieces.apply(first), pieces.apply(second), rules(applicant));
@@ -156,7 +177,8 @@ public final class BlacksmithForge<I> {
      * Carries out {@code selection} for {@code smith}. Call it on the thread of the player.
      *
      * <p>Nothing changes and the player is told why when fewer than two items are selected, a selected slot no
-     * longer holds its copy, the items do not combine, or the plan made now differs from {@code shown}. Otherwise
+     * longer holds its copy, the items do not combine, the plan made now differs from {@code shown}, or the
+     * approval refuses the changes of two items. Otherwise
      * one exchange charges the price of the plan in its currency, or nothing for a plan that costs 0, puts the
      * result in the slot of the first item and takes the second. For a pair it takes two books of the stack and
      * puts the result in that slot when the stack was two books, else gives it to a free place of the inventory;
@@ -193,6 +215,10 @@ public final class BlacksmithForge<I> {
             }
             if (!plan.equals(shown)) {
                 finish(smith.id(), token, BlacksmithNotice.changed().about(selection));
+                return true;
+            }
+            if (plan.kind() == BlacksmithPlan.Kind.ITEMS && !approval.allows(smith, first.snapshot(), plan)) {
+                finish(smith.id(), token, BlacksmithNotice.cancelled().about(selection));
                 return true;
             }
             I result = Objects.requireNonNull(result(first.snapshot(), plan), "result");

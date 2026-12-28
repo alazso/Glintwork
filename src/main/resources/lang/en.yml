@@ -380,6 +380,7 @@ blacksmith:
   select: "<red>Click two items in your inventory first."
   busy: "<red>Your last exchange is still running. Try again in a moment. Nothing was taken."
   denied: "<red>You may not use the blacksmith. Nothing was taken."
+  cancelled: "<red>A plugin stopped the combination. Nothing was taken."
   refused:
     stacked: "<red>The blacksmith takes single items, or one stack of equal books on its own. Split the stack and select two slots. Nothing was taken."
     token: "<red>Lost books, dust, scrolls, scramblers, crystals and bottles of experience cannot be combined. Nothing was taken."
@@ -970,6 +971,7 @@ command:
   name-an-enchantment: "<red>Name an enchantment at the end of the command."
   no-item: "<red><player> holds no item."
   newer-item: "<red>The item holds data of a newer Glintwork and was not changed."
+  cancelled: "<red>A plugin stopped the change of the item <player> holds."
   add:
     done: "<green><enchantment> <level> is on the item <player> holds."
   remove:

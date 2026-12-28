@@ -14,6 +14,7 @@ public final class ItemEnchanter {
 
     private final ItemAccess items;
     private final Eligibility eligibility;
+    private volatile EnchantGate gate = EnchantGate.OPEN;
 
     /**
      * @param items reads and writes the stored enchantments
@@ -24,6 +25,10 @@ public final class ItemEnchanter {
         this.eligibility = Objects.requireNonNull(eligibility, "eligibility");
     }
 
+    /** Sets what {@link #change} and {@link #cancelled} ask; until it is set, every change goes ahead. */
+    public void gate(EnchantGate gate) {
+        this.gate = Objects.requireNonNull(gate, "gate");
+    }
 
     /**
      * The outcome of {@link #add}.
@@ -42,6 +47,8 @@ public final class ItemEnchanter {
         UNCHANGED,
         /** A rule refuses the change. */
         REFUSED,
+        /** A plugin on the server cancelled the change. */
+        CANCELLED,
         /** The item is absent or empty. */
         NO_ITEM,
         /** Every write is stopped, as during standby. */
@@ -63,6 +70,15 @@ public final class ItemEnchanter {
     /** What the policy says about {@code enchantment} at {@code level} on {@code item}, without changing the item. */
     public Verdict check(@Nullable ItemStack item, String enchantment, int level, Applicant applicant) {
         return eligibility.check(request(item, enchantment, level, applicant));
+    }
+
+    /**
+     * What the policy says about {@code enchantment} at {@code level} on {@code item}, with the bypass when
+     * {@code bypass} is set, without changing the item and without logging.
+     */
+    public Verdict check(@Nullable ItemStack item, String enchantment, int level, Applicant applicant,
+                         boolean bypass) {
+        return eligibility.check(request(item, enchantment, level, applicant), bypass);
     }
 
     /**
@@ -101,12 +117,13 @@ public final class ItemEnchanter {
     /**
      * Puts {@code enchantment} at {@code level} on {@code item}, or sets that level when the item holds it: the checks
      * of the item, then the rules, with the bypass when {@code bypass} is set, then the level the item holds, then
-     * the write. A bypass is logged once the item changed.
+     * the plugins on the server through the gate, then the write. A bypass is logged once the item changed.
      *
+     * @param origin where the change comes from, for the gate
      * @param bypass whether an applicant with the bypass permission is let past the rules
      */
-    public Result change(@Nullable ItemStack item, String enchantment, int level, Applicant applicant,
-                         boolean bypass) {
+    public Result change(EnchantGate.Origin origin, @Nullable ItemStack item, String enchantment, int level,
+                         Applicant applicant, boolean bypass) {
         if (item == null || item.isEmpty()) {
             return new Result(Status.NO_ITEM, null);
         }
@@ -122,8 +139,15 @@ public final class ItemEnchanter {
         if (!verdict.allowed()) {
             return new Result(Status.REFUSED, verdict);
         }
-        if (view.state().level(enchantment) == level) {
+        int held = view.state().level(enchantment);
+        if (held == level) {
             return new Result(Status.UNCHANGED, verdict);
+        }
+        boolean stands = held == 0
+            ? gate.apply(origin, applicant, item, enchantment, level, verdict.bypassed())
+            : gate.upgrade(origin, applicant, item, enchantment, held, level, verdict.bypassed());
+        if (!stands) {
+            return new Result(Status.CANCELLED, verdict);
         }
         return switch (items.edit(item, state -> state.with(enchantment, level))) {
             case CHANGED -> {
@@ -134,6 +158,24 @@ public final class ItemEnchanter {
             // Standby turned on, or the data changed, between the checks above and the write.
             case REFUSED -> new Result(items.stoodDown() ? Status.STANDBY : Status.NEWER, null);
         };
+    }
+
+    /**
+     * Whether a plugin on the server cancels {@code enchantment} at {@code level} going on {@code item} as a new
+     * enchantment, for {@code origin}. Asks only for an item Glintwork may write now that does not hold
+     * {@code enchantment}, so no plugin is asked about a change that cannot happen, and answers {@code false}
+     * without asking otherwise. Never bypasses.
+     */
+    public boolean cancelled(EnchantGate.Origin origin, @Nullable ItemStack item, String enchantment, int level,
+                             Applicant applicant) {
+        if (item == null || item.isEmpty() || items.stoodDown()) {
+            return false;
+        }
+        ItemView view = items.view(item);
+        if (!view.writable() || view.state().level(enchantment) > 0) {
+            return false;
+        }
+        return !gate.apply(origin, applicant, item, enchantment, level, false);
     }
 
     /**

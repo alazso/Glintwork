@@ -38,6 +38,7 @@ import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
 import so.alaz.glintwork.item.Applicant;
+import so.alaz.glintwork.item.EnchantGate;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemView;
@@ -181,7 +182,9 @@ public final class GlintworkService implements Glintwork {
         open();
         tick("Glintwork.apply");
         Applicant asked = Applicant.named(caller.getName() + " for " + applicant.getName(), applicant);
-        ItemEnchanter.Result result = enchanter.change(item, id, level, asked, bypass);
+        EnchantGate.Origin origin = new EnchantGate.Origin(EnchantGate.Route.PLUGIN,
+            applicant instanceof Player player ? player : null, caller);
+        ItemEnchanter.Result result = enchanter.change(origin, item, id, level, asked, bypass);
         so.alaz.glintwork.item.Verdict verdict = result.verdict();
         return new Snapshots.Result(status(result.status()), verdict == null ? null : Snapshots.Policy.of(verdict));
     }
@@ -222,6 +225,7 @@ public final class GlintworkService implements Glintwork {
             case CHANGED -> ChangeStatus.CHANGED;
             case UNCHANGED -> ChangeStatus.UNCHANGED;
             case REFUSED -> ChangeStatus.REFUSED;
+            case CANCELLED -> ChangeStatus.CANCELLED;
             case NO_ITEM -> ChangeStatus.NO_ITEM;
             case STANDBY -> ChangeStatus.STANDBY;
             case NEWER -> ChangeStatus.NEWER_DATA;

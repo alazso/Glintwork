@@ -168,6 +168,15 @@ All notable changes to Glintwork are documented here. The format follows
   which the console always holds, and each item changed that way is logged with the names of
   the plugin and the applicant. The description of that permission now says so. Taking an
   enchantment off asks no rule, as `/glintwork remove` does.
+- Other plugins can stop an enchantment from going on an item or rising, and a failed book
+  from destroying an item, taking an enchantment or a place of its limit off it or using up
+  its white scroll, through cancellable events of the Glintwork API. Books, the blacksmith,
+  the enchanting table, `/glintwork add` and other plugins fire them; kits and
+  `/glintwork give` fire none. A stopped book is not used up and the item does not change.
+  A stopped destroy uses up the book as a failure and the item keeps everything, its places
+  included. A stopped blacksmith combination takes nothing and says so. A stopped enchantment
+  from the enchanting table gives no book in its place, and `/glintwork diagnostics` counts
+  it in the Acquisition section. New texts in `lang/en.yml` are added to an existing file.
 
 ### Changed
 - `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"

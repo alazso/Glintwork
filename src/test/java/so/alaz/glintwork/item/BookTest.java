@@ -2,15 +2,24 @@ package so.alaz.glintwork.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,11 +28,14 @@ import so.alaz.glintwork.config.BookSettings;
 import so.alaz.glintwork.item.Book.Band;
 import so.alaz.glintwork.item.BookApply.Kind;
 import so.alaz.glintwork.item.BookApply.Plan;
+import so.alaz.glintwork.item.EnchantGate.Loss;
 import so.alaz.glintwork.item.Verdict.Reason;
+import so.alaz.taffy.platform.Messages;
 
 class BookTest {
 
     private static final BookData BOOKS = new BookData(ForeignFormat.NONE);
+    private static final ItemData ITEMS = new ItemData(ForeignFormat.NONE);
 
     private static final BookSettings DEFAULTS = BookSettings.DEFAULTS;
     private static final Book VIPER = new Book("viper", 2, 60, 30);
@@ -33,6 +45,9 @@ class BookTest {
 
     private final AtomicInteger rolls = new AtomicInteger();
     private final List<ItemState> asked = new ArrayList<>();
+    private final GateLog gate = new GateLog();
+    private BookSettings rules = DEFAULTS;
+    private double roll;
 
     private Plan plan(Book book, ItemState state, Verdict verdict, BookSettings settings, double roll) {
         return plan(book, state, verdict, settings, roll, after -> {
@@ -391,5 +406,225 @@ class BookTest {
         assertThat(plan(VIPER, lower, Verdict.ALLOWED, new BookSettings(false, true, true, false), 0).kind())
             .isEqualTo(Kind.REFUSED);
         assertThat(rolls).hasValue(0);
+    }
+
+    /** Books over Glintwork data alone, which every rule allows, with a limit of six free places. */
+    private BookItems books() {
+        Eligibility eligibility = mock(Eligibility.class);
+        when(eligibility.check(any(Eligibility.Request.class))).thenReturn(Verdict.ALLOWED);
+        when(eligibility.free(any(), anyInt(), any())).thenReturn(6);
+        BookItems books = new BookItems(new ItemAccess(ITEMS, mock(Presentation.class)), BOOKS, eligibility,
+            mock(Messages.class), () -> rules, () -> roll);
+        books.gate(gate);
+        return books;
+    }
+
+    /** A diamond sword without vanilla enchantments whose Glintwork data holds {@code state}. */
+    private static MemoryItem sword(ItemState state) {
+        MemoryItem item = new MemoryItem(Material.DIAMOND_SWORD, 1, new MemoryData()) {
+            @Override
+            public Map<Enchantment, Integer> getEnchantments() {
+                return Map.of();
+            }
+        };
+        ITEMS.write(item.data(), state);
+        return item;
+    }
+
+    private static Applicant alex() {
+        Player player = mock(Player.class);
+        when(player.getName()).thenReturn("Alex");
+        return Applicant.of(player);
+    }
+
+    @Test
+    void aCancelledAddOrRaiseKeepsTheBookAndTheItemAndTellsNothing() {
+        ItemState state = ItemState.EMPTY.with("rekt", 1).withWhiteScroll(true);
+        ItemState held = state.with("viper", 1);
+        Plan added = plan(VIPER, state, Verdict.ALLOWED, DEFAULTS, 0);
+        Plan raised = plan(VIPER, held, Verdict.ALLOWED, DEFAULTS, 0);
+        assertThat(List.of(added.kind(), raised.kind())).containsExactly(Kind.ADDED, Kind.UPGRADED);
+
+        Plan addCancelled = BookApply.heard(added, state, asked -> false);
+        Plan raiseCancelled = BookApply.heard(raised, held, asked -> false);
+
+        assertThat(addCancelled.kind()).isEqualTo(Kind.CANCELLED);
+        assertThat(addCancelled.next()).isEqualTo(state);
+        assertThat(raiseCancelled.kind()).isEqualTo(Kind.CANCELLED);
+        assertThat(raiseCancelled.next()).isEqualTo(held);
+        assertThat(List.of(addCancelled, raiseCancelled)).allSatisfy(plan -> {
+            assertThat(plan.message()).isNull();
+            assertThat(plan.consumesBook()).isFalse();
+        });
+        assertThat(BookApply.heard(added, state, asked -> true)).isSameAs(added);
+    }
+
+    @Test
+    void aCancelledDestroyLossOrProtectionIsAPlainFailureThatKeepsTheItem() {
+        ItemState fresh = ItemState.EMPTY.with("rekt", 1);
+        ItemState raise = fresh.with("viper", 1);
+        BookSettings itemLost = new BookSettings(true, false, true, false);
+        List<Plan> losses = List.of(plan(VIPER, fresh, Verdict.ALLOWED, DEFAULTS, 60),
+            plan(VIPER, raise, Verdict.ALLOWED, DEFAULTS, 70), plan(VIPER, raise, Verdict.ALLOWED, itemLost, 70),
+            plan(VIPER, fresh.withWhiteScroll(true), Verdict.ALLOWED, DEFAULTS, 60),
+            plan(VIPER, raise.withWhiteScroll(true), Verdict.ALLOWED, DEFAULTS, 70));
+        List<ItemState> held = List.of(fresh, raise, raise, fresh.withWhiteScroll(true),
+            raise.withWhiteScroll(true));
+        assertThat(losses).extracting(Plan::kind).containsExactly(Kind.DESTROYED, Kind.ENCHANT_LOST,
+            Kind.DESTROYED, Kind.PROTECTED, Kind.PROTECTED);
+
+        for (int index = 0; index < losses.size(); index++) {
+            Plan asked = losses.get(index);
+            List<Plan> heard = new ArrayList<>();
+
+            Plan spared = BookApply.heard(asked, held.get(index), plan -> heard.add(plan) && false);
+
+            assertThat(heard).as(asked.message()).containsExactly(asked);
+            assertThat(spared.kind()).as(asked.message()).isEqualTo(Kind.FAILED);
+            assertThat(spared.message()).isEqualTo("book.failed");
+            assertThat(spared.next()).isEqualTo(held.get(index));
+            assertThat(spared.consumesBook()).isTrue();
+            assertThat(spared.details()).containsEntry("enchantment", "viper").containsEntry("level", "2")
+                .doesNotContainKey("free");
+        }
+        assertThat(BookApply.heard(losses.get(3), held.get(3), plan -> false).next().whiteScroll()).isTrue();
+    }
+
+    @Test
+    void aFailedBookThatTakesAPlaceIsAskedAndACancelKeepsThePlace() {
+        ItemState state = ItemState.EMPTY.with("rekt", 1).withSlots(2);
+        Plan taken = plan(VIPER, state, Verdict.ALLOWED, DEFAULTS, 90);
+        assertThat(taken).extracting(Plan::kind, Plan::message).containsExactly(Kind.FAILED, "book.failed-slot");
+        List<Plan> heard = new ArrayList<>();
+
+        Plan kept = BookApply.heard(taken, state, plan -> heard.add(plan) && false);
+
+        assertThat(heard).containsExactly(taken);
+        assertThat(kept.kind()).isEqualTo(Kind.FAILED);
+        assertThat(kept.message()).isEqualTo("book.failed");
+        assertThat(kept.details()).doesNotContainKey("free");
+        assertThat(kept.next()).isEqualTo(state);
+        assertThat(kept.next().slots()).isEqualTo(2);
+        assertThat(BookApply.heard(taken, state, plan -> true)).isSameAs(taken);
+
+        BookItems books = books();
+        MemoryItem sword = sword(state);
+        Map<NamespacedKey, Object> before = sword.data().snapshot();
+        roll = 90;
+        gate.answer(call -> false);
+        Applicant alex = alex();
+
+        BookItems.Applied applied = books.apply(VIPER, 1, sword, alex, false);
+
+        assertThat(gate.calls()).extracting(GateLog.Call::kind, GateLog.Call::loss, GateLog.Call::shielded)
+            .containsExactly(tuple("destroy", Loss.SLOT, null));
+        assertThat(applied.plan()).extracting(Plan::kind, Plan::message).containsExactly(Kind.FAILED, "book.failed");
+        assertThat(applied.plan().consumesBook()).isTrue();
+        assertThat(((MemoryItem) applied.item()).data().snapshot()).isEqualTo(before);
+        assertThat(sword.data().snapshot()).isEqualTo(before);
+        assertThat(books.applied()).isEqualTo(1);
+    }
+
+    @Test
+    void onlyPlansThatChangeTheItemAreAsked() {
+        ItemState state = ItemState.EMPTY.with("rekt", 1);
+        Predicate<Plan> never = plan -> {
+            throw new AssertionError("asked about " + plan.kind());
+        };
+        List<Plan> plans = List.of(plan(VIPER, state, refused(Reason.ITEM), DEFAULTS, 0),
+            plan(VIPER, state, refused(Reason.CONFLICT), DEFAULTS, 0),
+            plan(VIPER, state.with("viper", 1), Verdict.ALLOWED, DEFAULTS, 95),
+            plan(VIPER, state, Verdict.ALLOWED, new BookSettings(true, true, false, false), 95),
+            plan(VIPER, state.withSlots(-Integer.MAX_VALUE), Verdict.ALLOWED, DEFAULTS, 95));
+        assertThat(plans).extracting(Plan::kind).containsExactly(Kind.PASS, Kind.REFUSED, Kind.FAILED, Kind.FAILED,
+            Kind.FAILED);
+
+        for (Plan plan : plans) {
+            assertThat(BookApply.heard(plan, plan.next(), never)).isSameAs(plan);
+        }
+    }
+
+    @Test
+    void theClickOfACancelledPlanIsCancelledAsARefusalIs() {
+        Plan cancelled = BookApply.heard(plan(VIPER, ItemState.EMPTY, Verdict.ALLOWED, DEFAULTS, 0), ItemState.EMPTY,
+            plan -> false);
+        assertThat(cancelled.kind()).isEqualTo(Kind.CANCELLED);
+
+        assertThat(BookListener.cancels(org.bukkit.event.inventory.ClickType.LEFT, cancelled)).isTrue();
+        assertThat(BookListener.cancels(org.bukkit.event.inventory.ClickType.RIGHT, cancelled)).isTrue();
+        assertThat(BookListener.cancels(org.bukkit.event.inventory.ClickType.CREATIVE, cancelled)).isFalse();
+    }
+
+    @Test
+    void theBookAsksTheGateAboutWhatItIsAboutToDoAndAWhiteScrollWithTheLossItStandsIn() {
+        BookItems books = books();
+        Applicant alex = alex();
+        MemoryItem fresh = sword(ItemState.EMPTY.with("rekt", 1));
+        MemoryItem raise = sword(ItemState.EMPTY.with("viper", 1));
+        MemoryItem scrolledFresh = sword(ItemState.EMPTY.with("rekt", 1).withWhiteScroll(true));
+        MemoryItem scrolledRaise = sword(ItemState.EMPTY.with("viper", 1).withWhiteScroll(true));
+        BookSettings itemLost = new BookSettings(true, false, true, false);
+
+        roll = 0;
+        assertThat(books.apply(VIPER, 1, fresh, alex, false).plan().kind()).isEqualTo(Kind.ADDED);
+        assertThat(books.apply(VIPER, 1, raise, alex, false).plan().kind()).isEqualTo(Kind.UPGRADED);
+        roll = 60;
+        assertThat(books.apply(VIPER, 1, fresh, alex, false).plan().kind()).isEqualTo(Kind.DESTROYED);
+        assertThat(books.apply(VIPER, 1, raise, alex, false).plan().kind()).isEqualTo(Kind.ENCHANT_LOST);
+        assertThat(books.apply(VIPER, 1, scrolledFresh, alex, false).plan().kind()).isEqualTo(Kind.PROTECTED);
+        assertThat(books.apply(VIPER, 1, scrolledRaise, alex, false).plan().kind()).isEqualTo(Kind.PROTECTED);
+        rules = itemLost;
+        assertThat(books.apply(VIPER, 1, scrolledRaise, alex, false).plan().kind()).isEqualTo(Kind.PROTECTED);
+        roll = 95;
+        assertThat(books.apply(VIPER, 1, raise, alex, false).plan().kind()).isEqualTo(Kind.FAILED);
+
+        assertThat(gate.calls()).extracting(GateLog.Call::kind, GateLog.Call::from, GateLog.Call::level,
+            GateLog.Call::loss, GateLog.Call::shielded).containsExactly(
+                tuple("apply", 0, 2, null, null), tuple("upgrade", 1, 2, null, null),
+                tuple("destroy", 0, 2, Loss.ITEM, null), tuple("destroy", 0, 2, Loss.ENCHANTMENT, null),
+                tuple("destroy", 0, 2, Loss.WHITE_SCROLL, Loss.ITEM),
+                tuple("destroy", 0, 2, Loss.WHITE_SCROLL, Loss.ENCHANTMENT),
+                tuple("destroy", 0, 2, Loss.WHITE_SCROLL, Loss.ITEM));
+        assertThat(gate.calls()).allSatisfy(call -> {
+            assertThat(call.origin().route()).isEqualTo(EnchantGate.Route.BOOK);
+            assertThat(call.origin().holder()).isSameAs(alex.sender());
+            assertThat(call.origin().plugin()).isNull();
+            assertThat(call.applicant()).isSameAs(alex);
+            assertThat(call.enchantment()).isEqualTo("viper");
+            assertThat(call.bypassed()).isFalse();
+        });
+        assertThat(gate.calls().get(0).item()).isSameAs(fresh);
+        assertThat(alex.sender()).isInstanceOf(Player.class);
+    }
+
+    @Test
+    void aCancelledBookIsNotUsedUpAndACancelledLossUsesItUpAndKeepsTheItem() {
+        BookItems books = books();
+        Applicant alex = alex();
+        MemoryItem sword = sword(ItemState.EMPTY.with("viper", 1).withWhiteScroll(true));
+        Map<NamespacedKey, Object> before = sword.data().snapshot();
+        gate.answer(call -> false);
+
+        roll = 0;
+        BookItems.Applied cancelled = books.apply(VIPER, 1, sword, alex, false);
+
+        assertThat(cancelled.plan().kind()).isEqualTo(Kind.CANCELLED);
+        assertThat(cancelled.item()).isSameAs(sword);
+        assertThat(books.applied()).isZero();
+
+        roll = 60;
+        BookItems.Applied spared = books.apply(VIPER, 1, sword, alex, false);
+
+        assertThat(spared.plan()).extracting(Plan::kind, Plan::message).containsExactly(Kind.FAILED, "book.failed");
+        assertThat(spared.item()).isNotNull().isNotSameAs(sword);
+        assertThat(((MemoryItem) spared.item()).data().snapshot()).isEqualTo(before);
+        assertThat(sword.data().snapshot()).isEqualTo(before);
+        assertThat(books.applied()).isEqualTo(1);
+
+        gate.answer(call -> true);
+        BookItems.Applied used = books.apply(VIPER, 1, sword, alex, false);
+
+        assertThat(used.plan().kind()).isEqualTo(Kind.PROTECTED);
+        assertThat(ITEMS.read(((MemoryItem) used.item()).data()).state().whiteScroll()).isFalse();
     }
 }
