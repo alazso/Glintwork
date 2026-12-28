@@ -14,4 +14,4 @@ plugins {
 
 rootProject.name = "glintwork"
 
-include("glintwork-api")
+include("glintwork-api", "glintwork-example")
