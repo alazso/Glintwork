@@ -6,7 +6,7 @@ import org.bukkit.entity.Player;
 import so.alaz.glintwork.engine.MotionTracker;
 
 /** Reads from a player what {@link MotionTracker} compares. Runs on the thread that owns the player. */
-final class BukkitMotion {
+public final class BukkitMotion {
 
     private BukkitMotion() {
     }
@@ -15,7 +15,7 @@ final class BukkitMotion {
      * Where {@code player} is and looks, what it rides, and whether it steers: a movement key or jump pressed, or
      * sprinting, gliding or swimming.
      */
-    static MotionTracker.Sample read(Player player) {
+    public static MotionTracker.Sample read(Player player) {
         Input input = player.getCurrentInput();
         boolean pressing = input.isForward() || input.isBackward() || input.isLeft() || input.isRight()
             || input.isJump() || player.isSprinting() || player.isGliding() || player.isSwimming();

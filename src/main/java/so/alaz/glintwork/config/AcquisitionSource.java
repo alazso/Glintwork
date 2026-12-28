@@ -6,7 +6,11 @@ import java.util.Optional;
 /** A vanilla source of Glintwork books, as the section {@code acquisition} of {@code config.yml} names it. */
 public enum AcquisitionSource {
     /** The enchanting table. */
-    ENCHANTING_TABLE("enchanting-table", "Enchanting table");
+    ENCHANTING_TABLE("enchanting-table", "Enchanting table"),
+    /** Loot chests, chest minecarts and trial chamber vaults. */
+    LOOT("loot", "Chests"),
+    /** Fishing. */
+    FISHING("fishing", "Fishing");
 
     private final String id;
     private final String title;

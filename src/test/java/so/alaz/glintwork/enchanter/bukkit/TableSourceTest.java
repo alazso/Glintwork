@@ -122,7 +122,8 @@ class TableSourceTest {
 
     private static AcquisitionSettings table(boolean enabled, Gives gives, int chance, String... worlds) {
         return new AcquisitionSettings(new AcquisitionSettings.Table(new AcquisitionSettings.Common(enabled, gives,
-            WorldMatcher.of(List.of(worlds)), AcquisitionSettings.WEIGHTS), chance, 30));
+            WorldMatcher.of(List.of(worlds)), AcquisitionSettings.WEIGHTS), chance, 30),
+            AcquisitionSettings.DEFAULTS.loot(), AcquisitionSettings.DEFAULTS.fishing());
     }
 
     private TableSource source(RandomGenerator random) {
@@ -384,7 +385,8 @@ class TableSourceTest {
     void aPassedRollWithNoCategoryLeftCountsAsEmptyAndGivesNothing() {
         settings = new AcquisitionSettings(new AcquisitionSettings.Table(new AcquisitionSettings.Common(true,
             Gives.ENCHANTMENT, WorldMatcher.of(List.of("*")), Map.of("epic", 5, "rare", 0)),
-            AcquisitionSettings.WHOLE, 30));
+            AcquisitionSettings.WHOLE, 30), AcquisitionSettings.DEFAULTS.loot(),
+            AcquisitionSettings.DEFAULTS.fishing());
 
         source(scripted()).onEnchant(new Enchant().event);
 
