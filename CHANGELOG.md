@@ -155,6 +155,13 @@ All notable changes to Glintwork are documented here. The format follows
   before stay as they are. A player without `glintwork.player.acquisition.trades`, which
   every player has, cannot take a Glintwork book from a villager trade. New texts in
   `lang/en.yml` are added to an existing file.
+- Other plugins can read Glintwork enchantments through the Glintwork API: those an item
+  stores, and those a player or mob wears and holds, each with whether it is active and, when
+  it is not, why, such as a wrong slot, a switched off enchantment or the deny permission. The
+  API is published on https://repo.alaz.so/releases as `so.alaz.glintwork:glintwork-api` in
+  the version of the plugin, with its sources and Javadoc. The plugin jar holds it, so a
+  plugin built on it needs only Glintwork on the server. An example plugin is in the source
+  repository under `glintwork-example`.
 
 ### Changed
 - `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"
