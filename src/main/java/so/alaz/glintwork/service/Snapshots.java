@@ -1,6 +1,7 @@
 package so.alaz.glintwork.service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
@@ -8,12 +9,16 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.inventory.EquipmentSlot;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.api.ActiveEnchantments;
+import so.alaz.glintwork.api.ChangeResult;
+import so.alaz.glintwork.api.ChangeStatus;
 import so.alaz.glintwork.api.EnchantmentInfo;
 import so.alaz.glintwork.api.InactiveReason;
 import so.alaz.glintwork.api.ItemSource;
+import so.alaz.glintwork.api.Refusal;
 import so.alaz.glintwork.api.SlotEnchantment;
 import so.alaz.glintwork.api.StoredEnchantment;
 import so.alaz.glintwork.api.StoredEnchantments;
+import so.alaz.glintwork.api.Verdict;
 
 /** The values the API returns, each immutable. */
 final class Snapshots {
@@ -89,6 +94,36 @@ final class Snapshots {
     /** One enchantment of an item in one slot, with why it does not act or {@code null} when it acts. */
     record InSlot(EquipmentSlot slot, String id, int level, @Nullable EnchantmentInfo info,
                   @Nullable InactiveReason inactiveReason) implements SlotEnchantment {
+    }
+
+    /**
+     * What the rules said about one change.
+     *
+     * @param refusal the rule that refuses, or {@code null} when none does
+     * @param details the values the rule names
+     */
+    record Policy(boolean allowed, @Nullable Refusal refusal, boolean bypassed, Map<String, String> details)
+        implements Verdict {
+
+        /** Copies the details. */
+        Policy {
+            details = Map.copyOf(details);
+        }
+
+        /** The verdict of {@code verdict}, whose reasons other than NONE share their names with {@link Refusal}. */
+        static Policy of(so.alaz.glintwork.item.Verdict verdict) {
+            Refusal refusal = verdict.reason() == so.alaz.glintwork.item.Verdict.Reason.NONE
+                ? null : Refusal.valueOf(verdict.reason().name());
+            return new Policy(verdict.allowed(), refusal, verdict.bypassed(), verdict.details());
+        }
+    }
+
+    /**
+     * How a change ended.
+     *
+     * @param verdict what the rules said, or {@code null} when they were not asked
+     */
+    record Result(ChangeStatus status, @Nullable Verdict verdict) implements ChangeResult {
     }
 
     /**

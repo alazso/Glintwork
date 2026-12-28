@@ -46,7 +46,11 @@ class ApiRulesTest {
             "so.alaz.glintwork.api.ActiveEnchantments",
             "so.alaz.glintwork.api.SlotEnchantment",
             "so.alaz.glintwork.api.InactiveReason",
-            "so.alaz.glintwork.api.EnchantmentInfo");
+            "so.alaz.glintwork.api.EnchantmentInfo",
+            "so.alaz.glintwork.api.Verdict",
+            "so.alaz.glintwork.api.Refusal",
+            "so.alaz.glintwork.api.ChangeResult",
+            "so.alaz.glintwork.api.ChangeStatus");
         assertThat(types).noneMatch(name -> name.endsWith("Registry"));
     }
 

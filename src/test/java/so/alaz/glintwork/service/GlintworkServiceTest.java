@@ -2,7 +2,10 @@ package so.alaz.glintwork.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -23,39 +27,53 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import so.alaz.glintwork.api.ActiveEnchantments;
+import so.alaz.glintwork.api.ChangeResult;
+import so.alaz.glintwork.api.ChangeStatus;
 import so.alaz.glintwork.api.EnchantmentInfo;
 import so.alaz.glintwork.api.InactiveReason;
 import so.alaz.glintwork.api.ItemSource;
+import so.alaz.glintwork.api.Refusal;
 import so.alaz.glintwork.api.SlotEnchantment;
 import so.alaz.glintwork.api.StoredEnchantment;
 import so.alaz.glintwork.api.StoredEnchantments;
+import so.alaz.glintwork.api.Verdict;
 import so.alaz.glintwork.ce.CeAliases;
 import so.alaz.glintwork.ce.CeItemFormat;
 import so.alaz.glintwork.ce.CeLore;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.command.Reports.Standing;
+import so.alaz.glintwork.config.EnchantSettings;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.definition.TestMaterials;
 import so.alaz.glintwork.definition.TriggerBinding;
 import so.alaz.glintwork.engine.Options;
 import so.alaz.glintwork.engine.Scaled;
+import so.alaz.glintwork.item.Eligibility;
 import so.alaz.glintwork.item.ItemAccess;
 import so.alaz.glintwork.item.ItemData;
+import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemState;
 import so.alaz.glintwork.item.MemoryData;
 import so.alaz.glintwork.item.MemoryItem;
@@ -84,8 +102,11 @@ class GlintworkServiceTest {
     private final Set<String> denied = new HashSet<>();
     private final List<String> rendered = new ArrayList<>();
     private final AtomicReference<EnchantmentRegistry> registry = new AtomicReference<>(REGISTRY);
+    private final List<String> log = new ArrayList<>();
+    private EnchantSettings rules = EnchantSettings.DEFAULTS;
     private ItemData data;
     private ItemAccess access;
+    private ItemEnchanter enchanter;
     private GlintworkService service;
 
     @BeforeEach
@@ -94,11 +115,16 @@ class GlintworkServiceTest {
         Path crazy = Files.createDirectory(folder.resolve("crazyenchantments"));
         data = new ItemData(new CeItemFormat(aliases, () -> false, CeLore.load(aliases, crazy, failure -> { })));
         access = new ItemAccess(data, mock(Presentation.class));
+        access.standDown(standby::get);
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("groups:\n  sword: {materials: [diamond_sword]}\n");
+        ItemGroups groups = ItemGroups.read(yaml, "groups.yml", new TestMaterials());
+        enchanter = new ItemEnchanter(access, new Eligibility(registry::get, () -> groups, () -> rules, log::add));
         service = service(new Threads(() -> true, entity -> owned.get()));
     }
 
     private GlintworkService service(Threads threads) {
-        return new GlintworkService("1.2.3", access, registry::get, id -> {
+        return new GlintworkService("1.2.3", access, enchanter, registry::get, id -> {
             rendered.add("name " + id);
             return Component.text("Name of " + id);
         }, id -> {
@@ -123,9 +149,14 @@ class GlintworkServiceTest {
             List.of(), null);
     }
 
-    /** An item of {@code material} whose Glintwork data holds {@code enchants}. */
+    /** An item of {@code material} without vanilla enchantments whose Glintwork data holds {@code enchants}. */
     private MemoryItem item(Material material, Map<String, Integer> enchants) {
-        MemoryItem item = new MemoryItem(material, 1, new MemoryData());
+        MemoryItem item = new MemoryItem(material, 1, new MemoryData()) {
+            @Override
+            public Map<Enchantment, Integer> getEnchantments() {
+                return Map.of();
+            }
+        };
         data.write(item.data(), new ItemState(enchants, 0, false, false));
         return item;
     }
@@ -438,21 +469,29 @@ class GlintworkServiceTest {
             .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> info.categories().add("rare")).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> info.conflicts().add("glow")).isInstanceOf(UnsupportedOperationException.class);
+        Map<String, String> details = service.check(sword("lifesteal", 1), "viper", 1, sender("Alex")).details();
+        assertThat(details).containsEntry("other", "lifesteal");
+        assertThatThrownBy(() -> details.put("other", "glow")).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
     void everyMethodThrowsOnceTheServiceIsClosed() {
         Player player = wearing(Player.class, Map.of());
         MemoryItem item = sword("viper", 1);
+        Map<NamespacedKey, Object> before = item.data().snapshot();
+        Plugin plugin = plugin();
 
         service.close();
 
         List<Runnable> calls = List.of(service::version, service::standby, () -> service.stored(item),
-            () -> service.active(player), () -> service.enchantment("viper"), service::enchantments);
+            () -> service.active(player), () -> service.enchantment("viper"), service::enchantments,
+            () -> service.check(item, "viper", 2, player), () -> service.apply(plugin, item, "viper", 2, player,
+                false), () -> service.remove(plugin, item, "viper"));
         for (Runnable call : calls) {
             assertThatThrownBy(call::run).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Glintwork is disabled");
         }
+        assertThat(item.data().snapshot()).isEqualTo(before);
     }
 
     @Test
@@ -474,5 +513,259 @@ class GlintworkServiceTest {
         EnchantmentInfo again = service.enchantment("viper").orElseThrow();
 
         assertThat(again).isNotSameAs(once).isEqualTo(once);
+    }
+
+    /** The example plugin, by its name. */
+    private static Plugin plugin() {
+        Plugin plugin = mock(Plugin.class);
+        when(plugin.getName()).thenReturn("GlintworkDisenchanter");
+        return plugin;
+    }
+
+    /** A player called {@code name} who holds {@code permissions} and nothing else. */
+    private static Player sender(String name, String... permissions) {
+        Player player = mock(Player.class);
+        Set<String> held = Set.of(permissions);
+        when(player.getName()).thenReturn(name);
+        when(player.isPermissionSet(anyString()))
+            .thenAnswer(call -> held.contains(call.<String>getArgument(0)));
+        when(player.hasPermission(anyString()))
+            .thenAnswer(call -> held.contains(call.<String>getArgument(0)));
+        Set<PermissionAttachmentInfo> effective = new HashSet<>();
+        for (String permission : permissions) {
+            effective.add(new PermissionAttachmentInfo(player, permission, null, true));
+        }
+        when(player.getEffectivePermissions()).thenReturn(effective);
+        return player;
+    }
+
+    @Test
+    void checkAnswersByTheRulesAloneAndNeverBypasses() {
+        Player admin = sender("Sam", Eligibility.BYPASS);
+        MemoryItem item = sword("viper", 1);
+        Map<NamespacedKey, Object> before = item.data().snapshot();
+
+        Verdict verdict = service.check(item, "lifesteal", 9, admin);
+
+        assertThat(verdict.allowed()).isFalse();
+        assertThat(verdict.refusal()).isEqualTo(Refusal.CONFLICT);
+        assertThat(verdict.bypassed()).isFalse();
+
+        Verdict level = service.check(sword("glow", 1), "lifesteal", 9, admin);
+
+        assertThat(level.allowed()).isFalse();
+        assertThat(level.refusal()).isEqualTo(Refusal.LEVEL);
+        assertThat(level.bypassed()).isFalse();
+        assertThat(level.details()).containsEntry("enchantment", "lifesteal").containsEntry("level", "9")
+            .containsEntry("item", "diamond_sword").containsEntry("max", "5");
+
+        Verdict allowed = service.check(item, "glow", 1, sender("Alex"));
+
+        assertThat(allowed.allowed()).isTrue();
+        assertThat(allowed.refusal()).isNull();
+        assertThat(allowed.bypassed()).isFalse();
+        assertThat(allowed.details()).isEmpty();
+        assertThat(service.check(null, "glow", 1, admin).refusal()).isEqualTo(Refusal.ITEM);
+        assertThat(item.data().snapshot()).isEqualTo(before);
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void everyReasonOfThePolicyIsTheRefusalOfTheSameName() {
+        List<String> reasons = Stream.of(so.alaz.glintwork.item.Verdict.Reason.values())
+            .filter(reason -> reason != so.alaz.glintwork.item.Verdict.Reason.NONE)
+            .map(Enum::name)
+            .toList();
+
+        assertThat(Stream.of(Refusal.values()).map(Enum::name).toList()).containsExactlyElementsOf(reasons);
+    }
+
+    @Test
+    void theDetailsOfAVerdictAreThoseOfThePolicyMessages() {
+        rules = new EnchantSettings(1, 1, false, false, false);
+
+        Verdict limit = service.check(sword("glow", 1), "venom", 1, sender("Alex"));
+
+        assertThat(limit.refusal()).isEqualTo(Refusal.LIMIT);
+        assertThat(limit.details()).containsOnlyKeys("enchantment", "level", "item", "max", "limit", "base_limit",
+            "item_slots", "max_limit");
+        assertThat(limit.details()).containsEntry("limit", "1").containsEntry("base_limit", "1")
+            .containsEntry("item_slots", "0").containsEntry("max_limit", "1");
+
+        Verdict conflict = service.check(sword("lifesteal", 2), "viper", 1, sender("Alex"));
+
+        assertThat(conflict.refusal()).isEqualTo(Refusal.CONFLICT);
+        assertThat(conflict.details()).containsOnlyKeys("enchantment", "level", "item", "max", "other")
+            .containsEntry("other", "lifesteal");
+
+        rules = new EnchantSettings(8, 10, false, true, false);
+        Verdict permission = service.check(sword("glow", 1), "venom", 1, sender("Alex"));
+
+        assertThat(permission.refusal()).isEqualTo(Refusal.PERMISSION);
+        assertThat(permission.details()).containsEntry("permission", "glintwork.enchant.venom");
+        assertThat(service.check(sword("glow", 1), "venom", 1, sender("Alex", "glintwork.enchant.venom"))
+            .allowed()).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(ChangeStatus.class)
+    void applyEndsAsTheChangeEnds(ChangeStatus expected) {
+        MemoryItem item = switch (expected) {
+            case NO_ITEM -> new MemoryItem(Material.AIR, 0, new MemoryData()) {
+                @Override
+                public boolean isEmpty() {
+                    return true;
+                }
+            };
+            case NEWER_DATA -> {
+                MemoryItem newer = new MemoryItem();
+                newer.data().set(new NamespacedKey(ItemData.NAMESPACE, "schema"), PersistentDataType.INTEGER,
+                    ItemData.SCHEMA + 1);
+                yield newer;
+            }
+            case UNCHANGED -> sword("viper", 2);
+            default -> sword("glow", 1);
+        };
+        standby.set(expected == ChangeStatus.STANDBY);
+        int level = expected == ChangeStatus.REFUSED ? 9 : 2;
+        Map<NamespacedKey, Object> before = item.data().snapshot();
+
+        ChangeResult result = service.apply(plugin(), item, "viper", level, sender("Alex"), false);
+
+        assertThat(result.status()).isEqualTo(expected);
+        assertThat(result.changed()).isEqualTo(expected == ChangeStatus.CHANGED);
+        boolean decided = expected == ChangeStatus.REFUSED || expected == ChangeStatus.UNCHANGED
+            || expected == ChangeStatus.CHANGED;
+        assertThat(result.verdict() != null).isEqualTo(decided);
+        if (expected == ChangeStatus.CHANGED) {
+            assertThat(entries(service.stored(item))).containsExactlyInAnyOrder("glow 1", "viper 2");
+            assertThat(result.verdict().allowed()).isTrue();
+        } else {
+            assertThat(item.data().snapshot()).isEqualTo(before);
+        }
+        if (expected == ChangeStatus.REFUSED) {
+            assertThat(result.verdict().refusal()).isEqualTo(Refusal.LEVEL);
+        }
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void aBypassNeedsTheBypassPermissionOfTheApplicantAndIsLoggedWithThePlugin() {
+        Plugin plugin = plugin();
+        MemoryItem refused = sword("glow", 1);
+        MemoryItem unasked = sword("glow", 1);
+        MemoryItem bypassed = sword("glow", 1);
+
+        ChangeResult without = service.apply(plugin, refused, "viper", 9, sender("Alex"), true);
+        ChangeResult notAsked = service.apply(plugin, unasked, "viper", 9, sender("Steve", Eligibility.BYPASS),
+            false);
+
+        assertThat(without.status()).isEqualTo(ChangeStatus.REFUSED);
+        assertThat(without.verdict().bypassed()).isFalse();
+        assertThat(notAsked.status()).isEqualTo(ChangeStatus.REFUSED);
+        assertThat(log).isEmpty();
+
+        ChangeResult with = service.apply(plugin, bypassed, "viper", 9, sender("Steve", Eligibility.BYPASS), true);
+
+        assertThat(with.status()).isEqualTo(ChangeStatus.CHANGED);
+        assertThat(with.verdict().allowed()).isTrue();
+        assertThat(with.verdict().bypassed()).isTrue();
+        assertThat(with.verdict().refusal()).isEqualTo(Refusal.LEVEL);
+        assertThat(service.stored(bypassed).level("viper")).isEqualTo(9);
+        assertThat(service.stored(refused).level("viper")).isZero();
+        assertThat(service.stored(unasked).level("viper")).isZero();
+        assertThat(log).containsExactly("GlintworkDisenchanter for Steve bypassed the enchantment policy: viper 9 on "
+            + "diamond_sword, which the rule level refuses.");
+        assertThat(service.apply(plugin, sword("glow", 1), "viper", Eligibility.HIGHEST_LEVEL + 1,
+            sender("Steve", Eligibility.BYPASS), true).status()).isEqualTo(ChangeStatus.REFUSED);
+        assertThat(service.apply(plugin, sword("glow", 1), "viper", 0, sender("Steve", Eligibility.BYPASS), true)
+            .status()).isEqualTo(ChangeStatus.REFUSED);
+        assertThat(service.apply(plugin, sword("glow", 1), "ghost", 1, sender("Steve", Eligibility.BYPASS), true)
+            .verdict().refusal()).isEqualTo(Refusal.UNKNOWN);
+        assertThat(log).hasSize(1);
+    }
+
+    @Test
+    void removeTakesOneEnchantmentOffAndKeepsTheOthers() {
+        MemoryItem item = item(Material.DIAMOND_SWORD, Map.of("viper", 2, "glow", 1, "ghost", 3));
+        Plugin plugin = plugin();
+
+        ChangeResult result = service.remove(plugin, item, "viper");
+
+        assertThat(result.status()).isEqualTo(ChangeStatus.CHANGED);
+        assertThat(result.changed()).isTrue();
+        assertThat(result.verdict()).isNull();
+        assertThat(entries(service.stored(item))).containsExactlyInAnyOrder("glow 1", "ghost 3");
+        assertThat(service.remove(plugin, item, "ghost").status()).isEqualTo(ChangeStatus.CHANGED);
+        assertThat(entries(service.stored(item))).containsExactly("glow 1");
+        assertThatThrownBy(() -> service.remove(null, item, "glow")).isInstanceOf(NullPointerException.class);
+        assertThat(entries(service.stored(item))).containsExactly("glow 1");
+        verify(plugin, never()).getName();
+        assertThat(log).isEmpty();
+    }
+
+    @Test
+    void removeOfAnIdTheItemDoesNotStoreIsUnchangedAndAnEmptyNewerOrStandbyItemSaysSo() {
+        Plugin plugin = plugin();
+        MemoryItem sword = sword("glow", 1);
+        Map<NamespacedKey, Object> before = sword.data().snapshot();
+        MemoryItem air = new MemoryItem(Material.AIR, 0, new MemoryData()) {
+            @Override
+            public boolean isEmpty() {
+                return true;
+            }
+        };
+        MemoryItem newer = new MemoryItem();
+        newer.data().set(new NamespacedKey(ItemData.NAMESPACE, "schema"), PersistentDataType.INTEGER,
+            ItemData.SCHEMA + 1);
+
+        ChangeResult unchanged = service.remove(plugin, sword, "viper");
+        ChangeResult empty = service.remove(plugin, air, "viper");
+        ChangeResult old = service.remove(plugin, newer, "viper");
+        standby.set(true);
+        ChangeResult standing = service.remove(plugin, sword, "glow");
+
+        assertThat(List.of(unchanged, empty, old, standing)).extracting(ChangeResult::status).containsExactly(
+            ChangeStatus.UNCHANGED, ChangeStatus.NO_ITEM, ChangeStatus.NEWER_DATA, ChangeStatus.STANDBY);
+        assertThat(List.of(unchanged, empty, old, standing)).allSatisfy(result -> {
+            assertThat(result.verdict()).isNull();
+            assertThat(result.changed()).isFalse();
+        });
+        assertThat(sword.data().snapshot()).isEqualTo(before);
+        assertThat(newer.data().snapshot()).hasSize(1);
+    }
+
+    @Test
+    void aRemoveWhoseWriteStandbyRefusesAfterTheChecksEndsAsStandbyWithNoVerdict() {
+        AtomicInteger reads = new AtomicInteger();
+        access.standDown(() -> reads.getAndIncrement() > 0);
+        MemoryItem sword = sword("glow", 1);
+        Map<NamespacedKey, Object> before = sword.data().snapshot();
+
+        ChangeResult result = service.remove(plugin(), sword, "glow");
+
+        assertThat(result.status()).isEqualTo(ChangeStatus.STANDBY);
+        assertThat(result.verdict()).isNull();
+        assertThat(result.changed()).isFalse();
+        assertThat(reads).hasValueGreaterThan(1);
+        assertThat(sword.data().snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void applyAndRemoveOffATickThreadThrowAndChangeNothing() {
+        GlintworkService off = service(new Threads(() -> false, entity -> true));
+        MemoryItem item = sword("glow", 1);
+        Map<NamespacedKey, Object> before = item.data().snapshot();
+        Plugin plugin = plugin();
+        Player admin = sender("Steve", Eligibility.BYPASS);
+
+        assertThatThrownBy(() -> off.apply(plugin, item, "viper", 9, admin, true))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Glintwork.apply");
+        assertThatThrownBy(() -> off.remove(plugin, item, "glow"))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Glintwork.remove");
+
+        assertThat(item.data().snapshot()).isEqualTo(before);
+        assertThat(log).isEmpty();
+        assertThat(off.check(item, "viper", 2, admin).allowed()).isTrue();
     }
 }

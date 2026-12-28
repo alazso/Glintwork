@@ -13,13 +13,17 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.api.ActiveEnchantments;
+import so.alaz.glintwork.api.ChangeResult;
+import so.alaz.glintwork.api.ChangeStatus;
 import so.alaz.glintwork.api.EnchantmentInfo;
 import so.alaz.glintwork.api.Glintwork;
 import so.alaz.glintwork.api.InactiveReason;
@@ -27,12 +31,15 @@ import so.alaz.glintwork.api.ItemSource;
 import so.alaz.glintwork.api.SlotEnchantment;
 import so.alaz.glintwork.api.StoredEnchantment;
 import so.alaz.glintwork.api.StoredEnchantments;
+import so.alaz.glintwork.api.Verdict;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.item.Applicant;
 import so.alaz.glintwork.item.ItemAccess;
+import so.alaz.glintwork.item.ItemEnchanter;
 import so.alaz.glintwork.item.ItemView;
 import so.alaz.glintwork.item.StoredEnchant;
 
@@ -41,6 +48,7 @@ public final class GlintworkService implements Glintwork {
 
     private final String version;
     private final ItemAccess items;
+    private final ItemEnchanter enchanter;
     private final Supplier<EnchantmentRegistry> registry;
     private final Function<String, Component> names;
     private final Function<String, Component> descriptions;
@@ -54,7 +62,8 @@ public final class GlintworkService implements Glintwork {
 
     /**
      * @param version the version of the plugin
-     * @param items reads item state
+     * @param items reads and writes item state
+     * @param enchanter puts enchantments on items through the rules
      * @param registry gives the enchantments in effect
      * @param names gives the name of an enchantment in the server language, callable from any thread
      * @param descriptions gives what an enchantment does in the server language, callable from any thread
@@ -64,12 +73,14 @@ public final class GlintworkService implements Glintwork {
      * @param natural gives the slot an item type is worn or held in by itself, or {@code null} for none
      * @param threads the thread checks
      */
-    public GlintworkService(String version, ItemAccess items, Supplier<EnchantmentRegistry> registry,
-                            Function<String, Component> names, Function<String, Component> descriptions,
-                            BooleanSupplier standby, BiPredicate<LivingEntity, String> denied, BooleanSupplier mobs,
+    public GlintworkService(String version, ItemAccess items, ItemEnchanter enchanter,
+                            Supplier<EnchantmentRegistry> registry, Function<String, Component> names,
+                            Function<String, Component> descriptions, BooleanSupplier standby,
+                            BiPredicate<LivingEntity, String> denied, BooleanSupplier mobs,
                             Function<ItemStack, @Nullable Slot> natural, Threads threads) {
         this.version = Objects.requireNonNull(version, "version");
         this.items = Objects.requireNonNull(items, "items");
+        this.enchanter = Objects.requireNonNull(enchanter, "enchanter");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.names = Objects.requireNonNull(names, "names");
         this.descriptions = Objects.requireNonNull(descriptions, "descriptions");
@@ -150,6 +161,71 @@ public final class GlintworkService implements Glintwork {
     public List<EnchantmentInfo> enchantments() {
         open();
         return infos().all();
+    }
+
+    @Override
+    public Verdict check(@Nullable ItemStack item, String id, int level, CommandSender applicant) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(applicant, "applicant");
+        open();
+        return Snapshots.Policy.of(enchanter.check(item, id, level, Applicant.of(applicant)));
+    }
+
+    @Override
+    public ChangeResult apply(Plugin caller, ItemStack item, String id, int level, CommandSender applicant,
+                              boolean bypass) {
+        Objects.requireNonNull(caller, "caller");
+        Objects.requireNonNull(item, "item");
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(applicant, "applicant");
+        open();
+        tick("Glintwork.apply");
+        Applicant asked = Applicant.named(caller.getName() + " for " + applicant.getName(), applicant);
+        ItemEnchanter.Result result = enchanter.change(item, id, level, asked, bypass);
+        so.alaz.glintwork.item.Verdict verdict = result.verdict();
+        return new Snapshots.Result(status(result.status()), verdict == null ? null : Snapshots.Policy.of(verdict));
+    }
+
+    @Override
+    public ChangeResult remove(Plugin caller, ItemStack item, String id) {
+        Objects.requireNonNull(caller, "caller");
+        Objects.requireNonNull(item, "item");
+        Objects.requireNonNull(id, "id");
+        open();
+        tick("Glintwork.remove");
+        if (item.isEmpty()) {
+            return new Snapshots.Result(ChangeStatus.NO_ITEM, null);
+        }
+        if (items.stoodDown()) {
+            return new Snapshots.Result(ChangeStatus.STANDBY, null);
+        }
+        if (!items.view(item).writable()) {
+            return new Snapshots.Result(ChangeStatus.NEWER_DATA, null);
+        }
+        ChangeStatus status = switch (items.edit(item, state -> state.without(id))) {
+            case CHANGED -> ChangeStatus.CHANGED;
+            case UNCHANGED -> ChangeStatus.UNCHANGED;
+            // Standby turned on, or the data changed, between the checks above and the write.
+            case REFUSED -> items.stoodDown() ? ChangeStatus.STANDBY : ChangeStatus.NEWER_DATA;
+        };
+        return new Snapshots.Result(status, null);
+    }
+
+    private void tick(String method) {
+        if (!threads.tick().getAsBoolean()) {
+            throw new IllegalStateException(method + " must be called on a server tick thread");
+        }
+    }
+
+    private static ChangeStatus status(ItemEnchanter.Status status) {
+        return switch (status) {
+            case CHANGED -> ChangeStatus.CHANGED;
+            case UNCHANGED -> ChangeStatus.UNCHANGED;
+            case REFUSED -> ChangeStatus.REFUSED;
+            case NO_ITEM -> ChangeStatus.NO_ITEM;
+            case STANDBY -> ChangeStatus.STANDBY;
+            case NEWER -> ChangeStatus.NEWER_DATA;
+        };
     }
 
     private void open() {

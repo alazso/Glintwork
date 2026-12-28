@@ -7,13 +7,18 @@ import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
+import so.alaz.glintwork.api.ChangeResult;
 import so.alaz.glintwork.api.EnchantmentInfo;
 import so.alaz.glintwork.api.Glintwork;
 import so.alaz.glintwork.api.InactiveReason;
 import so.alaz.glintwork.api.SlotEnchantment;
 
-/** /disenchant: lists the Glintwork enchantments of the held item, each with whether it acts and why not. */
+/**
+ * {@code /disenchant} lists the Glintwork enchantments of the held item, each with whether it acts and why not, and
+ * {@code /disenchant remove <id>} takes one off and pays its level back in experience levels.
+ */
 final class DisenchantCommand implements BasicCommand {
 
     private final Plugin plugin;
@@ -42,8 +47,10 @@ final class DisenchantCommand implements BasicCommand {
     private void run(Player player, String[] args) {
         if (args.length == 0) {
             list(player);
+        } else if (args.length == 2 && args[0].equals("remove")) {
+            remove(player, args[1]);
         } else {
-            player.sendMessage(Component.text("/disenchant"));
+            player.sendMessage(Component.text("/disenchant [remove <id>]"));
         }
     }
 
@@ -60,5 +67,18 @@ final class DisenchantCommand implements BasicCommand {
             String state = reason == null ? "active" : "inactive: " + reason.name().toLowerCase(Locale.ROOT);
             player.sendMessage(name.append(Component.text(" " + enchantment.level() + ", " + state)));
         }
+    }
+
+    private void remove(Player player, String id) {
+        ItemStack item = player.getInventory().getItemInMainHand();
+        int level = glintwork.stored(item).level(id);
+        ChangeResult result = glintwork.remove(plugin, item, id);
+        if (!result.changed()) {
+            player.sendMessage(Component.text("Nothing was removed: " + result.status() + "."));
+            return;
+        }
+        player.getInventory().setItemInMainHand(item);
+        player.giveExpLevels(level);
+        player.sendMessage(Component.text("Removed " + id + " " + level + " for " + level + " levels."));
     }
 }

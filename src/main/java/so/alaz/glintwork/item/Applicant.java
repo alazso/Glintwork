@@ -68,6 +68,16 @@ public interface Applicant {
     }
 
     /**
+     * {@code sender} under another name for the log, such as {@code Example for Steve}: the permissions and the
+     * granted permissions of {@code sender}, as {@link #of(CommandSender)} reads them. Call it on a thread that may
+     * read the permissions of the sender.
+     */
+    static Applicant named(String name, CommandSender sender) {
+        Applicant own = of(sender);
+        return of(name, own::has, own::granted);
+    }
+
+    /**
      * {@code sender} as an applicant on an item {@code holder} holds: the name and the permissions of
      * {@code sender}, and the permissions with the value true of {@code holder}, so that the limit numbers are
      * those of the holder. Call it on a thread that may read the permissions of both.
