@@ -842,11 +842,24 @@ class ShippedDocsTest {
     void theConfigSaysAFillWithoutAPlayerGivesNothingAndIdleAnglersDoNotRoll() throws IOException {
         String text = comments("src/main/resources/config.yml");
 
-        assertThat(text).contains("Vanilla ways to find Glintwork books: the enchanting table, chests and fishing.")
+        assertThat(text).contains("Vanilla ways to find Glintwork books: the enchanting table, chests, fishing and"
+                + " librarian trades.")
             .contains("A fill without a player, such as by a hopper or by breaking the chest, gives nothing")
             .contains("Each container rolls once. refills:").contains("plugin-fills:")
             .contains("a player who has not turned the view for longer, such as at an AFK fish farm, does not roll")
             .contains("0s turns that check off").contains("Double Catch never doubles the book.");
+    }
+
+    @Test
+    void theConfigSaysNoviceTradesNeverChangeAndDiscountsAreOff() throws IOException {
+        String text = comments("src/main/resources/config.yml");
+
+        assertThat(text).contains("Novice trades, the ones a new lectern rerolls, never change at min-level 2.")
+            .contains("discounts: whether curing a zombie villager and Hero of the Village lower its price.")
+            .contains("Trades from before stay as they are.")
+            .contains("A player without the permission cannot take a Glintwork book from a villager trade");
+        assertThat(YamlConfiguration.loadConfiguration(Path.of("src/main/resources/config.yml").toFile())
+            .getBoolean("acquisition.trades.discounts", true)).isFalse();
     }
 
     /** The description of the enchantment {@code id} in the shipped English language file. */

@@ -145,6 +145,16 @@ All notable changes to Glintwork are documented here. The format follows
   the book. The permissions are `glintwork.player.acquisition.loot` and
   `glintwork.player.acquisition.fishing`, which every player has, and `/glintwork validate`
   warns about an item of `replaces` the server does not know.
+- Librarians can sell Glintwork lost books, off by default. With
+  `acquisition.trades.enabled: true`, a librarian of level 2 or more that gets a new
+  enchanted book trade has a 10% chance to sell a lost book in its place, for the price of
+  the vanilla trade and 4 times before it restocks. `gives: book` sells an enchantment book
+  instead, and `min-level` and `max-uses` set the lowest level and the uses. At the default
+  `min-level: 2`, novice trades never change, so a lectern reroll gives nothing, and curing
+  or Hero of the Village does not lower the price while `discounts` is false. Trades from
+  before stay as they are. A player without `glintwork.player.acquisition.trades`, which
+  every player has, cannot take a Glintwork book from a villager trade. New texts in
+  `lang/en.yml` are added to an existing file.
 
 ### Changed
 - `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"

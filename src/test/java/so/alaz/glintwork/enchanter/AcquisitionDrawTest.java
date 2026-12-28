@@ -206,7 +206,7 @@ class AcquisitionDrawTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"ENCHANTING_TABLE, 500", "LOOT, 500", "FISHING, 50"})
+    @CsvSource({"ENCHANTING_TABLE, 500", "LOOT, 500", "FISHING, 50", "TRADES, 1000"})
     void aMillionSeededRollsOfEachShippedSourceLandWithinFiveStandardErrors(AcquisitionSource source,
                                                                             int hundredths) {
         Map<String, Integer> weights = AcquisitionSettings.DEFAULTS.common(source).weights();

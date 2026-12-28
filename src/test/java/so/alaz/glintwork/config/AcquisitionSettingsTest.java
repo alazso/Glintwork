@@ -24,6 +24,7 @@ import so.alaz.glintwork.config.AcquisitionSettings.Gives;
 import so.alaz.glintwork.config.AcquisitionSettings.Loot;
 import so.alaz.glintwork.config.AcquisitionSettings.LootLine;
 import so.alaz.glintwork.config.AcquisitionSettings.Table;
+import so.alaz.glintwork.config.AcquisitionSettings.Trades;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
 import so.alaz.taffy.config.StrictYaml;
@@ -36,6 +37,7 @@ class AcquisitionSettingsTest {
     private static final String TABLE = "acquisition.enchanting-table";
     private static final String LOOT = "acquisition.loot";
     private static final String FISHING = "acquisition.fishing";
+    private static final String TRADES = "acquisition.trades";
     private static final Set<String> ITEMS = Set.of("cod", "salmon", "pufferfish", "tropical_fish", "stick");
     private static final Set<String> CATEGORIES = Set.of("common", "rare", "legendary", "mythical", "glintwork");
 
@@ -57,13 +59,18 @@ class AcquisitionSettingsTest {
         return "acquisition:\n  fishing: {" + keys + "}\n";
     }
 
+    private static String trades(String keys) {
+        return "acquisition:\n  trades: {" + keys + "}\n";
+    }
+
     private List<ConfigProblem> errors(String text) {
         return catchThrowableOfType(ConfigLoadException.class, () -> read(text)).problems();
     }
 
     private static AcquisitionSettings on(Map<String, Integer> weights) {
         return new AcquisitionSettings(new Table(new Common(true, Gives.ENCHANTMENT, WorldMatcher.of(List.of("*")),
-            weights), 500, 30), AcquisitionSettings.DEFAULTS.loot(), AcquisitionSettings.DEFAULTS.fishing());
+            weights), 500, 30), AcquisitionSettings.DEFAULTS.loot(), AcquisitionSettings.DEFAULTS.fishing(),
+            AcquisitionSettings.DEFAULTS.trades());
     }
 
     private static AcquisitionSettings fishingOn(List<String> replaces) {
@@ -71,7 +78,7 @@ class AcquisitionSettingsTest {
         Fishing fishing = defaults.fishing();
         return new AcquisitionSettings(defaults.table(), defaults.loot(), new Fishing(new Common(true, Gives.BOOK,
             fishing.common().worlds(), AcquisitionSettings.WEIGHTS), fishing.chance(), fishing.openWaterOnly(),
-            fishing.turnedWithin(), replaces));
+            fishing.turnedWithin(), replaces), defaults.trades());
     }
 
     @Test
@@ -85,13 +92,15 @@ class AcquisitionSettingsTest {
         AcquisitionSettings shipped = Settings.read(yaml, "config.yml", warnings::add).acquisition();
 
         assertThat(yaml.getConfigurationSection("acquisition").getKeys(false))
-            .containsExactly("enchanting-table", "loot", "fishing");
+            .containsExactly("enchanting-table", "loot", "fishing", "trades");
         assertThat(yaml.getConfigurationSection(TABLE).getKeys(false))
             .containsExactly("enabled", "chance", "min-cost", "gives", "worlds", "weights");
         assertThat(yaml.getConfigurationSection(LOOT).getKeys(false))
             .containsExactly("enabled", "gives", "refills", "plugin-fills", "worlds", "tables", "weights");
         assertThat(yaml.getConfigurationSection(FISHING).getKeys(false)).containsExactly("enabled", "chance", "gives",
             "open-water-only", "turned-within", "replaces", "worlds", "weights");
+        assertThat(yaml.getConfigurationSection(TRADES).getKeys(false)).containsExactly("enabled", "chance",
+            "min-level", "gives", "max-uses", "discounts", "worlds", "weights");
         assertThat(shipped).isEqualTo(AcquisitionSettings.DEFAULTS);
         assertThat(warnings).isEmpty();
         for (AcquisitionSource source : AcquisitionSource.values()) {
@@ -118,6 +127,13 @@ class AcquisitionSettingsTest {
         assertThat(fishing.openWaterOnly()).isTrue();
         assertThat(fishing.turnedWithin()).isEqualTo(Duration.ofMinutes(5));
         assertThat(fishing.replaces()).containsExactly("cod", "salmon", "pufferfish", "tropical_fish");
+        Trades trades = AcquisitionSettings.DEFAULTS.trades();
+        assertThat(trades.common()).isEqualTo(new Common(false, Gives.LOST_BOOK, WorldMatcher.of(List.of("*")),
+            AcquisitionSettings.WEIGHTS));
+        assertThat(trades.chance()).isEqualTo(1000);
+        assertThat(trades.minLevel()).isEqualTo(2);
+        assertThat(trades.maxUses()).isEqualTo(4);
+        assertThat(trades.discounts()).isFalse();
     }
 
     @Test
@@ -211,7 +227,8 @@ class AcquisitionSettingsTest {
     void anUnknownSourceOrKeyWarnsWithTheClosestName() throws Exception {
         AcquisitionSettings settings = read("acquisition:\n  enchanting-tabel: {enabled: true}\n"
             + "  enchanting-table: {chanse: 5}\n  anvil: {enabled: true}\n  fishin: {enabled: true}\n"
-            + "  loot: {refils: true}\n  fishing: {turned-with: 5m}\n");
+            + "  loot: {refils: true}\n  fishing: {turned-with: 5m}\n  trade: {enabled: true}\n"
+            + "  trades: {max-use: 4}\n");
 
         assertThat(settings).isEqualTo(AcquisitionSettings.DEFAULTS);
         assertThat(warnings).containsExactly(
@@ -219,10 +236,12 @@ class AcquisitionSettingsTest {
                 + " remove it.",
             "acquisition.anvil is not a source, so it is left out; remove it.",
             "acquisition.fishin is not a source, so it is left out; rename it to fishing, or remove it.",
+            "acquisition.trade is not a source, so it is left out; rename it to trades, or remove it.",
             TABLE + ".chanse is not a key of enchanting-table, so it is left out; rename it to chance, or remove it.",
             LOOT + ".refils is not a key of loot, so it is left out; rename it to refills, or remove it.",
             FISHING + ".turned-with is not a key of fishing, so it is left out; rename it to turned-within, or"
-                + " remove it.");
+                + " remove it.",
+            TRADES + ".max-use is not a key of trades, so it is left out; rename it to max-uses, or remove it.");
     }
 
     @Test
@@ -419,12 +438,71 @@ class AcquisitionSettingsTest {
         AcquisitionSettings defaults = AcquisitionSettings.DEFAULTS;
         Loot loot = defaults.loot();
         AcquisitionSettings settings = new AcquisitionSettings(defaults.table(), new Loot(new Common(true, Gives.BOOK,
-            loot.common().worlds(), Map.of("legendry", 1)), false, false, loot.tables()), defaults.fishing());
+            loot.common().worlds(), Map.of("legendry", 1)), false, false, loot.tables()), defaults.fishing(),
+            defaults.trades());
 
         assertThat(settings.warnings(CATEGORIES, id -> true, ITEMS)).containsExactly(
             LOOT + ".weights.legendry names no category of categories.yml, so it is left out; rename it to"
                 + " legendary, or remove it.",
             LOOT + ".weights leaves no category with a weight above 0 and an enabled enchantment, so loot gives"
+                + " nothing; give such a category a weight above 0.");
+    }
+
+    @Test
+    void minLevelAndMaxUsesKeepTheirRangesAndOnlyTheTableGivesAnEnchantment() {
+        assertThat(errors(trades("min-level: 0"))).singleElement().extracting(ConfigProblem::message)
+            .isEqualTo(TRADES + ".min-level is 0, which is not a whole number from 1 to 5; set it to a whole number"
+                + " from 1 to 5.");
+        assertThat(errors(trades("min-level: 6"))).extracting(ConfigProblem::path)
+            .containsExactly(TRADES + ".min-level");
+        assertThat(errors(trades("max-uses: 0"))).singleElement().extracting(ConfigProblem::message)
+            .isEqualTo(TRADES + ".max-uses is 0, which is not a whole number from 1 to 64; set it to a whole number"
+                + " from 1 to 64.");
+        assertThat(errors(trades("max-uses: 65"))).extracting(ConfigProblem::path)
+            .containsExactly(TRADES + ".max-uses");
+        assertThat(errors(trades("gives: enchantment"))).singleElement().extracting(ConfigProblem::message)
+            .isEqualTo(TRADES + ".gives is \"enchantment\", which is not what trades gives; use one of: book,"
+                + " lost-book.");
+        assertThat(errors(trades("gives: lost_book"))).singleElement().extracting(ConfigProblem::message)
+            .isEqualTo(TRADES + ".gives is \"lost_book\", which is not what trades gives; use lost-book.");
+        assertThat(errors(trades("discounts: \"no\", chance: 101"))).extracting(ConfigProblem::path)
+            .containsExactly(TRADES + ".chance", TRADES + ".discounts");
+    }
+
+    @Test
+    void theKeysOfTradesAreReadAndATradeSourceThatIsOnWithChanceZeroWarns() throws Exception {
+        AcquisitionSettings settings = read(trades("enabled: true, chance: 2.5, min-level: 1, gives: book,"
+            + " max-uses: 64, discounts: true, worlds: [survival], weights: {rare: 1}"));
+
+        assertThat(settings.trades()).isEqualTo(new Trades(new Common(true, Gives.BOOK,
+            WorldMatcher.of(List.of("survival")), Map.of("rare", 1)), 250, 1, 64, true));
+        assertThat(settings.common(AcquisitionSource.TRADES)).isSameAs(settings.trades().common());
+        assertThat(read(trades("min-level: 5, max-uses: 1")).trades()).satisfies(trades -> {
+            assertThat(trades.minLevel()).isEqualTo(5);
+            assertThat(trades.maxUses()).isEqualTo(1);
+        });
+        assertThat(warnings).isEmpty();
+
+        read(trades("enabled: true, chance: 0"));
+
+        assertThat(warnings).containsExactly(TRADES + ".chance is 0 while enabled is true, so trades never gives"
+            + " anything; set a chance above 0, or set enabled to false.");
+        assertThat(errors("acquisition: {trades: true}\n")).singleElement().extracting(ConfigProblem::message)
+            .isEqualTo(TRADES + " is true, which is not a section; write enabled and the other keys beneath it.");
+    }
+
+    @Test
+    void theWarningsOfTradesNameItsOwnWeights() {
+        AcquisitionSettings defaults = AcquisitionSettings.DEFAULTS;
+        Trades trades = defaults.trades();
+        AcquisitionSettings settings = new AcquisitionSettings(defaults.table(), defaults.loot(), defaults.fishing(),
+            new Trades(new Common(true, Gives.LOST_BOOK, trades.common().worlds(), Map.of("mythical", 1)),
+                trades.chance(), trades.minLevel(), trades.maxUses(), trades.discounts()));
+
+        assertThat(settings.warnings(CATEGORIES, id -> !id.equals("mythical"), ITEMS)).containsExactly(
+            TRADES + ".weights.mythical names a category with no enabled enchantment, so it is left out and the"
+                + " others keep their shares; enable an enchantment of mythical, or set its weight to 0.",
+            TRADES + ".weights leaves no category with a weight above 0 and an enabled enchantment, so trades gives"
                 + " nothing; give such a category a weight above 0.");
     }
 
@@ -442,6 +520,16 @@ class AcquisitionSettingsTest {
             true, Duration.ZERO, List.of()));
         assertThatIllegalArgumentException().isThrownBy(() -> new Fishing(common, 50, true, Duration.ofSeconds(-1),
             List.of()));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Trades(common, chance > 0 ? -chance : 10_001, 2,
+            4, false));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 4", "6, 4", "2, 0", "2, 65"})
+    void theTradesKeepTheirLevelAndUses(int minLevel, int maxUses) {
+        Common common = AcquisitionSettings.DEFAULTS.trades().common();
+
+        assertThatIllegalArgumentException().isThrownBy(() -> new Trades(common, 1000, minLevel, maxUses, false));
     }
 
     @Test
@@ -460,5 +548,9 @@ class AcquisitionSettingsTest {
         assertThat(AcquisitionSource.FISHING.permission()).isEqualTo("glintwork.player.acquisition.fishing");
         assertThat(AcquisitionSource.FISHING.title()).isEqualTo("Fishing");
         assertThat(AcquisitionSource.of("fishing")).contains(AcquisitionSource.FISHING);
+        assertThat(AcquisitionSource.TRADES.path()).isEqualTo(TRADES);
+        assertThat(AcquisitionSource.TRADES.permission()).isEqualTo("glintwork.player.acquisition.trades");
+        assertThat(AcquisitionSource.TRADES.title()).isEqualTo("Librarian trades");
+        assertThat(AcquisitionSource.of("trades")).contains(AcquisitionSource.TRADES);
     }
 }

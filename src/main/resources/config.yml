@@ -232,10 +232,11 @@ shop:
     protection-crystal: {enabled: true, cost: 40, currency: xp_levels}
     scrambler: {enabled: true, cost: 25, currency: xp_levels}
 
-# Vanilla ways to find Glintwork books: the enchanting table, chests and fishing. Every source is off until you set
-# its enabled to true, and a config.yml without this section has every source off. Each source asks for its own
-# permission, glintwork.player.acquisition.<source> with the name of the source below, which every player has unless
-# you take it away. No source gives anything while CrazyEnchantments is on the server. The keys the sources share:
+# Vanilla ways to find Glintwork books: the enchanting table, chests, fishing and librarian trades. Every source
+# is off until you set its enabled to true, and a config.yml without this section has every source off. Each
+# source asks for its own permission, glintwork.player.acquisition.<source> with the name of the source below,
+# which every player has unless you take it away. No source gives anything while CrazyEnchantments is on the
+# server. The keys the sources share:
 #   chance:  the percent chance of one roll, 0 to 100 with at most two decimals; 0.5 is one roll in 200
 #   gives:   book, an enchantment book whose level, success and destroy are drawn as the shop draws them, or
 #            lost-book, a lost book of the category
@@ -289,6 +290,21 @@ acquisition:
     open-water-only: true
     turned-within: 5m
     replaces: [cod, salmon, pufferfish, tropical_fish]
+    worlds: ["*"]
+    weights: {common: 60, rare: 25, legendary: 9, mythical: 1, glintwork: 5}
+  # Librarian trades: one roll each time a librarian of level min-level or higher (1 novice to 5 master) gets a
+  # new enchanted book trade, and the trade then sells what gives names in place of the vanilla book, for the
+  # same price. Novice trades, the ones a new lectern rerolls, never change at min-level 2. max-uses: how many times
+  # the trade sells before the librarian restocks at its lectern. discounts: whether curing a zombie villager and
+  # Hero of the Village lower its price. Trades from before stay as they are. A player without the permission
+  # cannot take a Glintwork book from a villager trade, also from one made while this was on.
+  trades:
+    enabled: false
+    chance: 10
+    min-level: 2
+    gives: lost-book
+    max-uses: 4
+    discounts: false
     worlds: ["*"]
     weights: {common: 60, rare: 25, legendary: 9, mythical: 1, glintwork: 5}
 

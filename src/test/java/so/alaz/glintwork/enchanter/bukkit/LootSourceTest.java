@@ -129,7 +129,7 @@ class LootSourceTest {
         AcquisitionSettings defaults = AcquisitionSettings.DEFAULTS;
         return new AcquisitionSettings(defaults.table(), new Loot(new Common(true, gives,
             WorldMatcher.of(List.of(worlds)), AcquisitionSettings.WEIGHTS), refills, pluginFills, tables),
-            defaults.fishing());
+            defaults.fishing(), defaults.trades());
     }
 
     private static List<LootLine> everyTable(int chance) {
@@ -434,7 +434,7 @@ class LootSourceTest {
         AcquisitionSettings defaults = AcquisitionSettings.DEFAULTS;
         settings = new AcquisitionSettings(defaults.table(), new Loot(new Common(true, Gives.BOOK,
             WorldMatcher.of(List.of("*")), Map.of("epic", 3)), false, false,
-            everyTable(AcquisitionSettings.WHOLE)), defaults.fishing());
+            everyTable(AcquisitionSettings.WHOLE)), defaults.fishing(), defaults.trades());
         Fill fill = new Fill("minecraft:" + DUNGEON, 27, bread);
 
         source(scripted()).onFill(fill.event);

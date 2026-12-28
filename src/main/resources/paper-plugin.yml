@@ -165,6 +165,7 @@ permissions:
       glintwork.player.acquisition.enchanting-table: true
       glintwork.player.acquisition.loot: true
       glintwork.player.acquisition.fishing: true
+      glintwork.player.acquisition.trades: true
   glintwork.player.help:
     description: Lets /glintwork help list the subcommands the sender may use.
     default: true
@@ -212,6 +213,9 @@ permissions:
     default: true
   glintwork.player.acquisition.fishing:
     description: Lets a player fish up Glintwork books while acquisition.fishing is on.
+    default: true
+  glintwork.player.acquisition.trades:
+    description: Lets a player buy Glintwork books from villagers, also from trades made while acquisition.trades was on.
     default: true
   glintwork.bypass.policy:
     description: Lets an admin command put an enchantment on an item against the rules. Each use is logged.
