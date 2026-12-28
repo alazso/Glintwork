@@ -1,0 +1,217 @@
+package so.alaz.glintwork.service;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import net.kyori.adventure.text.Component;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.api.ActiveEnchantments;
+import so.alaz.glintwork.api.EnchantmentInfo;
+import so.alaz.glintwork.api.Glintwork;
+import so.alaz.glintwork.api.InactiveReason;
+import so.alaz.glintwork.api.ItemSource;
+import so.alaz.glintwork.api.SlotEnchantment;
+import so.alaz.glintwork.api.StoredEnchantment;
+import so.alaz.glintwork.api.StoredEnchantments;
+import so.alaz.glintwork.command.Reports;
+import so.alaz.glintwork.definition.EnchantmentDefinition;
+import so.alaz.glintwork.definition.EnchantmentRegistry;
+import so.alaz.glintwork.definition.Slot;
+import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.item.ItemAccess;
+import so.alaz.glintwork.item.ItemView;
+import so.alaz.glintwork.item.StoredEnchant;
+
+/** The Glintwork API as the plugin registers it with the services manager. Thread rules as {@link Glintwork} says. */
+public final class GlintworkService implements Glintwork {
+
+    private final String version;
+    private final ItemAccess items;
+    private final Supplier<EnchantmentRegistry> registry;
+    private final Function<String, Component> names;
+    private final Function<String, Component> descriptions;
+    private final BooleanSupplier standby;
+    private final BiPredicate<LivingEntity, String> denied;
+    private final BooleanSupplier mobs;
+    private final Function<ItemStack, @Nullable Slot> natural;
+    private final Threads threads;
+    private volatile boolean closed;
+    private volatile @Nullable Infos infos;
+
+    /**
+     * @param version the version of the plugin
+     * @param items reads item state
+     * @param registry gives the enchantments in effect
+     * @param names gives the name of an enchantment in the server language, callable from any thread
+     * @param descriptions gives what an enchantment does in the server language, callable from any thread
+     * @param standby whether Glintwork stands by
+     * @param denied whether an entity has the deny permission of an enchantment
+     * @param mobs whether entities other than players use enchantments
+     * @param natural gives the slot an item type is worn or held in by itself, or {@code null} for none
+     * @param threads the thread checks
+     */
+    public GlintworkService(String version, ItemAccess items, Supplier<EnchantmentRegistry> registry,
+                            Function<String, Component> names, Function<String, Component> descriptions,
+                            BooleanSupplier standby, BiPredicate<LivingEntity, String> denied, BooleanSupplier mobs,
+                            Function<ItemStack, @Nullable Slot> natural, Threads threads) {
+        this.version = Objects.requireNonNull(version, "version");
+        this.items = Objects.requireNonNull(items, "items");
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.names = Objects.requireNonNull(names, "names");
+        this.descriptions = Objects.requireNonNull(descriptions, "descriptions");
+        this.standby = Objects.requireNonNull(standby, "standby");
+        this.denied = Objects.requireNonNull(denied, "denied");
+        this.mobs = Objects.requireNonNull(mobs, "mobs");
+        this.natural = Objects.requireNonNull(natural, "natural");
+        this.threads = Objects.requireNonNull(threads, "threads");
+    }
+
+    /** Ends the service: every method throws from now on. */
+    public void close() {
+        closed = true;
+    }
+
+    @Override
+    public String version() {
+        open();
+        return version;
+    }
+
+    @Override
+    public boolean standby() {
+        open();
+        return standby.getAsBoolean();
+    }
+
+    @Override
+    public StoredEnchantments stored(@Nullable ItemStack item) {
+        open();
+        ItemView view = items.view(item);
+        Infos now = infos();
+        List<StoredEnchantment> entries = new ArrayList<>();
+        for (StoredEnchant stored : StoredEnchant.of(view.state(), now.registry())) {
+            entries.add(new Snapshots.Entry(stored.id(), stored.level(), now.byId().get(stored.id())));
+        }
+        return new Snapshots.Stored(entries, source(view.source()));
+    }
+
+    @Override
+    public ActiveEnchantments active(LivingEntity holder) {
+        Objects.requireNonNull(holder, "holder");
+        open();
+        if (!threads.owns().test(holder)) {
+            throw new IllegalStateException("Glintwork.active must be called on the thread that owns the holder");
+        }
+        EntityEquipment equipment = holder.getEquipment();
+        if (equipment == null) {
+            return new Snapshots.Active(List.of());
+        }
+        Infos now = infos();
+        boolean standing = standby.getAsBoolean();
+        boolean mobsOff = !(holder instanceof Player) && !mobs.getAsBoolean();
+        List<SlotEnchantment> entries = new ArrayList<>();
+        for (Slot slot : Slot.values()) {
+            EquipmentSlot bukkit = EquipmentReader.bukkit(slot);
+            ItemStack item = equipment.getItem(bukkit);
+            if (item == null || item.isEmpty()) {
+                continue;
+            }
+            Slot worn = natural.apply(item);
+            for (StoredEnchant stored : StoredEnchant.of(items.view(item).state(), now.registry())) {
+                entries.add(new Snapshots.InSlot(bukkit, stored.id(), stored.level(), now.byId().get(stored.id()),
+                    reason(stored, slot, worn, holder, standing, mobsOff)));
+            }
+        }
+        return new Snapshots.Active(entries);
+    }
+
+    @Override
+    public Optional<EnchantmentInfo> enchantment(String id) {
+        Objects.requireNonNull(id, "id");
+        open();
+        return Optional.ofNullable(infos().byId().get(id));
+    }
+
+    @Override
+    public List<EnchantmentInfo> enchantments() {
+        open();
+        return infos().all();
+    }
+
+    private void open() {
+        if (closed) {
+            throw new IllegalStateException("Glintwork is disabled");
+        }
+    }
+
+    private @Nullable InactiveReason reason(StoredEnchant stored, Slot slot, @Nullable Slot worn,
+                                            LivingEntity holder, boolean standing, boolean mobsOff) {
+        if (standing) {
+            return InactiveReason.STANDBY;
+        }
+        return switch (Reports.standing(stored, slot, worn, denied.test(holder, stored.id()))) {
+            case UNKNOWN -> InactiveReason.UNKNOWN;
+            case DISABLED -> InactiveReason.DISABLED;
+            case WRONG_SLOT -> mobsOff ? InactiveReason.MOBS_OFF : InactiveReason.WRONG_SLOT;
+            case DENIED -> mobsOff ? InactiveReason.MOBS_OFF : InactiveReason.DENIED;
+            case ACTIVE -> mobsOff ? InactiveReason.MOBS_OFF : null;
+        };
+    }
+
+    private static ItemSource source(ItemView.Source source) {
+        return switch (source) {
+            case NONE -> ItemSource.NONE;
+            case GLINTWORK -> ItemSource.GLINTWORK;
+            case FOREIGN -> ItemSource.FOREIGN;
+            case NEWER -> ItemSource.NEWER;
+        };
+    }
+
+    /**
+     * The infos of the registry in effect. They are built again only when the registry is another object; two threads
+     * that build at once build equal values.
+     */
+    private Infos infos() {
+        EnchantmentRegistry current = registry.get();
+        Infos held = infos;
+        if (held != null && held.registry() == current) {
+            return held;
+        }
+        Map<String, EnchantmentInfo> byId = new LinkedHashMap<>();
+        for (EnchantmentDefinition definition : current.all()) {
+            byId.put(definition.id(), info(definition, current));
+        }
+        Infos built = new Infos(current, Collections.unmodifiableMap(byId), List.copyOf(byId.values()));
+        infos = built;
+        return built;
+    }
+
+    private EnchantmentInfo info(EnchantmentDefinition definition, EnchantmentRegistry current) {
+        return new Snapshots.Info(definition.id(), definition.enabled(), definition.maxLevel(), definition.groups(),
+            definition.slots().stream().map(EquipmentReader::bukkit).collect(Collectors.toSet()),
+            definition.categories(), current.conflictsOf(definition.id()), names, descriptions);
+    }
+
+    /**
+     * The infos of one registry.
+     *
+     * @param byId each info by its id, in the order of the ids
+     * @param all every info, in the order of the ids
+     */
+    private record Infos(EnchantmentRegistry registry, Map<String, EnchantmentInfo> byId, List<EnchantmentInfo> all) {
+    }
+}

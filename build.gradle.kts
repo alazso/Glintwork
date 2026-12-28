@@ -35,6 +35,11 @@ dependencies {
     testRuntimeOnly("org.apache.logging.log4j:log4j-core:2.25.2")
 }
 
+// The API's sources are compiled against the Paper floor with the plugin's.
+tasks.named<JavaCompile>("compileAgainstPaperFloor") {
+    source(layout.projectDirectory.dir("glintwork-api/src/main/java"))
+}
+
 coverage {
     exclusions.addAll("**/GlintworkPlugin.class", "**/ServerMaterials.class", "**/ItemAccess*.class", "**/ItemPresenter.class", "**/ItemEnchanter*.class", "**/BookItems*.class", "**/BookListener.class", "**/StationListener.class", "**/TokenUseListener.class", "**/LostBookItems.class", "**/HandOpenListener*.class", "**/DustItems.class", "**/DustListener*.class", "**/ScrollItems.class", "**/ScrollListener*.class", "**/ScramblerItems.class", "**/XpBottleItems.class", "**/ScramblerListener*.class", "**/SlotCrystalItems.class", "**/SlotCrystalListener*.class", "**/ProtectionCrystalItems.class", "**/ProtectionCrystalListener*.class", "**/ProtectionCrystalDeathListener.class", "**/LostBookEffects.class", "**/TokenFeedListener.class", "**/GlintworkCommand.class", "**/engine/bukkit/**", "**/enchanter/bukkit/**", "**/hook/bukkit/**", "**/mechanic/bukkit/**", "**/drop/bukkit/**", "**/hook/EconomyHook.class", "**/hook/OwnedThreads.class", "**/hook/ServerXpBars.class", "**/hook/BukkitSlots*.class", "**/gui/ShopMenu*.class", "**/gui/ShopItemsMenu*.class", "**/gui/ScramblerMenu*.class", "**/gui/TinkererMenu*.class", "**/gui/TinkererReader.class", "**/gui/InfoMenu*.class", "**/gui/ShopLayouts.class", "**/gui/InfoLayouts.class", "**/gui/ShopMessenger.class", "**/gui/ShopOpener.class", "**/gui/ShopTableListener.class", "**/gui/BlacksmithMenu*.class", "**/gui/BlacksmithListener.class", "**/item/BlacksmithItems.class", "**/item/KitItems.class")
 }

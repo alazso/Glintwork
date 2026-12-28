@@ -316,6 +316,8 @@ import so.alaz.glintwork.mechanic.bukkit.FlightListener;
 import so.alaz.glintwork.mechanic.bukkit.MinedFaceLookup;
 import so.alaz.glintwork.mechanic.bukkit.RageListener;
 import so.alaz.glintwork.mechanic.bukkit.WearGuard;
+import so.alaz.glintwork.service.GlintworkService;
+import so.alaz.glintwork.service.Threads;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigLoader;
@@ -383,6 +385,7 @@ public final class GlintworkPlugin extends JavaPlugin {
     private Eligibility eligibility;
     private ItemEnchanter enchanter;
     private BookItems books;
+    private @Nullable GlintworkService service;
     private ConfigLoader configFile;
     private GlintworkCommand command;
     private RecentLog recentLog;
@@ -1171,7 +1174,10 @@ public final class GlintworkPlugin extends JavaPlugin {
             started.reportUnhandled(source, error);
         });
         String version = getPluginMeta().getVersion();
-        getServer().getServicesManager().register(Glintwork.class, () -> version, this, ServicePriority.Normal);
+        service = new GlintworkService(version, items, catalog::enchantments, books::name, books::description,
+            standby::active, deny, () -> settings.get().engine().mobs(), EquipmentReader::natural,
+            Threads.of(getServer()));
+        getServer().getServicesManager().register(Glintwork.class, service, this, ServicePriority.Normal);
     }
 
     /** The layout of each menu, from the menu files in effect. Taffy replaces every layout at a reload. */
@@ -1431,6 +1437,10 @@ public final class GlintworkPlugin extends JavaPlugin {
         }
         if (worn != null && scheduler != null && scheduler.mode() != Scheduler.Mode.FOLIA) {
             getServer().getOnlinePlayers().forEach(worn::clear);
+        }
+        GlintworkService api = service;
+        if (api != null) {
+            api.close();
         }
         getServer().getServicesManager().unregisterAll(this);
         if (recentLog != null) {
