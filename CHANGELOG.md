@@ -4,7 +4,7 @@ All notable changes to Glintwork are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows
 [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-28
 
 ### Added
 - Glass Breaker, an enchantment of the category `glintwork` for pickaxes and axes, with one
@@ -76,12 +76,12 @@ All notable changes to Glintwork are documented here. The format follows
   `enchantments/double_catch.yml`, `enchantments/ender_bane.yml`,
   `enchantments/extinguish.yml`, `enchantments/iron_stance.yml`,
   `enchantments/nether_bane.yml` and `enchantments/nightfall.yml` once, so a deleted file
-  stays deleted, and the plugin's entity groups while its `groups.yml` does not define them.
-  The shop sells the eight where `menus/shop.yml` sells `glintwork`. Cure, Extinguish, Iron
-  Stance and Nightfall each show a line above the hotbar when they act, such as
-  `Cure cleanses you`; the text is in the file, and deleting its `message` line, for Iron
-  Stance its second trigger, shows none. New texts in `lang/en.yml` are added to an existing
-  file.
+  stays deleted, and the plugin's entity groups while its `groups.yml` does not define them,
+  which the server log names at each start. The shop sells the eight where `menus/shop.yml`
+  sells `glintwork`. Cure, Extinguish, Iron Stance and Nightfall each show a line above the
+  hotbar when they act, such as `Cure cleanses you`; the text is in the file, and deleting
+  its `message` line, for Iron Stance its second trigger, shows none. New texts in
+  `lang/en.yml` are added to an existing file.
 - For definition files: the section `entity-groups` of `groups.yml`, whose groups hold entity
   types under `types`, entity type tags under `tags`, other entity groups under `include` and
   types taken out under `exclude`; the condition `entity_group`, which holds when the target
@@ -105,11 +105,14 @@ All notable changes to Glintwork are documented here. The format follows
   or `enchantments/treefeller.yml`. A value goes to every effect of its kind in the file, over
   what the file holds, and every other key and comment stays; a missing file is not created. A
   value Glintwork cannot express, such as a `Break-Rage-On-Damage` of `false` or a world name
-  with `*`, is not imported, and the report says why. When regions are imported and both world
-  lists are left as CrazyEnchantments ships them, the report warns that `worlds` still lets the
-  wearer fly anywhere in the worlds it names. As for every key, a value equal to the
-  CrazyEnchantments default is left alone, and each file an apply changes is first copied to
-  `backups/import`. `Wings.Worlds.Blacklisted` is still not imported.
+  with `*`, is not imported, and the report says why. When `worlds` is imported while the
+  `enemy-radius` of the file is above 0, the report warns that an enemy within that radius
+  ends the flight in those worlds too, where in CrazyEnchantments none did. When regions are
+  imported and both world lists are left as CrazyEnchantments ships them, the report warns
+  that `worlds` still lets the wearer fly anywhere in the worlds it names. As for every key,
+  a value equal to the CrazyEnchantments default is left alone, and each file an apply
+  changes is first copied to `backups/import`. `Wings.Worlds.Blacklisted` is still not
+  imported.
 - Glintwork enchantments and books can come from the enchanting table, off by default. With
   `acquisition.enchanting-table.enabled: true` in `config.yml`, an enchant with the third
   button of the table, at a cost of 30 levels or more, has a 5% chance to also put one
@@ -135,12 +138,13 @@ All notable changes to Glintwork are documented here. The format follows
   table when a player opens it, and a trial chamber vault that rewards a player, may hold one
   book more: 5% for the tables under `minecraft:chests/`, 0% for village chests and the
   jungle temple dispenser, and each line of `tables` can set its own chance. A fill without a
-  player, such as by a hopper or by breaking the chest, a fill a plugin runs itself through
-  the loot table API, and a container without a free slot give nothing. Each container rolls
-  once: with `refills: true` it rolls again when it fills anew, by Paper's auto-replenish or
-  after a plugin puts its loot table back. With `acquisition.fishing.enabled: true`, a cod,
-  salmon, pufferfish or tropical fish reeled in from open water has a 0.5% chance to come up
-  as a book. A player who has not turned the view for 5 minutes, as at an AFK fish farm,
+  player, such as by a hopper or by breaking the chest, and a container without a free slot
+  give nothing, and a fill a plugin runs itself through the loot table API rolls only with
+  `plugin-fills: true`. Each container rolls once: with `refills: true` it rolls again when
+  it fills anew, by Paper's auto-replenish or after a plugin puts its loot table back. With
+  `acquisition.fishing.enabled: true`, a cod, salmon, pufferfish or tropical fish reeled in
+  from open water, or from any water with `open-water-only: false`, has a 0.5% chance to come
+  up as a book. A player who has not turned the view for 5 minutes, as at an AFK fish farm,
   does not roll, `turned-within: 0s` turns that check off, and Double Catch never doubles
   the book. The permissions are `glintwork.player.acquisition.loot` and
   `glintwork.player.acquisition.fishing`, which every player has, and `/glintwork validate`
@@ -155,12 +159,15 @@ All notable changes to Glintwork are documented here. The format follows
   before stay as they are. A player without `glintwork.player.acquisition.trades`, which
   every player has, cannot take a Glintwork book from a villager trade. New texts in
   `lang/en.yml` are added to an existing file.
-- Other plugins can read Glintwork enchantments through the Glintwork API: those an item
-  stores, and those a player or mob wears and holds, each with whether it is active and, when
-  it is not, why, such as a wrong slot, a switched off enchantment or the deny permission. The
-  API is published on https://repo.alaz.so/releases as `so.alaz.glintwork:glintwork-api` in
-  the version of the plugin, with its sources and Javadoc. The plugin jar holds it, so a
-  plugin built on it needs only Glintwork on the server. An example plugin is in the source
+- Other plugins can read Glintwork enchantments through the Glintwork API: each enchantment
+  the files in effect define, with its id, whether it is enabled, its highest level, name,
+  description, item groups, slots, categories and conflicts; those an item stores; and those
+  a player or mob wears and holds, each with whether it is active and, when it is not, why,
+  such as a wrong slot, a switched off enchantment or the deny permission. It also tells
+  whether Glintwork stands by because CrazyEnchantments is enabled on the server. The API is
+  published on https://repo.alaz.so/releases as `so.alaz.glintwork:glintwork-api` in the
+  version of the plugin, with its sources and Javadoc. The plugin jar holds it, so a plugin
+  built on it needs only Glintwork on the server. An example plugin is in the source
   repository under `glintwork-example`.
 - Other plugins can ask whether an enchantment may go on an item, put one on or set its level
   under the rules books and `/glintwork add` follow, and take one off, through the Glintwork
@@ -174,23 +181,27 @@ All notable changes to Glintwork are documented here. The format follows
   the enchanting table, `/glintwork add` and other plugins fire them; kits and
   `/glintwork give` fire none. A stopped book is not used up and the item does not change.
   A stopped destroy uses up the book as a failure and the item keeps everything, its places
-  included. A stopped blacksmith combination takes nothing and says so. A stopped enchantment
-  from the enchanting table gives no book in its place, and `/glintwork diagnostics` counts
-  it in the Acquisition section. New texts in `lang/en.yml` are added to an existing file.
+  included. A stopped blacksmith combination takes nothing and a stopped `/glintwork add`
+  changes nothing, and both say so. A stopped enchantment from the enchanting table gives no
+  book in its place, and `/glintwork diagnostics` counts it in the Acquisition section. New
+  texts in `lang/en.yml` are added to an existing file.
 - Other plugins can stop an enchantment from acting, and Blast, VeinMiner, TreeFeller and
   Harvester from breaking more blocks, through cancellable events of the Glintwork API. A
   stopped enchantment starts no cooldown, and `/glintwork explain` shows the attempt as
   cancelled by a plugin. A stopped break leaves the mined block broken, breaks nothing more
-  and gives the cooldown back when no other effect of the enchantment changed anything.
-  Enchantments that act while an item is worn, such as a potion effect or flight, fire no
-  event.
+  and gives the cooldown back when no other effect of the enchantment changed anything. What
+  a `passive` entry gives while an item is worn, such as the Jump Boost of AntiGravity, fires
+  no event. An enchantment under the trigger `interval`, such as Cure or Wings, fires one at
+  each check that passes its conditions, cooldown and chance, which for Wings is every check,
+  and a stopped check of Wings neither gives flight nor ends it.
 - Other plugins can tell Glintwork who is friendly, such as the members of a party or a
   claim, through relation sources of the Glintwork API. A friend is spared and reached as a
   teammate is. Each source is asked after scoreboard teams, is logged when it is added and
   removed, shows in the Relations section of `/glintwork diagnostics`, and goes when its
-  plugin disables. A source that reports a failure makes the relation unknown, so harmful
-  effects stop and ally effects do not reach, as when scoreboard teams cannot be read. A
-  source that throws is counted in diagnostics and logged with the name of its plugin.
+  plugin disables. A source that reports a failure makes the relation unknown unless another
+  source calls the pair friendly, so harmful effects stop and ally effects do not reach, as
+  when scoreboard teams cannot be read. A source that throws is counted in diagnostics and
+  logged with the name of its plugin.
 
 ### Changed
 - `/glintwork info` and the info menu name the trigger `damage_taken` "taking damage"
@@ -202,6 +213,12 @@ All notable changes to Glintwork are documented here. The format follows
 - The condition `health_below` reads a target at full health as 100% also when its maximum
   health is not a whole number, such as 20.3 from an attribute modifier, so `percent: 100`
   no longer holds at full health and Nursery no longer tries to heal such a player.
+- In a world where WorldGuard's regions are turned off, the enchantments that break, place or
+  change blocks or summon mobs, such as Blast, VeinMiner, TreeFeller, Harvester, Planter,
+  Tiller, GreenThumb, Sticky-Shot, Necromancer and Guards, count WorldGuard as letting every
+  player build there, and no longer act only for a player with WorldGuard's bypass
+  permission. The same holds for a player WorldGuard counts as a fake player, such as an
+  NPC, while its `regions.fake-player-build-override` is on in that world.
 
 ## [0.5.0] - 2026-12-25
 
