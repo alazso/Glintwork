@@ -7,6 +7,8 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.api.relation.RelationRegistration;
+import so.alaz.glintwork.api.relation.RelationSource;
 
 /**
  * The entry point of the Glintwork API. The plugin registers one instance with the server's services manager while it
@@ -20,11 +22,11 @@ import org.jspecify.annotations.Nullable;
  * as a dependency, so that Glintwork enables first, and lets the instance go when Glintwork disables: from then on
  * every method throws {@link IllegalStateException}.
  *
- * <p>Threads. {@link #version()}, {@link #standby()}, {@link #enchantment(String)} and {@link #enchantments()} may be
- * called from any thread. A method that reads an item runs on a thread that may read it: for an item in a world or an
- * inventory, the thread that owns it, which is the main thread on Paper and the thread of its region on Folia; for a
- * stack in no world and no inventory, any thread. A method that changes an item runs on a server tick thread. Each
- * method names its rule.
+ * <p>Threads. {@link #version()}, {@link #standby()}, {@link #enchantment(String)}, {@link #enchantments()} and
+ * {@link #registerRelationSource} may be called from any thread. A method that reads an item runs on a thread that may
+ * read it: for an item in a world or an inventory, the thread that owns it, which is the main thread on Paper and the
+ * thread of its region on Folia; for a stack in no world and no inventory, any thread. A method that changes an item
+ * runs on a server tick thread. Each method names its rule.
  */
 public interface Glintwork {
 
@@ -124,4 +126,15 @@ public interface Glintwork {
      * @throws IllegalStateException if the calling thread is not a server tick thread
      */
     ChangeResult remove(Plugin caller, ItemStack item, String id);
+
+    /**
+     * Adds {@code source}, which tells Glintwork who is friendly, after scoreboard teams and the sources added before
+     * it. It stays until {@link RelationRegistration#unregister()}, until {@code owner} disables, or until Glintwork
+     * disables. Logs one line. Any thread.
+     *
+     * @throws IllegalStateException if {@code owner} is not enabled
+     * @throws IllegalArgumentException if the name of {@code source} is blank, or equals, ignoring case, the name of
+     *     scoreboard teams or of a source that is registered
+     */
+    RelationRegistration registerRelationSource(Plugin owner, RelationSource source);
 }

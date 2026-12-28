@@ -63,7 +63,11 @@ class ApiRulesTest {
             "so.alaz.glintwork.api.event.ChangeCause",
             "so.alaz.glintwork.api.event.DestroyLoss",
             "so.alaz.glintwork.api.event.EnchantmentActivateEvent",
-            "so.alaz.glintwork.api.event.EnchantmentMassBreakEvent");
+            "so.alaz.glintwork.api.event.EnchantmentMassBreakEvent",
+            "so.alaz.glintwork.api.relation.RelationSource",
+            "so.alaz.glintwork.api.relation.Relation",
+            "so.alaz.glintwork.api.relation.SourceState",
+            "so.alaz.glintwork.api.relation.RelationRegistration");
         assertThat(types).noneMatch(name -> name.endsWith("Registry"));
     }
 

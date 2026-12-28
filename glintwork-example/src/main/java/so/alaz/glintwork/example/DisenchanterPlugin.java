@@ -5,9 +5,11 @@ import so.alaz.glintwork.api.Glintwork;
 
 /**
  * An example of the Glintwork API: /disenchant lists the Glintwork enchantments of the held item and takes one off for
- * experience levels, and /disenchant toggle switches one off for its player. Small listeners show the events: a failed
- * book never costs the item of a player with disenchanter.keep, a sneaking player breaks one block at a time, and a
- * switched off enchantment does not act.
+ * experience levels, /disenchant toggle switches one off for its player, and /disenchant team puts its player on a
+ * team. Small listeners show the events: a failed book never costs the item of a player with disenchanter.keep, a
+ * sneaking player breaks one block at a time, and a switched off enchantment does not act. The chosen teams are a
+ * relation source: two players on the same team are friends, whom a harmful enchantment spares and an ally
+ * enchantment reaches.
  */
 public final class DisenchanterPlugin extends JavaPlugin {
 
@@ -19,9 +21,11 @@ public final class DisenchanterPlugin extends JavaPlugin {
             return;
         }
         Switches switches = new Switches();
-        registerCommand("disenchant", new DisenchantCommand(this, glintwork, switches));
+        ChosenTeams teams = new ChosenTeams();
+        registerCommand("disenchant", new DisenchantCommand(this, glintwork, switches, teams));
         getServer().getPluginManager().registerEvents(new KeepOnFail(), this);
         getServer().getPluginManager().registerEvents(new SneakOneBlock(), this);
         getServer().getPluginManager().registerEvents(switches, this);
+        glintwork.registerRelationSource(this, teams);
     }
 }

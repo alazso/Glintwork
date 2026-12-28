@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
+import org.jspecify.annotations.Nullable;
 import so.alaz.glintwork.api.ChangeResult;
 import so.alaz.glintwork.api.EnchantmentInfo;
 import so.alaz.glintwork.api.Glintwork;
@@ -17,19 +18,22 @@ import so.alaz.glintwork.api.SlotEnchantment;
 
 /**
  * {@code /disenchant} lists the Glintwork enchantments of the held item, each with whether it acts and why not,
- * {@code /disenchant remove <id>} takes one off and pays its level back in experience levels, and
- * {@code /disenchant toggle <id>} switches an enchantment off for the player, or on again.
+ * {@code /disenchant remove <id>} takes one off and pays its level back in experience levels,
+ * {@code /disenchant toggle <id>} switches an enchantment off for the player, or on again, and
+ * {@code /disenchant team [name]} puts the player on a team whose members are friends, or on none.
  */
 final class DisenchantCommand implements BasicCommand {
 
     private final Plugin plugin;
     private final Glintwork glintwork;
     private final Switches switches;
+    private final ChosenTeams teams;
 
-    DisenchantCommand(Plugin plugin, Glintwork glintwork, Switches switches) {
+    DisenchantCommand(Plugin plugin, Glintwork glintwork, Switches switches, ChosenTeams teams) {
         this.plugin = plugin;
         this.glintwork = glintwork;
         this.switches = switches;
+        this.teams = teams;
     }
 
     @Override
@@ -55,8 +59,12 @@ final class DisenchantCommand implements BasicCommand {
         } else if (args.length == 2 && args[0].equals("toggle")) {
             boolean off = switches.toggle(player.getUniqueId(), args[1]);
             player.sendMessage(Component.text(args[1] + (off ? " is off for you." : " is on for you.")));
+        } else if (args.length <= 2 && args[0].equals("team")) {
+            @Nullable String team = args.length == 2 ? args[1] : null;
+            teams.choose(player.getUniqueId(), team);
+            player.sendMessage(Component.text(team == null ? "You left your team." : "You are on team " + team + "."));
         } else {
-            player.sendMessage(Component.text("/disenchant [remove <id> | toggle <id>]"));
+            player.sendMessage(Component.text("/disenchant [remove <id> | toggle <id> | team [name]]"));
         }
     }
 

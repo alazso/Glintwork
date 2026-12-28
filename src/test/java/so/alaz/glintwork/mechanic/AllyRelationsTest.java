@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiFunction;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
@@ -15,6 +17,10 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.engine.Relations;
 import so.alaz.glintwork.engine.Relations.Relation;
+import so.alaz.glintwork.hook.RelationProvider;
+import so.alaz.glintwork.hook.RelationSource;
+import so.alaz.taffy.hooks.HookState;
+import so.alaz.taffy.hooks.HookStatus;
 
 class AllyRelationsTest {
 
@@ -141,9 +147,56 @@ class AllyRelationsTest {
             .replace("relationProvider = new RelationProvider(", "")
             .replace("new AllyRelations(relationProvider, ", "")
             .replace("HookStatus.summary(\"Relations\", relationProvider.statuses())", "")
-            .replace(".section(\"Relations\", relationProvider::lines)", "");
-        assertThat(others).as("the relations without the allies go to the log and the diagnostics only")
-            .doesNotContain("relationProvider");
+            .replace(".section(\"Relations\", relationProvider::lines)", "")
+            .replace("Threads.of(getServer()), relationProvider, getLogger()::info,", "");
+        assertThat(others).as("the relations without the allies go to the log, the diagnostics and the service only,"
+            + " which adds and removes the relation sources of other plugins").doesNotContain("relationProvider");
+    }
+
+    @Test
+    void aFriendlyAnswerOfAnAddedSourceMakesThePairFriendly() {
+        RelationProvider provider = new RelationProvider(List.of(source("Scoreboard teams",
+            (actor, other) -> Relation.NEUTRAL)), (key, error) -> { }, Clock.systemUTC());
+        AllyRelations allied = new AllyRelations(provider, rig.allies, rig.online::get, rig.host::owned);
+
+        assertThat(allied.between(steve, alex)).isEqualTo(Relation.NEUTRAL);
+        assertThat(allied.between(golem, zombie)).isEqualTo(Relation.NEUTRAL);
+
+        RelationSource parties = source("Parties", (actor, other) -> {
+            asked.add(actor.getName() + " " + other.getName());
+            return actor == steve && other == alex || actor == alex && other == steve ? Relation.FRIENDLY
+                : Relation.NEUTRAL;
+        });
+        assertThat(provider.add(parties, (key, error) -> { })).isTrue();
+
+        assertThat(allied.between(steve, alex)).isEqualTo(Relation.FRIENDLY);
+        assertThat(allied.between(zombie, steve)).isEqualTo(Relation.FRIENDLY);
+        assertThat(allied.between(golem, zombie)).isEqualTo(Relation.FRIENDLY);
+        assertThat(asked).containsExactly("Steve Alex", "Alex Steve", "Steve Alex");
+
+        provider.remove(parties);
+
+        assertThat(allied.between(steve, alex)).isEqualTo(Relation.NEUTRAL);
+    }
+
+    /** A relation source named {@code name} that is on and answers as {@code answer} does. */
+    private static RelationSource source(String name, BiFunction<LivingEntity, LivingEntity, Relation> answer) {
+        return new RelationSource() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public HookStatus status() {
+                return new HookStatus(name, HookState.ON, null, null);
+            }
+
+            @Override
+            public Relation between(LivingEntity actor, LivingEntity other) {
+                return answer.apply(actor, other);
+            }
+        };
     }
 
     @Test

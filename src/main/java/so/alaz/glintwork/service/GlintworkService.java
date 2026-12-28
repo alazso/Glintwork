@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -32,11 +34,14 @@ import so.alaz.glintwork.api.SlotEnchantment;
 import so.alaz.glintwork.api.StoredEnchantment;
 import so.alaz.glintwork.api.StoredEnchantments;
 import so.alaz.glintwork.api.Verdict;
+import so.alaz.glintwork.api.relation.RelationRegistration;
+import so.alaz.glintwork.api.relation.RelationSource;
 import so.alaz.glintwork.command.Reports;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.Slot;
 import so.alaz.glintwork.engine.bukkit.EquipmentReader;
+import so.alaz.glintwork.hook.RelationProvider;
 import so.alaz.glintwork.item.Applicant;
 import so.alaz.glintwork.item.EnchantGate;
 import so.alaz.glintwork.item.ItemAccess;
@@ -58,6 +63,12 @@ public final class GlintworkService implements Glintwork {
     private final BooleanSupplier mobs;
     private final Function<ItemStack, @Nullable Slot> natural;
     private final Threads threads;
+    private final RelationProvider relations;
+    private final Consumer<String> log;
+    private final BiConsumer<String, Throwable> warn;
+    /** Guards {@link #registrations} and the closing of the service. */
+    private final Object lock = new Object();
+    private final List<Registration> registrations = new ArrayList<>();
     private volatile boolean closed;
     private volatile @Nullable Infos infos;
 
@@ -73,12 +84,17 @@ public final class GlintworkService implements Glintwork {
      * @param mobs whether entities other than players use enchantments
      * @param natural gives the slot an item type is worn or held in by itself, or {@code null} for none
      * @param threads the thread checks
+     * @param relations the relation sources the engine asks
+     * @param log receives the line of each registration and removal of a relation source
+     * @param warn receives the warning, with the failure, of the first throw and the first unknown answer of each
+     *     registered relation source; never Glintwork's error reporter
      */
     public GlintworkService(String version, ItemAccess items, ItemEnchanter enchanter,
                             Supplier<EnchantmentRegistry> registry, Function<String, Component> names,
                             Function<String, Component> descriptions, BooleanSupplier standby,
                             BiPredicate<LivingEntity, String> denied, BooleanSupplier mobs,
-                            Function<ItemStack, @Nullable Slot> natural, Threads threads) {
+                            Function<ItemStack, @Nullable Slot> natural, Threads threads, RelationProvider relations,
+                            Consumer<String> log, BiConsumer<String, Throwable> warn) {
         this.version = Objects.requireNonNull(version, "version");
         this.items = Objects.requireNonNull(items, "items");
         this.enchanter = Objects.requireNonNull(enchanter, "enchanter");
@@ -90,11 +106,84 @@ public final class GlintworkService implements Glintwork {
         this.mobs = Objects.requireNonNull(mobs, "mobs");
         this.natural = Objects.requireNonNull(natural, "natural");
         this.threads = Objects.requireNonNull(threads, "threads");
+        this.relations = Objects.requireNonNull(relations, "relations");
+        this.log = Objects.requireNonNull(log, "log");
+        this.warn = Objects.requireNonNull(warn, "warn");
     }
 
-    /** Ends the service: every method throws from now on. */
+    /** Ends the service: every method throws from now on, and every relation source is removed. */
     public void close() {
-        closed = true;
+        List<Registration> all;
+        synchronized (lock) {
+            closed = true;
+            all = List.copyOf(registrations);
+        }
+        all.forEach(this::unregister);
+    }
+
+    /** Removes every relation source {@code plugin} registered. Any thread. */
+    public void forget(Plugin plugin) {
+        Objects.requireNonNull(plugin, "plugin");
+        List<Registration> owned;
+        synchronized (lock) {
+            owned = registrations.stream().filter(registration -> registration.owner.equals(plugin)).toList();
+        }
+        owned.forEach(this::unregister);
+    }
+
+    /**
+     * Removes every relation source {@code plugin} registered when it is no longer enabled. Asked once its disable
+     * ended, for a source it registered from another thread while its disable event ran. Any thread.
+     */
+    public void forgetDisabled(Plugin plugin) {
+        Objects.requireNonNull(plugin, "plugin");
+        if (!plugin.isEnabled()) {
+            forget(plugin);
+        }
+    }
+
+    @Override
+    public RelationRegistration registerRelationSource(Plugin owner, RelationSource source) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(source, "source");
+        open();
+        String plugin = owner.getName();
+        if (!owner.isEnabled()) {
+            throw new IllegalStateException(plugin + " is not enabled");
+        }
+        String name = source.name();
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("A relation source of " + plugin + " has no name");
+        }
+        ApiRelationSource adapter = new ApiRelationSource(owner, source, name);
+        Registration registration = new Registration(owner, source, adapter);
+        synchronized (lock) {
+            open();
+            if (!owner.isEnabled()) {
+                throw new IllegalStateException(plugin + " is not enabled");
+            }
+            if (!relations.add(adapter, (key, failure) -> warn.accept("Relation source " + name + " of " + plugin
+                + " failed (" + key + "); the pairs it was asked about are unknown.", failure))) {
+                throw new IllegalArgumentException("A relation source named " + name + " is registered already");
+            }
+            registrations.add(registration);
+        }
+        log.accept("Relation source " + name + " of " + plugin + " is registered.");
+        return registration;
+    }
+
+    /** Removes the source of {@code registration} and logs it, once. */
+    private void unregister(Registration registration) {
+        synchronized (lock) {
+            if (!registration.registered) {
+                return;
+            }
+            registration.registered = false;
+            registrations.remove(registration);
+            relations.remove(registration.adapter);
+        }
+        log.accept("Relation source " + registration.adapter.name() + " of " + registration.owner.getName()
+            + " is removed.");
     }
 
     @Override
@@ -284,6 +373,37 @@ public final class GlintworkService implements Glintwork {
         return new Snapshots.Info(definition.id(), definition.enabled(), definition.maxLevel(), definition.groups(),
             definition.slots().stream().map(EquipmentReader::bukkit).collect(Collectors.toSet()),
             definition.categories(), current.conflictsOf(definition.id()), names, descriptions);
+    }
+
+    /** A relation source of another plugin, as the provider asks it while it is registered. */
+    private final class Registration implements RelationRegistration {
+
+        private final Plugin owner;
+        private final RelationSource source;
+        private final ApiRelationSource adapter;
+        /** Written under the lock of the service. */
+        private volatile boolean registered = true;
+
+        Registration(Plugin owner, RelationSource source, ApiRelationSource adapter) {
+            this.owner = owner;
+            this.source = source;
+            this.adapter = adapter;
+        }
+
+        @Override
+        public RelationSource source() {
+            return source;
+        }
+
+        @Override
+        public boolean isRegistered() {
+            return registered;
+        }
+
+        @Override
+        public void unregister() {
+            GlintworkService.this.unregister(this);
+        }
     }
 
     /**
