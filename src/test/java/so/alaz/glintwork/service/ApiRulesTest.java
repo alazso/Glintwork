@@ -61,7 +61,9 @@ class ApiRulesTest {
             "so.alaz.glintwork.api.event.EnchantmentUpgradeEvent",
             "so.alaz.glintwork.api.event.EnchantmentDestroyEvent",
             "so.alaz.glintwork.api.event.ChangeCause",
-            "so.alaz.glintwork.api.event.DestroyLoss");
+            "so.alaz.glintwork.api.event.DestroyLoss",
+            "so.alaz.glintwork.api.event.EnchantmentActivateEvent",
+            "so.alaz.glintwork.api.event.EnchantmentMassBreakEvent");
         assertThat(types).noneMatch(name -> name.endsWith("Registry"));
     }
 
@@ -81,7 +83,8 @@ class ApiRulesTest {
             .toList();
 
         assertThat(events).extracting(Class::getSimpleName).contains("EnchantmentItemEvent",
-            "EnchantmentApplyEvent", "EnchantmentUpgradeEvent", "EnchantmentDestroyEvent");
+            "EnchantmentApplyEvent", "EnchantmentUpgradeEvent", "EnchantmentDestroyEvent", "EnchantmentActivateEvent",
+            "EnchantmentMassBreakEvent");
         for (Class<?> event : events) {
             int modifiers = event.getModifiers();
             assertThat(Cancellable.class.isAssignableFrom(event)).as("%s is cancellable", event).isTrue();

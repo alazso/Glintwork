@@ -1,9 +1,11 @@
 package so.alaz.glintwork.mechanic;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,10 +53,13 @@ class BlockEffectTest {
     private final MiningStats stats = new MiningStats();
     private final EngineTypes types = EngineTypes.empty();
     private final Player player = Fakes.player("miner");
+    private final Names names;
+    /** The questions the gate of {@link #gated} was asked, one line each. */
+    private final List<String> asked = new ArrayList<>();
 
     BlockEffectTest() throws Exception {
         groups.set(ItemGroups.read(StrictYaml.parse(GROUPS, "groups.yml"), "groups.yml", new TestMaterials()));
-        Names names = new Names(List::of, List::of, List::of, List::of, List::of, () -> groups.get().ids(),
+        names = new Names(List::of, List::of, List::of, List::of, List::of, () -> groups.get().ids(),
             () -> groups.get().blockIds());
         MiningEffects.register(types, names, new BlockEffect.Context(breaker, world, groups::get,
             new MiningLimit(() -> 64, () -> 0L), stats));
@@ -62,6 +67,21 @@ class BlockEffectTest {
 
     private BlockEffect effect(String id) {
         return (BlockEffect) types.effects().find(id).orElseThrow();
+    }
+
+    /**
+     * The effect {@code id} of a context whose gate notes each question in {@link #asked}, as {@code player effect
+     * enchantment level at mined: blocks}, and answers {@code allow}.
+     */
+    private BlockEffect gated(String id, boolean allow) {
+        EngineTypes own = EngineTypes.empty();
+        MiningEffects.register(own, names, new BlockEffect.Context(breaker, world, groups::get,
+            new MiningLimit(() -> 64, () -> 0L), stats, (miner, mined, activation, effect, plan) -> {
+                asked.add(miner.getName() + " " + effect + " " + activation.enchantment() + " " + activation.level()
+                    + " at " + FakeWorld.pos(mined) + ": " + plan.blocks().stream().map(Plan.Planned::pos).toList());
+                return allow;
+            }));
+        return (BlockEffect) own.effects().find(id).orElseThrow();
     }
 
     private Options options(String id, String text) throws Exception {
@@ -302,5 +322,69 @@ class BlockEffectTest {
             new so.alaz.taffy.platform.DiagnosticReport.Line("Chunks passed over", "4").toString(),
             new so.alaz.taffy.platform.DiagnosticReport.Line("Stops", "budget 0, player limit 0, tool 1, cancelled 1")
                 .toString());
+    }
+
+    @Test
+    void aCancelledMassBreakBreaksNoMoreBlocksAndGivesTheCooldownBack() throws Exception {
+        world.fill(new Pos(-2, 60, -2), new Pos(2, 64, 2), "stone");
+        BlockEffect area = gated(AreaBreak.ID, false);
+        Options options = options(AreaBreak.ID, "blocks: rock");
+        Activation activation = activation(player, 1, Slot.MAIN_HAND);
+        Hand.State tool = world.hand.state;
+
+        boolean unchanged = TestActivations.unchanged(activation, () -> area.apply(activation, options));
+
+        assertThat(unchanged).isTrue();
+        assertThat(asked).hasSize(1);
+        assertThat(asked.getFirst()).startsWith("miner area_break test 1 at " + new Pos(0, 64, 0) + ": [")
+            .contains(new Pos(1, 64, 0).toString());
+        assertThat(breaker.broken).isEmpty();
+        assertThat(world.type(new Pos(1, 64, 0))).isEqualTo("stone");
+        assertThat(world.hand.state).isEqualTo(tool);
+        assertThat(world.hand.reads).isZero();
+        assertThat(activation.budget().exhausted()).isFalse();
+        assertThat(TestActivations.notes(activation))
+            .containsExactly("A plugin stopped the extra blocks of area_break.");
+        assertThat(stats.lines().getFirst().toString())
+            .isEqualTo(new so.alaz.taffy.platform.DiagnosticReport.Line("Runs", "0").toString());
+    }
+
+    @Test
+    void aPlanWithoutBlocksAsksNothing() throws Exception {
+        world.set(new Pos(0, 64, 0), "stone");
+        BlockEffect refusing = gated(AreaBreak.ID, false);
+        Options rock = options(AreaBreak.ID, "blocks: rock");
+        Activation alone = activation(player, 1, Slot.MAIN_HAND);
+
+        boolean unchanged = TestActivations.unchanged(alone, () -> refusing.apply(alone, rock));
+
+        assertThat(asked).isEmpty();
+        assertThat(unchanged).isFalse();
+        assertThat(TestActivations.notes(alone)).isEmpty();
+        assertThat(stats.lines().getFirst().toString())
+            .isEqualTo(new so.alaz.taffy.platform.DiagnosticReport.Line("Runs", "1").toString());
+
+        world.set(new Pos(0, 64, 0), "coal_ore");
+        world.fill(new Pos(1, 64, 0), new Pos(3, 64, 0), "coal_ore");
+        gated(VeinBreak.ID, true).apply(activation(player, 1, Slot.MAIN_HAND), options(VeinBreak.ID, "blocks: ores"));
+
+        assertThat(breaker.broken).isNotEmpty();
+        assertThat(asked).containsExactly("miner vein_break test 1 at " + new Pos(0, 64, 0) + ": " + breaker.broken);
+    }
+
+    @Test
+    void theContextWithoutAGateLetsEveryPlanBreak() throws Exception {
+        BlockEffect.Context context = new BlockEffect.Context(breaker, world, groups::get,
+            new MiningLimit(() -> 64, () -> 0L), stats);
+        world.fill(new Pos(-2, 60, -2), new Pos(2, 64, 2), "stone");
+
+        assertThat(context.gate()).isSameAs(MassBreakGate.OPEN);
+        assertThat(MassBreakGate.OPEN.allows(player, FakeWorld.block(0, 64, 0), activation(player, 1, Slot.MAIN_HAND),
+            AreaBreak.ID, new Plan(List.of(new Plan.Planned(new Pos(0, 63, 0), "stone")), Map.of(), 0, 0, false, false,
+                false, new Pos(0, 64, 0), true, false))).isTrue();
+        assertThat(apply(AreaBreak.ID, "blocks: rock", 1)).containsExactly("area_break broke 8 of 8 more blocks.");
+        assertThatThrownBy(() -> new BlockEffect.Context(breaker, world, groups::get,
+            new MiningLimit(() -> 64, () -> 0L), stats, null)).isInstanceOf(NullPointerException.class)
+            .hasMessage("gate");
     }
 }

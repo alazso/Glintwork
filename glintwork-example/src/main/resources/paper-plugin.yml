@@ -1,7 +1,7 @@
 name: GlintworkDisenchanter
 version: "1.0.0"
 main: so.alaz.glintwork.example.DisenchanterPlugin
-description: An example of the Glintwork API that lists and removes the enchantments of the held item.
+description: An example of the Glintwork API that lists and removes the enchantments of the held item, and switches enchantments off for a player.
 api-version: "26.1"
 folia-supported: true
 dependencies:

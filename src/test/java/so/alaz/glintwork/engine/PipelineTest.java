@@ -1582,4 +1582,211 @@ class PipelineTest {
         assertThat(Pipeline.class.getConstructors()).isNotEmpty().allSatisfy(constructor ->
             assertThat(constructor.getParameterTypes()).contains(ProjectileStats.class));
     }
+
+    /** The questions the gate of {@link #guard} was asked, as {@code actor:enchantment}, marked when generated. */
+    private final List<String> asked = new ArrayList<>();
+    /** The enchantments the gate of {@link #guard} refuses. */
+    private final Set<String> stopped = new HashSet<>();
+
+    /** Puts on the pipeline a gate that records each question and refuses the enchantments of {@link #stopped}. */
+    private void guard() {
+        pipeline.gate((activation, generated) -> {
+            asked.add(activation.actor().getName() + ":" + activation.enchantment() + (generated ? " generated" : ""));
+            return !stopped.contains(activation.enchantment());
+        });
+    }
+
+    @Test
+    void theGateIsAskedOnceTheRollPassedAndBeforeTheCooldownStarts() {
+        guard();
+        define("rare", true, binding("damage_taken", Scaled.constant(0), Duration.ZERO, false, List.of(), "mark"));
+        define("picky", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of("never"),
+            "mark"));
+        define("burst", true, binding("damage_taken", Scaled.constant(100), Duration.ofHours(1), false, List.of(),
+            "mark"));
+        worn.put(alex, ItemState.EMPTY.with("rare", 1).with("picky", 1).with("burst", 1));
+        stopped.add("burst");
+
+        hit(steve, alex);
+
+        assertThat(asked).containsExactly("alex:burst");
+        assertThat(ran).isEmpty();
+
+        stopped.clear();
+        hit(steve, alex);
+        hit(steve, alex);
+
+        assertThat(asked).containsExactly("alex:burst", "alex:burst");
+        assertThat(ran).containsExactly("alex:burst");
+        List<Attempt> attempts = pipeline.trace().of(alex.getUniqueId());
+        assertThat(attempts).filteredOn(attempt -> attempt.enchantment().equals("burst")).extracting(Attempt::outcome)
+            .containsExactly(Attempt.Outcome.CANCELLED, Attempt.Outcome.FIRED, Attempt.Outcome.COOLDOWN);
+        assertThat(attempts).filteredOn(attempt -> !attempt.enchantment().equals("burst")).extracting(Attempt::outcome)
+            .containsOnly(Attempt.Outcome.CHANCE, Attempt.Outcome.CONDITION);
+    }
+
+    @Test
+    void aCancelledActivationRunsNoEffectAndIsTracedAndCountedCancelled() {
+        guard();
+        simple("thorns", "shape", "mark");
+        worn.put(alex, ItemState.EMPTY.with("thorns", 1));
+        stopped.add("thorns");
+
+        hit(steve, alex);
+        hold(steve, alex).settle(false);
+        hold(steve, alex).settle(true);
+
+        assertThat(ran).isEmpty();
+        assertThat(asked).hasSize(3);
+        assertThat(pipeline.trace().of(alex.getUniqueId())).hasSize(3).allSatisfy(attempt -> {
+            assertThat(attempt.outcome()).isEqualTo(Attempt.Outcome.CANCELLED);
+            assertThat(attempt.detail()).isEqualTo("a plugin cancelled the activation");
+            assertThat(attempt.notes()).isEmpty();
+        });
+        EngineStats.Totals totals = pipeline.stats().totals().get("damage_taken");
+        assertThat(List.of(totals.attempts(), totals.fired(), totals.unchanged(), totals.cancelled()))
+            .containsExactly(3L, 0L, 0L, 3L);
+    }
+
+    @Test
+    void aCancelledActivationGivesBackTheTurnOfItsProjectile() {
+        guard();
+        bow("boom", projectile("shot", Scaled.constant(100), Duration.ofSeconds(10), List.of()));
+        stopped.add("boom");
+        FakeTurns lead = new FakeTurns();
+
+        assertThat(allowed(LEAD, lead)).isTrue();
+        assertThat(lead.taken).isEmpty();
+        assertThat(lastOf(alex).outcome()).isEqualTo(Attempt.Outcome.CANCELLED);
+        assertThat(lastOf(alex).notes()).containsExactly("The turn of the shot was given back.");
+        assertThat(counted("Turns")).isEqualTo("1 taken, 0 refused as once, 1 given back");
+
+        shootHeld(LEAD, lead).settle(true);
+
+        assertThat(lead.taken).isEmpty();
+        assertThat(lastOf(alex).notes()).containsExactly("The turn of the shot was given back.");
+        assertThat(counted("Turns")).isEqualTo("2 taken, 0 refused as once, 2 given back");
+
+        lead.owned = false;
+        shoot(LEAD, lead);
+
+        assertThat(lead.taken).containsExactly("shot:boom#0#projectile_hit");
+        assertThat(lastOf(alex).outcome()).isEqualTo(Attempt.Outcome.CANCELLED);
+        assertThat(lastOf(alex).notes()).isEmpty();
+        assertThat(counted("Turns")).isEqualTo("3 taken, 0 refused as once, 2 given back");
+        assertThat(ran).isEmpty();
+    }
+
+    @Test
+    void theGateSeesWhetherTheActivationIsGenerated() {
+        guard();
+        define("thorns_a", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true, List.of(),
+            "reflect"));
+        define("thorns_b", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true, List.of(),
+            "reflect"));
+        worn.put(alex, ItemState.EMPTY.with("thorns_a", 1));
+        worn.put(steve, ItemState.EMPTY.with("thorns_b", 1));
+
+        hit(steve, alex);
+
+        assertThat(asked).containsExactly("alex:thorns_a", "steve:thorns_b generated");
+        assertThat(ran).containsExactly("alex:thorns_a", "steve:thorns_b");
+    }
+
+    @Test
+    void anActivationTheGateSetsOffFindsTheBindingCoolingDown() {
+        define("burst", true, binding("damage_taken", Scaled.constant(100), Duration.ofHours(1), true, List.of(),
+            "mark"));
+        worn.put(alex, ItemState.EMPTY.with("burst", 1));
+        List<Attempt.Outcome> nested = new ArrayList<>();
+        pipeline.gate((activation, generated) -> {
+            if (!generated) {
+                Execution.run(new Execution.Frame(activation.enchantment(), 0, new Budget(0, 0)), () -> {
+                    hit(steve, alex);
+                    nested.add(lastOf(alex).outcome());
+                });
+            }
+            return true;
+        });
+
+        hit(steve, alex);
+
+        assertThat(nested).containsExactly(Attempt.Outcome.COOLDOWN);
+        assertThat(ran).containsExactly("alex:burst");
+        assertThat(outcomes(alex)).containsExactly(Attempt.Outcome.COOLDOWN, Attempt.Outcome.FIRED);
+    }
+
+    /** A pipeline as {@link #pipeline} is, with a random of the same seed and counts of its own. */
+    private Pipeline fresh() {
+        return new Pipeline(() -> EnchantmentRegistry.of(definitions.values()), types, new Random(7),
+            (actor, id) -> denied.contains(actor.getName() + ":" + id), () -> new Budget(targets, 4),
+            (source, error) -> errors.add(source + ": " + error.getMessage()), new ProjectileStats());
+    }
+
+    /**
+     * Runs the same hits, held events, generated hit and shots on {@code target}, and answers the trace of alex,
+     * the totals without time, the effects that ran and the turns taken.
+     */
+    private List<Object> scripted(Pipeline target) {
+        ran.clear();
+        FakeTurns lead = new FakeTurns();
+        Consumer<Activation> struck = activation -> activation.set(Keys.ATTACKER, steve);
+        for (int round = 0; round < 4; round++) {
+            target.fire("damage_taken", alex, held(alex), struck);
+        }
+        Pending stands = target.pending("hit");
+        target.fire("damage_taken", alex, held(alex), stands, struck);
+        stands.settle(false);
+        Pending cancelled = target.pending("hit");
+        target.fire("damage_taken", alex, held(alex), cancelled, struck);
+        cancelled.settle(true);
+        Execution.run(new Execution.Frame("aura", 0, new Budget(8, 8)),
+            () -> target.fire("damage_taken", alex, held(alex), struck));
+        for (int shot = 0; shot < 3; shot++) {
+            target.fire(BuiltInTriggers.PROJECTILE_HIT, alex, held(alex), struck(LEAD, lead));
+        }
+        List<Object> seen = new ArrayList<>();
+        target.trace().of(alex.getUniqueId()).forEach(attempt -> seen.add(List.of(attempt.trigger(),
+            attempt.enchantment(), attempt.level(), attempt.outcome(), attempt.detail(), attempt.notes())));
+        target.stats().totals().forEach((trigger, totals) -> seen.add(List.of(trigger, totals.attempts(),
+            totals.fired(), totals.unchanged(), totals.cancelled())));
+        seen.add(List.copyOf(ran));
+        seen.add(List.copyOf(lead.taken));
+        return seen;
+    }
+
+    @Test
+    void theOpenGateLeavesEveryAttemptAsBefore() {
+        idle();
+        define("venom", true, binding("damage_taken", Scaled.constant(50), Duration.ZERO, false, List.of(), "mark"));
+        define("burst", true, binding("damage_taken", Scaled.constant(100), Duration.ofHours(1), false, List.of(),
+            "mark"));
+        define("picky", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of("never"),
+            "mark"));
+        define("lull", true, binding("damage_taken", Scaled.constant(100), Duration.ofHours(1), false, List.of(),
+            "idle"));
+        define("thorns", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, true, List.of(), "mark"));
+        define("shaper", true, binding("damage_taken", Scaled.constant(100), Duration.ZERO, false, List.of(), "shape",
+            "mark"));
+        define("boom", true, projectile("shot", Scaled.constant(100), Duration.ZERO, List.of()));
+        worn.put(alex, ItemState.EMPTY.with("venom", 1).with("burst", 1).with("picky", 1).with("lull", 1)
+            .with("thorns", 1).with("shaper", 1).with("boom", 1));
+        Pipeline open = fresh();
+        open.gate(ActivationGate.OPEN);
+        List<String> questions = new ArrayList<>();
+        Pipeline watched = fresh();
+        watched.gate((activation, generated) -> questions.add(activation.enchantment()));
+
+        List<Object> before = scripted(fresh());
+
+        assertThat(scripted(open)).isEqualTo(before);
+        assertThat(scripted(watched)).isEqualTo(before);
+        assertThat(open.trace().of(alex.getUniqueId())).extracting(Attempt::outcome).contains(Attempt.Outcome.FIRED,
+            Attempt.Outcome.UNCHANGED, Attempt.Outcome.CHANCE, Attempt.Outcome.CONDITION, Attempt.Outcome.COOLDOWN,
+            Attempt.Outcome.CANCELLED, Attempt.Outcome.GENERATED, Attempt.Outcome.ONCE);
+        long passed = watched.stats().totals().values().stream()
+            .mapToLong(totals -> totals.fired() + totals.unchanged() + totals.cancelled()).sum();
+        assertThat(questions).hasSize((int) passed).contains("venom", "burst", "lull", "thorns", "shaper", "boom")
+            .doesNotContain("picky");
+    }
 }

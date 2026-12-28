@@ -48,8 +48,9 @@ public record Attempt(long millis, String trigger, String enchantment, int level
         /** The chance roll failed. */
         CHANCE,
         /**
-         * The event was cancelled after the attempt fired: the effects that act on the world did not run, and a
-         * cooldown the attempt started and a turn it took were given back.
+         * A plugin cancelled the activation before its effects ran, or the event was cancelled after the attempt
+         * fired: the effects that act on the world did not run, and a cooldown the attempt started and a turn it took
+         * were given back.
          */
         CANCELLED
     }

@@ -28,8 +28,9 @@ import so.alaz.glintwork.engine.Scaled;
  * An effect that breaks more blocks when the holder mines one: it plans the blocks from the mined one, then breaks
  * them through {@link MultiBreak}. It acts only under {@code block_mined}, never on a break an enchantment caused,
  * and only for a player with the tool in the main hand. The block groups are resolved at each break, so a reload is
- * seen at the next one. Each run adds its summary to the explain trace and to the {@link BlockStats} of its
- * {@link Context}.
+ * seen at the next one. A plan with blocks breaks none of them when the {@link MassBreakGate} of its {@link Context}
+ * refuses it, and the effect then reports {@link Activation#unchanged(String)}. Each run adds its summary to the
+ * explain trace and to the {@link BlockStats} of its {@link Context}.
  */
 public abstract class BlockEffect implements Effect {
 
@@ -55,9 +56,16 @@ public abstract class BlockEffect implements Effect {
      * @param groups gives the block groups in effect
      * @param limit the allowance of each player across activations
      * @param stats counts the runs
+     * @param gate asked before a plan with blocks breaks any of them
      */
     public record Context(Protection protection, MiningServer server, Supplier<ItemGroups> groups, MiningLimit limit,
-                          BlockStats stats) {
+                          BlockStats stats, MassBreakGate gate) {
+
+        /** A context whose gate lets every plan break. */
+        public Context(Protection protection, MiningServer server, Supplier<ItemGroups> groups, MiningLimit limit,
+                       BlockStats stats) {
+            this(protection, server, groups, limit, stats, MassBreakGate.OPEN);
+        }
 
         /** Checks that every part is set. */
         public Context {
@@ -66,6 +74,7 @@ public abstract class BlockEffect implements Effect {
             Objects.requireNonNull(groups, "groups");
             Objects.requireNonNull(limit, "limit");
             Objects.requireNonNull(stats, "stats");
+            Objects.requireNonNull(gate, "gate");
         }
     }
 
@@ -217,6 +226,10 @@ public abstract class BlockEffect implements Effect {
         BlockView view = context.server().view(player, block);
         Plan plan = plan(new Input(activation, player, origin, mined, set, groups, options, view));
         if (plan == null) {
+            return;
+        }
+        if (!plan.blocks().isEmpty() && !context.gate().allows(player, block, activation, id, plan)) {
+            activation.unchanged("A plugin stopped the extra blocks of " + id + ".");
             return;
         }
         Wear wear = Wear.find(options.get(durability)).orElse(Wear.PER_BLOCK);

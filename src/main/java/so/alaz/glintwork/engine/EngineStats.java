@@ -16,7 +16,7 @@ public final class EngineStats {
      * @param attempts the enchantments that answered the trigger
      * @param fired the attempts whose effects ran and changed something
      * @param unchanged the attempts whose effects ran and all reported that they changed nothing
-     * @param cancelled the attempts whose event was cancelled after they fired
+     * @param cancelled the attempts a plugin cancelled, or whose event was cancelled after they fired
      * @param nanos the time spent on the attempts
      */
     public record Totals(long attempts, long fired, long unchanged, long cancelled, long nanos) {
