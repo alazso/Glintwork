@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.ce.CeFinalize;
 import so.alaz.glintwork.config.AcquisitionSource;
 import so.alaz.glintwork.enchanter.KitGate;
+import so.alaz.glintwork.gui.DefinitionEditMenu;
 import so.alaz.glintwork.gui.DefinitionsMenu;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.mechanic.Aura;
@@ -63,6 +64,22 @@ class PermissionsTest {
             assertThat(yaml.contains("permissions/glintwork.player.*/children/" + permission)).isFalse();
         });
         assertThat(DefinitionsMenu.PERMISSION).isEqualTo(GlintworkCommand.ADMIN + "definitions");
+    }
+
+    @Test
+    void editingTheEnchantmentFilesIsAnOperatorPermissionUnderTheAdminWildcard() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        String permission = DefinitionEditMenu.PERMISSION;
+
+        assertThat(permission).isEqualTo(DefinitionsMenu.PERMISSION + ".edit");
+        assertThat(yaml.getBoolean("permissions/glintwork.admin.*/children/" + permission)).isTrue();
+        assertThat(yaml.getString("permissions/" + permission + "/default")).isEqualTo("op");
+        assertThat(yaml.contains("permissions/glintwork.player.*/children/" + permission)).isFalse();
+        assertThat(DefinitionEditMenu.RELOAD).isEqualTo(GlintworkCommand.ADMIN + "reload");
     }
 
     @Test

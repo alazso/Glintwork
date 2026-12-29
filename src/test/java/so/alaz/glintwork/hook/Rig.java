@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -26,10 +27,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
 import org.bukkit.GameMode;
@@ -56,10 +61,13 @@ import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.DefinitionFile;
 import so.alaz.glintwork.definition.DefinitionLoader;
+import so.alaz.glintwork.definition.DefinitionParser;
 import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.MaterialSource;
+import so.alaz.glintwork.definition.Vocabulary;
+import so.alaz.glintwork.editor.DefinitionEdits;
 import so.alaz.glintwork.enchanter.BlacksmithForge;
 import so.alaz.glintwork.enchanter.BlacksmithNotice;
 import so.alaz.glintwork.enchanter.BlacksmithPlan;
@@ -90,9 +98,12 @@ import so.alaz.glintwork.enchanter.TinkererNotice;
 import so.alaz.glintwork.enchanter.TinkererPayout;
 import so.alaz.glintwork.enchanter.TinkererSale;
 import so.alaz.glintwork.enchanter.XpBottleRedeem;
+import so.alaz.glintwork.engine.ShippedTypes;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.BlacksmithListener;
 import so.alaz.glintwork.gui.BlacksmithMenu;
+import so.alaz.glintwork.gui.DefinitionEditKind;
+import so.alaz.glintwork.gui.DefinitionEditMenu;
 import so.alaz.glintwork.gui.DefinitionFileKind;
 import so.alaz.glintwork.gui.DefinitionFileMenu;
 import so.alaz.glintwork.gui.DefinitionsKind;
@@ -119,8 +130,8 @@ import so.alaz.glintwork.info.Cooldown;
 import so.alaz.glintwork.info.HeldText;
 import so.alaz.glintwork.info.InfoText;
 import so.alaz.glintwork.item.Book;
-import so.alaz.glintwork.item.BookInfoListener;
 import so.alaz.glintwork.item.BookApply;
+import so.alaz.glintwork.item.BookInfoListener;
 import so.alaz.glintwork.item.BookItems;
 import so.alaz.glintwork.item.BookListener;
 import so.alaz.glintwork.item.Dust;
@@ -156,6 +167,7 @@ import so.alaz.taffy.hooks.Detected;
 import so.alaz.taffy.hooks.EconomyProvider;
 import so.alaz.taffy.hooks.HookState;
 import so.alaz.taffy.hooks.HookStatus;
+import so.alaz.taffy.platform.EntityThread;
 import so.alaz.taffy.platform.Messages;
 import so.alaz.taffy.platform.ThreadTag;
 
@@ -195,6 +207,18 @@ final class Rig {
     volatile EnchantmentRegistry enchantments = ShopFixtures.registry(
         ShopFixtures.enchantment("viper", true, 3, "rare"), ShopFixtures.enchantment("glow", true, 1, "common"));
     volatile DefinitionLoader.Result definitionLoad = definitionLoad();
+    /** The editor of the enchantment files; its folder holds no file until a test gives it one. */
+    volatile DefinitionEdits definitionEdits = definitionEdits(
+        Path.of(System.getProperty("java.io.tmpdir"), "glintwork-rig-no-enchantments"),
+        Path.of(System.getProperty("java.io.tmpdir"), "glintwork-rig-no-backups"));
+    /** Runs the reads and the writes of the editor of the enchantment files. */
+    volatile Executor definitionFiles = Runnable::run;
+    volatile Set<String> groupsOnDisk = GROUPS.ids();
+    volatile Set<String> categoriesOnDisk = Set.of();
+    /** The names of the players a save of the editor ran the reload for. */
+    final List<String> definitionReloads = Collections.synchronizedList(new ArrayList<>());
+    /** What the editor of the enchantment files told the console. */
+    final List<String> definitionLog = Collections.synchronizedList(new ArrayList<>());
     volatile ScrollSettings scrollSettings = ScrollSettings.DEFAULTS;
     volatile DustSettings dustSettings = DustSettings.DEFAULTS;
     volatile BookSettings bookSettings = BookSettings.DEFAULTS;
@@ -470,8 +494,19 @@ final class Rig {
                 new HeldText(messages, new InfoText(messages))));
         menus.register(info);
         menus.register(new DefinitionsMenu(menus, () -> definitionLoad, new InfoText(messages)));
+        EntityThread inline = new EntityThread() {
+            @Override
+            public <T> CompletableFuture<T> call(UUID player, Function<Player, T> task) {
+                return CompletableFuture.completedFuture(task.apply(bukkit.player(area(player))));
+            }
+        };
+        DefinitionEditMenu editor = new DefinitionEditMenu(menus, new DefinitionEditMenu.Parts(
+            () -> definitionEdits, task -> definitionFiles.execute(task), inline, () -> GROUPS, () -> categories,
+            () -> groupsOnDisk, () -> categoriesOnDisk, new InfoText(messages), messages,
+            player -> definitionReloads.add(player.getName()), definitionLogger()));
+        menus.register(editor);
         menus.register(new DefinitionFileMenu(() -> definitionLoad, () -> GROUPS, () -> categories,
-            new InfoText(messages)));
+            new InfoText(messages), editor));
         ShopItemsMenu shopItems = new ShopItemsMenu(menus, this::offers, () -> categories,
             offer -> Stacks.stack(itemName(offer) + "*1"), itemPurchase, BukkitSlots::new, () -> SHOP_FILE, messages,
             () -> standby);
@@ -500,13 +535,41 @@ final class Rig {
 
     /**
      * The layouts of the tinkerer, the blacksmith, the info menu, the page of items for sale, the kit menu, the
-     * preview of a kit, the browser of the enchantment files and the page of a file, by kind.
+     * preview of a kit, the browser of the enchantment files, the page of a file and its editor, by kind.
      */
     Map<String, MenuLayout> layouts() {
         return Map.of(TinkererKind.MENU, TinkererMenu.layout(), InfoKind.MENU, InfoLayouts.layout(infoFile),
             BlacksmithKind.MENU, BlacksmithMenu.layout(), ShopItemsKind.MENU, ShopItemsMenu.layout(SHOP_FILE),
             KitsKind.MENU, KitsLayouts.list(KITS_FILE), KitPreviewKind.MENU, KitsLayouts.preview(KITS_FILE),
-            DefinitionsKind.MENU, DefinitionsMenu.layout(), DefinitionFileKind.MENU, DefinitionFileMenu.layout());
+            DefinitionsKind.MENU, DefinitionsMenu.layout(), DefinitionFileKind.MENU, DefinitionFileMenu.layout(),
+            DefinitionEditKind.MENU, DefinitionEditMenu.layout());
+    }
+
+    /** An editor of the enchantment files of {@code folder}, over the item groups and categories of the rig. */
+    DefinitionEdits definitionEdits(Path folder, Path backups) {
+        DefinitionParser parser = new DefinitionParser(ShippedTypes.of(GROUPS.ids()),
+            () -> Vocabulary.of(GROUPS, categories));
+        return new DefinitionEdits(folder, backups, parser::parse);
+    }
+
+    private Logger definitionLogger() {
+        Logger logger = Logger.getAnonymousLogger();
+        logger.setUseParentHandlers(false);
+        logger.addHandler(new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                definitionLog.add(record.getMessage());
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        });
+        return logger;
     }
 
     /**

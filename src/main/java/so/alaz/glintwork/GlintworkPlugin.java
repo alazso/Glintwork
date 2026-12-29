@@ -100,6 +100,7 @@ import so.alaz.glintwork.drop.bukkit.BukkitDrops;
 import so.alaz.glintwork.drop.bukkit.FurnaceRecipes;
 import so.alaz.glintwork.drop.bukkit.PendingXpListener;
 import so.alaz.glintwork.drop.bukkit.RecipeListener;
+import so.alaz.glintwork.editor.DefinitionEdits;
 import so.alaz.glintwork.enchanter.AcquisitionDraw;
 import so.alaz.glintwork.enchanter.AcquisitionStats;
 import so.alaz.glintwork.enchanter.BlacksmithApproval;
@@ -178,6 +179,8 @@ import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.BlacksmithListener;
 import so.alaz.glintwork.gui.BlacksmithMenu;
 import so.alaz.glintwork.gui.DefinitionFileKind;
+import so.alaz.glintwork.gui.DefinitionEditKind;
+import so.alaz.glintwork.gui.DefinitionEditMenu;
 import so.alaz.glintwork.gui.DefinitionFileMenu;
 import so.alaz.glintwork.gui.DefinitionsKind;
 import so.alaz.glintwork.gui.DefinitionsMenu;
@@ -760,8 +763,15 @@ public final class GlintworkPlugin extends JavaPlugin {
         shopMenus.register(infoMenu);
         DefinitionsMenu definitionsMenu = new DefinitionsMenu(shopMenus, catalog::definitionLoad, infoText);
         shopMenus.register(definitionsMenu);
+        DefinitionEdits definitionEdits = new DefinitionEdits(catalog.folder(),
+            getDataFolder().toPath().resolve("backups").resolve("definitions"), catalog::parse);
+        DefinitionEditMenu definitionEditor = new DefinitionEditMenu(shopMenus, new DefinitionEditMenu.Parts(
+            () -> definitionEdits, scheduler.asyncExecutor(), entity, catalog::groups, catalog::categories,
+            catalog::groupIdsOnDisk, catalog::categoryIdsOnDisk, infoText, messages, player -> command.reload(player),
+            getLogger()));
+        shopMenus.register(definitionEditor);
         shopMenus.register(new DefinitionFileMenu(catalog::definitionLoad, catalog::groups, catalog::categories,
-            infoText));
+            infoText, definitionEditor));
         PurchaseGuard shopGuard = new PurchaseGuard();
         CeMirror ceMirror = mirror;
         CeConversion conversion = new CeConversion(ceFormat, itemData, items, ceMirror::finalized, errors::report);
@@ -1202,12 +1212,16 @@ public final class GlintworkPlugin extends JavaPlugin {
 
     /** The layout of each menu, from the menu files in effect. Taffy replaces every layout at a reload. */
     private Map<String, MenuLayout> layouts() {
-        return Map.of(ShopKind.MENU, ShopLayouts.layout(shopFile.get()), ScramblerKind.MENU, ScramblerMenu.layout(),
-            TinkererKind.MENU, TinkererMenu.layout(), InfoKind.MENU, InfoLayouts.layout(infoFile.get()),
-            BlacksmithKind.MENU, BlacksmithMenu.layout(), ShopItemsKind.MENU, ShopItemsMenu.layout(shopFile.get()),
-            KitsKind.MENU, KitsLayouts.list(kitsFile.holder().get()),
-            KitPreviewKind.MENU, KitsLayouts.preview(kitsFile.holder().get()),
-            DefinitionsKind.MENU, DefinitionsMenu.layout(), DefinitionFileKind.MENU, DefinitionFileMenu.layout());
+        return Map.ofEntries(Map.entry(ShopKind.MENU, ShopLayouts.layout(shopFile.get())),
+            Map.entry(ScramblerKind.MENU, ScramblerMenu.layout()), Map.entry(TinkererKind.MENU, TinkererMenu.layout()),
+            Map.entry(InfoKind.MENU, InfoLayouts.layout(infoFile.get())),
+            Map.entry(BlacksmithKind.MENU, BlacksmithMenu.layout()),
+            Map.entry(ShopItemsKind.MENU, ShopItemsMenu.layout(shopFile.get())),
+            Map.entry(KitsKind.MENU, KitsLayouts.list(kitsFile.holder().get())),
+            Map.entry(KitPreviewKind.MENU, KitsLayouts.preview(kitsFile.holder().get())),
+            Map.entry(DefinitionsKind.MENU, DefinitionsMenu.layout()),
+            Map.entry(DefinitionFileKind.MENU, DefinitionFileMenu.layout()),
+            Map.entry(DefinitionEditKind.MENU, DefinitionEditMenu.layout()));
     }
 
     /** The text of the file {@code name} of the plugin jar. */

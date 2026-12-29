@@ -28,17 +28,32 @@ class DefinitionsKindTest {
     }
 
     @Test
-    void thePageOfAFileIsAListWithTheFileItsDefinitionAndTheFooter() {
+    void thePageOfAFileIsAListWithTheFileItsDefinitionTheEditButtonAndTheFooter() {
         MenuKind kind = DefinitionFileKind.kind();
 
         assertThat(kind.id()).isEqualTo("definition-file");
         assertThat(kind.paged()).isTrue();
         assertThat(kind.actions())
-            .containsExactly("file", "definition", "back", "previous-page", "next-page", "close");
+            .containsExactly("file", "definition", "back", "previous-page", "edit", "next-page", "close");
         assertThat(DefinitionFileKind.SLOTS).hasSameSizeAs(DefinitionFileKind.BUTTONS).doesNotHaveDuplicates()
             .doesNotContainAnyElementsOf(DefinitionFileKind.LIST);
         assertThat(DefinitionFileKind.LIST).hasSize(21).doesNotHaveDuplicates()
             .contains(DefinitionFileKind.EMPTY_SLOT).allSatisfy(slot -> assertThat(slot).isBetween(18, 44));
+    }
+
+    @Test
+    void theEditorIsAListOfTheIdsOfOneKeyUnderTheFileTheMaxLevelAndTwoTabs() {
+        MenuKind kind = DefinitionEditKind.kind();
+
+        assertThat(kind.id()).isEqualTo("definition-edit");
+        assertThat(kind.paged()).isTrue();
+        assertThat(kind.actions()).containsExactly("file", "max-level", "groups", "categories", "back",
+            "previous-page", "save", "next-page", "close");
+        assertThat(DefinitionEditKind.SLOTS).hasSameSizeAs(DefinitionEditKind.BUTTONS).doesNotHaveDuplicates()
+            .doesNotContainAnyElementsOf(DefinitionEditKind.LIST).contains(49);
+        assertThat(DefinitionEditKind.LIST).contains(DefinitionEditKind.EMPTY_SLOT);
+        assertThat(DefinitionEditKind.texts()).doesNotHaveDuplicates().allSatisfy(key -> assertThat(key)
+            .startsWith("gui.definition-edit."));
     }
 
     @Test

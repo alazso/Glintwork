@@ -75,6 +75,11 @@ public final class InfoText {
         return text(locale, "group." + id + ".name", id.replace('_', ' '));
     }
 
+    /** The name of {@code category}: its lang entry, or its id, in the color of the category. */
+    public Component category(@Nullable Locale locale, Category category) {
+        return text(locale, category.nameKey(), category.id()).colorIfAbsent(category.color());
+    }
+
     /** What the enchantment {@code id} does, as the language file tells it, or {@code null} when it does not. */
     public @Nullable Component description(@Nullable Locale locale, String id) {
         String key = "enchant." + id + ".description";
