@@ -1,0 +1,25 @@
+name: Idea
+description: Suggest an enchantment, a setting or a change
+labels: [ "enhancement" ]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you want to do
+      description: What you or your players want to do that Glintwork does not let you do yet.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How you picture it working, such as the enchantment, setting or command, and what it changes in game.
+    validations:
+      required: true
+
+  - type: textarea
+    id: crazyenchantments
+    attributes:
+      label: How CrazyEnchantments did it
+      description: If you used this in CrazyEnchantments, how it worked there and which enchantment or setting it was.

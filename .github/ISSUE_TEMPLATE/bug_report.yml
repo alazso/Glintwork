@@ -1,0 +1,70 @@
+name: Bug report
+description: Something in Glintwork does not work as the docs describe
+labels: [ "bug" ]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report a dupe or a protection bypass privately through [Report a vulnerability](https://github.com/alazso/Glintwork/security/advisories/new) instead, so players cannot copy it before a fix is out. [SUPPORT.md](https://github.com/alazso/Glintwork/blob/main/SUPPORT.md) says how soon each kind of report is looked at.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The steps that show the problem on your server, from the start.
+      placeholder: |
+        1. Hold a diamond pickaxe with VeinMiner III
+        2. Break the bottom block of an iron ore vein
+        3. Only that block breaks
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: |
+        Run `/gw diagnostics` and drag the file it names, `plugins/Glintwork/diagnostics/diagnostics-<time>.txt`, into this box. It hides passwords and tokens, but a player name in a log line stays, so read it first. When Glintwork does not start, attach `logs/latest.log` instead. Nothing in that log is hidden, and it holds player names and IP addresses, so read it first and remove what you do not want public.
+    validations:
+      required: true
+
+  - type: input
+    id: glintwork
+    attributes:
+      label: Glintwork version
+      description: The first line of the diagnostics file, or the output of `/version Glintwork`.
+      placeholder: "0.6.0"
+    validations:
+      required: true
+
+  - type: input
+    id: server
+    attributes:
+      label: Server software and build
+      description: The output of `/version`.
+      placeholder: "Paper 26.3 build 278"
+    validations:
+      required: true
+
+  - type: textarea
+    id: explain
+    attributes:
+      label: Output of /gw explain
+      description: When an enchantment did not do what you expected, run `/gw explain <player> <enchantment>` right after it happened and paste the result.
+      render: text
+
+  - type: checkboxes
+    id: newest
+    attributes:
+      label: Version check
+      options:
+        - label: I run the newest Glintwork release, or the problem is still there after updating to it.
+          required: true
