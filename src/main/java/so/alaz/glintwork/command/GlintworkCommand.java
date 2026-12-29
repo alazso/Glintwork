@@ -95,12 +95,13 @@ import so.alaz.taffy.platform.Scheduler;
  * may use it and lists the subcommands for anyone else. The subcommands: {@code add}, {@code remove},
  * {@code book}, {@code lostbook}, {@code dust}, {@code scroll}, {@code scrambler}, {@code slotcrystal},
  * {@code protectioncrystal}, {@code xpbottle}, {@code give}, {@code reload}, {@code validate}, {@code inspect},
- * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}, {@code tinkerer}, {@code info},
- * {@code list}, {@code limit}, {@code import}, {@code help}, {@code blacksmith} and {@code kits}. {@code info} and
- * {@code list} only read, and work while Glintwork stands by. {@code kits} alone opens the kit menu for the player
- * who runs it. {@code kits give} hands a kit to a player without the kit permission and without a wait,
- * {@code kits claim} claims one for a player with every check, and {@code kits reset} ends the wait of a player,
- * online or not, for a kit. {@code tinkerer} and {@code blacksmith}
+ * {@code explain}, {@code diagnostics}, {@code status}, {@code transactions}, {@code definitions},
+ * {@code tinkerer}, {@code info}, {@code list}, {@code limit}, {@code import}, {@code help}, {@code blacksmith} and
+ * {@code kits}. {@code info}, {@code list} and {@code definitions} only read, and work while Glintwork stands by.
+ * {@code definitions} opens the browser of the enchantment files for the player who runs it. {@code kits} alone
+ * opens the kit menu for the player who runs it. {@code kits give} hands a kit to a player without the kit
+ * permission and without a wait, {@code kits claim} claims one for a player with every check, and
+ * {@code kits reset} ends the wait of a player, online or not, for a kit. {@code tinkerer} and {@code blacksmith}
  * open the menu for the player who runs them, or with {@code [player]} for another player.
  * {@code import <source> permissions} lists the
  * permissions that stand for those of the other plugin. {@code import finalize} shows a code, and with that code
@@ -139,6 +140,8 @@ public final class GlintworkCommand {
     public static final String KITS_MENU = "glintwork.player.kits";
     /** The key of the answer to a sender who is no player and runs {@code kits} alone. */
     public static final String KITS_PLAYERS_ONLY = "command.kits.players-only";
+    /** The key of the answer to a sender who is no player and runs {@code definitions}. */
+    public static final String DEFINITIONS_PLAYERS_ONLY = "command.definitions.players-only";
     /** The key of the answer to a player without {@link #KITS_MENU} who runs {@code kits} alone. */
     public static final String KITS_MENU_DENIED = "command.kits.menu-denied";
     /** The start of the permission of each subcommand of {@code kits}, followed by its name. */
@@ -152,7 +155,8 @@ public final class GlintworkCommand {
     public static final List<String> ADMIN_COMMANDS =
         List.of("add", "remove", "book", "lostbook", "dust", "scroll", "scrambler", "slotcrystal", "protectioncrystal",
             "xpbottle", "give",
-            "reload", "validate", "inspect", "explain", "diagnostics", "status", "transactions", "import");
+            "reload", "validate", "inspect", "explain", "diagnostics", "status", "transactions", "import",
+            "definitions");
 
     /** The percent of a dust given without one. */
     public static final int DEFAULT_DUST_PERCENT = 10;
@@ -239,6 +243,7 @@ public final class GlintworkCommand {
      * @param withdrawnKits gives the ids of the kits the last reload withdrew, because their file has an error
      * @param kits what the kits subcommands run
      * @param kitsMenu opens the kit menu for a player
+     * @param definitions opens the browser of the enchantment files for a player
      */
     public record Tools(EquipmentReader equipment, Pipeline pipeline, BiPredicate<Player, String> denied,
                         Supplier<CompletableFuture<Path>> diagnostics, BooleanSupplier standby,
@@ -247,7 +252,7 @@ public final class GlintworkCommand {
                         ImportRunner imports, CePermissions permissions,
                         Optional<Supplier<CompletableFuture<List<String>>>> grants, CeFinalize ceFinalize,
                         Supplier<CommandSender> console, ZoneId zone, Supplier<List<String>> withdrawnKits,
-                        KitOrders<Player> kits, Consumer<Player> kitsMenu) {
+                        KitOrders<Player> kits, Consumer<Player> kitsMenu, Consumer<Player> definitions) {
     }
 
     /** Registers the command for {@code plugin}. Call it while the plugin is enabled. */
@@ -375,6 +380,7 @@ public final class GlintworkCommand {
             tools.transactions().open().stream().map(ReviewEntry::reference).toList());
         root.then(admin("transactions").executes(this::transactions)
             .then(Commands.literal("resolve").then(word("reference", open).executes(this::resolve))));
+        root.then(admin("definitions").executes(this::definitions));
         root.then(importBranch());
         root.then(kitsBranch());
         built = root.build();
@@ -682,6 +688,16 @@ public final class GlintworkCommand {
                     messages.render(locale(sender), "command.describe." + line.name()))));
         }
         return Command.SINGLE_SUCCESS;
+    }
+
+    private int definitions(CommandContext<CommandSourceStack> context) {
+        CommandSender sender = context.getSource().getSender();
+        if (sender instanceof Player player) {
+            tools.definitions().accept(player);
+            return Command.SINGLE_SUCCESS;
+        }
+        send(sender, DEFINITIONS_PLAYERS_ONLY, Map.of());
+        return 0;
     }
 
     private int infoMenu(CommandContext<CommandSourceStack> context) {

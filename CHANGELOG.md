@@ -10,6 +10,20 @@ All notable changes to Glintwork are documented here. The format follows
 - Glintwork supports Paper 26.4.1, and its releases list Minecraft 26.4.1 on Modrinth. On
   26.4.1 the effect `aura_potion` also skips the mobs the server lists as never taking weakness
   or freezing, as it does on every version for poison, regeneration, infested and oozing.
+- `/glintwork definitions` opens a browser of the enchantment files for admins. It lists every
+  file of `enchantments/` with what the last start or reload made of it: in effect, switched
+  off, broken with its last working version still in effect, broken and not loaded, or
+  removed. A count of each sits on top, and a button shows only the files with problems or
+  the switched off ones. A click on a file opens its page with its enchantment as the info
+  menu shows it and each error and warning as `/glintwork validate` words it. The browser only
+  reads, and works while Glintwork stands by. It needs the new permission
+  `glintwork.admin.definitions`, for operators.
+
+### Fixed
+- When two files of `enchantments/` give the same id, as `viper.yml` and `viper.YML` can on
+  Linux, and both load, the one read first is an error in the log and in `/glintwork validate`
+  that names the file in effect, and no longer goes unmentioned. A warning about the
+  `conflicts` of such a file names the file it comes from.
 
 ## [0.6.0] - 2026-12-28
 

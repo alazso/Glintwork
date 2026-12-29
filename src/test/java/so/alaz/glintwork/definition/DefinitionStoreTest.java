@@ -128,6 +128,26 @@ class DefinitionStoreTest {
     }
 
     @Test
+    void theLastLoadHoldsTheSnapshotInEffectAndWhatItMadeOfEachFile() throws Exception {
+        write("stormguard", Fixtures.VALID);
+        write("extra", Fixtures.minimal(""));
+        DefinitionStore store = store();
+        DefinitionLoader.Result first = store.last();
+
+        write("extra", Fixtures.minimal("").replace("max-level: 1", "max-level: none"));
+        Files.delete(folder.resolve("stormguard.yml"));
+        assertThat(store.reload()).isFalse();
+
+        assertThat(first.files()).extracting(DefinitionFile::state)
+            .containsExactly(DefinitionFile.State.ACTIVE, DefinitionFile.State.ACTIVE);
+        assertThat(store.last()).isNotSameAs(first);
+        assertThat(store.last().registry()).isSameAs(store.get());
+        assertThat(store.last().files()).extracting(DefinitionFile::file, DefinitionFile::state).containsExactly(
+            org.assertj.core.groups.Tuple.tuple("extra.yml", DefinitionFile.State.KEPT),
+            org.assertj.core.groups.Tuple.tuple("stormguard.yml", DefinitionFile.State.REMOVED));
+    }
+
+    @Test
     void putsAReloadWithoutErrorsInEffect() throws Exception {
         write("stormguard", Fixtures.VALID);
         DefinitionStore store = store();

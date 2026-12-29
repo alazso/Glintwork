@@ -213,7 +213,7 @@ public final class InfoText {
      * {@code text} cut at its spaces into lines of {@code width} characters at most. A word longer than that is a
      * line of its own.
      */
-    static List<String> wrap(String text, int width) {
+    public static List<String> wrap(String text, int width) {
         List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : text.strip().split("\\s+")) {

@@ -6,26 +6,26 @@ import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.ConfigProblem;
 
 /**
- * Holds the {@link EnchantmentRegistry} in effect.
+ * Holds the {@link EnchantmentRegistry} in effect, and what the load that put it in effect made of each file.
  *
  * <p>Every load is per file: the errors of a file are logged with its name and do not stop the other files from
  * taking effect. The first load leaves a file with an error out. A reload keeps the definition in effect for a
  * file that has an error, as {@link DefinitionLoader#load(EnchantmentRegistry)} describes, and leaves out a file
  * with an error that had no definition in effect. An enchantment whose file is gone is dropped.
  *
- * <p>{@link #get()} may be called from any thread. A load blocks the calling thread on file reads, and reloads
- * never overlap.
+ * <p>{@link #get()} and {@link #last()} may be called from any thread, and {@link #last()} gives the snapshot and
+ * the files of the same load. A load blocks the calling thread on file reads, and reloads never overlap.
  */
 public final class DefinitionStore implements Supplier<EnchantmentRegistry> {
 
     private final DefinitionLoader loader;
     private final Logger logger;
-    private volatile EnchantmentRegistry registry;
+    private volatile DefinitionLoader.Result last;
 
     private DefinitionStore(DefinitionLoader loader, Logger logger) throws ConfigLoadException {
         this.loader = loader;
         this.logger = logger;
-        this.registry = logged(loader.load()).registry();
+        this.last = logged(loader.load());
     }
 
     /**
@@ -42,7 +42,12 @@ public final class DefinitionStore implements Supplier<EnchantmentRegistry> {
     /** The snapshot in effect. */
     @Override
     public EnchantmentRegistry get() {
-        return registry;
+        return last.registry();
+    }
+
+    /** The load that put the snapshot in effect: the snapshot, its problems and what it made of each file. */
+    public DefinitionLoader.Result last() {
+        return last;
     }
 
     /**
@@ -53,8 +58,8 @@ public final class DefinitionStore implements Supplier<EnchantmentRegistry> {
      */
     public synchronized boolean reload() {
         try {
-            DefinitionLoader.Result result = logged(loader.load(registry));
-            registry = result.registry();
+            DefinitionLoader.Result result = logged(loader.load(last.registry()));
+            last = result;
             return result.failedFiles() == 0;
         } catch (ConfigLoadException failure) {
             logger.warning("The enchantments in effect stay, because the reload failed: " + failure.getMessage());

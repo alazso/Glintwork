@@ -55,6 +55,7 @@ permissions:
       glintwork.admin.give: true
       glintwork.admin.reload: true
       glintwork.admin.validate: true
+      glintwork.admin.definitions: true
       glintwork.admin.inspect: true
       glintwork.admin.explain: true
       glintwork.admin.diagnostics: true
@@ -111,6 +112,9 @@ permissions:
     default: op
   glintwork.admin.validate:
     description: Lets /glintwork validate check the files without putting them in effect.
+    default: op
+  glintwork.admin.definitions:
+    description: Lets /glintwork definitions open the browser of the enchantment files and their problems.
     default: op
   glintwork.admin.inspect:
     description: Lets /glintwork inspect list the enchantments on a player's held and worn items.

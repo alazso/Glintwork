@@ -60,6 +60,9 @@ import so.alaz.glintwork.enchanter.ShopNotice;
 import so.alaz.glintwork.enchanter.ShopNotices;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.gui.BlacksmithKind;
+import so.alaz.glintwork.gui.DefinitionFileKind;
+import so.alaz.glintwork.gui.DefinitionFileView;
+import so.alaz.glintwork.gui.DefinitionsKind;
 import so.alaz.glintwork.gui.InfoFile;
 import so.alaz.glintwork.gui.InfoKind;
 import so.alaz.glintwork.gui.InfoLayouts;
@@ -79,6 +82,7 @@ import so.alaz.taffy.gui.MenuSession;
 import so.alaz.taffy.gui.MenuSettings;
 import so.alaz.taffy.gui.MenuTesting;
 import so.alaz.taffy.gui.Menus;
+import so.alaz.taffy.gui.Route;
 import so.alaz.taffy.platform.EntityThread;
 import so.alaz.taffy.platform.ErrorReports;
 import so.alaz.taffy.platform.Messages;
@@ -223,7 +227,8 @@ class MenuConservationTest {
     /** Every menu of Glintwork. */
     static List<MenuCase> menus() {
         return List.of(shopMenu(), shopDust(), shopLostBooks(), scramblerMenu(), tinkererBottle(), tinkererDust(),
-            tinkererMoney(), blacksmithBooks(), blacksmithItems(), infoMenu(), infoHeld(), kitsMenu(), kitPreview());
+            tinkererMoney(), blacksmithBooks(), blacksmithItems(), infoMenu(), infoHeld(), kitsMenu(), kitPreview(),
+            definitionsMenu(), definitionFile());
     }
 
     /**
@@ -473,6 +478,27 @@ class MenuConservationTest {
             (shop, target, press) -> target.equals(claim) && press.plain() ? SCOUT_ITEMS : Ledger.Outcome.none());
     }
 
+    /**
+     * The browser of the enchantment files over the load of {@link Rig#definitionLoad()}, which only reads: a file
+     * opens its page on a later tick, the filter shows other files, and nothing moves.
+     */
+    static MenuCase definitionsMenu() {
+        int size = DefinitionsKind.ROWS * 9;
+        return new MenuCase("definitions", Shop::openDefinitions, size, List.of(new Target("file", 10),
+            new Target("summary", 4), new Target("filter", 49), new Target("close", 53), FILLER_PANE,
+            MenuCase.below(size)), List.of(), button -> Optional.empty(),
+            (shop, target, press) -> Ledger.Outcome.none());
+    }
+
+    /** The page of {@code viper.yml}, whose file, definition and error only show. */
+    static MenuCase definitionFile() {
+        int size = DefinitionFileKind.ROWS * 9;
+        return new MenuCase("definition-file", shop -> shop.openDefinitionFile("viper.yml"), size,
+            List.of(new Target("file", 4), new Target("definition", 13), new Target("problem", 19),
+                new Target("back", 45), new Target("close", 53), FILLER_PANE, MenuCase.below(size)), List.of(),
+            button -> Optional.empty(), (shop, target, press) -> Ledger.Outcome.none());
+    }
+
     /** {@code kits} with the wait of each an hour longer, as a reload that edits every kit file gives them. */
     static Map<String, Kit> slower(Map<String, Kit> kits) {
         Map<String, Kit> edited = new HashMap<>();
@@ -601,6 +627,21 @@ class MenuConservationTest {
                 rig.kits = Map.of(SCOUT.id(), SCOUT);
             }
             parts.kits().open(rig.bukkit.player(Board.Area.STEVE));
+            opened();
+        }
+
+        /** Opens the browser of the enchantment files for Steve, as its command does. */
+        void openDefinitions() {
+            menus.openLater(rig.bukkit.player(Board.Area.STEVE), DefinitionsKind.MENU, null);
+            opened();
+        }
+
+        /** Opens the browser for Steve and the page of {@code file} from it, as a click on the file does. */
+        void openDefinitionFile(String file) {
+            openDefinitions();
+            Player steve = rig.bukkit.player(Board.Area.STEVE);
+            menus.openLater(steve, new Route(DefinitionFileKind.MENU, new DefinitionFileView(file, 0),
+                menus.session(Board.STEVE).orElseThrow().route()));
             opened();
         }
 

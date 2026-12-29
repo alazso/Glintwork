@@ -54,6 +54,9 @@ import so.alaz.glintwork.config.ScrollSettings;
 import so.alaz.glintwork.config.ShopSettings;
 import so.alaz.glintwork.config.TinkererFile;
 import so.alaz.glintwork.definition.Categories;
+import so.alaz.glintwork.definition.DefinitionFile;
+import so.alaz.glintwork.definition.DefinitionLoader;
+import so.alaz.glintwork.definition.EnchantmentDefinition;
 import so.alaz.glintwork.definition.EnchantmentRegistry;
 import so.alaz.glintwork.definition.ItemGroups;
 import so.alaz.glintwork.definition.MaterialSource;
@@ -90,6 +93,10 @@ import so.alaz.glintwork.enchanter.XpBottleRedeem;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.BlacksmithListener;
 import so.alaz.glintwork.gui.BlacksmithMenu;
+import so.alaz.glintwork.gui.DefinitionFileKind;
+import so.alaz.glintwork.gui.DefinitionFileMenu;
+import so.alaz.glintwork.gui.DefinitionsKind;
+import so.alaz.glintwork.gui.DefinitionsMenu;
 import so.alaz.glintwork.gui.InfoFile;
 import so.alaz.glintwork.gui.InfoKind;
 import so.alaz.glintwork.gui.InfoLayouts;
@@ -137,6 +144,7 @@ import so.alaz.glintwork.item.TokenUseListener;
 import so.alaz.glintwork.item.Verdict;
 import so.alaz.glintwork.item.XpBottleData;
 import so.alaz.taffy.config.ConfigLoadException;
+import so.alaz.taffy.config.ConfigProblem;
 import so.alaz.taffy.config.StrictYaml;
 import so.alaz.taffy.gui.BedrockPlayers;
 import so.alaz.taffy.gui.MenuLayout;
@@ -186,6 +194,7 @@ final class Rig {
     volatile Categories categories = categories(40);
     volatile EnchantmentRegistry enchantments = ShopFixtures.registry(
         ShopFixtures.enchantment("viper", true, 3, "rare"), ShopFixtures.enchantment("glow", true, 1, "common"));
+    volatile DefinitionLoader.Result definitionLoad = definitionLoad();
     volatile ScrollSettings scrollSettings = ScrollSettings.DEFAULTS;
     volatile DustSettings dustSettings = DustSettings.DEFAULTS;
     volatile BookSettings bookSettings = BookSettings.DEFAULTS;
@@ -460,6 +469,9 @@ final class Rig {
                 (player, task) -> nextTick.add(task), new Cooldown(() -> infoClock, Duration.ofSeconds(1)),
                 new HeldText(messages, new InfoText(messages))));
         menus.register(info);
+        menus.register(new DefinitionsMenu(menus, () -> definitionLoad, new InfoText(messages)));
+        menus.register(new DefinitionFileMenu(() -> definitionLoad, () -> GROUPS, () -> categories,
+            new InfoText(messages)));
         ShopItemsMenu shopItems = new ShopItemsMenu(menus, this::offers, () -> categories,
             offer -> Stacks.stack(itemName(offer) + "*1"), itemPurchase, BukkitSlots::new, () -> SHOP_FILE, messages,
             () -> standby);
@@ -487,13 +499,40 @@ final class Rig {
     }
 
     /**
-     * The layouts of the tinkerer, the blacksmith, the info menu, the page of items for sale, the kit menu and the
-     * preview of a kit, by kind.
+     * The layouts of the tinkerer, the blacksmith, the info menu, the page of items for sale, the kit menu, the
+     * preview of a kit, the browser of the enchantment files and the page of a file, by kind.
      */
     Map<String, MenuLayout> layouts() {
         return Map.of(TinkererKind.MENU, TinkererMenu.layout(), InfoKind.MENU, InfoLayouts.layout(infoFile),
             BlacksmithKind.MENU, BlacksmithMenu.layout(), ShopItemsKind.MENU, ShopItemsMenu.layout(SHOP_FILE),
-            KitsKind.MENU, KitsLayouts.list(KITS_FILE), KitPreviewKind.MENU, KitsLayouts.preview(KITS_FILE));
+            KitsKind.MENU, KitsLayouts.list(KITS_FILE), KitPreviewKind.MENU, KitsLayouts.preview(KITS_FILE),
+            DefinitionsKind.MENU, DefinitionsMenu.layout(), DefinitionFileKind.MENU, DefinitionFileMenu.layout());
+    }
+
+    /**
+     * A load of six enchantment files: glow in effect, a broken viper whose last working version is in effect, a
+     * new broken file with two errors, quiet switched off, lonely in effect with a warning, and the file of gone
+     * removed.
+     */
+    static DefinitionLoader.Result definitionLoad() {
+        EnchantmentDefinition glow = ShopFixtures.enchantment("glow", true, 1, "common");
+        EnchantmentDefinition viper = ShopFixtures.enchantment("viper", true, 3, "rare");
+        EnchantmentDefinition quiet = ShopFixtures.enchantment("quiet", false, 2, "common");
+        EnchantmentDefinition lonely = ShopFixtures.enchantment("lonely", true, 1, "common");
+        DefinitionFile.Problem error = new DefinitionFile.Problem(ConfigProblem.Severity.ERROR,
+            "max-level is \"none\", which is not a whole number; use a whole number from 1 to 255.");
+        List<DefinitionFile> files = List.of(
+            new DefinitionFile("broken.yml", DefinitionFile.State.LEFT_OUT, null, List.of(error,
+                new DefinitionFile.Problem(ConfigProblem.Severity.ERROR, "groups is empty; name an item group."))),
+            new DefinitionFile("glow.yml", DefinitionFile.State.ACTIVE, glow, List.of()),
+            new DefinitionFile("gone.yml", DefinitionFile.State.REMOVED,
+                ShopFixtures.enchantment("gone", true, 1, "common"), List.of()),
+            new DefinitionFile("lonely.yml", DefinitionFile.State.ACTIVE, lonely, List.of(new DefinitionFile.Problem(
+                ConfigProblem.Severity.WARNING, "conflicts lists nowhere, which is not an enchantment that loaded."))),
+            new DefinitionFile("quiet.yml", DefinitionFile.State.SWITCHED_OFF, quiet, List.of()),
+            new DefinitionFile("viper.yml", DefinitionFile.State.KEPT, viper, List.of(error)));
+        return new DefinitionLoader.Result(ShopFixtures.registry(glow, viper, quiet, lonely), List.of(), Set.of(), 2,
+            Set.of("viper"), files);
     }
 
     /**
