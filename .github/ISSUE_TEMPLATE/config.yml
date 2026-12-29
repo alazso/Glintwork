@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and setup help
+    url: https://discord.gg/m3AKQfrMS5
+    about: Ask on the Discord server.
+  - name: Docs
+    url: https://alaz.so/glintwork/docs
+    about: Setup, every enchantment, the commands and the migration guide from CrazyEnchantments.
+  - name: Report a dupe or a protection bypass
+    url: https://github.com/alazso/Glintwork/security/advisories/new
+    about: Report it privately, so players cannot copy it before a fix is out.
