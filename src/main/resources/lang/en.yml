@@ -960,7 +960,8 @@ gui:
       name: "<yellow>Edit"
       lore:
         - "Set the max-level, the item"
-        - "groups and the categories of"
+        - "groups, the categories and"
+        - "the chance of each trigger of"
         - "this file."
   # The editor of one enchantment file. <file> is its name. max-level shows <level>, the level of the draft, and
   # <file-level>, the level the file holds, or - when it holds none from 1 to 255. groups and categories show
@@ -991,6 +992,12 @@ gui:
       name: "<yellow>Categories: <count>"
       lore:
         - "<yellow>Click to list the categories."
+    chance:
+      name: "<yellow>Chance"
+      lore:
+        - "<gray>The chance of each trigger"
+        - "<gray>to activate."
+        - "<yellow>Click to list the triggers."
     fixed:
       - "<red>The file writes this over"
       - "<red>several lines, so edit it in"
@@ -1013,6 +1020,11 @@ gui:
       saves:
         - ""
         - "<yellow>Click to save <file>."
+      chance: "<gray>Chance on <trigger>: <white><value>"
+      comments:
+        - "<gray>Comments in the file and the"
+        - "<gray>description in the language"
+        - "<gray>files keep their wording."
       no-change:
         - "<gray>No change to save."
       no-group:
@@ -1022,6 +1034,54 @@ gui:
       lore:
         - "Nothing of this kind is in"
         - "effect."
+    # A trigger entry in a file of several: <number> counts the entries from 1, <trigger> names the trigger.
+    trigger: "<trigger> (<number>)"
+    no-trigger: "entry <number>"
+    # The rows of the chance tab. <trigger> names the entry, <base> is the percent at level 1 and <per-level> what
+    # each level adds, <file> is the chance the file holds, and <levels> the percent at each level up to the max
+    # level shown.
+    chance-base:
+      name: "<yellow>Chance on <trigger>: <base>% at level 1"
+      lore:
+        - "<gray>In the file: <file>"
+        - "<gray>At each level: <levels>"
+    chance-per-level:
+      name: "<yellow>Chance on <trigger>: <per-level>% with each level"
+      lore:
+        - "<gray>In the file: <file>"
+        - "<gray>At each level: <levels>"
+    chance-max: "<gray>At most <max>%, as the file sets."
+    chance-effects: "<gray>Effects: <effects>"
+    chance-clicks:
+      - "Left click +1, right click -1,"
+      - "with shift 10."
+    chance-last: "level <level>: <percent>"
+    chance-fixed:
+      name: "<gray>Chance on <trigger>"
+      lore:
+        - "<red>The file writes this chance"
+        - "<red>in a form the editor does"
+        - "<red>not change, so edit it in"
+        - "<red>the file."
+    chance-none:
+      name: "<gray>Chance on <trigger>: always"
+      lore:
+        - "<gray>Runs at each activation and"
+        - "<gray>takes no chance. A chance set"
+        - "<gray>here in the file is an error."
+    chance-empty:
+      name: "<gray>No trigger"
+      lore:
+        - "This enchantment has no"
+        - "trigger, so no chance to set."
+    # A chance in words. <base> is the percent at level 1, <per-level> what each level adds or takes, and in max,
+    # <value> is one of the others and <max> the highest percent the file sets.
+    chance-value:
+      none: "no chance, so always"
+      flat: "<base>%"
+      more: "<base>%, <per-level>% more with each level"
+      less: "<base>%, <per-level>% less with each level"
+      max: "<value>, at most <max>%"
   # The buttons that every menu with pages shares. <page> is the page the button turns to and <pages> the number of
   # pages.
   footer:

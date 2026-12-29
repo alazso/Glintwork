@@ -54,6 +54,7 @@ import so.alaz.glintwork.config.ShopItem;
 import so.alaz.glintwork.config.ShopItemSettings;
 import so.alaz.glintwork.config.ShopSettings;
 import so.alaz.glintwork.definition.Price;
+import so.alaz.glintwork.editor.DefinitionKey;
 import so.alaz.glintwork.editor.DefinitionRefusal;
 import so.alaz.glintwork.editor.DefinitionText;
 import so.alaz.glintwork.enchanter.Kit;
@@ -234,7 +235,7 @@ class MenuConservationTest {
     static List<MenuCase> menus() {
         return List.of(shopMenu(), shopDust(), shopLostBooks(), scramblerMenu(), tinkererBottle(), tinkererDust(),
             tinkererMoney(), blacksmithBooks(), blacksmithItems(), infoMenu(), infoHeld(), kitsMenu(), kitPreview(),
-            definitionsMenu(), definitionFile(), definitionEdit());
+            definitionsMenu(), definitionFile(), definitionEdit(), definitionEditChance());
     }
 
     /**
@@ -509,9 +510,18 @@ class MenuConservationTest {
     static MenuCase definitionEdit() {
         int size = DefinitionEditKind.ROWS * 9;
         return new MenuCase("definition-edit", Shop::openDefinitionEdit, size, List.of(new Target("file", 4),
-            new Target("max-level", 11), new Target("groups", 13), new Target("categories", 15),
-            new Target("entry", 19), new Target("save", 49), new Target("back", 45), new Target("close", 53),
-            FILLER_PANE, MenuCase.below(size)), List.of(), button -> Optional.empty(),
+            new Target("max-level", 10), new Target("groups", 12), new Target("categories", 14),
+            new Target("chance", 16), new Target("entry", 19), new Target("save", 49), new Target("back", 45),
+            new Target("close", 53), FILLER_PANE, MenuCase.below(size)), List.of(), button -> Optional.empty(),
+            (shop, target, press) -> Ledger.Outcome.none());
+    }
+
+    /** {@code definition-edit} on its chance tab, whose rows move the base and the per-level of a chance. */
+    static MenuCase definitionEditChance() {
+        int size = DefinitionEditKind.ROWS * 9;
+        return new MenuCase("definition-edit chance", shop -> shop.openDefinitionEdit(DefinitionKey.CHANCE), size,
+            List.of(new Target("chance", 16), new Target("base", 19), new Target("per-level", 20),
+                new Target("save", 49), FILLER_PANE, MenuCase.below(size)), List.of(), button -> Optional.empty(),
             (shop, target, press) -> Ledger.Outcome.none());
     }
 
@@ -659,6 +669,11 @@ class MenuConservationTest {
          * as a click on the edit button does.
          */
         void openDefinitionEdit() {
+            openDefinitionEdit(DefinitionKey.GROUPS);
+        }
+
+        /** {@link #openDefinitionEdit()} with the list on {@code tab}. */
+        void openDefinitionEdit(DefinitionKey tab) {
             try {
                 Path enchantments = Files.createDirectories(lang.resolve("enchantments"));
                 Files.writeString(enchantments.resolve("glow.yml"), "config-version: 1\nmax-level: 1\n"
@@ -668,7 +683,7 @@ class MenuConservationTest {
                 DefinitionText text = rig.definitionEdits.read("glow.yml");
                 openDefinitionFile("glow.yml");
                 menus.openLater(rig.bukkit.player(Board.Area.STEVE), new Route(DefinitionEditKind.MENU,
-                    DefinitionEditView.of(text, rig.definitionEdits.values(text), 1),
+                    DefinitionEditView.of(text, rig.definitionEdits.values(text), 1).showing(tab),
                     menus.session(Board.STEVE).orElseThrow().route()));
             } catch (IOException | DefinitionRefusal failure) {
                 throw new AssertionError(failure);

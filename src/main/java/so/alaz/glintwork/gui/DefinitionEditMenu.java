@@ -3,6 +3,7 @@ package so.alaz.glintwork.gui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -12,6 +13,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.IntStream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -22,12 +24,14 @@ import org.jetbrains.annotations.Nullable;
 import so.alaz.glintwork.definition.Categories;
 import so.alaz.glintwork.definition.Category;
 import so.alaz.glintwork.definition.ItemGroups;
+import so.alaz.glintwork.editor.DefinitionChance;
 import so.alaz.glintwork.editor.DefinitionChange;
 import so.alaz.glintwork.editor.DefinitionEdits;
 import so.alaz.glintwork.editor.DefinitionKey;
 import so.alaz.glintwork.editor.DefinitionRefusal;
 import so.alaz.glintwork.editor.DefinitionText;
 import so.alaz.glintwork.editor.DefinitionValues;
+import so.alaz.glintwork.editor.TriggerChance;
 import so.alaz.glintwork.info.InfoText;
 import so.alaz.taffy.gui.Cue;
 import so.alaz.taffy.gui.Frame;
@@ -45,11 +49,12 @@ import so.alaz.taffy.platform.EntityThread;
 import so.alaz.taffy.platform.Messages;
 
 /**
- * The editor of one enchantment file, for admins: sets its max-level, its item groups and its categories, and saves
- * them into the file through {@link DefinitionEdits}, which keeps every other byte of the file. The list offers the
- * item groups and the categories in effect; an id the file names that is not in effect is listed on its tab and
- * left out of a save of that key. A save puts the file in effect with the reload of {@code /glintwork reload} when
- * the viewer may run it. Works while Glintwork stands by.
+ * The editor of one enchantment file, for admins: sets its max-level, its item groups, its categories and the chance of
+ * each of its trigger entries, and saves them into the file through {@link DefinitionEdits}, which keeps every other
+ * byte of the file. The list offers the item groups and the categories in effect; an id the file names that is not in
+ * effect is listed on its tab and left out of a save of that key. The chance tab lists the base and the per-level of
+ * each chance the editor sets, and each other entry as display only. A save puts the file in effect with the reload of
+ * {@code /glintwork reload} when the viewer may run it. Works while Glintwork stands by.
  *
  * <p>Taffy runs {@link #title}, {@link #render} and every click handler on the viewer's entity thread. The file is
  * read and written on the executor given; the edit is checked on the viewer's entity thread.
@@ -62,6 +67,8 @@ public final class DefinitionEditMenu implements Menu<DefinitionEditView> {
     public static final String RELOAD = "glintwork.admin.reload";
     /** The start of the key of every chat line of the editor. */
     public static final String CHAT = "definition-edit.";
+    /** How many levels the lore of a chance shows the percent of before it skips to the max level shown. */
+    public static final int LEVELS_SHOWN = 10;
 
     private final MenuKind kind = DefinitionEditKind.kind();
     private final Menus menus;
@@ -114,14 +121,14 @@ public final class DefinitionEditMenu implements Menu<DefinitionEditView> {
     }
 
     /**
-     * The layout of the menu: six rows of gray glass, the file on top, the max-level and the two tabs under it, the
+     * The layout of the menu: six rows of gray glass, the file on top, the max-level and the three tabs under it, the
      * list in the three rows over the footer, and the footer with the save button in the last row. Needs a running
      * server.
      */
     public static MenuLayout layout() {
         List<Material> materials = List.of(Material.WRITABLE_BOOK, Material.EXPERIENCE_BOTTLE, Material.ITEM_FRAME,
-            Material.NAME_TAG, Material.ARROW, Material.ARROW, Material.LIME_CONCRETE, Material.ARROW,
-            Material.BARRIER);
+            Material.NAME_TAG, Material.RABBIT_FOOT, Material.ARROW, Material.ARROW, Material.LIME_CONCRETE,
+            Material.ARROW, Material.BARRIER);
         MenuLayout layout = MenuLayout.of(DefinitionEditKind.MENU, DefinitionEditKind.ROWS)
             .filler(Material.GRAY_STAINED_GLASS_PANE).pager(PagerLayout.of(DefinitionEditKind.LIST)
                 .emptySlot(DefinitionEditKind.EMPTY_SLOT).emptyMaterial(Material.GRAY_DYE));
@@ -162,7 +169,8 @@ public final class DefinitionEditMenu implements Menu<DefinitionEditView> {
                 refuse(player, file, read.refusal());
                 return Optional.empty();
             }
-            return Optional.of(DefinitionEditView.of(read.text(), read.values(), fallback));
+            return Optional.of(DefinitionEditView.of(read.text(), editor.chanceless(read.text(), read.values()),
+                fallback));
         }));
         menus.load(from, opened, (session, view) -> view.filter(shown -> allowed(viewer)).ifPresent(shown ->
             menus.openLater(viewer, new Route(DefinitionEditKind.MENU, shown, session.route()))));
@@ -195,7 +203,7 @@ public final class DefinitionEditMenu implements Menu<DefinitionEditView> {
             Placeholder.unparsed("file", frame.state().file()));
     }
 
-    /** Draws the file, the max-level, the two tabs, the list of the tab shown, the save button and the footer. */
+    /** Draws the file, the max-level, the three tabs, the list of the tab shown, the save button and the footer. */
     @Override
     public void render(Frame<DefinitionEditView> frame) {
         DefinitionEditView view = frame.state();
@@ -207,7 +215,12 @@ public final class DefinitionEditMenu implements Menu<DefinitionEditView> {
         maxLevel(frame, view, session);
         tab(frame, view, session, DefinitionKey.GROUPS, knownGroups);
         tab(frame, view, session, DefinitionKey.CATEGORIES, knownCategories);
+        chanceTab(frame, view, session);
         save(frame, view, session, knownGroups, knownCategories);
+        if (view.tab() == DefinitionKey.CHANCE) {
+            chances(frame, view, session);
+            return;
+        }
         List<String> listed = List.copyOf(view.tab() == DefinitionKey.GROUPS ? knownGroups : knownCategories);
         DefinitionKey tab = view.tab();
         boolean fixed = view.opened().fixed().contains(tab);
@@ -246,18 +259,157 @@ public final class DefinitionEditMenu implements Menu<DefinitionEditView> {
         }
         frame.action(DefinitionEditKind.MAX_LEVEL, Frame.Spec.click(click -> {
             if (allowed(click.player())) {
-                int by = switch (click.type()) {
-                    case LEFT -> 1;
-                    case SHIFT_LEFT -> 10;
-                    case RIGHT -> -1;
-                    case SHIFT_RIGHT -> -10;
-                    default -> 0;
-                };
-                session.state(session.state().moved(by));
+                session.state(session.state().moved(step(click.type())));
                 menus.rerenderLater(session);
             }
         }).clicks(Set.of(ClickType.LEFT, ClickType.SHIFT_LEFT, ClickType.RIGHT, ClickType.SHIFT_RIGHT))
             .exclusively().glint(view.levelChanged()).with(tags));
+    }
+
+    /** How far a click of {@code type} moves a number: 1, or 10 with shift, up on a left click, down on a right. */
+    private static int step(ClickType type) {
+        return switch (type) {
+            case LEFT -> 1;
+            case SHIFT_LEFT -> 10;
+            case RIGHT -> -1;
+            case SHIFT_RIGHT -> -10;
+            default -> 0;
+        };
+    }
+
+    private void chanceTab(Frame<DefinitionEditView> frame, DefinitionEditView view,
+                           MenuSession<DefinitionEditView> session) {
+        frame.action(DefinitionEditKind.CHANCE, Frame.Spec.click(click -> {
+            if (allowed(click.player())) {
+                session.state(session.state().showing(DefinitionKey.CHANCE));
+                menus.rerenderLater(session);
+            }
+        }).exclusively().glint(view.tab() == DefinitionKey.CHANCE)
+            .with(Placeholder.unparsed("count", Integer.toString(view.opened().chances().size()))));
+    }
+
+    /** One row of the chance tab: the base or the per-level of a chance the editor sets, or another entry. */
+    private record Row(TriggerChance entry, @Nullable Boolean base) {
+    }
+
+    /** Draws the chance tab: two rows for each chance the editor sets, one for each other trigger entry. */
+    private void chances(Frame<DefinitionEditView> frame, DefinitionEditView view,
+                         MenuSession<DefinitionEditView> session) {
+        Locale locale = frame.locale();
+        List<TriggerChance> entries = view.opened().chances();
+        List<Row> rows = new ArrayList<>();
+        for (TriggerChance entry : entries) {
+            if (entry.state() == TriggerChance.State.EDITABLE) {
+                rows.add(new Row(entry, true));
+                rows.add(new Row(entry, false));
+            } else {
+                rows.add(new Row(entry, null));
+            }
+        }
+        Pager.Page page;
+        if (rows.isEmpty()) {
+            Icon empty = new Icon.Button(Material.GRAY_DYE, 1,
+                frame.text().label(locale, DefinitionEditKind.CHANCE_EMPTY + ".name"),
+                frame.text().lines(locale, DefinitionEditKind.CHANCE_EMPTY + ".lore"), false);
+            page = frame.list(1, 0, position -> Frame.Entry.display(empty).key("chance:none"));
+        } else {
+            page = frame.list(rows.size(), view.page(), position -> row(frame, view, session, rows.get(position),
+                entries.size()));
+        }
+        frame.footer(page, index -> session.state().atPage(index), null);
+    }
+
+    private Frame.Entry row(Frame<DefinitionEditView> frame, DefinitionEditView view,
+                            MenuSession<DefinitionEditView> session, Row row, int count) {
+        Locale locale = frame.locale();
+        TriggerChance entry = row.entry();
+        int index = entry.index();
+        Component trigger = triggerName(frame, entry, count);
+        Boolean base = row.base();
+        if (base == null) {
+            boolean none = entry.state() == TriggerChance.State.NONE;
+            String text = none ? DefinitionEditKind.CHANCE_NONE : DefinitionEditKind.CHANCE_FIXED;
+            List<Component> lore = new ArrayList<>(frame.text().lines(locale, text + ".lore"));
+            effects(frame, entry, lore);
+            return Frame.Entry.display(new Icon.Button(none ? Material.LIGHT_GRAY_DYE : Material.PAPER, 1,
+                frame.text().label(locale, text + ".name", Placeholder.component("trigger", trigger)), lore, false))
+                .key("chance:" + index + ":" + entry.state());
+        }
+        DefinitionChance shown = view.chance(index);
+        DefinitionChance start = entry.shown();
+        TagResolver[] tags = {Placeholder.component("trigger", trigger),
+            Placeholder.unparsed("base", DefinitionChance.number(shown.base())),
+            Placeholder.unparsed("per-level", (shown.perLevel() > 0 ? "+" : "")
+                + DefinitionChance.number(shown.perLevel())),
+            Placeholder.component("file", entry.chance() == null
+                ? frame.text().label(locale, DefinitionEditKind.CHANCE_VALUE + ".none")
+                : words(frame, entry.chance())),
+            Placeholder.component("levels", levels(frame, shown, view.shownLevel()))};
+        String text = base ? DefinitionEditKind.CHANCE_BASE : DefinitionEditKind.CHANCE_PER_LEVEL;
+        List<Component> lore = new ArrayList<>(frame.text().lines(locale, text + ".lore", tags));
+        if (shown.max() != null) {
+            lore.add(frame.text().line(locale, DefinitionEditKind.CHANCE_MAX,
+                Placeholder.unparsed("max", DefinitionChance.number(shown.max()))));
+        }
+        effects(frame, entry, lore);
+        lore.addAll(frame.text().lines(locale, DefinitionEditKind.CHANCE_CLICKS));
+        boolean moved = base ? shown.base() != start.base() : shown.perLevel() != start.perLevel();
+        Icon icon = new Icon.Button(base ? Material.RABBIT_FOOT : Material.GLOWSTONE_DUST, 1,
+            frame.text().label(locale, text + ".name", tags), lore, moved);
+        return Frame.Entry.click(icon, click -> {
+            int by = step(click.type());
+            if (allowed(click.player()) && session.state().tab() == DefinitionKey.CHANCE && by != 0) {
+                session.state(session.state().chanceMoved(index, base, by));
+                menus.rerenderLater(session);
+            }
+        }).exclusively().key("chance:" + index + ":" + (base ? "base" : "per-level"));
+    }
+
+    private static void effects(Frame<DefinitionEditView> frame, TriggerChance entry, List<Component> lore) {
+        if (!entry.effects().isEmpty()) {
+            lore.add(frame.text().line(frame.locale(), DefinitionEditKind.CHANCE_EFFECTS,
+                Placeholder.unparsed("effects", String.join(", ", entry.effects()))));
+        }
+    }
+
+    /** The name of {@code entry}: its trigger, with its number when the file has more than one entry. */
+    private Component triggerName(Frame<DefinitionEditView> frame, TriggerChance entry, int count) {
+        TagResolver number = Placeholder.unparsed("number", Integer.toString(entry.index() + 1));
+        if (entry.trigger() == null) {
+            return frame.text().label(frame.locale(), DefinitionEditKind.NO_TRIGGER, number);
+        }
+        Component trigger = parts.text().trigger(frame.locale(), entry.trigger());
+        return count > 1 ? frame.text().label(frame.locale(), DefinitionEditKind.TRIGGER, number,
+            Placeholder.component("trigger", trigger)) : trigger;
+    }
+
+    /** {@code chance} in words: its base, what each level adds or takes, and the max the file sets. */
+    private static Component words(Frame<DefinitionEditView> frame, DefinitionChance chance) {
+        String form = chance.perLevel() > 0 ? "more" : chance.perLevel() < 0 ? "less" : "flat";
+        Component value = frame.text().label(frame.locale(), DefinitionEditKind.CHANCE_VALUE + "." + form,
+            Placeholder.unparsed("base", DefinitionChance.number(chance.base())),
+            Placeholder.unparsed("per-level", DefinitionChance.number(Math.abs(chance.perLevel()))));
+        if (chance.max() == null) {
+            return value;
+        }
+        return frame.text().label(frame.locale(), DefinitionEditKind.CHANCE_VALUE + ".max",
+            Placeholder.component("value", value), Placeholder.unparsed("max", DefinitionChance.number(chance.max())));
+    }
+
+    /**
+     * The percent of {@code chance} at each level up to {@code shownLevel}: all of them when they are at most one more
+     * than {@link #LEVELS_SHOWN}, else the first {@link #LEVELS_SHOWN} and the one at {@code shownLevel}.
+     */
+    private static Component levels(Frame<DefinitionEditView> frame, DefinitionChance chance, int shownLevel) {
+        int listed = shownLevel <= LEVELS_SHOWN + 1 ? shownLevel : LEVELS_SHOWN;
+        List<Double> percents = IntStream.rangeClosed(1, listed).mapToObj(chance::at).toList();
+        Component levels = Component.text(InfoText.percents(percents));
+        if (listed == shownLevel) {
+            return levels;
+        }
+        return levels.append(Component.text(", ..., ")).append(frame.text().label(frame.locale(),
+            DefinitionEditKind.CHANCE_LAST, Placeholder.unparsed("level", Integer.toString(shownLevel)),
+            Placeholder.unparsed("percent", InfoText.percents(List.of(chance.at(shownLevel))))));
     }
 
     private void tab(Frame<DefinitionEditView> frame, DefinitionEditView view, MenuSession<DefinitionEditView> session,
@@ -305,6 +457,15 @@ public final class DefinitionEditMenu implements Menu<DefinitionEditView> {
         if (change.categories() != null) {
             lore.add(changeLine(frame, DefinitionKey.CATEGORIES, change.categories().isEmpty() ? "[]"
                 : String.join(", ", change.categories())));
+        }
+        for (Map.Entry<Integer, DefinitionChance> chance : change.chances().entrySet()) {
+            TriggerChance entry = view.opened().chances().get(chance.getKey());
+            lore.add(frame.text().line(locale, DefinitionEditKind.SAVE_CHANCE,
+                Placeholder.component("trigger", triggerName(frame, entry, view.opened().chances().size())),
+                Placeholder.component("value", words(frame, chance.getValue()))));
+        }
+        if (!change.chances().isEmpty()) {
+            lore.addAll(frame.text().lines(locale, DefinitionEditKind.SAVE_COMMENTS));
         }
         lore.addAll(frame.text().lines(locale, DefinitionEditKind.SAVES, Placeholder.unparsed("file", view.file())));
         frame.action(DefinitionEditKind.SAVE, Frame.Spec.click(click -> saveClicked(click.player(), session))

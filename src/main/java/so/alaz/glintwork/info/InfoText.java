@@ -80,6 +80,11 @@ public final class InfoText {
         return text(locale, category.nameKey(), category.id()).colorIfAbsent(category.color());
     }
 
+    /** The name of the trigger {@code trigger}: its lang entry, or its id with spaces for underscores. */
+    public Component trigger(@Nullable Locale locale, String trigger) {
+        return text(locale, "info.trigger." + trigger, trigger.replace('_', ' '));
+    }
+
     /** What the enchantment {@code id} does, as the language file tells it, or {@code null} when it does not. */
     public @Nullable Component description(@Nullable Locale locale, String id) {
         String key = "enchant." + id + ".description";
@@ -135,8 +140,7 @@ public final class InfoText {
         }
         for (InfoDetail.Chance chance : detail.chances().stream().distinct().toList()) {
             details.add(messages.render(locale, "info.chance",
-                Placeholder.component("trigger", text(locale, "info.trigger." + chance.trigger(),
-                    chance.trigger().replace('_', ' '))),
+                Placeholder.component("trigger", trigger(locale, chance.trigger())),
                 Placeholder.unparsed("chances", percents(chance.percents()))));
         }
         for (Component line : details) {
@@ -209,7 +213,7 @@ public final class InfoText {
      * {@code percents} as the details show them: each rounded half up to at most two decimals, without trailing
      * zeros, with a percent sign, joined by commas.
      */
-    static String percents(List<Double> percents) {
+    public static String percents(List<Double> percents) {
         return String.join(", ", percents.stream().map(percent -> BigDecimal.valueOf(percent)
             .setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + "%").toList());
     }

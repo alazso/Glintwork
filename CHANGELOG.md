@@ -26,6 +26,12 @@ All notable changes to Glintwork are documented here. The format follows
   several lines in a form it does not change; it turns a block list of plain ids into one
   line. A save runs `/glintwork reload` for an admin with `glintwork.admin.reload`. Editing
   needs the new permission `glintwork.admin.definitions.edit`, for operators.
+- The editor of a file also sets the `chance` of each entry of `triggers`: its chance at level
+  1 and what each level adds or takes, with the percent at each level up to the max level. A
+  `max` the file sets stays. A chance the editor does not change, in a form a load does not
+  read or a layout the editor does not follow such as `chance.base: 5`, is shown and left as
+  it is, and so is an entry whose effect runs at each activation, as the flight of `wings.yml`
+  does. Comments in the file and the descriptions in the language files keep their wording.
 
 ### Fixed
 - When two files of `enchantments/` give the same id, as `viper.yml` and `viper.YML` can on
