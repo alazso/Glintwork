@@ -203,7 +203,8 @@ class DefinitionEditsTest {
 
         DefinitionValues values = edits.values(text);
 
-        assertThat(values.fixed()).containsExactlyInAnyOrder(DefinitionKey.values());
+        assertThat(values.fixed()).containsExactlyInAnyOrder(DefinitionKey.MAX_LEVEL, DefinitionKey.GROUPS,
+            DefinitionKey.CATEGORIES);
         assertThat(values.maxLevel()).isEqualTo(3);
         assertThat(values.groups()).containsExactly("sword");
         assertThat(values.categories()).containsExactly("rare", "common");
@@ -247,8 +248,11 @@ class DefinitionEditsTest {
         write("carriage.yml", SIMPLE.replace("categories: [rare]\n", "categories: [rare]\r# a note\r"));
 
         assertThat(edits.values(edits.read("twice.yml")).fixed()).containsExactly(DefinitionKey.MAX_LEVEL);
-        assertThat(edits.values(edits.read("carriage.yml")).fixed())
-            .containsExactlyInAnyOrder(DefinitionKey.values());
+        DefinitionValues carriage = edits.values(edits.read("carriage.yml"));
+        assertThat(carriage.fixed()).containsExactlyInAnyOrder(DefinitionKey.MAX_LEVEL, DefinitionKey.GROUPS,
+            DefinitionKey.CATEGORIES);
+        assertThat(carriage.chances()).singleElement()
+            .satisfies(entry -> assertThat(entry.state()).isEqualTo(TriggerChance.State.FIXED));
     }
 
     @Test

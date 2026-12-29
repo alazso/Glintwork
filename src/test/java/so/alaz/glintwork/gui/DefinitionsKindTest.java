@@ -42,12 +42,12 @@ class DefinitionsKindTest {
     }
 
     @Test
-    void theEditorIsAListOfTheIdsOfOneKeyUnderTheFileTheMaxLevelAndTwoTabs() {
+    void theEditorIsAListOfOneKeyUnderTheFileTheMaxLevelAndThreeTabs() {
         MenuKind kind = DefinitionEditKind.kind();
 
         assertThat(kind.id()).isEqualTo("definition-edit");
         assertThat(kind.paged()).isTrue();
-        assertThat(kind.actions()).containsExactly("file", "max-level", "groups", "categories", "back",
+        assertThat(kind.actions()).containsExactly("file", "max-level", "groups", "categories", "chance", "back",
             "previous-page", "save", "next-page", "close");
         assertThat(DefinitionEditKind.SLOTS).hasSameSizeAs(DefinitionEditKind.BUTTONS).doesNotHaveDuplicates()
             .doesNotContainAnyElementsOf(DefinitionEditKind.LIST).contains(49);

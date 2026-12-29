@@ -1,6 +1,8 @@
 package so.alaz.glintwork.editor;
 
-/** A root key of a definition file that the editor sets. */
+import java.util.regex.Pattern;
+
+/** A key of a definition file that the editor sets. */
 public enum DefinitionKey {
 
     /** {@code max-level}, a whole number from 1 to 255. */
@@ -10,7 +12,11 @@ public enum DefinitionKey {
     GROUPS("groups"),
 
     /** {@code categories}, the categories the enchantment belongs to. */
-    CATEGORIES("categories");
+    CATEGORIES("categories"),
+    /** {@code chance}, the chance of each entry of {@code triggers}, at {@code triggers[n].chance}. */
+    CHANCE("chance");
+
+    private static final Pattern CHANCE_PATH = Pattern.compile("triggers\\[\\d+]\\.chance(\\..*)?");
 
     private final String key;
 
@@ -23,8 +29,19 @@ public enum DefinitionKey {
         return key;
     }
 
-    /** Whether a problem at {@code path} concerns this key, its entries or its children. */
+    /**
+     * Whether a problem at {@code path} concerns this key, its entries or its children; for {@link #CHANCE}, the
+     * chance of any entry of {@code triggers}.
+     */
     public boolean covers(String path) {
+        if (this == CHANCE) {
+            return CHANCE_PATH.matcher(path).matches();
+        }
         return path.equals(key) || path.startsWith(key + "[") || path.startsWith(key + ".");
+    }
+
+    /** The path of the chance of the entry {@code index} of {@code triggers}, as a load names its problems. */
+    public static String chancePath(int index) {
+        return "triggers[" + index + "].chance";
     }
 }

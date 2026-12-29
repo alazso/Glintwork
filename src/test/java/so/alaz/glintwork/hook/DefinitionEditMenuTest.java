@@ -36,9 +36,10 @@ class DefinitionEditMenuTest {
 
     private static final Duration SETTLED = MenuSettings.DEFAULTS.clickDebounce().plusMillis(1);
     private static final int EDIT = 49;
-    private static final int MAX_LEVEL = 11;
-    private static final int GROUPS = 13;
-    private static final int CATEGORIES = 15;
+    private static final int MAX_LEVEL = 10;
+    private static final int GROUPS = 12;
+    private static final int CATEGORIES = 14;
+    private static final int CHANCE = 16;
     private static final int FIRST = 19;
     private static final int SAVE = 49;
     private static final int BACK = 45;
@@ -52,6 +53,20 @@ class DefinitionEditMenuTest {
           - trigger: melee_hit
             effects:
               - {type: heal, amount: 1}
+        """;
+    private static final String TWO = """
+        config-version: 1
+        max-level: 3
+        groups: [sword]
+        categories: [common]
+        triggers:
+          - trigger: melee_hit
+            chance: {base: 5, per-level: 5}
+            effects:
+              - {type: heal, amount: 1}
+          - trigger: damage_taken
+            effects:
+              - {type: heal, amount: 2}
         """;
 
     @TempDir
@@ -134,6 +149,8 @@ class DefinitionEditMenuTest {
     void thePageOfAFileOffersTheEditorWhichShowsWhatTheFileHolds() {
         shop.openDefinitionFile("glow.yml");
         assertThat(name(EDIT)).isEqualTo("Edit");
+        assertThat(shop.lines(EDIT)).containsExactly("Set the max-level, the item", "groups, the categories and",
+            "the chance of each trigger of", "this file.");
         assertThat(material(EDIT)).isEqualTo(Material.WRITABLE_BOOK);
 
         press(EDIT);
@@ -345,9 +362,13 @@ class DefinitionEditMenuTest {
 
         press(Press.LEFT, MAX_LEVEL);
         press(FIRST);
+        press(CHANCE);
+        press(FIRST);
         press(SAVE);
 
         assertThat(name(MAX_LEVEL)).isEqualTo("Max level: 2");
+        assertThat(((DefinitionEditView) session().state()).tab()).isEqualTo(DefinitionKey.GROUPS);
+        assertThat(((DefinitionEditView) session().state()).chances()).isEmpty();
         assertThat(material(FIRST)).isEqualTo(Material.LIME_DYE);
         assertThat(glow()).isEqualTo(GLOW);
         assertThat(said()).isEmpty();
@@ -369,6 +390,164 @@ class DefinitionEditMenuTest {
         assertThat(view.tab()).isEqualTo(DefinitionKey.CATEGORIES);
         assertThat(view.groups()).containsExactly("sword");
         assertThat(view.categories()).containsExactly("common");
+    }
+
+    @Test
+    void theChanceTabSetsTheBaseAndThePerLevelOfEachEntry() throws IOException {
+        Files.writeString(folder.resolve("glow.yml"), TWO);
+        openEditor();
+        assertThat(name(CHANCE)).isEqualTo("Chance");
+
+        press(CHANCE);
+
+        assertThat(glint(CHANCE)).isTrue();
+        assertThat(name(FIRST)).isEqualTo("Chance on a hit (1): 5% at level 1");
+        assertThat(material(FIRST)).isEqualTo(Material.RABBIT_FOOT);
+        assertThat(glint(FIRST)).isFalse();
+        assertThat(shop.lines(FIRST)).containsExactly("In the file: 5%, 5% more with each level",
+            "At each level: 5%, 10%, 15%", "Effects: heal", "Left click +1, right click -1,", "with shift 10.");
+        assertThat(name(FIRST + 1)).isEqualTo("Chance on a hit (1): +5% with each level");
+        assertThat(material(FIRST + 1)).isEqualTo(Material.GLOWSTONE_DUST);
+        assertThat(name(FIRST + 2)).isEqualTo("Chance on taking damage (2): 100% at level 1");
+        assertThat(shop.lines(FIRST + 2)).first().isEqualTo("In the file: no chance, so always");
+        assertThat(name(FIRST + 3)).isEqualTo("Chance on taking damage (2): 0% with each level");
+        assertThat(icon(FIRST + 4)).isInstanceOf(Icon.Filler.class);
+
+        press(Press.LEFT, FIRST);
+        press(Press.SHIFT_RIGHT, FIRST + 1);
+        press(Press.SHIFT_RIGHT, FIRST + 2);
+
+        assertThat(name(FIRST)).isEqualTo("Chance on a hit (1): 6% at level 1");
+        assertThat(glint(FIRST)).isTrue();
+        assertThat(name(FIRST + 1)).isEqualTo("Chance on a hit (1): -5% with each level");
+        assertThat(shop.lines(FIRST + 1)).element(1).isEqualTo("At each level: 6%, 1%, 0%");
+        assertThat(name(FIRST + 2)).isEqualTo("Chance on taking damage (2): 90% at level 1");
+        assertThat(glint(FIRST + 3)).isFalse();
+        assertThat(shop.lines(SAVE)).containsExactly("Chance on a hit (1): 6%, 5% less with each level",
+            "Chance on taking damage (2): 90%", "Comments in the file and the", "description in the language",
+            "files keep their wording.", "", "Click to save glow.yml.");
+
+        press(SAVE);
+
+        assertThat(glow()).isEqualTo(TWO.replace("    chance: {base: 5, per-level: 5}\n",
+            "    chance: {base: 6, per-level: -5}\n").replace("  - trigger: damage_taken\n",
+            "  - trigger: damage_taken\n    chance: 90\n"));
+        assertThat(said()).containsExactly("Saved glow.yml.");
+        assertThat(rig.definitionReloads).containsExactly("Steve");
+    }
+
+    @Test
+    void aMoveBackToWhatTheFileHoldsLeavesNoChange() throws IOException {
+        Files.writeString(folder.resolve("glow.yml"), TWO);
+        openEditor();
+        press(CHANCE);
+
+        press(Press.LEFT, FIRST);
+        press(Press.RIGHT, FIRST);
+        press(Press.LEFT, FIRST + 2);
+
+        assertThat(glint(FIRST)).isFalse();
+        assertThat(name(FIRST + 2)).isEqualTo("Chance on taking damage (2): 100% at level 1");
+        assertThat(shop.lines(SAVE)).containsExactly("No change to save.");
+    }
+
+    @Test
+    void aChanceAboveTenLevelsAndUnderAMaxShowsItsLastLevelAndItsMax() throws IOException {
+        Files.writeString(folder.resolve("glow.yml"), GLOW.replace("max-level: 1", "max-level: 12")
+            .replace("melee_hit\n", "melee_hit\n    chance: {base: 2.5, per-level: 2.5, max: 20}\n"));
+        openEditor();
+        press(CHANCE);
+
+        assertThat(name(FIRST)).isEqualTo("Chance on a hit: 2.5% at level 1");
+        assertThat(shop.lines(FIRST)).containsExactly("In the file: 2.5%, 2.5% more with each level, at most 20%",
+            "At each level: 2.5%, 5%, 7.5%, 10%, 12.5%, 15%, 17.5%, 20%, 20%, 20%, ..., level 12: 20%",
+            "At most 20%, as the file sets.", "Effects: heal", "Left click +1, right click -1,", "with shift 10.");
+
+        press(Press.SHIFT_LEFT, FIRST);
+        press(Press.SHIFT_LEFT, FIRST);
+
+        assertThat(name(FIRST)).isEqualTo("Chance on a hit: 20% at level 1");
+        assertThat(shop.lines(SAVE)).first()
+            .isEqualTo("Chance on a hit: 20%, 2.5% more with each level, at most 20%");
+
+        press(SAVE);
+
+        assertThat(glow()).contains("    chance: {base: 20, per-level: 2.5, max: 20}\n");
+    }
+
+    @Test
+    void aChanceOfElevenLevelsListsThemAll() throws IOException {
+        Files.writeString(folder.resolve("glow.yml"), GLOW.replace("max-level: 1", "max-level: 11")
+            .replace("melee_hit\n", "melee_hit\n    chance: {base: 1, per-level: 1}\n"));
+        openEditor();
+        press(CHANCE);
+
+        assertThat(shop.lines(FIRST)).element(1)
+            .isEqualTo("At each level: 1%, 2%, 3%, 4%, 5%, 6%, 7%, 8%, 9%, 10%, 11%");
+
+        press(Press.LEFT, MAX_LEVEL);
+
+        assertThat(shop.lines(FIRST)).element(1)
+            .isEqualTo("At each level: 1%, 2%, 3%, 4%, 5%, 6%, 7%, 8%, 9%, 10%, ..., level 12: 12%");
+    }
+
+    @Test
+    void aChanceKeyWrittenWithADotIsShownAndNotChanged() throws IOException {
+        Files.writeString(folder.resolve("glow.yml"), GLOW.replace("melee_hit\n", "melee_hit\n    chance.base: 5\n"));
+        openEditor();
+        press(CHANCE);
+
+        assertThat(material(FIRST)).isEqualTo(Material.PAPER);
+        assertThat(icon(FIRST + 1)).isInstanceOf(Icon.Filler.class);
+    }
+
+    @Test
+    void aChanceInAnotherFormIsShownAndNotChanged() throws IOException {
+        Files.writeString(folder.resolve("glow.yml"), GLOW.replace("melee_hit\n",
+            "melee_hit\n    chance: {base: 5, increase: 5}\n"));
+        openEditor();
+        press(CHANCE);
+
+        assertThat(name(FIRST)).isEqualTo("Chance on a hit");
+        assertThat(material(FIRST)).isEqualTo(Material.PAPER);
+        assertThat(shop.lines(FIRST)).containsExactly("The file writes this chance", "in a form the editor does",
+            "not change, so edit it in", "the file.", "Effects: heal");
+        assertThat(icon(FIRST + 1)).isInstanceOf(Icon.Filler.class);
+
+        press(FIRST);
+
+        assertThat(shop.lines(SAVE)).containsExactly("No change to save.");
+    }
+
+    @Test
+    void aFileWithoutTriggersHasNoChanceToSet() throws IOException {
+        Files.writeString(folder.resolve("glow.yml"), GLOW.replace(
+            "triggers:\n  - trigger: melee_hit\n    effects:\n", "passive:\n"));
+        openEditor();
+
+        press(CHANCE);
+
+        assertThat(name(FIRST)).isEqualTo("No trigger");
+        assertThat(shop.lines(FIRST)).containsExactly("This enchantment has no", "trigger, so no chance to set.");
+        assertThat(icon(FIRST + 1)).isInstanceOf(Icon.Filler.class);
+    }
+
+    @Test
+    void aClickOnAChanceRowAfterTheTabChangedDoesNothing() throws IOException {
+        Files.writeString(folder.resolve("glow.yml"), TWO);
+        openEditor();
+        press(CHANCE);
+
+        rig.act(Board.Area.STEVE, Press.LEFT, GROUPS);
+        shop.testing.advance(SETTLED);
+        rig.act(Board.Area.STEVE, Press.LEFT, FIRST);
+        shop.testing.advance(SETTLED);
+        tick();
+
+        DefinitionEditView view = (DefinitionEditView) session().state();
+        assertThat(view.tab()).isEqualTo(DefinitionKey.GROUPS);
+        assertThat(view.chances()).isEmpty();
+        assertThat(view.groups()).containsExactly("sword");
     }
 
     private List<String> backupTexts() throws IOException {

@@ -16,9 +16,11 @@ import org.jetbrains.annotations.Nullable;
  * @param categories the entries of {@code categories} as texts, in the order of the file, without repeats; empty
  *     when the key is absent
  * @param fixed the keys written in a form the editor does not change
+ * @param chances one entry for each element of {@code triggers}, in its order; empty when the key is absent or no
+ *     list
  */
 public record DefinitionValues(String file, String revision, @Nullable Integer maxLevel, List<String> groups,
-                               List<String> categories, Set<DefinitionKey> fixed) {
+                               List<String> categories, Set<DefinitionKey> fixed, List<TriggerChance> chances) {
 
     /** Copies the lists and the set. */
     public DefinitionValues {
@@ -27,6 +29,12 @@ public record DefinitionValues(String file, String revision, @Nullable Integer m
         groups = List.copyOf(groups);
         categories = List.copyOf(categories);
         fixed = Set.copyOf(fixed);
+        chances = List.copyOf(chances);
+    }
+
+    /** The same values with the entries of {@code triggers} given by {@code entries}. */
+    public DefinitionValues withChances(List<TriggerChance> entries) {
+        return new DefinitionValues(file, revision, maxLevel, groups, categories, fixed, entries);
     }
 
     /** The entries of {@code key}, which is {@link DefinitionKey#GROUPS} or {@link DefinitionKey#CATEGORIES}. */
@@ -34,7 +42,7 @@ public record DefinitionValues(String file, String revision, @Nullable Integer m
         return switch (key) {
             case GROUPS -> groups;
             case CATEGORIES -> categories;
-            case MAX_LEVEL -> throw new IllegalArgumentException("max-level holds no entries");
+            case MAX_LEVEL, CHANCE -> throw new IllegalArgumentException(key.key() + " holds no ids");
         };
     }
 }
