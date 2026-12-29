@@ -21,11 +21,16 @@ public final class DefinitionFileKind {
     public static final String FILE = "file";
     /** The action of the button that shows the definition of the file, as the info menu shows an enchantment. */
     public static final String DEFINITION = "definition";
+    /**
+     * The action of the button that opens the editor of the file, drawn for a viewer who may edit the enchantment
+     * files and a file that is in the folder.
+     */
+    public static final String EDIT = "edit";
     /** The buttons of the menu, in the order of {@link #SLOTS}. */
-    public static final List<String> BUTTONS = List.of(FILE, DEFINITION, MenuKind.BACK, MenuKind.PREVIOUS_PAGE,
+    public static final List<String> BUTTONS = List.of(FILE, DEFINITION, MenuKind.BACK, MenuKind.PREVIOUS_PAGE, EDIT,
         MenuKind.NEXT_PAGE, MenuKind.CLOSE);
     /** The slot of each of {@link #BUTTONS}, in the same order. */
-    public static final List<Integer> SLOTS = List.of(4, 13, 45, 48, 50, 53);
+    public static final List<Integer> SLOTS = List.of(4, 13, 45, 48, 49, 50, 53);
     /** The start of the key of every text of the menu. */
     public static final String TEXT = "gui." + MENU;
     /** The lang key of the title, with {@code <file>}. */

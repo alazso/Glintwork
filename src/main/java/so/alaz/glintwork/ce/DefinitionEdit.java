@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * endings included. It changes a value only where the value is written on the line of its key, and keeps a comment
  * that follows the value.
  */
-final class DefinitionEdit {
+public final class DefinitionEdit {
 
     private static final Pattern BEHAVIOUR = Pattern.compile("^(triggers|passive|mechanic):.*");
     private static final Pattern CHANCE = Pattern.compile("^(\\s+(?:-\\s+)?)chance:.*");
@@ -25,7 +25,7 @@ final class DefinitionEdit {
      * @return empty when the value of the key is written over several lines, or when the text lacks the key and has
      *     none of the three keys to add it before
      */
-    static Optional<String> root(String text, String key, String value) {
+    public static Optional<String> root(String text, String key, String value) {
         TextLines lines = TextLines.of(text);
         String start = key + ":";
         int behaviour = -1;

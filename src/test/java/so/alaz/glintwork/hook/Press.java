@@ -33,11 +33,14 @@ record Press(String name, Kind kind, ClickType click, int hotbar, boolean creati
     static final Press LEFT = slot("left", ClickType.LEFT);
     /** The right click on a slot. */
     static final Press RIGHT = slot("right", ClickType.RIGHT);
+    /** The left click on a slot with shift held. */
+    static final Press SHIFT_LEFT = slot("shift-left", ClickType.SHIFT_LEFT);
+    /** The right click on a slot with shift held. */
+    static final Press SHIFT_RIGHT = slot("shift-right", ClickType.SHIFT_RIGHT);
 
     /** Every press the dupe tests make. */
     static List<Press> all() {
-        List<Press> presses = new ArrayList<>(List.of(LEFT, RIGHT,
-            slot("shift-left", ClickType.SHIFT_LEFT), slot("shift-right", ClickType.SHIFT_RIGHT)));
+        List<Press> presses = new ArrayList<>(List.of(LEFT, RIGHT, SHIFT_LEFT, SHIFT_RIGHT));
         for (int hotbar = 0; hotbar < 9; hotbar++) {
             presses.add(new Press("number-key-" + (hotbar + 1), Kind.SLOT, ClickType.NUMBER_KEY, hotbar, false));
         }
