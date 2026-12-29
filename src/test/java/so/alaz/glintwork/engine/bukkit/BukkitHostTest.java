@@ -9,11 +9,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.ArmorStand;
@@ -299,5 +304,104 @@ class BukkitHostTest {
 
         assertThat(host.riderTypes(ridden(Camel.class, EntityType.CAMEL, top)))
             .containsExactly("chicken", "pig", "cow", "sheep", "zombie", "skeleton", "creeper", "spider");
+    }
+
+    /**
+     * An entity type tag that lists {@code types}. Mockito cannot mock {@link Tag}, whose initialization needs a
+     * running server.
+     */
+    private static Tag<EntityType> tag(EntityType... types) {
+        Set<EntityType> listed = Set.of(types);
+        return new Tag<>() {
+            @Override
+            public boolean isTagged(EntityType item) {
+                return listed.contains(item);
+            }
+
+            @Override
+            public Set<EntityType> getValues() {
+                return listed;
+            }
+
+            @Override
+            public NamespacedKey getKey() {
+                return NamespacedKey.minecraft("listed");
+            }
+        };
+    }
+
+    /** The entity type tags of a server, by their keys in the {@code minecraft} namespace. */
+    private static Function<NamespacedKey, @Nullable Tag<EntityType>> server(Map<String, Tag<EntityType>> tags) {
+        return key -> NamespacedKey.MINECRAFT.equals(key.getNamespace()) ? tags.get(key.getKey()) : null;
+    }
+
+    @Test
+    void onPaper263PoisonAndRegenerationAreReadFromTheirSharedTagAndWeaknessAndFreezingFromNone() {
+        Tag<EntityType> shared = tag(EntityType.ZOMBIE);
+        Tag<EntityType> infested = tag(EntityType.SILVERFISH);
+        Function<NamespacedKey, @Nullable Tag<EntityType>> paper263 = server(Map.of(
+            "ignores_poison_and_regen", shared, "immune_to_infested", infested, "immune_to_oozing", tag()));
+
+        assertThat(BukkitHost.immunity("poison", paper263)).isSameAs(shared);
+        assertThat(BukkitHost.immunity("regeneration", paper263)).isSameAs(shared);
+        assertThat(BukkitHost.immunity("infested", paper263)).isSameAs(infested);
+        assertThat(BukkitHost.immunity("weakness", paper263)).isNull();
+        assertThat(BukkitHost.immunity("freezing", paper263)).isNull();
+        assertThat(BukkitHost.immunity("wither", paper263)).isNull();
+        assertThat(BukkitHost.immunity("speed", paper263)).isNull();
+    }
+
+    @Test
+    void onPaper2641EachEffectIsReadFromItsOwnTagAndWitherIsLeftToTheServer() {
+        Tag<EntityType> poison = tag(EntityType.ZOMBIE);
+        Tag<EntityType> regeneration = tag(EntityType.SKELETON);
+        Tag<EntityType> weakness = tag(EntityType.ZOMBIE);
+        Tag<EntityType> freezing = tag(EntityType.POLAR_BEAR);
+        Function<NamespacedKey, @Nullable Tag<EntityType>> paper2641 = server(Map.of(
+            "immune_to_poison", poison, "immune_to_regeneration", regeneration, "immune_to_weakness", weakness,
+            "immune_to_freezing", freezing, "immune_to_wither", tag(EntityType.WITHER_SKELETON),
+            "immune_to_infested", tag(), "immune_to_oozing", tag()));
+
+        assertThat(BukkitHost.immunity("poison", paper2641)).isSameAs(poison);
+        assertThat(BukkitHost.immunity("regeneration", paper2641)).isSameAs(regeneration);
+        assertThat(BukkitHost.immunity("weakness", paper2641)).isSameAs(weakness);
+        assertThat(BukkitHost.immunity("freezing", paper2641)).isSameAs(freezing);
+        assertThat(BukkitHost.immunity("wither", paper2641)).isNull();
+    }
+
+    @Test
+    void theNewerTagIsReadWhenTheServerHasBoth() {
+        Tag<EntityType> poison = tag(EntityType.ZOMBIE);
+        Function<NamespacedKey, @Nullable Tag<EntityType>> both = server(Map.of(
+            "immune_to_poison", poison, "ignores_poison_and_regen", tag(EntityType.SKELETON)));
+
+        assertThat(BukkitHost.immunity("poison", both)).isSameAs(poison);
+    }
+
+    @Test
+    void anEntityIgnoresWhatItsTypeIsListedForAndEachTypeIsLookedUpOnce() {
+        List<NamespacedKey> asked = new ArrayList<>();
+        Function<NamespacedKey, @Nullable Tag<EntityType>> paper263 = server(Map.of(
+            "ignores_poison_and_regen", tag(EntityType.ZOMBIE)));
+        BukkitHost host = new BukkitHost(mock(Scheduler.class), () -> null, id -> null, key -> {
+            asked.add(key);
+            return paper263.apply(key);
+        });
+        Zombie zombie = mock(Zombie.class);
+        when(zombie.getType()).thenReturn(EntityType.ZOMBIE);
+        LivingEntity cow = mock(LivingEntity.class);
+        when(cow.getType()).thenReturn(EntityType.COW);
+
+        assertThat(host.ignores(zombie, "poison")).isTrue();
+        assertThat(host.ignores(cow, "poison")).isFalse();
+        assertThat(host.ignores(zombie, "regeneration")).isTrue();
+        assertThat(host.ignores(zombie, "weakness")).isFalse();
+        assertThat(host.ignores(zombie, "weakness")).isFalse();
+        assertThat(host.ignores(zombie, "wither")).isFalse();
+        assertThat(host.ignores(zombie, "speed")).isFalse();
+
+        assertThat(asked).containsExactly(NamespacedKey.minecraft("immune_to_poison"),
+            NamespacedKey.minecraft("ignores_poison_and_regen"), NamespacedKey.minecraft("immune_to_regeneration"),
+            NamespacedKey.minecraft("ignores_poison_and_regen"), NamespacedKey.minecraft("immune_to_weakness"));
     }
 }
