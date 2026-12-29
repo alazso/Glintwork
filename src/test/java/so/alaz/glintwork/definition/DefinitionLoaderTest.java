@@ -1,6 +1,7 @@
 package so.alaz.glintwork.definition;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -174,6 +175,117 @@ class DefinitionLoaderTest {
     }
 
     @Test
+    void eachFileSaysWhatTheLoadMadeOfItInTheOrderOfTheNamesWithoutRegardToCase() throws Exception {
+        write("kept", Fixtures.minimal(""));
+        write("gone", Fixtures.minimal(""));
+        EnchantmentRegistry previous = loader().load().registry();
+        Files.delete(folder.resolve("gone.yml"));
+        write("active", Fixtures.minimal(""));
+        write("Bad", Fixtures.minimal(""));
+        write("off", Fixtures.minimal("enabled: false\n"));
+        write("kept", "max-level: [1\n");
+        write("new", Fixtures.minimal("").replace("max-level: 1", "max-level: none"));
+        write("lonely", Fixtures.minimal("conflicts: [nowhere]\n"));
+        Files.writeString(folder.resolve("other.yaml"), Fixtures.minimal(""));
+
+        DefinitionLoader.Result result = loader().load(previous);
+
+        assertThat(result.files()).extracting(DefinitionFile::file, DefinitionFile::state).containsExactly(
+            org.assertj.core.groups.Tuple.tuple("active.yml", DefinitionFile.State.ACTIVE),
+            org.assertj.core.groups.Tuple.tuple("Bad.yml", DefinitionFile.State.LEFT_OUT),
+            org.assertj.core.groups.Tuple.tuple("gone.yml", DefinitionFile.State.REMOVED),
+            org.assertj.core.groups.Tuple.tuple("kept.yml", DefinitionFile.State.KEPT),
+            org.assertj.core.groups.Tuple.tuple("lonely.yml", DefinitionFile.State.ACTIVE),
+            org.assertj.core.groups.Tuple.tuple("new.yml", DefinitionFile.State.LEFT_OUT),
+            org.assertj.core.groups.Tuple.tuple("off.yml", DefinitionFile.State.SWITCHED_OFF),
+            org.assertj.core.groups.Tuple.tuple("other.yaml", DefinitionFile.State.LEFT_OUT));
+        assertThat(file(result, "kept.yml").definition()).isSameAs(previous.find("kept").orElseThrow());
+        assertThat(file(result, "gone.yml").definition()).isSameAs(previous.find("gone").orElseThrow());
+        assertThat(file(result, "new.yml").definition()).isNull();
+        assertThat(file(result, "off.yml").definition().enabled()).isFalse();
+        assertThat(file(result, "active.yml").problems()).isEmpty();
+        assertThat(file(result, "gone.yml").problems()).isEmpty();
+        assertThat(file(result, "lonely.yml").problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.severity()).isEqualTo(ConfigProblem.Severity.WARNING);
+            assertThat(problem.text()).startsWith("conflicts lists nowhere");
+        });
+        assertThat(file(result, "new.yml").problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.severity()).isEqualTo(ConfigProblem.Severity.ERROR);
+            assertThat(problem.text()).startsWith("max-level ");
+        });
+        assertThat(file(result, "kept.yml").problems()).singleElement().extracting(DefinitionFile.Problem::text)
+            .asString().startsWith("kept.yml is not valid YAML");
+        assertThat(file(result, "other.yaml").problems()).extracting(DefinitionFile.Problem::text)
+            .containsExactly("rename it to other.yml to have it read");
+    }
+
+    @Test
+    void theProblemsOfAFileAreThoseValidateShowsForItWithoutItsName() throws Exception {
+        write("typo", Fixtures.minimal("").replace("type: heal", "type: hael").replace("max-level: 1",
+            "max-level: none"));
+
+        DefinitionLoader.Result result = loader().load();
+
+        assertThat(result.files()).singleElement().satisfies(file -> {
+            assertThat(file.state()).isEqualTo(DefinitionFile.State.LEFT_OUT);
+            assertThat(file.problems()).extracting(problem -> "typo.yml: " + problem.text())
+                .containsExactlyElementsOf(result.lines());
+        });
+    }
+
+    @Test
+    void ofTwoFilesOfOneIdTheLastReadThatLoadsIsInEffectAndAnotherThatLoadsIsAnError() throws Exception {
+        write("probe", "");
+        assumeFalse(Files.exists(folder.resolve("probe.YML")), "the file system ignores the case of file names");
+        Files.delete(folder.resolve("probe.yml"));
+        Files.writeString(folder.resolve("viper.YML"), Fixtures.minimal(""));
+        write("viper", Fixtures.minimal("enabled: false\n"));
+        Files.writeString(folder.resolve("glow.YML"), Fixtures.minimal("").replace("max-level: 1", "max-level: none"));
+        write("glow", Fixtures.minimal(""));
+        Files.writeString(folder.resolve("lonely.YML"), Fixtures.minimal("conflicts: [nowhere]\n"));
+        write("lonely", Fixtures.minimal("").replace("max-level: 1", "max-level: none"));
+
+        DefinitionLoader.Result result = loader().load();
+
+        assertThat(result.files()).extracting(DefinitionFile::file, DefinitionFile::state).containsExactly(
+            org.assertj.core.groups.Tuple.tuple("glow.YML", DefinitionFile.State.LEFT_OUT),
+            org.assertj.core.groups.Tuple.tuple("glow.yml", DefinitionFile.State.ACTIVE),
+            org.assertj.core.groups.Tuple.tuple("lonely.YML", DefinitionFile.State.ACTIVE),
+            org.assertj.core.groups.Tuple.tuple("lonely.yml", DefinitionFile.State.LEFT_OUT),
+            org.assertj.core.groups.Tuple.tuple("viper.YML", DefinitionFile.State.LEFT_OUT),
+            org.assertj.core.groups.Tuple.tuple("viper.yml", DefinitionFile.State.SWITCHED_OFF));
+        assertThat(result.registry().find("viper").orElseThrow().enabled()).isFalse();
+        assertThat(result.failedFiles()).isEqualTo(3);
+        assertThat(file(result, "glow.yml").problems()).isEmpty();
+        assertThat(file(result, "glow.YML").problems()).extracting(DefinitionFile.Problem::text).singleElement()
+            .asString().startsWith("max-level ");
+        assertThat(file(result, "lonely.YML").problems()).extracting(DefinitionFile.Problem::text).singleElement()
+            .asString().startsWith("conflicts lists nowhere");
+        assertThat(result.lines()).contains("viper.YML: viper.yml gives the same id and is read after this file, so"
+            + " this file is not in effect; remove one of the two files, or rename this one.");
+        assertThat(result.lines()).filteredOn(line -> line.contains("conflicts lists nowhere"))
+            .singleElement().asString().startsWith("lonely.YML: warning: ");
+    }
+
+    @Test
+    void aFileWhoseNameIsNoIdIsLeftOutWithItsProblem() throws Exception {
+        write("_shot", Fixtures.minimal(""));
+
+        DefinitionLoader.Result result = loader().load();
+
+        assertThat(result.files()).singleElement().satisfies(file -> {
+            assertThat(file.file()).isEqualTo("_shot.yml");
+            assertThat(file.state()).isEqualTo(DefinitionFile.State.LEFT_OUT);
+            assertThat(file.problems()).extracting(DefinitionFile.Problem::text).singleElement().asString()
+                .startsWith("the file name without .yml is the id of the enchantment");
+        });
+    }
+
+    private static DefinitionFile file(DefinitionLoader.Result result, String name) {
+        return result.files().stream().filter(file -> file.file().equals(name)).findFirst().orElseThrow();
+    }
+
+    @Test
     void givesAnEmptySnapshotForAFolderThatDoesNotExist() throws Exception {
         Logger logger = Logger.getAnonymousLogger();
         DefinitionLoader.Result result =
@@ -182,5 +294,6 @@ class DefinitionLoaderTest {
         assertThat(result.registry().size()).isZero();
         assertThat(result.lines()).isEmpty();
         assertThat(result.failedFiles()).isZero();
+        assertThat(result.files()).isEmpty();
     }
 }

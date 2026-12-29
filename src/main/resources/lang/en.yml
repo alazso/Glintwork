@@ -866,6 +866,96 @@ gui:
         - "<gray>Click to claim this kit."
     empty:
       name: "<gray>This kit gives no items"
+  # The browser of the enchantment files, /glintwork definitions, for admins. It shows what the last start or reload
+  # read from each file in enchantments/. <file> is the name of a file, <name> the name of its enchantment and
+  # <count> a number. In summary, <count> is the number of files and <active>, <off>, <kept>, <left> and <removed>
+  # the number of each state below. In filter, <shown> is what the list shows and <next> what a click shows. file
+  # is the name of a file in the color of its state, and state the line under it that names the state.
+  definitions:
+    title: "Enchantment files"
+    summary:
+      name: "<yellow>Enchantment files: <count>"
+      lore:
+        - "<green>In effect: <active>"
+        - "<gray>Switched off: <off>"
+        - "<gold>Last working version in effect: <kept>"
+        - "<red>Not loaded: <left>"
+        - "<dark_gray>Removed: <removed>"
+        - ""
+        - "What the last start or reload read."
+        - "/glintwork validate checks the"
+        - "files as they are now."
+    filter:
+      name: "<yellow>Showing <shown>"
+      lore:
+        - "<yellow>Click to show <next>."
+      all: "every file"
+      problems: "files with problems"
+      switched-off: "switched off files"
+    file:
+      active: "<green><file>"
+      switched-off: "<gray><file>"
+      kept: "<gold><file>"
+      left-out: "<red><file>"
+      removed: "<dark_gray><file>"
+    state:
+      active: "<green>In effect"
+      switched-off: "<gray>Switched off"
+      kept: "<gold>Last working version in effect"
+      left-out: "<red>Not loaded"
+      removed: "<dark_gray>Removed"
+    enchantment: "<gray>Enchantment: <white><name>"
+    errors: "<red>Errors: <count>"
+    warnings: "<yellow>Warnings: <count>"
+    open: "<yellow>Click for the details."
+    empty:
+      name: "<gray>No file to show"
+      lore:
+        - "No file matches what is shown."
+  # The page of one enchantment file. <file> is its name and <name> the name of its enchantment. explain holds the
+  # lines under the file that tell what its state means. error and warning name a problem of the file, and line is
+  # one line of its text, with <line> the line. gone shows when the last start or reload read no file of that name.
+  definition-file:
+    title: "<file>"
+    file:
+      name: "<file>"
+    definition:
+      name: "<name>"
+    explain:
+      active:
+        - "Its enchantment is in effect."
+      switched-off:
+        - "enabled: false in this file"
+        - "switches its enchantment off."
+      kept:
+        - "This file has errors, so the"
+        - "version read before stays in"
+        - "effect. Fix the errors below"
+        - "and run /glintwork reload."
+      left-out:
+        - "This file has errors, so"
+        - "nothing of it is in effect. Fix"
+        - "the errors below and run"
+        - "/glintwork reload."
+      removed:
+        - "This file is gone, so its"
+        - "enchantment was dropped at the"
+        - "last reload."
+    error:
+      name: "<red>Error"
+    warning:
+      name: "<yellow>Warning"
+    line: "<gray><line>"
+    gone:
+      name: "<red>Not in the last load"
+      lore:
+        - "No file of this name was read"
+        - "at the last start or reload."
+    empty:
+      name: "<green>No problems"
+      lore:
+        - "This file loaded without an"
+        - "error or a warning."
   # The buttons that every menu with pages shares. <page> is the page the button turns to and <pages> the number of
   # pages.
   footer:
@@ -918,6 +1008,7 @@ command:
     give: "Gives an item with an enchantment."
     reload: "Reads the files again."
     validate: "Checks the files without putting them in effect."
+    definitions: "Opens the browser of the enchantment files, with what the last start or reload made of each file and its problems."
     inspect: "Lists the enchantments on held and worn items."
     explain: "Shows why an enchantment did or did not run."
     diagnostics: "Writes a diagnostics file."
@@ -1025,6 +1116,9 @@ command:
     clean: "<green>No errors. A reload would put every file in effect."
     problems: "<red><count> errors:"
     line: "<gray><line>"
+  # What /glintwork definitions answers a sender who is no player.
+  definitions:
+    players-only: "<red>Only a player can open the browser of the enchantment files. /glintwork validate lists their problems."
   inspect:
     header: "<yellow>Held and worn items of <player>"
     empty: "<gray><player> holds and wears nothing with an enchantment."

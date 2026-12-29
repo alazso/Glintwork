@@ -123,7 +123,7 @@ class KitsCommandTest {
         GlintworkCommand command = new GlintworkCommand(null, null, null, null, null, null, null, null, null, null,
             null, null, messages, scheduler, new Random(1), List::of, () -> true, new GlintworkCommand.Tools(null,
                 null, null, null, () -> standby, null, null, null, null, null, null, null, null, Optional.empty(),
-                null, () -> console, ZoneOffset.UTC, () -> withdrawn, kits, opened::add));
+                null, () -> console, ZoneOffset.UTC, () -> withdrawn, kits, opened::add, null));
         PlayerSelectorArgumentResolver named = mock(PlayerSelectorArgumentResolver.class);
         when(named.resolve(any())).thenReturn(List.of(steve));
         ArgumentType<PlayerSelectorArgumentResolver> player = reader -> {

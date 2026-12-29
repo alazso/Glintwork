@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import so.alaz.glintwork.ce.CeFinalize;
 import so.alaz.glintwork.config.AcquisitionSource;
 import so.alaz.glintwork.enchanter.KitGate;
+import so.alaz.glintwork.gui.DefinitionsMenu;
 import so.alaz.glintwork.gui.ShopKind;
 import so.alaz.glintwork.mechanic.Aura;
 import so.alaz.glintwork.mechanic.Flight;
@@ -44,6 +45,24 @@ class PermissionsTest {
             assertThat(yaml.getBoolean("permissions/" + permission + "/default")).isTrue();
         });
         assertThat(GlintworkCommand.BLACKSMITH).isEqualTo("glintwork.player.blacksmith");
+    }
+
+    @Test
+    void everyAdminCommandHasAnOperatorPermissionUnderTheAdminWildcard() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.options().pathSeparator('/');
+        try (InputStream stream = getClass().getResourceAsStream("/paper-plugin.yml")) {
+            yaml.loadFromString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        assertThat(GlintworkCommand.ADMIN_COMMANDS).contains("definitions").allSatisfy(name -> {
+            String permission = GlintworkCommand.ADMIN + name;
+            assertThat(yaml.getBoolean("permissions/glintwork.admin.*/children/" + permission)).isTrue();
+            assertThat(yaml.getString("permissions/" + permission + "/default")).isEqualTo("op");
+            assertThat(yaml.getString("permissions/" + permission + "/description")).contains("/glintwork " + name);
+            assertThat(yaml.contains("permissions/glintwork.player.*/children/" + permission)).isFalse();
+        });
+        assertThat(DefinitionsMenu.PERMISSION).isEqualTo(GlintworkCommand.ADMIN + "definitions");
     }
 
     @Test

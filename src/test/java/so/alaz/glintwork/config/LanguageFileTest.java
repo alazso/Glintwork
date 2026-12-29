@@ -53,6 +53,8 @@ import so.alaz.glintwork.engine.BuiltInTriggers;
 import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.glintwork.engine.TraceLog;
 import so.alaz.glintwork.gui.BlacksmithKind;
+import so.alaz.glintwork.gui.DefinitionFileKind;
+import so.alaz.glintwork.gui.DefinitionsKind;
 import so.alaz.glintwork.gui.InfoKind;
 import so.alaz.glintwork.gui.KitButton;
 import so.alaz.glintwork.gui.KitPreviewKind;
@@ -288,6 +290,10 @@ class LanguageFileTest {
         wanted.addAll(KitButton.keys());
         wanted.addAll(KitPreviewKind.TEXTS);
         wanted.add("gui.kit-preview.claim.lore");
+        wanted.addAll(Menus.keys(List.of(DefinitionsKind.kind(), DefinitionFileKind.kind())));
+        wanted.addAll(DefinitionsKind.texts());
+        wanted.addAll(DefinitionFileKind.texts());
+        wanted.add(GlintworkCommand.DEFINITIONS_PLAYERS_ONLY);
 
         assertThat(wanted).hasSizeGreaterThan(130).allSatisfy(key -> assertThat(english).contains(key));
     }

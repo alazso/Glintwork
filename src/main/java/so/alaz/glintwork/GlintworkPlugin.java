@@ -177,6 +177,10 @@ import so.alaz.glintwork.command.ImportRunner;
 import so.alaz.glintwork.gui.BlacksmithKind;
 import so.alaz.glintwork.gui.BlacksmithListener;
 import so.alaz.glintwork.gui.BlacksmithMenu;
+import so.alaz.glintwork.gui.DefinitionFileKind;
+import so.alaz.glintwork.gui.DefinitionFileMenu;
+import so.alaz.glintwork.gui.DefinitionsKind;
+import so.alaz.glintwork.gui.DefinitionsMenu;
 import so.alaz.glintwork.gui.InfoFile;
 import so.alaz.glintwork.gui.KitPreviewKind;
 import so.alaz.glintwork.gui.KitPreviewMenu;
@@ -754,6 +758,10 @@ public final class GlintworkPlugin extends JavaPlugin {
                 standby::active, scheduler::entity, new Cooldown(InstantSource.system(), Duration.ofSeconds(1)),
                 new HeldText(messages, infoText)));
         shopMenus.register(infoMenu);
+        DefinitionsMenu definitionsMenu = new DefinitionsMenu(shopMenus, catalog::definitionLoad, infoText);
+        shopMenus.register(definitionsMenu);
+        shopMenus.register(new DefinitionFileMenu(catalog::definitionLoad, catalog::groups, catalog::categories,
+            infoText));
         PurchaseGuard shopGuard = new PurchaseGuard();
         CeMirror ceMirror = mirror;
         CeConversion conversion = new CeConversion(ceFormat, itemData, items, ceMirror::finalized, errors::report);
@@ -1123,7 +1131,7 @@ public final class GlintworkPlugin extends JavaPlugin {
             }, new GlintworkCommand.Tools(equipment, pipeline, GlintworkPlugin::denied, this::writeDiagnostics,
                 standby::active, reviews, shop::open, tinkererMenu::open, player -> infoMenu.open(player, null),
                 blacksmith::open, importers, imports, permissions, grants, ceFinalize, getServer()::getConsoleSender,
-                zone, kitStore::withdrawn, kitDesk, kitsMenu::open));
+                zone, kitStore::withdrawn, kitDesk, kitsMenu::open, definitionsMenu::open));
         command.register(this);
         new CeCommands(command.targets(), new CeNames(aliases)).register(this,
             () -> settings.get().imports().ceAliases() && !standby.active(), getLogger()::info);
@@ -1198,7 +1206,8 @@ public final class GlintworkPlugin extends JavaPlugin {
             TinkererKind.MENU, TinkererMenu.layout(), InfoKind.MENU, InfoLayouts.layout(infoFile.get()),
             BlacksmithKind.MENU, BlacksmithMenu.layout(), ShopItemsKind.MENU, ShopItemsMenu.layout(shopFile.get()),
             KitsKind.MENU, KitsLayouts.list(kitsFile.holder().get()),
-            KitPreviewKind.MENU, KitsLayouts.preview(kitsFile.holder().get()));
+            KitPreviewKind.MENU, KitsLayouts.preview(kitsFile.holder().get()),
+            DefinitionsKind.MENU, DefinitionsMenu.layout(), DefinitionFileKind.MENU, DefinitionFileMenu.layout());
     }
 
     /** The text of the file {@code name} of the plugin jar. */

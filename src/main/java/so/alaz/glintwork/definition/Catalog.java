@@ -294,6 +294,14 @@ public final class Catalog {
     }
 
     /**
+     * What the load that put {@link #enchantments()} in effect made of each definition file, with that snapshot and
+     * its problems. Can be called from any thread.
+     */
+    public DefinitionLoader.Result definitionLoad() {
+        return definitions.last();
+    }
+
+    /**
      * The ids of the enabled enchantments of the category {@link Originals#CATEGORY} whose default file was written
      * into the data folder and not announced when this catalog was loaded, sorted: the files that load wrote and those
      * of earlier starts that did not reach {@link #announced()}. Empty when there are none.
