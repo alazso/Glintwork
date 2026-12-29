@@ -209,6 +209,26 @@ class CatalogTest {
     }
 
     @Test
+    void theGroupIdsOnDiskAreThoseAReloadWouldLeaveInEffect() throws Exception {
+        Catalog catalog = catalog();
+        List<String> inEffect = List.copyOf(catalog.groups().ids());
+        String shippedText = replaceIn(folder.resolve("groups.yml"), "  sword:\n",
+            "  blade:\n    materials: [wooden_sword]\n  sword:\n");
+
+        assertThat(catalog.groupIdsOnDisk()).contains("blade", "sword");
+        assertThat(catalog.groups().ids()).contains("sword").doesNotContain("blade");
+
+        replaceIn(folder.resolve("groups.yml"), "  blade:\n    materials: [wooden_sword]",
+            "  blade:\n    materials: [no_such_sword]");
+        assertThat(catalog.groupIdsOnDisk()).containsExactlyInAnyOrderElementsOf(inEffect);
+        assertThat(catalog.reload()).isFalse();
+        Files.writeString(folder.resolve("groups.yml"), "config-version: 1\ngroups: [");
+        assertThat(catalog.groupIdsOnDisk()).containsExactlyInAnyOrderElementsOf(inEffect);
+        Files.writeString(folder.resolve("groups.yml"), shippedText);
+        assertThat(catalog.groupIdsOnDisk()).containsExactlyInAnyOrderElementsOf(inEffect);
+    }
+
+    @Test
     void theShippedIdsAreTheNamesOfTheIndexOfTheJar() {
         assertThat(Catalog.shippedIds(name -> name.equals("enchantments/index.txt")
             ? new java.io.ByteArrayInputStream("viper.yml\n\n  rekt.yml \nnotes.txt\n".getBytes()) : null))

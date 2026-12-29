@@ -21,6 +21,7 @@ import so.alaz.glintwork.engine.EngineTypes;
 import so.alaz.taffy.config.ConfigHolder;
 import so.alaz.taffy.config.ConfigLoadException;
 import so.alaz.taffy.config.StrictYaml;
+import so.alaz.taffy.config.YamlFolder;
 
 /**
  * The item groups, the categories and the enchantments in effect, read from {@code groups.yml},
@@ -54,19 +55,26 @@ public final class Catalog {
     private final ConfigHolder<ItemGroups> groups;
     private final ConfigHolder<Categories> categories;
     private final DefinitionStore definitions;
+    private final DefinitionParser parser;
+    private final Path folder;
     private final Validator validator;
     private final Read<Categories> categoriesOnDisk;
+    private final Read<Set<String>> groupsOnDisk;
     private final Set<String> arrivedOriginals;
     private final Path unannounced;
     private final Logger logger;
 
     private Catalog(ConfigHolder<ItemGroups> groups, ConfigHolder<Categories> categories,
-                    DefinitionStore definitions, Validator validator, Read<Categories> categoriesOnDisk,
-                    Set<String> arrivedOriginals, Path unannounced, Logger logger) {
+                    DefinitionStore definitions, DefinitionParser parser, Path folder, Validator validator,
+                    Read<Categories> categoriesOnDisk, Read<Set<String>> groupsOnDisk, Set<String> arrivedOriginals,
+                    Path unannounced, Logger logger) {
         this.categoriesOnDisk = categoriesOnDisk;
+        this.groupsOnDisk = groupsOnDisk;
         this.groups = groups;
         this.categories = categories;
         this.definitions = definitions;
+        this.parser = parser;
+        this.folder = folder;
         this.validator = validator;
         this.arrivedOriginals = arrivedOriginals;
         this.unannounced = unannounced;
@@ -190,7 +198,9 @@ public final class Catalog {
                 }
             }
         }
-        return new Catalog(groups, categories, definitions, validator, readCategories,
+        Read<Set<String>> readGroupIds = () -> ItemGroups.read(groupsFile.load(), groupsFile.name(), materials,
+            defaults(shipped, groupsFile.name())).ids();
+        return new Catalog(groups, categories, definitions, parser, folder, validator, readCategories, readGroupIds,
             Collections.unmodifiableSet(arrived), dataFolder.resolve(UNANNOUNCED), logger);
     }
 
@@ -288,9 +298,41 @@ public final class Catalog {
         }
     }
 
+    /**
+     * The ids of the item groups a {@link #reload()} would leave in effect: those of {@code groups.yml} as the file
+     * now holds it, or those in effect when the file has an error. Puts nothing in effect. Needs the thread the
+     * {@link MaterialSource} asks for.
+     */
+    public Set<String> groupIdsOnDisk() {
+        try {
+            return groupsOnDisk.read();
+        } catch (ConfigLoadException failure) {
+            return groups.get().ids();
+        }
+    }
+
     /** The enchantments in effect. */
     public EnchantmentRegistry enchantments() {
         return definitions.get();
+    }
+
+    /** The {@code enchantments} folder the definition files are read from. */
+    public Path folder() {
+        return folder;
+    }
+
+    /**
+     * Reads one definition file as a load would, against the item groups and the categories in effect, and puts
+     * nothing in effect. Needs the thread the {@link MaterialSource} asks for, as a load does.
+     *
+     * @param id the id the file name gives
+     * @param fileName the name of the file
+     * @param yaml the content of the file
+     * @throws ConfigLoadException with the problems of the file when it has an error
+     */
+    public YamlFolder.Parsed<EnchantmentDefinition> parse(String id, String fileName, YamlConfiguration yaml)
+        throws ConfigLoadException {
+        return parser.parse(id, fileName, yaml);
     }
 
     /**

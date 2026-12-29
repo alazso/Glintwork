@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -52,6 +54,8 @@ import so.alaz.glintwork.config.ShopItem;
 import so.alaz.glintwork.config.ShopItemSettings;
 import so.alaz.glintwork.config.ShopSettings;
 import so.alaz.glintwork.definition.Price;
+import so.alaz.glintwork.editor.DefinitionRefusal;
+import so.alaz.glintwork.editor.DefinitionText;
 import so.alaz.glintwork.enchanter.Kit;
 import so.alaz.glintwork.enchanter.ScramblerReel;
 import so.alaz.glintwork.enchanter.ShopDraw;
@@ -60,6 +64,8 @@ import so.alaz.glintwork.enchanter.ShopNotice;
 import so.alaz.glintwork.enchanter.ShopNotices;
 import so.alaz.glintwork.enchanter.ShopPurchase;
 import so.alaz.glintwork.gui.BlacksmithKind;
+import so.alaz.glintwork.gui.DefinitionEditKind;
+import so.alaz.glintwork.gui.DefinitionEditView;
 import so.alaz.glintwork.gui.DefinitionFileKind;
 import so.alaz.glintwork.gui.DefinitionFileView;
 import so.alaz.glintwork.gui.DefinitionsKind;
@@ -228,7 +234,7 @@ class MenuConservationTest {
     static List<MenuCase> menus() {
         return List.of(shopMenu(), shopDust(), shopLostBooks(), scramblerMenu(), tinkererBottle(), tinkererDust(),
             tinkererMoney(), blacksmithBooks(), blacksmithItems(), infoMenu(), infoHeld(), kitsMenu(), kitPreview(),
-            definitionsMenu(), definitionFile());
+            definitionsMenu(), definitionFile(), definitionEdit());
     }
 
     /**
@@ -499,6 +505,16 @@ class MenuConservationTest {
             button -> Optional.empty(), (shop, target, press) -> Ledger.Outcome.none());
     }
 
+    /** The editor of {@code glow.yml}, whose buttons change its draft and whose save writes only the file. */
+    static MenuCase definitionEdit() {
+        int size = DefinitionEditKind.ROWS * 9;
+        return new MenuCase("definition-edit", Shop::openDefinitionEdit, size, List.of(new Target("file", 4),
+            new Target("max-level", 11), new Target("groups", 13), new Target("categories", 15),
+            new Target("entry", 19), new Target("save", 49), new Target("back", 45), new Target("close", 53),
+            FILLER_PANE, MenuCase.below(size)), List.of(), button -> Optional.empty(),
+            (shop, target, press) -> Ledger.Outcome.none());
+    }
+
     /** {@code kits} with the wait of each an hour longer, as a reload that edits every kit file gives them. */
     static Map<String, Kit> slower(Map<String, Kit> kits) {
         Map<String, Kit> edited = new HashMap<>();
@@ -517,13 +533,15 @@ class MenuConservationTest {
         final ScramblerMenu scrambler;
         final Rig.MenuParts parts;
         private final Map<String, MenuLayout> layouts = new HashMap<>();
+        private final Path lang;
 
         Shop() {
             this(folder);
         }
 
-        /** @param lang the folder the language files are copied to */
+        /** @param lang the folder the language files are copied to, which also holds the files of the editor */
         Shop(Path lang) {
+            this.lang = lang;
             Plugin plugin = mock(Plugin.class);
             when(plugin.getName()).thenReturn("Glintwork");
             when(plugin.namespace()).thenReturn("glintwork");
@@ -633,6 +651,28 @@ class MenuConservationTest {
         /** Opens the browser of the enchantment files for Steve, as its command does. */
         void openDefinitions() {
             menus.openLater(rig.bukkit.player(Board.Area.STEVE), DefinitionsKind.MENU, null);
+            opened();
+        }
+
+        /**
+         * Writes {@code glow.yml} into the folder of the editor and opens its page and the editor on it for Steve,
+         * as a click on the edit button does.
+         */
+        void openDefinitionEdit() {
+            try {
+                Path enchantments = Files.createDirectories(lang.resolve("enchantments"));
+                Files.writeString(enchantments.resolve("glow.yml"), "config-version: 1\nmax-level: 1\n"
+                    + "groups: [sword]\ntriggers:\n  - trigger: melee_hit\n    effects:\n"
+                    + "      - {type: heal, amount: 1}\n");
+                rig.definitionEdits = rig.definitionEdits(enchantments, lang.resolve("backups"));
+                DefinitionText text = rig.definitionEdits.read("glow.yml");
+                openDefinitionFile("glow.yml");
+                menus.openLater(rig.bukkit.player(Board.Area.STEVE), new Route(DefinitionEditKind.MENU,
+                    DefinitionEditView.of(text, rig.definitionEdits.values(text), 1),
+                    menus.session(Board.STEVE).orElseThrow().route()));
+            } catch (IOException | DefinitionRefusal failure) {
+                throw new AssertionError(failure);
+            }
             opened();
         }
 

@@ -560,14 +560,23 @@ public final class GlintworkCommand {
     }
 
     private int reload(CommandContext<CommandSourceStack> context) {
+        return reload(context.getSource().getSender()) ? Command.SINGLE_SUCCESS : 0;
+    }
+
+    /**
+     * Runs the reload of {@code /glintwork reload} and tells {@code sender} what it tells the sender of the command.
+     * Runs on the thread of the caller, which is one a command of {@code sender} would run on.
+     *
+     * @return whether every file loaded
+     */
+    public boolean reload(CommandSender sender) {
         boolean loaded = reload.get();
-        CommandSender sender = context.getSource().getSender();
         send(sender, loaded ? "command.reload.done" : "command.reload.failed", Map.of());
         List<String> withdrawn = tools.withdrawnKits().get();
         if (!withdrawn.isEmpty()) {
             send(sender, "command.reload.kit-withdrawn", Map.of("kits", String.join(", ", withdrawn)));
         }
-        return loaded ? Command.SINGLE_SUCCESS : 0;
+        return loaded;
     }
 
     private int tinkerer(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

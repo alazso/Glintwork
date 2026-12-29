@@ -956,6 +956,72 @@ gui:
       lore:
         - "This file loaded without an"
         - "error or a warning."
+    edit:
+      name: "<yellow>Edit"
+      lore:
+        - "Set the max-level, the item"
+        - "groups and the categories of"
+        - "this file."
+  # The editor of one enchantment file. <file> is its name. max-level shows <level>, the level of the draft, and
+  # <file-level>, the level the file holds, or - when it holds none from 1 to 255. groups and categories show
+  # <count>, how many of the draft are in effect. fixed is said of a key the file writes over several lines or
+  # with a quoted key, which the editor does not change. unknown lists in <ids> what the file names that is not
+  # in effect. save.change is one line for each key a save sets, with <key> and <value>.
+  definition-edit:
+    title: "Edit <file>"
+    file:
+      name: "<yellow><file>"
+      lore:
+        - "A save changes only the lines"
+        - "of the keys it sets and keeps"
+        - "a copy of the file in"
+        - "backups/definitions."
+    max-level:
+      name: "<yellow>Max level: <level>"
+      lore:
+        - "<gray>In the file: <file-level>"
+        - "Left click +1, right click -1,"
+        - "with shift 10."
+        - "Items keep the levels they hold."
+    groups:
+      name: "<yellow>Item groups: <count>"
+      lore:
+        - "<yellow>Click to list the item groups."
+    categories:
+      name: "<yellow>Categories: <count>"
+      lore:
+        - "<yellow>Click to list the categories."
+    fixed:
+      - "<red>The file writes this over"
+      - "<red>several lines, so edit it in"
+      - "<red>the file."
+    unknown:
+      - "<gold>Not in effect: <ids>"
+      - "<gold>A save of this key drops them."
+    entry:
+      chosen:
+        - "<green>Chosen"
+        - "<yellow>Click to take it out."
+      unchosen:
+        - "<gray>Not chosen"
+        - "<yellow>Click to add it."
+      shown-only:
+        - "<gray>Edit this key in the file."
+    save:
+      name: "<green>Save"
+      change: "<gray><key>: <white><value>"
+      saves:
+        - ""
+        - "<yellow>Click to save <file>."
+      no-change:
+        - "<gray>No change to save."
+      no-group:
+        - "<red>Choose at least one item group."
+    empty:
+      name: "<gray>Nothing to list"
+      lore:
+        - "Nothing of this kind is in"
+        - "effect."
   # The buttons that every menu with pages shares. <page> is the page the button turns to and <pages> the number of
   # pages.
   footer:
@@ -985,6 +1051,21 @@ gui:
     timed-out: "<gray>No answer came in time."
     refused: "<red><reason>"
 
+# What the editor of an enchantment file says in chat. <file> is the name of the file, <key> a key of the file,
+# <detail> what went wrong, and <ids> item groups or categories.
+definition-edit:
+  saved: "<green>Saved <file>."
+  reload-hint: "<gray>/glintwork reload puts the change in effect."
+  reload-first: "<red>A reload puts <ids> in effect, and a save now would take them out of <file>. Run /glintwork reload first."
+  refused:
+    gone: "<red><file> is no longer in the enchantments folder."
+    not-text: "<red><file> is not UTF-8 text, so the editor leaves it alone."
+    not-yaml: "<red><file> is not valid YAML, so edit it in the file: <detail>"
+    newer: "<red><file> is for a newer Glintwork, so the editor leaves it alone."
+    changed: "<red><file> changed since the editor read it, so nothing was saved. Open the editor again."
+    form: "<red><file> writes <key> in a form the editor does not change, so edit it in the file."
+    error: "<red>Nothing was saved, as <file> would have an error: <detail>"
+    failed: "<red><file> could not be read or written, so nothing changed. See the console."
 # The /glintwork command.
 command:
   help:

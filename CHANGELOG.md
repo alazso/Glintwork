@@ -15,9 +15,17 @@ All notable changes to Glintwork are documented here. The format follows
   off, broken with its last working version still in effect, broken and not loaded, or
   removed. A count of each sits on top, and a button shows only the files with problems or
   the switched off ones. A click on a file opens its page with its enchantment as the info
-  menu shows it and each error and warning as `/glintwork validate` words it. The browser only
-  reads, and works while Glintwork stands by. It needs the new permission
-  `glintwork.admin.definitions`, for operators.
+  menu shows it and each error and warning as `/glintwork validate` words it. The browser
+  works while Glintwork stands by. It needs the new permission `glintwork.admin.definitions`,
+  for operators.
+- The page of a file in `/glintwork definitions` has an Edit button that sets the file's
+  `max-level`, `groups` and `categories` in game. The editor offers the item groups and
+  categories in effect, changes only the lines of the keys it sets, keeps comments and line
+  endings, and keeps a copy of the file in `backups/definitions`. It refuses a save that gives
+  an error at a key it sets, a file that changed since it was read, and a key written over
+  several lines in a form it does not change; it turns a block list of plain ids into one
+  line. A save runs `/glintwork reload` for an admin with `glintwork.admin.reload`. Editing
+  needs the new permission `glintwork.admin.definitions.edit`, for operators.
 
 ### Fixed
 - When two files of `enchantments/` give the same id, as `viper.yml` and `viper.YML` can on
