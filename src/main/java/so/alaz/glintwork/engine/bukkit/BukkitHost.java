@@ -7,8 +7,10 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -75,10 +77,27 @@ public final class BukkitHost implements Host {
         EnumSet.of(Material.FIRE, Material.SOUL_FIRE, Material.LAVA, Material.LAVA_CAULDRON);
     /** How far a bounding box must reach into a block space for the entity to be inside its block, in blocks. */
     private static final double INSIDE = 1.0e-5;
+    /**
+     * For each potion effect type, the keys of the entity type tags that can list the types never taking it, in the
+     * order they are tried. Paper 26.3 has {@code ignores_poison_and_regen} for poison and regeneration; Paper 26.4.1
+     * has {@code immune_to_poison}, {@code immune_to_regeneration}, {@code immune_to_weakness} and
+     * {@code immune_to_freezing} and no {@code ignores_poison_and_regen}. Wither has no entry: a world setting of
+     * Paper can give it to the types {@code immune_to_wither} lists.
+     */
+    private static final Map<String, List<String>> IMMUNITY_TAGS = Map.of(
+        "poison", List.of("immune_to_poison", "ignores_poison_and_regen"),
+        "regeneration", List.of("immune_to_regeneration", "ignores_poison_and_regen"),
+        "weakness", List.of("immune_to_weakness"),
+        "freezing", List.of("immune_to_freezing"),
+        "infested", List.of("immune_to_infested"),
+        "oozing", List.of("immune_to_oozing"));
 
     private final Scheduler scheduler;
     private final Supplier<ItemGroups> groups;
     private final Function<UUID, @Nullable UUID> summoned;
+    private final Function<NamespacedKey, @Nullable Tag<EntityType>> entityTags;
+    /** The immunity tag of each potion effect type read so far, empty for a type the server has none for. */
+    private final Map<String, Optional<Tag<EntityType>>> immunities = new ConcurrentHashMap<>();
 
     /**
      * @param scheduler runs a change of velocity on the tick after the event
@@ -87,9 +106,19 @@ public final class BukkitHost implements Host {
      *     {@code null} for any other entity; callable from any thread
      */
     public BukkitHost(Scheduler scheduler, Supplier<ItemGroups> groups, Function<UUID, @Nullable UUID> summoned) {
+        this(scheduler, groups, summoned, key -> Bukkit.getTag(Tag.REGISTRY_ENTITY_TYPES, key, EntityType.class));
+    }
+
+    /**
+     * @param entityTags the server's entity type tag of a key, or {@code null} when the server has none; callable
+     *     from any thread
+     */
+    BukkitHost(Scheduler scheduler, Supplier<ItemGroups> groups, Function<UUID, @Nullable UUID> summoned,
+               Function<NamespacedKey, @Nullable Tag<EntityType>> entityTags) {
         this.scheduler = scheduler;
         this.groups = groups;
         this.summoned = summoned;
+        this.entityTags = entityTags;
     }
 
     private static @Nullable PotionEffectType potionType(String id) {
@@ -139,16 +168,28 @@ public final class BukkitHost implements Host {
         return most;
     }
 
-    /** The undead and the other types a tag of the server lists never take the effects that tag names. */
+    /**
+     * The undead and the other types a tag of the server lists never take the effects that tag names. The tag of a
+     * type is read from the server once, as the first of its keys the server has.
+     */
     @Override
     public boolean ignores(LivingEntity target, String type) {
-        EntityType entity = target.getType();
-        return switch (type) {
-            case "poison", "regeneration" -> Tag.ENTITY_TYPES_IGNORES_POISON_AND_REGEN.isTagged(entity);
-            case "infested" -> Tag.ENTITY_TYPES_IMMUNE_TO_INFESTED.isTagged(entity);
-            case "oozing" -> Tag.ENTITY_TYPES_IMMUNE_TO_OOZING.isTagged(entity);
-            default -> false;
-        };
+        return immunities.computeIfAbsent(type, each -> Optional.ofNullable(immunity(each, entityTags)))
+            .map(tag -> tag.isTagged(target.getType())).orElse(false);
+    }
+
+    /**
+     * The entity type tag that lists the types never taking the potion effect {@code type}: the first of its keys
+     * {@code tags} has, or {@code null} when it has none or {@code type} has no such tag.
+     */
+    static @Nullable Tag<EntityType> immunity(String type, Function<NamespacedKey, @Nullable Tag<EntityType>> tags) {
+        for (String key : IMMUNITY_TAGS.getOrDefault(type, List.of())) {
+            Tag<EntityType> tag = tags.apply(NamespacedKey.minecraft(key));
+            if (tag != null) {
+                return tag;
+            }
+        }
+        return null;
     }
 
     @Override

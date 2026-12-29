@@ -6,6 +6,11 @@ All notable changes to Glintwork are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Glintwork supports Paper 26.4.1, and its releases list Minecraft 26.4.1 on Modrinth. On
+  26.4.1 the effect `aura_potion` also skips the mobs the server lists as never taking weakness
+  or freezing, as it does on every version for poison, regeneration, infested and oozing.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added

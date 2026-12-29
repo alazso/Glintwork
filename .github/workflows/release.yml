@@ -235,6 +235,7 @@ jobs:
             26.1.2
             26.2
             26.3
+            26.4.1
 
       # A consumer's build: the example compiles against the API this version published on repo.alaz.so. It runs on
       # every run that is not a dry run, also when an earlier run of the tag published everything.
