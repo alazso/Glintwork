@@ -6,6 +6,25 @@ All notable changes to Glintwork are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- A player with a Glintwork menu open, such as the shop, the info menu, the tinkerer or the
+  blacksmith, does not pick up items from the ground until the menu closes.
+
+### Fixed
+- In an enchantment file, a key that ends with a dot, such as `chance.: 20`, or that is written
+  `""`, in an entry of `triggers` or `passive` or in one of its `conditions` or `effects`, is
+  an error that names the key. Before, a key that ends with a dot made the file fail to load
+  with an `IllegalArgumentException`, and a key written `""` was left out without a word.
+- In a line of `acquisition.loot.tables` of `config.yml`, a key that ends with a dot or is
+  written `""` is left out with a warning that names it. Before, a key that ends with a dot
+  stopped Glintwork from starting and made `/glintwork reload` fail, and a key written `""` was
+  left out without a word.
+- When a backups folder fails while it is listed, a save in the in-game editor that wrote the
+  file says it is saved, a save that could not write it says the save failed, and a
+  CrazyEnchantments import reports each file it could not write and carries on. Before, the
+  editor showed its general error even when the file was written, and the import stopped with
+  `The import could not run`.
+
 ## [0.7.0] - 2026-12-30
 
 ### Added

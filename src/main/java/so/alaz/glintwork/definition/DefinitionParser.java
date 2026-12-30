@@ -149,6 +149,7 @@ public final class DefinitionParser {
                 reader.error("triggers", "is missing", "add triggers, passive, or a mechanic with its type");
             }
 
+            Strict.rejectLostKeys(reader);
             rejectUnknownKeys();
             List<ConfigProblem> problems = reader.problems().stream()
                 .map(problem -> new ConfigProblem(problem.file(), problem.path(), ConfigProblem.Severity.ERROR,

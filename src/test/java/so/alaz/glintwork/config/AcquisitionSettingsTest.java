@@ -370,6 +370,16 @@ class AcquisitionSettingsTest {
             + " out; rename it to chance, or remove it.");
         warnings.clear();
 
+        assertThat(errors(loot("tables: [{table: \"minecraft:chests/*\", chance.: 5}]")))
+            .extracting(ConfigProblem::message)
+            .containsExactly(LOOT + ".tables[0].chance is missing; add a number from 0 to 100.");
+        warnings.clear();
+        read(loot("tables: [{table: \"minecraft:chests/*\", chance: 1, chance.: 5}]"));
+
+        assertThat(warnings).containsExactly(LOOT + ".tables[0].chance. is a key that ends with a dot, which cannot"
+            + " be read, so it is left out; remove the dot at its end.");
+        warnings.clear();
+
         assertThat(read(fishing("turned-within: 0s")).fishing().turnedWithin()).isZero();
         assertThat(read(fishing("turned-within: 1h")).fishing().turnedWithin()).isEqualTo(Duration.ofHours(1));
         assertThat(read(fishing("turned-within: 90s")).fishing().turnedWithin()).isEqualTo(Duration.ofSeconds(90));
