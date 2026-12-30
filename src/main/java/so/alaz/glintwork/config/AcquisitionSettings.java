@@ -16,6 +16,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
+import so.alaz.glintwork.definition.Strict;
 import so.alaz.glintwork.engine.OptionType;
 import so.alaz.glintwork.engine.OptionTypes;
 import so.alaz.glintwork.engine.Suggest;
@@ -390,6 +391,9 @@ public record AcquisitionSettings(Table table, Loot loot, Fishing fishing, Trade
             reader.error(path, "is " + ConfigReader.describe(value) + ", which is not a list",
                 "write one {table, chance} line for each loot table");
             return fallback;
+        }
+        for (Strict.LostKey lost : Strict.lostKeys(value, path)) {
+            reader.warn(lost.path(), lost.message() + ", so it is left out", lost.fix());
         }
         List<LootLine> lines = new ArrayList<>();
         boolean failed = false;
