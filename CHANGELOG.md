@@ -4,40 +4,53 @@ All notable changes to Glintwork are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows
 [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-30
 
 ### Added
 - Glintwork supports Paper 26.4.1, and its releases list Minecraft 26.4.1 on Modrinth. On
   26.4.1 the effect `aura_potion` also skips the mobs the server lists as never taking weakness
-  or freezing, as it does on every version for poison, regeneration, infested and oozing.
+  or freezing, as it does on every version for poison, infested and oozing.
 - `/glintwork definitions` opens a browser of the enchantment files for admins. It lists every
   file of `enchantments/` with what the last start or reload made of it: in effect, switched
-  off, broken with its last working version still in effect, broken and not loaded, or
-  removed. A count of each sits on top, and a button shows only the files with problems or
-  the switched off ones. A click on a file opens its page with its enchantment as the info
-  menu shows it and each error and warning as `/glintwork validate` words it. The browser
-  works while Glintwork stands by. It needs the new permission `glintwork.admin.definitions`,
-  for operators.
+  off, broken with its last working version still in effect, broken and not loaded, or removed.
+  A count of each sits on top, and a button shows only the files with problems or the switched
+  off ones. A click on a file opens its page with its enchantment as the info menu shows it and
+  each error and warning as `/glintwork validate` words it. The browser works while Glintwork
+  stands by. It needs the new permission `glintwork.admin.definitions` (operators, part of
+  `glintwork.admin.*`). New texts in `lang/en.yml` are added to an existing file.
 - The page of a file in `/glintwork definitions` has an Edit button that sets the file's
   `max-level`, `groups` and `categories` in game. The editor offers the item groups and
-  categories in effect, changes only the lines of the keys it sets, keeps comments and line
-  endings, and keeps a copy of the file in `backups/definitions`. It refuses a save that gives
-  an error at a key it sets, a file that changed since it was read, and a key written over
-  several lines in a form it does not change; it turns a block list of plain ids into one
-  line. A save runs `/glintwork reload` for an admin with `glintwork.admin.reload`. Editing
-  needs the new permission `glintwork.admin.definitions.edit`, for operators.
+  categories in effect; an id the file names that is not in effect is listed on its tab, and a
+  save of that key takes it out of the file. A save changes only the lines of the keys it sets,
+  keeps comments and line endings, turns a block list of plain ids into one line, and first
+  keeps a copy of the file in `backups/definitions`, the newest 20 of each file. It refuses a
+  save that gives an error at a key it sets, a file that changed since it was read, and a save
+  that would take out an item group or category that `groups.yml` or `categories.yml` defines
+  but no reload has put in effect yet. A key written in a form the editor does not change, such
+  as over several lines or with a quoted key, is shown with a note to edit it in the file. The
+  editor does not open a file that is not UTF-8 text or valid YAML, or that has the
+  `config-version` of a newer Glintwork, and says so in chat. The console logs each save with
+  the admin's name. A save runs `/glintwork reload` for an admin with `glintwork.admin.reload`
+  and tells any other admin to run it. Editing needs the new permission
+  `glintwork.admin.definitions.edit` (operators, part of `glintwork.admin.*`).
 - The editor of a file also sets the `chance` of each entry of `triggers`: its chance at level
-  1 and what each level adds or takes, with the percent at each level up to the max level. A
-  `max` the file sets stays. A chance the editor does not change, in a form a load does not
-  read or a layout the editor does not follow such as `chance.base: 5`, is shown and left as
-  it is, and so is an entry whose effect runs at each activation, as the flight of `wings.yml`
-  does. Comments in the file and the descriptions in the language files keep their wording.
+  1 and what each level adds or takes, with the percent at each level up to the max level, or
+  at the first 10 levels and the max level when it is above 11. A save writes the chance on one
+  line: a block of `base`, `per-level` and `max` lines becomes one line such as `chance: {base:
+  10, per-level: 5}`, a chance written as a number stays a number while it adds nothing per
+  level, an entry without one gets a `chance` line, and a `max` the file sets stays. A chance
+  in a form a load does not read, or in a layout the editor does not follow such as
+  `chance.base: 5`, is shown and left as it is, and so is an entry whose effect runs at each
+  activation, as the flight of `wings.yml` does. Comments in the file and the descriptions in
+  the language files keep their wording.
 
 ### Fixed
 - When two files of `enchantments/` give the same id, as `viper.yml` and `viper.YML` can on
-  Linux, and both load, the one read first is an error in the log and in `/glintwork validate`
-  that names the file in effect, and no longer goes unmentioned. A warning about the
-  `conflicts` of such a file names the file it comes from.
+  Linux, and both load, the one read first (`viper.YML`) is an error that names the file in
+  effect. The error shows in the log and in `/glintwork validate`, and `/glintwork reload`
+  answers that a file has errors, where before nothing mentioned it.
+- A warning about the `conflicts` of a file whose name ends in another letter case of `.yml`,
+  such as `viper.YML`, names that file instead of `viper.yml`.
 
 ## [0.6.0] - 2026-12-28
 
